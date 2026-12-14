@@ -22,11 +22,7 @@ scripts/web_deploy.sh --dry-run                 # stage web/.deploy/ (and build 
 cd web/.deploy && npx wrangler@4 pages dev --port 8788    # http://127.0.0.1:8788/, functions included
 ```
 
-`pages dev` does not answer HTTP Range requests, and Safari will not play a video without
-them, so the fight clip plays there only in Chrome. Pages itself answers them. For a Safari
-check of the clip, serve `web/.deploy/dist` with a server that supports ranges (for example
-`npx http-server -p 8790`) or use the pull request's preview. Locally the R2 bucket is empty,
-so `/download/*` answers "not published yet".
+Locally the R2 bucket is empty, so `/download/*` answers "not published yet".
 
 To deploy from your own machine instead of GitHub Actions (after the one-time setup below,
 with `npx wrangler@4 login` or the two `CLOUDFLARE_*` variables set):
@@ -43,7 +39,8 @@ scripts/web_deploy.sh --branch=main      # production
 | `web/site/` | the landing page, as served: `index.html`, `style.css`, `main.js`, `img/`, `video/`, `fonts/`, `_headers`, `_routes.json`, `404.html` |
 | `scripts/web_pages.py` | writes `get-started.html` (served at `/get-started`) from `docs/get-started.md` while staging; links to other docs become their file names, and it stops on Markdown it does not handle |
 | `web/functions/download/[[path]].js` | the desktop downloads (#67): `/download/mac`, `/download/windows`, `/download/linux` and `/download/latest.json`, served from R2 ([downloads.md](downloads.md)) |
-| `web/site/_routes.json` | sends only `/download/*` to functions; Pages serves the rest as static files |
+| `web/functions/video/[name].js` | serves the fight clip with byte ranges: Pages answers a Range request for a static file with the whole file (200), and Safari on iPhone and iPad plays video only from a server that answers 206 |
+| `web/site/_routes.json` | sends only `/download/*` and `/video/*` to functions; Pages serves the rest as static files |
 | `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`), for #67's installers and the browser build |
 | `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, builds `/get-started`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |
 | `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `web/`, `docs/get-started.md` or the two scripts: stage, deploy, and post the preview URL on the pull request |
@@ -134,8 +131,8 @@ and phones were never tested with it.
 
 All within free tiers at current use: Pages allows 500 deployments a month and serves static
 files for free; the download function counts against the Workers free plan's 100,000 requests
-a day (one per page view for `/download/latest.json`, two per download: the redirect and the
-file). One workflow run takes under a minute of GitHub Actions time, since only one small page
+a day (per visit: one for `/download/latest.json` and two or three for the fight clip; two per
+download: the redirect and the file). One workflow run takes under a minute of GitHub Actions time, since only one small page
 is built. R2 holds the browser builds already uploaded (about 62 MB per changed build) and the
 desktop downloads ([downloads.md](downloads.md)); 10 GB-month is free, then $0.015 per
 GB-month.
