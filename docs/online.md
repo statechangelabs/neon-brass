@@ -5,10 +5,9 @@ machine: play by hand, or field a scripted bot, a local model, a Remote API mode
 own key, or a bot profile. A small match server pairs them by a match code or a quick-match
 queue and passes their orders back and forth. It never runs the game.
 
-**Status (2026-12-14):** the server is built and tested against a local copy of itself, but
-it is not deployed yet. Deploying it needs one more permission on the repository's Cloudflare
-token (see [Deploy](#deploy)). Until it is deployed, `game/data/online.json` names no server,
-and players point the game at one they run themselves ([Run a server yourself](#run-a-server-yourself)).
+**Status (2026-12-14):** the server runs at `wss://online.neonbrass.rakheja.xyz` (the game's
+default) and at `neon-brass-online.mimic-tide.workers.dev`. Two headless games have played a
+match to the end through each address, with one reconnect, and agreed on the result.
 
 ## Play
 
@@ -191,23 +190,23 @@ paid plan the same match would cost about $0.002 beyond the included amounts.
 
 ## Deploy
 
-`.github/workflows/online.yml` runs the unit tests and then `wrangler deploy`. It runs on a push to
-`main` that changes `web/online/`, or by hand (Actions › Match server › Run workflow). It uses
-the same two repository secrets as the website, `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID`. The token needs **Account › Workers Scripts › Edit**, and the account
-needs a `workers.dev` subdomain. Opening Workers & Pages once in the Cloudflare dashboard
-creates the subdomain. (The website's Pages permissions are not enough: the first deploy, on
-2026-12-14, failed with "No access to the specified resource".)
+`.github/workflows/online.yml` runs the unit tests, then `wrangler deploy`, then checks that
+the game's address answers. It runs on a push to `main` that changes `web/online/`, or by hand
+(Actions › Match server › Run workflow). It uses the same two repository secrets as the
+website, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The token needs
+**Account › Workers Scripts › Edit**. Changing the custom domain also needs
+**Zone › Workers Routes › Edit** on `rakheja.xyz`. The website's Pages permissions alone are
+not enough: the first deploy, before the token had these, failed with "No access to the
+specified resource".
 
-After the first deploy, put the address in `game/data/online.json`, the one place the game
-reads it from:
+`online.neonbrass.rakheja.xyz` is a Workers Custom Domain, set under `routes` in
+`web/online/wrangler.toml`. Cloudflare made its DNS record and certificate; the certificate
+took about four minutes after the first deploy. The `workers.dev` address stays on as well.
 
-```json
-{ "server": "wss://neon-brass-online.<subdomain>.workers.dev" }
-```
-
-`$NB_ONLINE_SERVER` overrides it for one run, and the field on the Online page overrides it
-for one session. To move the server to another host, change that one file.
+The game reads the address from one setting, `"server"` in `game/data/online.json`.
+`$NB_ONLINE_SERVER` overrides it for one run, and the Server field on the Play Online page
+overrides it for one session. To move the server to another hostname, change the route in
+`wrangler.toml` and that setting.
 
 ## Run a server yourself
 
@@ -227,7 +226,11 @@ on one machine can play each other through it.
 |---|---|
 | server logic | `cd web/online && npm test` (17 tests, Node 20+) |
 | two headless games through a local server: a code match played to the end with one reconnect, quick match with a forfeit, a disconnect past the window, a slow model seat, a bad code | `python3 -m unittest discover -s harness/tests -t harness/tests -p test_online.py` (needs `npx`; skipped with `NB_SKIP_GODOT=1` or `NB_SKIP_ONLINE=1`) |
-| the menus through real input: Play Online, Create match, the code, a headless second player joins, train a worker, the other player drops and the match ends, then Quick match and Cancel | `godot --path game -- --online-check=<dir for screenshots> --online-server=ws://127.0.0.1:8799` with `GRACE_MS=10000 scripts/online_server.sh` running |
+| the menus through real input: Play Online, Create match, the code, a headless second player joins, train a worker, the other player drops and the match ends, then Quick match and Cancel | `godot --path game -- --online-check=<dir for screenshots> --online-server=ws://127.0.0.1:8799` with `GRACE_MS=10000 scripts/online_server.sh` running (without `--online-server` it uses the deployed server and waits out its 30 s window) |
+
+The same two headless clients can play through the deployed server:
+`--server=wss://online.neonbrass.rakheja.xyz` on both, `--create` on one and `--join=<code>` on
+the other. That match is free on the free plan, but it uses some of the daily allowance.
 
 `runner/online_cli.gd` is the headless client the tests use. It plays one seat and prints
 JSON lines. Its options are listed at the top of the file.

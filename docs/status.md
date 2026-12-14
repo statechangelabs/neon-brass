@@ -38,8 +38,8 @@ Taken from the lane docs; each names its own proof command.
   Checked with synthetic audio and WAV files; no one has spoken into a real microphone with it yet.
 - Online matches (#74): Play Online in the menu, by match code or quick match, through a small Cloudflare match server
   (`web/online/`) and deterministic lockstep ([online.md](online.md)). Checked end to end with two headless games
-  through a local copy of the server, and through the real menus. The server is not deployed yet: the Cloudflare
-  token needs Workers Scripts: Edit. Two people on two real computers have not played each other yet.
+  through a local copy of the server and through the deployed one (`online.neonbrass.rakheja.xyz`), and through
+  the real menus. Two people on two real computers have not played each other yet.
 
 ## Unfinished or known wrong
 

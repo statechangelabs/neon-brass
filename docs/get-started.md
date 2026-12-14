@@ -153,11 +153,9 @@ model, a Remote API model or a bot profile. A model seat runs on its owner's com
 their key; only its orders cross the network. Online matches run at normal speed and cannot
 be paused, and leaving one forfeits it.
 
-The project's match server is not running yet. Until it is, one of you can run one from a
-clone of the repository (it needs Node 20 or later): `HOST=0.0.0.0 scripts/online_server.sh`.
-Then both of you type `ws://<that computer's address>:8799` in the Server field on the Play
-Online page. This works on one network; across the internet, that computer's port 8799 must
-be reachable. [online.md](online.md) explains how online play works, what is sent, and what
+The game uses the project's match server, `online.neonbrass.rakheja.xyz`, and the Play
+Online page says whether it answers. To run a server of your own, see
+[online.md](online.md). That page also explains how online play works, what is sent, and what
 happens when a connection drops.
 
 ## More
