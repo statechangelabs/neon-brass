@@ -73,11 +73,12 @@ How the page plays them (`main.js`):
 
 - The hero's clip starts as soon as the script runs and pauses when the hero is scrolled off
   screen. Measured on the #82 preview with Chrome throttled to 10 Mbit/s and 40 ms, with the
-  cache off, its first frame plays about 0.7 s after navigation.
-- A scene's clip starts downloading when its step comes within half a screen, and only after
-  the hero's clip has started, so the two do not share the first second's bandwidth. Only the
-  scene on screen plays; the others pause where they are, and every clip pauses when the match
-  is off screen.
+  cache off, its first frame plays 0.45 to 0.6 s after navigation on a desktop and 0.35 to
+  0.5 s at phone size. Only the hero's poster and the first scene's poster load with the page.
+- A scene's poster and clip start downloading when its step comes within three quarters of a
+  screen, and only after the hero's clip has started (or 2.5 s have passed), so nothing else
+  shares the first second's bandwidth. Only the scene on screen plays; the others pause where
+  they are, and every clip pauses when the match is off screen.
 - A clip stays transparent until it really plays, so its poster shows while it loads, and
   stays up when the browser refuses autoplay (an iPhone in Low Power Mode, for example).
 - Phones (up to 760 px wide) get 720x720 square cuts made around the action, for the squarish
