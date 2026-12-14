@@ -40,7 +40,7 @@ With `main.gd` wired up (UI lane, see "Interface for main.gd"), the spec §7 for
 | `--match=<config.json>` or `--match=default` | Run a match. The config follows spec §6. Relative paths resolve against `$NB_OUT_ROOT`, else the repo root. `default` = scripted vs scripted, hackers vs suits, seed 1234. |
 | `--verify-replay=<replay.json>` | Headless determinism check. `--replay=X` together with `--headless` does the same. |
 | `--seed=N --speed=F --time-mode=realtime\|fast\|fixed --max-ticks=N --fixed-latency=N` | config overrides (§7) |
-| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
+| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `profile:<name>` (a bot profile, [profiles.md](profiles.md)), `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
 | `--f0=hackers\|suits --f1=…` | factions |
 | `--trace=<path> --replay-out=<path> --match-id=<id> --map=<res://…>` | outputs and map |
 | `--ruleset=v1\|v2` | Ruleset override (docs/spec-v2.md §1). `v1` removes the key, since a v1 config carries none. See [Ruleset v2](#ruleset-v2). |
@@ -97,6 +97,8 @@ Human players are traced through `MatchRunner.submit_human(p, cmd)`. Each call w
 To check determinism for a whole batch, run `python3 harness/run_batch.py <batch> --verify`, or set `"verify_replays": true` in the batch. Every replay is re-run in parallel.
 
 ## Batches (`harness/run_batch.py`)
+
+To play bot profiles against each other by name, `harness/profiles.py match|league <name> ...` writes and runs a batch for you (round robin, both faction orders, a llama-server per local profile, paid seats only with `--allow-paid`); see [profiles.md](profiles.md).
 
 Batch file (JSON):
 ```json

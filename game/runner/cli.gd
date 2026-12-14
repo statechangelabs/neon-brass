@@ -11,11 +11,13 @@ extends RefCounted
 #        scripted[:easy|normal|hard] | human | dev_bot | dev_llm[:latency_ms]
 #        llm:<backend>:<model...>       e.g. llm:ollama:qwen2.5:7b-instruct
 #        remote_api:<model>
+#        profile:<name>                 a bot profile (game/ai/profiles/<name>.md, docs/profiles.md)
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
 
 const U := preload("res://runner/rutil.gd")
+const PROFILES_PATH := "res://ai/bot_profiles.gd"
 
 
 static func parse(args: PackedStringArray) -> Dictionary:
@@ -68,7 +70,20 @@ static func controller_from_shorthand(s: String) -> Dictionary:
 			return {"type": "llm", "backend": backend, "model": model}
 		"remote_api":
 			return {"type": "remote_api", "model": ":".join(parts.slice(1))}
+		"profile":
+			return profile_controller(":".join(parts.slice(1)))
 	return {"type": type}
+
+
+## The controller config of bot profile `name` (docs/profiles.md). An unknown or invalid profile gives
+## {"type": "invalid", "error": ...}, which RunnerFactory reports instead of starting the match.
+static func profile_controller(name: String) -> Dictionary:
+	if not ResourceLoader.exists(PROFILES_PATH):
+		return {"type": "invalid", "raw": "profile:" + name, "error": "bot profiles are not in this build"}
+	var r: Dictionary = load(PROFILES_PATH).find(name)
+	if not r.ok:
+		return {"type": "invalid", "raw": "profile:" + name, "error": str(r.error)}
+	return (r.profile.controller as Dictionary).duplicate(true)
 
 
 ## Returns {"config": Dictionary, "error": String}

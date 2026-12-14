@@ -52,7 +52,7 @@ Exit 0 means at least one valid command, 1 means the model answered with nothing
 
 ## Controller configs
 
-Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>`) or a full dict in the match config:
+Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>`, `profile:<name>`) or a full dict in the match config. A bot profile ([profiles.md](profiles.md)) is a file in `game/ai/profiles/` that names a model and a strategy prompt; it resolves to one of these dicts with the rules-only eval seat's settings:
 
 ```json
 {"type": "scripted", "level": "hard"}
