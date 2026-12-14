@@ -1,25 +1,36 @@
 extends SceneTree
-## DEV (#75): the Remote API seat in match setup, through the setup's own controls (docs/ai.md, Remote providers).
-##   1. the seat offers Anthropic, OpenAI, Google Gemini and OpenRouter; picking one sets its key env var, its suggested
-##      models and its default model, and the config names that provider
-##   2. a suggested model fills the model id; any typed id is kept ("Other model id"), also across a provider switch,
-##      and so is an env var name the player typed
-##   3. a pasted key reaches the config only as the env var NEON_BRASS_API_KEY_P<n>; a key that clearly belongs to
+## DEV (#75, #77): the Remote API seat in match setup, through the setup's own controls (docs/ai.md, Remote providers).
+##   1. the seat offers Anthropic, OpenAI, Google Gemini and OpenRouter; picking one sets its key env var and its model
+##      list, with the provider's default model preselected; the list shows readable names and the model id field is
+##      hidden; picking a model needs no typing
+##   2. once the seat has a key, the list is the provider's own (a mock of the four list-models endpoints): the request
+##      carries the key in its header only, the models that can play are listed, and any of them can be picked;
+##      OpenRouter's long list is grouped by vendor and searchable
+##   3. "Custom model id…" reveals the id field; a typed id goes into the config and survives a provider switch, and so
+##      does an env var name the player typed
+##   4. a list call that fails leaves the built-in list and says why
+##   5. a pasted key reaches the config only as the env var NEON_BRASS_API_KEY_P<n>; a key that clearly belongs to
 ##      another provider turns the key line amber and says so
-##   4. no key or no model id blocks START, with the reason in the warning line; a remote bot profile hides the pickers
-## The four provider key variables are cleared for this process first, so no real key's tail is ever shown or saved.
+##   6. no key or no model blocks START, with the reason in the warning line; a remote bot profile hides the pickers
+## The four provider key variables are cleared for this process first, so no real key's tail is ever shown or saved,
+## and no request leaves this machine.
 ## Prints {"remote_seat_check": "pass"|"fail", ...}; --out=<dir> saves screenshots (a rendered run only):
 ##   godot --path game --resolution 1600x900 -s res://ui/dev/remote_seat_check.gd -- --out=/abs/dir
 ##   godot --headless --path game -s res://ui/dev/remote_seat_check.gd          # the checks without screenshots
 
 const Providers = preload("res://ai/llm/providers.gd")
+const ModelList = preload("res://ai/llm/model_list.gd")
+const Mock = preload("res://ai/tests/mock_llm_server.gd")
+const Lists = preload("res://ai/tests/test_model_lists.gd")
 const FAKE := "nbfake-0123456789abcdef0123456789abcdef"
+const FAKE2 := "nbfake-ffffeeeeddddccccbbbbaaaa99998888"
 
 var out_dir := ""
 var checks := {}
 var notes := {}
 var _ms: MatchSetup
 var _started := 0
+var _mock
 
 
 func _initialize() -> void:
@@ -34,6 +45,16 @@ func _frames(n: int) -> void:
 		await process_frame
 
 
+## Wait until cond() holds (true) or ms pass (false).
+func _until(cond: Callable, ms: int) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while not cond.call():
+		if Time.get_ticks_msec() - t0 > ms:
+			return false
+		await process_frame
+	return true
+
+
 func _shot(name: String) -> void:
 	if out_dir == "" or DisplayServer.get_name() == "headless":
 		return
@@ -42,6 +63,13 @@ func _shot(name: String) -> void:
 	var path := out_dir.path_join(name + ".png")
 	root.get_texture().get_image().save_png(path)
 	notes["shot_" + name] = path
+
+
+## A screenshot with the slot's model list open.
+func _shot_list(s: Dictionary, name: String) -> void:
+	s.remote_pick.show_popup()
+	await _shot(name)
+	s.remote_pick.get_popup().hide()
 
 
 func _provider(s: Dictionary, pid: String) -> void:
@@ -55,6 +83,84 @@ func _type(le: LineEdit, text: String) -> void:
 	le.text_changed.emit(text)
 
 
+## The model ids the slot's picker lists, in order (no headers, no "Custom model id…").
+func _items(s: Dictionary) -> Array:
+	var out: Array = []
+	var p: OptionButton = s.remote_pick
+	for i in p.item_count:
+		var id: Variant = p.get_item_metadata(i)
+		if not p.is_item_separator(i) and typeof(id) == TYPE_STRING and str(id) != "":
+			out.append(str(id))
+	return out
+
+
+func _labels(s: Dictionary) -> Array:
+	var out: Array = []
+	var p: OptionButton = s.remote_pick
+	for i in p.item_count:
+		if not p.is_item_separator(i):
+			out.append(p.get_item_text(i))
+	return out
+
+
+func _headers(s: Dictionary) -> Array:
+	var out: Array = []
+	var p: OptionButton = s.remote_pick
+	for i in p.item_count:
+		if p.is_item_separator(i) and p.get_item_text(i) != "":
+			out.append(p.get_item_text(i))
+	return out
+
+
+## Pick a model the way a player does: click its entry (no typing).
+func _pick(s: Dictionary, id: String) -> bool:
+	var p: OptionButton = s.remote_pick
+	for i in p.item_count:
+		if not p.is_item_separator(i) and typeof(p.get_item_metadata(i)) == TYPE_STRING and str(p.get_item_metadata(i)) == id:
+			p.select(i)
+			p.item_selected.emit(i)
+			return true
+	return false
+
+
+func _selected_id(s: Dictionary) -> String:
+	var p: OptionButton = s.remote_pick
+	return str(p.get_item_metadata(p.selected)) if p.selected >= 0 else ""
+
+
+func _config(s: Dictionary) -> Dictionary:
+	return _ms.build_config().players[1].controller
+
+
+## The list match setup should show once a provider's mock list arrives: the fixture pages parsed and merged.
+static func _expected(pid: String) -> Array:
+	var pages: Array = []
+	match pid:
+		"anthropic":
+			pages = Lists.anthropic_pages()
+		"openai":
+			pages = [Lists.openai_list()]
+		"gemini":
+			pages = Lists.gemini_pages()
+		"openrouter":
+			pages = [Lists.openrouter_catalog()]
+	var found: Array = []
+	for pg in pages:
+		found.append_array(ModelList.parse(pid, pg).models)
+	return ModelList.merge(pid, found)
+
+
+func _serve_lists() -> void:
+	var ap := Lists.anthropic_pages()
+	var gp := Lists.gemini_pages()
+	_mock.routes["/v1/models?limit=1000"] = {"chunks": [JSON.stringify(ap[0])]}
+	_mock.routes["/v1/models?limit=1000&after_id=claude-opus-5"] = {"chunks": [JSON.stringify(ap[1])]}
+	_mock.routes["/v1/models"] = {"chunks": [JSON.stringify(Lists.openai_list())]}
+	_mock.routes["/v1beta/models?pageSize=1000"] = {"chunks": [JSON.stringify(gp[0])]}
+	_mock.routes["/v1beta/models?pageSize=1000&pageToken=page%2F2%3D%3D"] = {"chunks": [JSON.stringify(gp[1])]}
+	_mock.routes["/api/v1/models?supported_parameters=tools"] = {"chunks": [JSON.stringify(Lists.openrouter_catalog())]}
+
+
 func _run() -> void:
 	for env in Providers.key_envs():
 		OS.unset_environment(env)
@@ -63,8 +169,13 @@ func _run() -> void:
 	bg.color = Color(0.03, 0.03, 0.07)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(bg)
+	_mock = Mock.new()
+	checks["mock_listening"] = _mock.start()
+	_serve_lists()
 	_ms = MatchSetup.new()
 	_ms.profile_dirs = [AiBotProfiles.DIR]
+	_ms.list_base_override = {"anthropic": _mock.url(), "openai": _mock.url() + "/v1",
+		"gemini": _mock.url() + "/v1beta/openai", "openrouter": _mock.url() + "/api/v1"}
 	_ms.start.connect(func(_c): _started += 1)
 	root.add_child(_ms)
 	await _frames(2)
@@ -73,57 +184,128 @@ func _run() -> void:
 	s.ctrl.select(ci)
 	s.ctrl.item_selected.emit(ci)
 	await _frames(1)
-	# 1. the default seat: Anthropic, its first suggestion, its key variable (not set here: START is blocked)
-	checks["rows_shown"] = s.remote_box.visible and s.provider_row.visible and s.remote_pick_row.visible and s.remote_model_row.visible
+
+	# 1. the default seat: Anthropic's built-in list by name, its default picked, no id field, its key variable
+	checks["rows_shown"] = s.remote_box.visible and s.provider_row.visible and s.remote_pick_row.visible and s.model_info.visible
+	checks["id_field_hidden"] = not s.remote_model_row.visible and not s.model_find_row.visible
 	checks["four_providers"] = range(s.provider.item_count).map(func(i): return s.provider.get_item_text(i)) \
 		== ["Anthropic", "OpenAI", "Google Gemini", "OpenRouter"]
 	checks["default_anthropic"] = _ms.remote_provider(s) == "anthropic" and s.remote_model.text == "claude-sonnet-5-5" \
-		and s.key_env.text == "ANTHROPIC_API_KEY" and s.remote_pick.selected == 0
+		and _selected_id(s) == "claude-sonnet-5-5" and s.key_env.text == "ANTHROPIC_API_KEY"
+	notes["anthropic_builtin_labels"] = _labels(s)
+	checks["readable_names"] = _labels(s) == ["Claude Sonnet 5.5  ·  balanced", "Claude Haiku 5.5  ·  fastest, cheapest",
+		"Claude Opus 5.5  ·  strong", "Claude Fable 5.2  ·  strongest, priciest", MatchSetup.CUSTOM_MODEL_ITEM]
+	checks["info_builtin"] = s.model_info.text.begins_with("claude-sonnet-5-5") and s.model_info.text.contains("built-in list")
+	notes["info_builtin"] = s.model_info.text
 	checks["no_key_blocks_start"] = _ms._warn.text.contains("Remote API slot has no key")
 	_ms._start()
 	await _frames(1)
 	checks["start_blocked_without_key"] = _started == 0
 	await _shot("remote_seat_anthropic")
+	await _shot_list(s, "model_list_anthropic_builtin")
 	s.provider.show_popup()
 	await _shot("remote_seat_provider_menu")
 	s.provider.get_popup().hide()
-	# each provider: env var, suggestions, default model, config
+	# each provider, no key: its built-in list, its default preselected, a second model picked without typing
 	var per := {}
 	for pid in Providers.ORDER:
 		_provider(s, pid)
-		_type(s.key_value, FAKE)
-		var c: Dictionary = _ms.build_config().players[1].controller
+		await _frames(1)
 		var ids := Providers.model_ids(pid)
-		per[pid] = s.key_env.text == str(Providers.info(pid).api_key_env) and s.remote_model.text == ids[0] \
-			and s.remote_pick.item_count == ids.size() + 1 and s.remote_pick.selected == 0 \
-			and str(c.provider) == pid and str(c.model) == ids[0] and str(c.api_key_env) == "NEON_BRASS_API_KEY_P2" \
-			and not JSON.stringify(c).contains(FAKE) and OS.get_environment("NEON_BRASS_API_KEY_P2") == FAKE
-		notes["config_" + pid] = c
-		if pid == "gemini":
-			await _shot("remote_seat_gemini")
-		_type(s.key_value, "")
-	checks["each_provider"] = per.values().all(func(v): return v)
-	notes["each_provider"] = per
-	# 2. suggestions and typed ids
+		var ok: bool = s.key_env.text == str(Providers.info(pid).api_key_env) and _items(s) == ids \
+			and s.remote_model.text == ids[0] and _selected_id(s) == ids[0] and not s.remote_model_row.visible \
+			and str(_config(s).provider) == pid and str(_config(s).model) == ids[0]
+		ok = ok and _pick(s, ids[1]) and s.remote_model.text == ids[1] and str(_config(s).model) == ids[1] and not s.remote_model_row.visible
+		per[pid] = ok
+	checks["each_provider_builtin"] = per.values().all(func(v): return v)
+	notes["each_provider_builtin"] = per
+
+	# 2. with a key: the provider's own list
+	var mock_seen := {}
+	for pid in Providers.ORDER:
+		_provider(s, pid)
+		_type(s.key_value, FAKE)
+		var n0: int = _mock.requests.size()
+		var got: bool = await _until(func(): return str(_ms._slot_list(s).status) in ["ok", "failed"], 8000)
+		await _frames(1)
+		var want := _expected(pid)
+		var reqs: Array = _mock.requests.slice(n0)
+		var hdr: String = {"anthropic": "x-api-key: " + FAKE, "gemini": "x-goog-api-key: " + FAKE}.get(pid, "Authorization: Bearer " + FAKE)
+		mock_seen[pid] = not reqs.is_empty() and reqs.all(func(r): return str(r.headers).contains(hdr) and not str(r.path).contains(FAKE))
+		var ok: bool = got and str(_ms._slot_list(s).status) == "ok" and _items(s) == want.map(func(e): return str(e.id)) \
+			and s.remote_model.text == ModelList.default_in(pid, want) and _selected_id(s) == s.remote_model.text \
+			and s.model_info.text.contains("%d models from %s's list" % [want.size(), Providers.label(pid)]) \
+			and not s.model_info.text.contains(FAKE)
+		notes["fetched_" + pid] = {"status": _ms._slot_list(s).status, "count": _items(s).size(), "headers": _headers(s), "info": s.model_info.text}
+		checks["fetched_" + pid] = ok
+		if pid == "anthropic":
+			await _shot("remote_seat_list_loaded")
+		if pid != "openrouter":
+			await _shot_list(s, "model_list_" + pid)
+	checks["key_only_in_headers"] = mock_seen.values().all(func(v): return v) and mock_seen.size() == 4
+	notes["key_only_in_headers"] = mock_seen
+	# a model only the provider's own list has, picked without typing; the key reaches the config only by name
+	_provider(s, "openai")
+	await _until(func(): return str(_ms._slot_list(s).status) == "ok", 3000)
+	var c: Dictionary = {}
+	checks["pick_fetched_model"] = _pick(s, "gpt-6.2-astra") and str(_config(s).model) == "gpt-6.2-astra"
+	c = _config(s)
+	checks["pasted_key_by_name"] = str(c.provider) == "openai" and str(c.api_key_env) == "NEON_BRASS_API_KEY_P2" \
+		and not JSON.stringify(c).contains(FAKE) and OS.get_environment("NEON_BRASS_API_KEY_P2") == FAKE
+	notes["config_openai"] = c
+	# OpenRouter: grouped by vendor, searchable
 	_provider(s, "openrouter")
-	s.remote_pick.select(3)
-	s.remote_pick.item_selected.emit(3)
-	checks["pick_fills_model_id"] = s.remote_model.text == Providers.model_ids("openrouter")[3]
-	s.remote_pick.show_popup()
-	await _shot("remote_seat_openrouter_models")
-	s.remote_pick.get_popup().hide()
+	await _until(func(): return str(_ms._slot_list(s).status) == "ok", 3000)
+	await _frames(1)
+	checks["openrouter_grouped"] = _headers(s).slice(0, 4) == ["Suggested", "Anthropic", "OpenAI", "Google"] \
+		and _headers(s).has("Qwen") and _headers(s).has("MoonshotAI")
+	checks["openrouter_find_shown"] = s.model_find_row.visible and _items(s).size() > MatchSetup.FIND_MIN
+	await _shot_list(s, "model_list_openrouter")
+	_type(s.model_find, "kimi")
+	await _frames(1)
+	var found := _items(s)
+	notes["openrouter_search_kimi"] = found
+	checks["openrouter_search"] = found == ["anthropic/claude-sonnet-5.5", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3"] \
+		and _selected_id(s) == "anthropic/claude-sonnet-5.5"   # the current pick stays listed; a search does not change it
+	await _shot_list(s, "model_list_openrouter_search")
+	checks["pick_after_search"] = _pick(s, "moonshotai/kimi-k3.1-pro") and str(_config(s).model) == "moonshotai/kimi-k3.1-pro"
+	_type(s.model_find, "")
+
+	# 3. "Custom model id…": the id field, a typed id, kept across a provider switch with a typed env var name
+	var last: int = s.remote_pick.item_count - 1
+	checks["custom_is_last"] = s.remote_pick.get_item_text(last) == MatchSetup.CUSTOM_MODEL_ITEM
+	s.remote_pick.select(last)
+	s.remote_pick.item_selected.emit(last)
+	await _frames(1)
+	checks["custom_reveals_field"] = s.remote_model_row.visible and s.remote_model.text == "moonshotai/kimi-k3.1-pro"
 	_type(s.remote_model, "qwen/qwen3.8-flash")
-	checks["typed_id_is_other"] = s.remote_pick.selected == s.remote_pick.item_count - 1
+	await _frames(1)
+	checks["typed_id_is_custom"] = s.remote_pick.selected == s.remote_pick.item_count - 1 and s.remote_model_row.visible \
+		and str(_config(s).model) == "qwen/qwen3.8-flash"
+	await _shot("remote_seat_custom_id")
 	_type(s.key_env, "MY_ROUTER_KEY")
 	_provider(s, "gemini")
-	checks["typed_id_and_env_survive_switch"] = s.remote_model.text == "qwen/qwen3.8-flash" and s.key_env.text == "MY_ROUTER_KEY"
-	var cq: Dictionary = _ms.build_config().players[1].controller
-	checks["typed_id_in_config"] = str(cq.provider) == "gemini" and str(cq.model) == "qwen/qwen3.8-flash" and str(cq.api_key_env) == "MY_ROUTER_KEY"
-	# 3. a key that belongs to another provider
+	checks["typed_id_and_env_survive_switch"] = s.remote_model.text == "qwen/qwen3.8-flash" and s.key_env.text == "MY_ROUTER_KEY" \
+		and s.remote_model_row.visible
+	var cq := _config(s)
+	checks["typed_id_in_config"] = str(cq.provider) == "gemini" and str(cq.model) == "qwen/qwen3.8-flash"
+	await _until(func(): return str(_ms._slot_list(s).status) == "ok", 3000)
+	checks["pick_ends_custom"] = _pick(s, "gemini-4-neon") and not s.remote_model_row.visible and str(_config(s).model) == "gemini-4-neon"
+
+	# 4. a list call that fails: the built-in list, and why
 	_type(s.key_env, "")
+	_mock.routes["/v1/models"] = {"status": 401, "chunks": [JSON.stringify({"error": {"message": "Incorrect API key provided: %s." % FAKE2,
+		"type": "invalid_request_error", "param": null, "code": "invalid_api_key"}})]}
+	_type(s.key_value, FAKE2)
 	_provider(s, "openai")
-	checks["env_follows_provider_again"] = s.key_env.text == "OPENAI_API_KEY"
-	_type(s.remote_model, "gpt-6.2-sol")
+	var failed: bool = await _until(func(): return str(_ms._slot_list(s).status) == "failed", 8000)
+	await _frames(1)
+	notes["failed_info"] = s.model_info.text
+	checks["failure_falls_back"] = failed and _items(s) == Providers.model_ids("openai") and s.remote_model.text == "gpt-6.2-sol" \
+		and s.model_info.text.contains("couldn't load OpenAI's list (key rejected): built-in list") and not s.model_info.text.contains(FAKE2)
+	await _shot("remote_seat_list_failed")
+
+	# 5. a key that belongs to another provider
 	_type(s.key_value, "sk-ant-api03-" + FAKE)
 	await _frames(1)
 	var line: String = s.key_status.text
@@ -131,14 +313,19 @@ func _run() -> void:
 	checks["key_mismatch_named"] = line.contains("looks like a key for Anthropic, but the provider is OpenAI") \
 		and not line.contains(FAKE)
 	await _shot("remote_seat_key_mismatch")
-	# 4. no model id blocks START; a remote profile hides the provider and model pickers
+
+	# 6. no model blocks START; a remote profile hides the provider and model pickers
 	_type(s.key_value, FAKE)
+	await _until(func(): return str(_ms._slot_list(s).status) == "ok", 3000)
+	last = s.remote_pick.item_count - 1
+	s.remote_pick.select(last)
+	s.remote_pick.item_selected.emit(last)
 	_type(s.remote_model, "")
-	checks["no_model_warns"] = _ms._warn.text.contains("no model id")
+	checks["no_model_warns"] = _ms._warn.text.contains("has no model")
 	_ms._start()
 	await _frames(1)
 	checks["start_blocked_without_model"] = _started == 0
-	_type(s.remote_model, "gpt-6-luna")
+	checks["start_after_pick"] = _pick(s, "gpt-6-luna") and not s.remote_model_row.visible
 	_ms._start()
 	await _frames(1)
 	checks["start_with_key_and_model"] = _started == 1
@@ -152,11 +339,16 @@ func _run() -> void:
 	s.profile.select(pi)
 	s.profile.item_selected.emit(pi)
 	checks["profile_hides_pickers"] = pi >= 0 and s.remote_box.visible and not s.provider_row.visible \
-		and not s.remote_pick_row.visible and _ms.remote_provider(s) == "anthropic"
+		and not s.remote_pick_row.visible and not s.remote_model_row.visible and not s.model_find_row.visible \
+		and not s.model_info.visible and _ms.remote_provider(s) == "anthropic"
 	_ms.queue_free()
+	_mock.stop()
 	OS.unset_environment("NEON_BRASS_API_KEY_P2")
 	var ok := true
 	for k in checks:
 		ok = ok and bool(checks[k])
+	var out := JSON.stringify({"remote_seat_check": "pass" if ok else "fail", "checks": checks, "notes": notes})
+	checks["no_key_in_output"] = not out.contains(FAKE) and not out.contains(FAKE2)
+	ok = ok and bool(checks.no_key_in_output)
 	print(JSON.stringify({"remote_seat_check": "pass" if ok else "fail", "checks": checks, "notes": notes}))
 	quit(0 if ok else 1)

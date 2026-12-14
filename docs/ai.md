@@ -92,17 +92,45 @@ API keys are read only from the environment variable named by `api_key_env`, nev
 ### Remote providers
 
 A Remote API seat (match setup, a bot profile, `--p0=llm:remote:<provider>:<model>`) plays on one of four providers.
-`game/ai/llm/providers.gd` is the one table behind all of them: key variable, endpoint, client, suggested models.
+`game/ai/llm/providers.gd` is the one table behind all of them: key variable, endpoint, client, built-in model list.
 
-| Provider | Key env var | Client and endpoint | Suggested models (the first is the default) |
-|---|---|---|---|
-| `anthropic` | `ANTHROPIC_API_KEY` | Messages API, `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
-| `openai` | `OPENAI_API_KEY` | Responses API, `https://api.openai.com/v1/responses` | `gpt-6.2-sol`, `gpt-6-luna`, `gpt-6.3-astra` |
-| `gemini` | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions, `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-4-carbon` |
-| `openrouter` | `OPENROUTER_API_KEY` | Chat Completions, `https://openrouter.ai/api/v1/chat/completions` | `anthropic/claude-sonnet-5.5`, `openai/gpt-6.2-sol`, `google/gemini-4-hydrogen`, `deepseek/deepseek-v4.1-flash` |
+| Provider | Key env var | Client and endpoint |
+|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | Messages API, `https://api.anthropic.com/v1/messages` |
+| `openai` | `OPENAI_API_KEY` | Responses API, `https://api.openai.com/v1/responses` |
+| `gemini` | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions, `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` |
+| `openrouter` | `OPENROUTER_API_KEY` | Chat Completions, `https://openrouter.ai/api/v1/chat/completions` |
 
-Any other model id the provider serves can be typed in; the suggestions are only a starting point. The ids were
-checked against each provider's own model list on 2026-12-13.
+**Built-in model lists** (#77), checked against each provider's docs on **2026-12-14** (`Providers.CHECKED`): the
+current chat models that take tool calls, by the name the provider gives them. The first one is the default, which
+match setup preselects.
+
+| Provider | Built-in list (default first) | Checked against |
+|---|---|---|
+| Anthropic | Claude Sonnet 5.5 `claude-sonnet-5-5` (balanced), Claude Haiku 5.5 `claude-haiku-5-5`, Claude Opus 5.5 `claude-opus-5-5`, Claude Fable 5.2 `claude-fable-5-2` | the models overview ("all current models support ... tool use") and the deprecations page |
+| OpenAI | GPT-6.2 Sol `gpt-6.2-sol` (balanced), GPT-6 Luna `gpt-6-luna`, GPT-6.1 Terra `gpt-6.1-terra`, GPT-6.3 Astra `gpt-6.3-astra` | the models page and each model's page (function calling on the Responses API) |
+| Google Gemini | Gemini 4 Hydrogen `gemini-4-hydrogen` (balanced), Gemini 3.5 Flash-Lite `gemini-3.5-flash-lite`, Gemini 3.8 Flash `gemini-3.8-flash`, Gemini 4 Neon `gemini-4-neon`, Gemini 4 Carbon `gemini-4-carbon` | the models page and each model's card ("Function calling: supported"), the deprecations page |
+| OpenRouter | Claude Sonnet 5.5 `anthropic/claude-sonnet-5.5` (balanced, the model the Sonnet data was played with), Claude Haiku 5.5, GPT-6.2 Sol, GPT-6 Luna, Gemini 4 Hydrogen, Gemini 3.8 Flash, DeepSeek V4.1 Flash, Grok 4.7, Kimi K3.1 Pro, Qwen4 Max, GLM 5.4, Mistral Large 4 | `/api/v1/models?supported_parameters=tools` |
+
+**The provider's own list.** Once a seat has a key (pasted, or found in its env var), match setup asks the provider
+which models that key can use (`game/ai/llm/model_list.gd`) and keeps the ones that can play:
+
+| Provider | List call | Kept |
+|---|---|---|
+| Anthropic | `GET /v1/models?limit=1000` (`after_id` pages), `x-api-key` + `anthropic-version` | `lifecycle` active; not Mythos (limited availability) |
+| OpenAI | `GET /v1/models`, bearer key | `gpt-<n>…` and `o<n>…` chat models with no `shutdown_date`; no image, audio, realtime, TTS, transcription, search, Codex, embedding, moderation or video models; a dated snapshot only when its alias is not listed. The reply has no names, so unknown ids get one from the id (`gpt-6.2-astra` → GPT-6.2 Astra) |
+| Google Gemini | `GET /v1beta/models?pageSize=1000` (`pageToken` pages), `x-goog-api-key` | `gemini-…` models with `generateContent`; no image, TTS, live, embedding, robotics or other non-chat models |
+| OpenRouter | `GET /api/v1/models?supported_parameters=tools`, bearer key | `tools` in `supported_parameters`, serves `/api/v1/chat/completions`, text in and out, no `expiration_date`, no `:batch` variant |
+
+The list shows the built-in models it found first (under "Suggested", with their notes), then the rest newest first
+("More models"; on OpenRouter, one group per vendor: Anthropic, OpenAI and Google, then A–Z). A list longer than 20
+models gets a Find field that filters by name, vendor or id (OpenRouter's has a few hundred). If the call fails (a
+rejected key, no connection, a reply that is not a model list) or keeps nothing, the seat shows the built-in list and
+the line under the picker says why. The key goes only into the request's header, never into a URL, a log, a trace or a
+file; the result is cached for the screen under the provider and a hash of the key.
+
+**Any other model id.** "Custom model id…" at the bottom of the list shows the Model id field, for an id the list does
+not have. Bot profiles (`remote:<provider>:<model>`) and the CLI shorthands take any id, as before.
 
 Which client, and why:
 - **Anthropic: native.** The Messages API client (`anthropic_client.gd`) was already in place: adaptive thinking with
@@ -131,16 +159,22 @@ unknown model (404, or OpenRouter's 400 "not a valid model ID"), a rate limit (4
 529). A seat whose key variable is empty sends no request and reports `missing_api_key`.
 
 All four are tested only against mock servers: `test_llm_clients.gd` checks each provider's request shape, tool calls
-and errors, and `harness/tests/test_remote_providers.py` plays two whole headless matches, one seat per provider.
-No real key was used, so the first real match on each provider is still to be played.
+and errors, `test_model_lists.gd` each provider's list-models call (path, key header, paging, what is kept, the
+merged order, the failures), and `harness/tests/test_remote_providers.py` plays two whole headless matches, one seat
+per provider. No real key was used, so the first real match and the first real model list on each provider are still
+to come.
 
-Screens (`docs/screens/remote_providers/`): the provider menu, OpenRouter's suggested models, a Gemini seat with a
-pasted key, an Anthropic key pasted under OpenAI, and a spectated match where the Gemini seat plays through a mock
-while the OpenRouter seat's key is rejected (`remote_seats_in_match.jpg`).
+Screens: `docs/screens/remote_providers/` (#75) has the provider menu, a Gemini seat with a pasted key, an Anthropic
+key pasted under OpenAI, and a spectated match where the Gemini seat plays through a mock while the OpenRouter seat's
+key is rejected (`remote_seats_in_match.jpg`). `docs/screens/model_picker/` (#77) has each provider's model list
+(`model_list_<provider>.png`, from a mock of its list call; `model_list_anthropic_builtin.png` before a key),
+OpenRouter's list searched for "kimi", a custom model id, the seat after Anthropic's list loaded, and the line a
+failed list call leaves.
 
-In Match Setup, a Remote API slot takes either a pasted key or an env var name. A pasted key is put into a process-local env var (`NEON_BRASS_API_KEY_P<n>`), and only that name goes into the config, trace and replay. The slot says where its key comes from, and START is blocked while no key is found. Apps launched from Finder or the dock do not see shell exports, so the env var route needs the game started from a shell. Its provider menu sets the key variable and lists that provider's models; a model id the player types is kept, and a
-pasted key that clearly belongs to another provider (an `sk-ant-` key under OpenAI, say) turns the key line amber.
-`ui/dev/remote_seat_check.gd` drives all of this through the real controls. When a call fails (no key, 401, 402, 404,
+In Match Setup, a Remote API slot takes either a pasted key or an env var name. A pasted key is put into a process-local env var (`NEON_BRASS_API_KEY_P<n>`), and only that name goes into the config, trace and replay. The slot says where its key comes from, and START is blocked while no key is found. Apps launched from Finder or the dock do not see shell exports, so the env var route needs the game started from a shell. Its provider menu sets the key variable and the model list, with the provider's default model picked; a model id the
+player types under "Custom model id…" is kept, and a pasted key that clearly belongs to another provider (an `sk-ant-`
+key under OpenAI, say) turns the key line amber. `ui/dev/remote_seat_check.gd` drives all of this through the real
+controls, with a mock of the four list-models endpoints. When a call fails (no key, 401, 402, 404,
 429, refusal), the thinking panel shows the reason in red and the controller backs off with a `wait`: 200 ticks for config or auth errors, 60 for transient ones. The error is also kept in the trace as `raw.error`.
 
 **Local GGUF files (no download).** Any `*.gguf` file, or a symlink to one, in `user://models/local/` (on macOS `~/Library/Application Support/Godot/app_userdata/Neon Brass/models/local/`) shows up in the picker as "<file> · llama-server (local file)". START launches llama-server with it, so models already on disk elsewhere work without copying. Example: `ln -s /path/to/gemma-4-E2B_q4_0-it.gguf ".../Neon Brass/models/local/"`. Gemma 4 E2B (q4_0) checked this way: native tools via `--jinja`, 1.6–4.2 s per lite decision, 4 valid commands per call.
@@ -576,7 +610,7 @@ I checked both download paths end to end (#11):
 ## Stubbed or untested
 
 - The fine-tune catalog entries are placeholders.
-- The remote API clients (Anthropic, OpenAI, Gemini, OpenRouter) are tested only against mock servers, because no real key was available.
+- The remote API clients (Anthropic, OpenAI, Gemini, OpenRouter) and match setup's list-models calls (#77) are tested only against mock servers, because no real key was available.
 - MLX was not installed, so it is covered by the OpenAI-compatible mock and has not been tested live.
 - The Anthropic client does not stream; its thinking arrives with the final response.
 - Thinking-token counts from Ollama are estimates (chars/4), flagged with `reasoning_estimated`.

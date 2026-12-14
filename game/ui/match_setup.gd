@@ -12,8 +12,17 @@ extends Control
 signal start(config: Dictionary)
 signal back
 
-## Remote API providers (#75): Anthropic, OpenAI, Google Gemini, OpenRouter, with their key env vars and suggested models.
+## Remote API providers (#75): Anthropic, OpenAI, Google Gemini, OpenRouter, with their key env vars and built-in model
+## lists. Model picker (#77): each provider's list of models that can play, by name; once the seat has a key, the
+## provider's own list (ai/llm/model_list.gd), with the built-in list as the fallback. "Custom model id…" at the
+## bottom reveals the free-text field.
 const _Providers = preload("res://ai/llm/providers.gd")
+const _ModelList = preload("res://ai/llm/model_list.gd")
+const CUSTOM_MODEL_ITEM := "Custom model id…"
+## A model list longer than this gets a search field above it (OpenRouter's has hundreds).
+const FIND_MIN := 20
+## Seconds a key must stay unchanged before its provider's list is fetched (so typing a key fetches once).
+const LIST_DELAY := 0.4
 
 const CONTROLLERS := [
 	["Human", {"type": "human"}],
@@ -32,6 +41,13 @@ const ORDER_MODES := [
 	["Coached: plan + live orders", "coached", "Your strategy plus live orders from the thinking panel during the match (unrated). Your view is locked to this side's fog."],
 ]
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
+## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
+## {status: loading|ok|failed, models, error}.
+var _lists := {}
+## Test hook (ui/dev/remote_seat_check.gd): provider -> base URL of a mock API for the list-models call.
+var list_base_override := {}
+## False once this screen leaves the tree: list-models calls still running abort and report nowhere.
+var _alive := {"on": true}
 var _catalog: Array = []
 var _seed: SpinBox
 var _map: OptionButton
@@ -196,6 +212,7 @@ func _ready() -> void:
 		_detect_backends()
 
 func _exit_tree() -> void:
+	_alive.on = false
 	for dl in _downloads.values():
 		dl.cancel()
 
@@ -350,6 +367,14 @@ func _slot_card(i: int) -> Control:
 	prov_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r0.add_child(prov_btn)
 	rb.add_child(r0)
+	var rf := HBoxContainer.new()
+	rf.add_child(_lbl("Find"))
+	var find := LineEdit.new()
+	find.placeholder_text = "search models: name, vendor or id"
+	find.clear_button_enabled = true
+	find.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rf.add_child(find)
+	rb.add_child(rf)
 	var rp := HBoxContainer.new()
 	rp.add_child(_lbl("Model"))
 	var pick := OptionButton.new()
@@ -359,6 +384,9 @@ func _slot_card(i: int) -> Control:
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rp.add_child(pick)
 	rb.add_child(rp)
+	var mi := UiTheme.label("", 11, Art.TEXT_DIM)
+	mi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rb.add_child(mi)
 	var r1 := HBoxContainer.new()
 	r1.add_child(_lbl("Model id"))
 	var rm := LineEdit.new()
@@ -391,6 +419,11 @@ func _slot_card(i: int) -> Control:
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
+		"model_find": find, "model_find_row": rf, "model_info": mi,
+		# model_typed: the id came from the custom field, not a list; custom_open: "Custom model id…" was picked.
+		# list_models: what the picker lists (built-in or fetched); list_shown / list_wait: which list it shows / awaits.
+		"model_typed": false, "custom_open": false, "list_models": _Providers.models(_Providers.ORDER[0]),
+		"list_shown": "", "list_wait": "",
 		"profile_box": pb, "profile": prof, "profile_note": pn}
 	_fill_remote_models(slot)
 	v.add_child(_orders_section(slot))
@@ -407,16 +440,13 @@ func _slot_card(i: int) -> Control:
 	kv.text_changed.connect(func(_t): _refresh())
 	ke.text_changed.connect(func(_t): _refresh())
 	prov_btn.item_selected.connect(func(_i): set_remote_provider(slot, remote_provider(slot)))
-	pick.item_selected.connect(func(i: int) -> void:
-		var ids := _Providers.model_ids(remote_provider(slot))
-		if i < ids.size():
-			rm.text = str(ids[i])
-		else:
-			rm.grab_focus()   # "Other model id": type it in the field below
-		_refresh())
+	pick.item_selected.connect(func(i: int) -> void: pick_remote_model(slot, i))
 	rm.text_changed.connect(func(_t: String) -> void:
+		slot.model_typed = true
 		_sync_remote_pick(slot)
 		_refresh())
+	find.text_changed.connect(func(_t: String) -> void: _fill_remote_models(slot))
+	find.text_submitted.connect(func(_t: String) -> void: pick.show_popup())
 	_slots.append(slot)
 	return pc
 
@@ -621,9 +651,10 @@ func _apply_profile(s: Dictionary) -> void:
 	var pid := _Providers.resolve(p.controller)
 	if pid != "":
 		s.provider.select(_Providers.ORDER.find(pid))
-		_fill_remote_models(s)
 	s.remote_model.text = str(p.controller.model)
+	s.model_typed = not (str(p.controller.model) in _Providers.model_ids(pid))
 	s.key_env.text = str(p.controller.get("api_key_env", ""))
+	s.list_shown = ""
 
 ## What the profile slot shows under its picker: description, model, mode, and the exact prompt the model gets.
 func _profile_note(p: Dictionary) -> String:
@@ -671,9 +702,13 @@ func _refresh() -> void:
 		s.model_box.visible = t == "llm" and not prof
 		s.model_hint.visible = t == "llm" and not prof
 		s.remote_box.visible = t == "remote_api"
-		s.remote_model_row.visible = not prof
+		if t == "remote_api" and not prof:
+			_update_remote_list(s)
 		s.provider_row.visible = not prof
 		s.remote_pick_row.visible = not prof
+		s.model_info.visible = not prof
+		s.model_find_row.visible = not prof and (s.list_models as Array).size() > FIND_MIN
+		s.remote_model_row.visible = not prof and _custom_shown(s)
 		s.get_row.visible = t == "llm" and idx >= 0 and idx < _catalog.size()
 		s.note.text = ""
 		if t == "llm" and idx >= 0 and idx < _catalog.size():
@@ -708,7 +743,7 @@ func _refresh() -> void:
 			break
 	for s in _slots:
 		if slot_type(s) == "remote_api" and not is_profile_slot(s) and s.remote_model.text.strip_edges() == "":
-			w.append("A Remote API slot has no model id: pick one or type one. START is blocked until then.")
+			w.append("A Remote API slot has no model: pick one from its list (or type an id under Custom model id). START is blocked until then.")
 			break
 	if _slots.any(func(s): return is_profile_slot(s)):
 		if _profiles.is_empty():
@@ -765,8 +800,9 @@ func _slot_provider(s: Dictionary) -> String:
 		return _Providers.resolve(p.controller) if not p.is_empty() else ""
 	return remote_provider(s)
 
-## Switch a Remote API slot to provider `pid`: its suggested models, and its usual key env var and default model unless
-## the player typed their own (another provider's env var or suggested model counts as not typed).
+## Switch a Remote API slot to provider `pid`: its model list, and its usual key env var and default model unless the
+## player typed their own (an env var name, or a model id under "Custom model id…"; another provider's built-in model
+## counts as not typed).
 func set_remote_provider(s: Dictionary, pid: String) -> void:
 	var i := _Providers.ORDER.find(pid)
 	if i < 0:
@@ -777,30 +813,188 @@ func set_remote_provider(s: Dictionary, pid: String) -> void:
 	if env == "" or env in _Providers.key_envs():
 		s.key_env.text = str(_Providers.info(pid).api_key_env)
 	var m := str(s.remote_model.text).strip_edges()
-	var suggested := false
+	var builtin := false
 	for p in _Providers.ORDER:
 		if m in _Providers.model_ids(p):
-			suggested = true
-	if m == "" or suggested:
-		s.remote_model.text = _Providers.default_model(pid)
-	_fill_remote_models(s)
+			builtin = true
+	# A list that failed to load is tried again when its provider is picked again.
+	for sig in _lists.keys():
+		if str(_lists[sig].status) == "failed":
+			_lists.erase(sig)
+	var l := _slot_list(s)
+	s.list_models = l.models
+	if m == "" or builtin or not s.model_typed:
+		s.remote_model.text = _ModelList.default_in(pid, l.models)
+		s.model_typed = false
+		s.custom_open = false
+	s.model_find.text = ""
+	s.list_shown = ""
 	_refresh()
 
-## The slot's model picker: the provider's suggested models, then "Other model id…".
-func _fill_remote_models(s: Dictionary) -> void:
-	var pid := remote_provider(s)
+## The player picked item `i` of a Remote API slot's model list: a model (its id becomes the slot's model), or
+## "Custom model id…" (shows the id field, keeping the current id to edit).
+func pick_remote_model(s: Dictionary, i: int) -> void:
 	var pick: OptionButton = s.remote_pick
+	var id: Variant = pick.get_item_metadata(i) if i >= 0 and i < pick.item_count else null
+	if typeof(id) != TYPE_STRING:
+		return
+	if str(id) == "":
+		s.custom_open = true
+		s.remote_model_row.visible = true
+		s.remote_model.grab_focus.call_deferred()
+	else:
+		s.custom_open = false
+		s.model_typed = false
+		s.remote_model.text = str(id)
+	_refresh()
+
+## Whether the slot shows its model id field: "Custom model id…" picked, or a model id its list does not have.
+func _custom_shown(s: Dictionary) -> bool:
+	return bool(s.custom_open) or not _list_has(s.list_models, str(s.remote_model.text).strip_edges())
+
+static func _list_has(models: Array, id: String) -> bool:
+	return id != "" and models.any(func(e): return str(e.id) == id)
+
+## What a Remote API slot's picker lists now: {models, status, error}. status: builtin (no key), waiting / loading
+## (its provider's list is on its way), ok (fetched), failed (the built-in list, and why).
+func _slot_list(s: Dictionary) -> Dictionary:
+	var pid := remote_provider(s)
+	var key := str(remote_key(s).key)
+	var builtin := {"models": _Providers.models(pid), "status": "builtin", "error": ""}
+	if key == "" or web_build():
+		return builtin
+	var e: Dictionary = _lists.get(_list_sig(pid, key), {})
+	if e.is_empty():
+		builtin.status = "waiting"
+	elif str(e.status) == "ok":
+		return {"models": e.models, "status": "ok", "error": ""}
+	else:
+		builtin.status = str(e.status)
+		builtin.error = str(e.get("error", ""))
+	return builtin
+
+## A fetched list's cache key: provider, the key's hash (never the key) and the endpoint.
+func _list_sig(pid: String, key: String) -> String:
+	return "%s|%d|%s" % [pid, key.hash(), str(list_base_override.get(pid, ""))]
+
+## Keep a Remote API slot's picker in step with its provider and key: fetch the provider's list once a key is there,
+## show it when it arrives (the built-in list until then, or if it fails), and say where the list came from.
+func _update_remote_list(s: Dictionary) -> void:
+	var pid := remote_provider(s)
+	var key := str(remote_key(s).key)
+	var sig := _list_sig(pid, key) if key != "" else "%s|builtin" % pid
+	if key != "" and not web_build() and not _lists.has(sig) and str(s.list_wait) != sig and is_inside_tree():
+		s.list_wait = sig
+		get_tree().create_timer(LIST_DELAY).timeout.connect(_fetch_list.bind(s, sig, pid, key))
+	var l := _slot_list(s)
+	var shown := "%s|%s" % [sig, l.status]
+	if shown != str(s.list_shown):
+		s.list_shown = shown
+		s.list_models = l.models
+		var cur := str(s.remote_model.text).strip_edges()
+		if not s.model_typed and not _list_has(l.models, cur):
+			# The model was picked from a list that no longer has it: the provider's default in this list.
+			s.remote_model.text = _ModelList.default_in(pid, l.models)
+			s.custom_open = false
+		_fill_remote_models(s)
+	s.model_info.text = _list_note(s, l)
+
+## LIST_DELAY after the key or provider changed, if they are still the same: the provider's list-models call
+## (ai/llm/model_list.gd). The key is only passed to it; the result is kept under the key's hash.
+func _fetch_list(s: Dictionary, sig: String, pid: String, key: String) -> void:
+	if not is_inside_tree() or str(s.list_wait) != sig or _lists.has(sig):
+		return
+	_lists[sig] = {"status": "loading", "models": [], "error": ""}
+	_refresh()
+	_fetch_job(pid, key, str(list_base_override.get(pid, "")), _alive, _list_done.bind(sig))
+
+func _list_done(r: Dictionary, sig: String) -> void:
+	if not is_inside_tree():
+		return
+	_lists[sig] = {"status": "ok" if r.ok else "failed", "models": r.models, "error": str(r.error)}
+	_refresh()
+
+## The call runs in a static coroutine, not in one of this screen's: leaving the screen mid-call (Back frees it) turns
+## alive.on false, which aborts the request, and nothing is left to resume on a freed screen.
+static func _fetch_job(pid: String, key: String, base: String, alive: Dictionary, done: Callable) -> void:
+	var r: Dictionary = await _ModelList.fetch(pid, key, base, func(): return not bool(alive.on))
+	if bool(alive.on) and done.is_valid():
+		done.call(r)
+
+## The dim line under the picker: the model id, and where the list came from.
+func _list_note(s: Dictionary, l: Dictionary) -> String:
+	var pid := remote_provider(s)
+	var who := _Providers.label(pid)
+	var cur := str(s.remote_model.text).strip_edges()
+	var src := ""
+	match str(l.status):
+		"builtin":
+			src = "built-in list (checked %s); with a key it loads %s's own list" % [_Providers.CHECKED, who]
+		"waiting", "loading":
+			src = "loading %s's model list…" % who
+		"ok":
+			src = "%d models from %s's list%s" % [(l.models as Array).size(), who, " (models that take tools)" if pid == "openrouter" else ""]
+		"failed":
+			src = "couldn't load %s's list (%s): built-in list" % [who, _ModelList.describe_error(str(l.error))]
+	return ("%s  ·  %s" % [cur, src]) if cur != "" else src
+
+## The slot's model picker: its list (filtered by the Find field), grouped under headers when it has more than one
+## group (Suggested, then More models, or OpenRouter's vendors), then "Custom model id…". The current model always
+## stays in the list, so a search never changes the pick.
+func _fill_remote_models(s: Dictionary) -> void:
+	var pick: OptionButton = s.remote_pick
+	var all: Array = s.list_models
+	var cur := str(s.remote_model.text).strip_edges()
+	var words := str(s.model_find.text).strip_edges().to_lower().split(" ", false)
+	var shown := all.filter(func(e): return str(e.id) == cur or _model_matches(e, words))
+	var groups := {}
+	for e in shown:
+		groups[str(e.get("group", ""))] = true
 	pick.clear()
-	for m in _Providers.info(pid).get("models", []):
-		pick.add_item("%s  ·  %s" % [m[0], m[1]])
-	pick.add_item("Other model id (type it below)")
+	var last := "\n"   # no group is called that, so the first item opens a group
+	for e in shown:
+		var g := str(e.get("group", ""))
+		if groups.size() > 1 and g != last:
+			pick.add_separator(g)
+		last = g
+		pick.add_item(_model_label(e))
+		pick.set_item_metadata(pick.item_count - 1, str(e.id))
+		pick.set_item_tooltip(pick.item_count - 1, str(e.id))
+	pick.add_separator("%d of %d models match" % [shown.size(), all.size()] if shown.size() < all.size() else "")
+	pick.add_item(CUSTOM_MODEL_ITEM)
+	pick.set_item_metadata(pick.item_count - 1, "")
+	pick.set_item_tooltip(pick.item_count - 1, "Type any model id this provider serves.")
 	_sync_remote_pick(s)
 
-## Select the suggestion that matches the typed model id, or "Other model id…".
+static func _model_matches(e: Dictionary, words: PackedStringArray) -> bool:
+	var hay := ("%s %s %s %s" % [e.get("name", ""), e.id, e.get("vendor", ""), e.get("note", "")]).to_lower()
+	for w in words:
+		if not hay.contains(w):
+			return false
+	return true
+
+## "Claude Sonnet 5.5  ·  balanced"; an OpenRouter model outside its vendor's group is "Anthropic: Claude Sonnet 5.5".
+static func _model_label(e: Dictionary) -> String:
+	var n := str(e.get("name", e.id))
+	var vendor := str(e.get("vendor", ""))
+	if vendor != "" and str(e.get("group", "")) in ["", "Suggested"]:
+		n = "%s: %s" % [vendor, n]
+	var note := str(e.get("note", ""))
+	return n + ("  ·  " + note if note != "" else "")
+
+## Select the listed model whose id the slot plays, or "Custom model id…" for one its list does not have.
 func _sync_remote_pick(s: Dictionary) -> void:
-	var ids := _Providers.model_ids(remote_provider(s))
-	var i := ids.find(str(s.remote_model.text).strip_edges())
-	s.remote_pick.select(i if i >= 0 else ids.size())
+	var pick: OptionButton = s.remote_pick
+	var cur := str(s.remote_model.text).strip_edges()
+	var sel := pick.item_count - 1
+	for i in pick.item_count:
+		var id: Variant = pick.get_item_metadata(i)
+		if cur != "" and not pick.is_item_separator(i) and typeof(id) == TYPE_STRING and str(id) == cur:
+			sel = i
+			break
+	if pick.selected != sel:
+		pick.select(sel)
+	s.remote_model_row.visible = s.remote_pick_row.visible and _custom_shown(s)
 
 static func _looks_like_key(t: String) -> bool:
 	return t.begins_with("sk-") or (t.length() >= 32 and not t.contains(" ") and t != t.to_upper())

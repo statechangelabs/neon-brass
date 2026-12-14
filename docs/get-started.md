@@ -61,18 +61,25 @@ match. A `.gguf` you already have, or a link to one, works too: put it in the `m
 folder of the game's data folder (below) and it appears in the list.
 
 **An API key** (paid per decision): choose Remote API model, then the provider your key is
-from. Pick one of its suggested models or type any model id it serves, and paste the key into
-the seat or type the name of the environment variable that holds it.
+from, and paste the key into the seat or type the name of the environment variable that
+holds it. That is all you need: the **Model** list already has a model picked.
 
-| Provider | Key variable | Example model |
+The list shows the provider's models by name. Once the key is in, it becomes the provider's
+own list: the models your key can use that can play the game. To play another one, pick it
+from the list. OpenRouter's list is long, so it is grouped by vendor and has a **Find** box.
+For a model the list does not show, choose **Custom model id…** at the bottom and type its
+id. If the provider's list cannot be loaded (a rejected key, say), the seat keeps the
+built-in list and the line under the picker says why.
+
+| Provider | Key variable | Model picked to start |
 |---|---|---|
-| Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
-| OpenAI | `OPENAI_API_KEY` | `gpt-6.2-sol` |
-| Google Gemini | `GEMINI_API_KEY` | `gemini-4-hydrogen` |
-| OpenRouter | `OPENROUTER_API_KEY` | `anthropic/claude-sonnet-5.5` |
+| Anthropic | `ANTHROPIC_API_KEY` | Claude Sonnet 5.5 |
+| OpenAI | `OPENAI_API_KEY` | GPT-6.2 Sol |
+| Google Gemini | `GEMINI_API_KEY` | Gemini 4 Hydrogen |
+| OpenRouter | `OPENROUTER_API_KEY` | Claude Sonnet 5.5 (Anthropic) |
 
 A pasted key stays in this run's memory only; traces and replays record the variable's
-name, never the key. If the key is rejected, the model id is unknown, you run out of credit
+name, never the key. If the key is rejected, the model is unknown, you run out of credit
 or you hit a rate limit, the seat's thinking panel says so in red. A game opened from the
 Finder, the Dock or Explorer does not see variables you exported in a shell, so either
 paste the key or start the game from that terminal:

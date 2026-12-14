@@ -17,34 +17,64 @@ extends RefCounted
 ##   for "low"; temperature is left out (ignored on Gemini 3.6+ and 4, and Google says to remove it).
 ## - OpenRouter: OpenAI-compatible by design. Its seats keep the settings the Sonnet data was collected with.
 ##
-## Model ids were checked against each provider's docs on 2026-12-13 (Anthropic models overview, OpenAI models page,
-## Gemini models page, OpenRouter /api/v1/models). The lists are suggestions: any model id typed in is sent as is.
+## Model lists (#77): each provider's built-in list below is what match setup shows before it has a key, and what it
+## falls back to when the provider's own list-models call fails (ai/llm/model_list.gd fetches and filters that list).
+## Ids, names and notes were checked against each provider's docs on CHECKED (Anthropic models overview, OpenAI models
+## page, Gemini models page and model cards, OpenRouter /api/v1/models?supported_parameters=tools): current chat models
+## that take tool calls. Any other model id still works: match setup's "Custom model id…", profiles and the CLI send it
+## as is.
 
 ## Provider ids in menu order.
 const ORDER := ["anthropic", "openai", "gemini", "openrouter"]
 
+## When the built-in model lists were last checked against the providers' docs (docs/ai.md, Remote providers).
+const CHECKED := "2026-12-14"
+
 ## id -> label, api_key_env, base_url ("" = the client's own default), client ("anthropic" | "responses" | "chat"),
-## models ([[id, note], ...], the first is the default), key_prefix (how the provider's keys start, to warn about a key
-## pasted under the wrong provider; "" = no check), defaults (controller settings a config may override).
+## models (the built-in list, [{id, name, note}] plus OpenRouter's vendor; the first is the default), key_prefix (how
+## the provider's keys start, to warn about a key pasted under the wrong provider; "" = no check), defaults (controller
+## settings a config may override).
 const TABLE := {
 	"anthropic": {"label": "Anthropic", "api_key_env": "ANTHROPIC_API_KEY", "base_url": "", "client": "anthropic",
 		"key_prefix": "sk-ant-",
-		"models": [["claude-sonnet-5-5", "balanced"], ["claude-haiku-5-5", "fast, cheapest"],
-			["claude-opus-5-5", "strong"], ["claude-fable-5-2", "strongest, priciest"]],
+		"models": [
+			{"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "note": "balanced"},
+			{"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "note": "fastest, cheapest"},
+			{"id": "claude-opus-5-5", "name": "Claude Opus 5.5", "note": "strong"},
+			{"id": "claude-fable-5-2", "name": "Claude Fable 5.2", "note": "strongest, priciest"}],
 		"defaults": {}},
 	"openai": {"label": "OpenAI", "api_key_env": "OPENAI_API_KEY", "base_url": "https://api.openai.com/v1", "client": "responses",
 		"key_prefix": "sk-",
-		"models": [["gpt-6.2-sol", "balanced"], ["gpt-6-luna", "fast, cheapest"], ["gpt-6.3-astra", "strongest"]],
+		"models": [
+			{"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "note": "balanced"},
+			{"id": "gpt-6-luna", "name": "GPT-6 Luna", "note": "fastest, cheapest"},
+			{"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra", "note": "fast"},
+			{"id": "gpt-6.3-astra", "name": "GPT-6.3 Astra", "note": "strongest, priciest"}],
 		"defaults": {}},
 	"gemini": {"label": "Google Gemini", "api_key_env": "GEMINI_API_KEY",
 		"base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "client": "chat", "key_prefix": "AIza",
-		"models": [["gemini-4-hydrogen", "balanced"], ["gemini-3.5-flash-lite", "fast, cheapest"],
-			["gemini-3.8-flash", "stable flash"], ["gemini-4-carbon", "strongest"]],
+		"models": [
+			{"id": "gemini-4-hydrogen", "name": "Gemini 4 Hydrogen", "note": "balanced"},
+			{"id": "gemini-3.5-flash-lite", "name": "Gemini 3.5 Flash-Lite", "note": "fastest, cheapest"},
+			{"id": "gemini-3.8-flash", "name": "Gemini 3.8 Flash", "note": "fast"},
+			{"id": "gemini-4-neon", "name": "Gemini 4 Neon", "note": "strong, fast"},
+			{"id": "gemini-4-carbon", "name": "Gemini 4 Carbon", "note": "strongest"}],
 		"defaults": {"native_tools": true, "reasoning_effort": "low", "temperature": null, "max_tokens": 8192}},
 	"openrouter": {"label": "OpenRouter", "api_key_env": "OPENROUTER_API_KEY", "base_url": "https://openrouter.ai/api/v1",
 		"client": "chat", "key_prefix": "sk-or-",
-		"models": [["anthropic/claude-sonnet-5.5", "balanced"], ["openai/gpt-6.2-sol", "balanced"],
-			["google/gemini-4-hydrogen", "balanced"], ["deepseek/deepseek-v4.1-flash", "fast, cheapest"]],
+		"models": [
+			{"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "vendor": "Anthropic", "note": "balanced"},
+			{"id": "anthropic/claude-haiku-5.5", "name": "Claude Haiku 5.5", "vendor": "Anthropic", "note": "fast, cheap"},
+			{"id": "openai/gpt-6.2-sol", "name": "GPT-6.2 Sol", "vendor": "OpenAI", "note": "balanced"},
+			{"id": "openai/gpt-6-luna", "name": "GPT-6 Luna", "vendor": "OpenAI", "note": "fast, cheap"},
+			{"id": "google/gemini-4-hydrogen", "name": "Gemini 4 Hydrogen", "vendor": "Google", "note": "balanced"},
+			{"id": "google/gemini-3.8-flash", "name": "Gemini 3.8 Flash", "vendor": "Google", "note": "fast"},
+			{"id": "deepseek/deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash", "vendor": "DeepSeek", "note": "fast, cheapest"},
+			{"id": "x-ai/grok-4.7", "name": "Grok 4.7", "vendor": "SpaceXSI", "note": ""},
+			{"id": "moonshotai/kimi-k3.1-pro", "name": "Kimi K3.1 Pro", "vendor": "MoonshotAI", "note": ""},
+			{"id": "qwen/qwen4-max", "name": "Qwen4 Max", "vendor": "Qwen", "note": ""},
+			{"id": "z-ai/glm-5.4", "name": "GLM 5.4", "vendor": "Z.ai", "note": ""},
+			{"id": "mistralai/mistral-large-4-0", "name": "Mistral Large 4", "vendor": "Mistral", "note": ""}],
 		"defaults": {}},
 }
 
@@ -65,11 +95,29 @@ static func label(id: String) -> String:
 
 static func default_model(id: String) -> String:
 	var ms: Array = info(id).get("models", [])
-	return String(ms[0][0]) if not ms.is_empty() else ""
+	return String(ms[0].id) if not ms.is_empty() else ""
 
 
 static func model_ids(id: String) -> Array:
-	return (info(id).get("models", []) as Array).map(func(m): return String(m[0]))
+	return (info(id).get("models", []) as Array).map(func(m): return String(m.id))
+
+
+## A provider's built-in model list, [{id, name, note, vendor}] (a copy; vendor "" except on OpenRouter).
+static func models(id: String) -> Array:
+	var out: Array = []
+	for m in info(id).get("models", []):
+		var e: Dictionary = (m as Dictionary).duplicate()
+		e["vendor"] = String(e.get("vendor", ""))
+		out.append(e)
+	return out
+
+
+## A model's readable name in a provider's built-in list ("" when it is not there).
+static func model_name(id: String, model: String) -> String:
+	for m in info(id).get("models", []):
+		if String(m.id) == model:
+			return String(m.name)
+	return ""
 
 
 ## Every provider's key env var name (match setup follows the provider's own until the user types another).
