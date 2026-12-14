@@ -91,6 +91,17 @@ func start_online(client: OnlineClient, me: Dictionary) -> void:
 	if spectate:
 		_set_vision(int(om.seat))   # your seat is an AI: watch it through its own fog
 		set_auto_cam(false, false)  # the follow camera reacts to every event, the other side's fogged ones too
+		for id in world.visuals:     # start on your own base (spectate framing starts on seat 0's)
+			var v: EntityVisual = world.visuals[id]
+			if v.type == "hq" and v.owner_id == int(om.seat):
+				look_at_tile(Vector2(v.position.x, v.position.z), false)
+				break
+
+## The seats whose economy the top bar and goal strip show: both when spectating, only your own online.
+func seats_shown() -> Array:
+	if driver != null and driver.online:
+		return [int(driver.online.seat)]
+	return [0, 1] if spectate else [local_player]
 
 ## Rendered replay playback (spec §13): spectate UI, thinking from the sidecar.
 func start_replay(path: String) -> void:
@@ -483,7 +494,7 @@ func _clock(t: int) -> String:
 # ------------------------------------------------------------------ HUD text
 func _update_resources() -> void:
 	var parts: PackedStringArray = []
-	var who: Array = [local_player] if not spectate else [0, 1]
+	var who: Array = seats_shown()
 	for p in who:
 		var o: Dictionary = driver.obs_cache[p]
 		var r: Dictionary = o.get("resources", {})
@@ -588,7 +599,8 @@ func _update_selection_hud() -> void:
 	if info.is_empty() and spectate:
 		info = {"title": "Spectating", "subtitle": "nothing selected", "color": Art.TEXT_DIM, "lines": [
 			"Click any unit or building to see what it is doing.",
-			{"text": "C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works", "color": Art.TEXT_DIM}]}
+			{"text": ("Online: you see your side   Tab: AI thinking   F1: how it works" if driver.online else
+				"C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works"), "color": Art.TEXT_DIM}]}
 	hud.set_selection(info)
 	_update_command_card()
 
