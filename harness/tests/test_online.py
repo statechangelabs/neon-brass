@@ -10,6 +10,8 @@ Scenarios, run at the same time in setUpClass:
   disconnect  a match code; the joiner drops and stays offline past the reconnect window (4 s here); the creator wins
               by disconnect, the dropped client ends too, nobody hangs.
   bad_code    joining a code nobody made is refused with a message.
+  model       a model seat (a mock OpenAI-compatible server that takes 2 s per turn) against a scripted bot: the
+              model's turns never hold up the other player's game, and both clients still agree to the end.
 
 Needs Godot and npx (wrangler@4 is fetched on first use). NB_SKIP_GODOT=1 or NB_SKIP_ONLINE=1 skips it.
 """
@@ -19,8 +21,10 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import helpers  # noqa: F401
@@ -34,6 +38,35 @@ GODOT = None if (os.environ.get("NB_SKIP_GODOT") or os.environ.get("NB_SKIP_ONLI
 NPX = shutil.which("npx")
 CANARY = "sk-canary-0f9e8d7c6b5a"
 GRACE_MS = 4000
+MODEL_SECS = 2.0
+
+
+class SlowModel(BaseHTTPRequestHandler):
+    """OpenAI-compatible /v1 endpoint that thinks for MODEL_SECS, then says 'PLAN: holding.' and calls wait(40)."""
+    calls = 0
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, body: bytes, ctype: str) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self._send(json.dumps({"data": [{"id": "mock"}]}).encode(), "application/json")
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        SlowModel.calls += 1
+        time.sleep(MODEL_SECS)
+        ev = [{"choices": [{"delta": {"content": "PLAN: holding."}}]},
+              {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w", "function": {"name": "wait", "arguments": "{\"ticks\": 40}"}}]}}]},
+              {"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 20}}]
+        self._send(("".join(f"data: {json.dumps(e)}\n\n" for e in ev) + "data: [DONE]\n\n").encode(), "text/event-stream")
 
 
 def free_port() -> int:
@@ -86,6 +119,10 @@ class OnlineMatchTest(unittest.TestCase):
             raise unittest.SkipTest("wrangler dev did not start (offline?): " + cls.server_log.read_text(errors="replace")[-500:])
         url = f"ws://127.0.0.1:{port}"
         t = cls.tmp
+        cls.model_srv = ThreadingHTTPServer(("127.0.0.1", 0), SlowModel)
+        threading.Thread(target=cls.model_srv.serve_forever, daemon=True).start()
+        model_seat = json.dumps({"type": "llm", "backend": "openai_compat", "model": "mock", "max_think_ms": 8000,
+                                 "base_url": f"http://127.0.0.1:{cls.model_srv.server_address[1]}/v1"})
         secret_seat = json.dumps({"type": "scripted", "level": "hard", "api_key": CANARY, "api_key_env": "NB_CANARY_ENV",
                                   "base_url": "http://10.9.8.7:1234/v1"})
         os.environ["NB_CANARY_ENV"] = CANARY
@@ -103,6 +140,10 @@ class OnlineMatchTest(unittest.TestCase):
                                  f"--code-file={t / 'drop_code.txt'}", f"--out={t / 'drop'}", "--timeout=120"),
             "drop_b": client_cmd(f"--server={url}", f"--join-file={t / 'drop_code.txt'}", "--p=scripted:normal",
                                  f"--out={t / 'drop'}", "--drop-at=300", "--offline-secs=30", "--timeout=120"),
+            "model_a": client_cmd(f"--server={url}", "--create", f"--p={model_seat}", "--speed=4", "--max-ticks=1200",
+                                  f"--code-file={t / 'model_code.txt'}", f"--out={t / 'model'}", "--timeout=120"),
+            "model_b": client_cmd(f"--server={url}", f"--join-file={t / 'model_code.txt'}", "--p=scripted:easy",
+                                  "--faction=suits", f"--out={t / 'model'}", "--timeout=120"),
             "bad": client_cmd(f"--server={url}", "--join=ZZZZZZ", "--p=scripted:easy", "--timeout=60"),
         }
         procs = {}
@@ -138,6 +179,8 @@ class OnlineMatchTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        cls.model_srv.shutdown()
+        cls.model_srv.server_close()
         cls._stop_server()
         os.environ.pop("NB_CANARY_ENV", None)
 
@@ -203,6 +246,20 @@ class OnlineMatchTest(unittest.TestCase):
         self.assertEqual(b["reason"], "disconnect")
         self.assertEqual(b["winner"], 0)
         self.assertLess(self.elapsed["drop_b"], 120)
+
+    def test_model_turns_do_not_stall_the_other_player(self):
+        a, b = self._result("model_a"), self._result("model_b")
+        for k in ("winner", "reason", "ticks", "final_hash_hex"):
+            self.assertEqual(a[k], b[k], k)
+        self.assertEqual(a["ticks"], 1200)
+        self.assertTrue(a["server_end"].get("agree"), a["server_end"])
+        decisions = [json.loads(line) for line in Path(a["trace"]).read_text().splitlines()]
+        llm = [d for d in decisions if d["type"] == "decision" and d["player"] == 0 and d["controller"] == "llm"]
+        self.assertGreaterEqual(len(llm), 2, "the model seat played")
+        self.assertGreaterEqual(SlowModel.calls, 2)
+        # A model turn takes MODEL_SECS; neither game ever waited anywhere near that long for the other.
+        for r in (a, b):
+            self.assertLess(r["max_wait_secs"], MODEL_SECS / 2, r)
 
     def test_unknown_code_is_refused(self):
         r = self.res["bad"]

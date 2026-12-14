@@ -117,6 +117,7 @@ Multi-unit commands skip dead or unknown ids and report them as `"skipped":[ids]
 }
 ```
 Controller types: `human`, `scripted` (levels `easy|normal|hard`), `llm` (backends `ollama|llama_server|mlx|openai_compat`), `remote_api` (`provider` `anthropic|openai|gemini|openrouter`, or another OpenAI-compatible host given by `base_url`; key from env var named in `api_key_env`, never in config files; see [ai.md](ai.md), Remote providers).
+`online` is the other player's seat in an online match ([online.md](online.md)): no controller runs it; its commands arrive from the match server and apply at the tick they are stamped with. Such a config also carries `"online": {code, mode, seat, input_delay, proto}`; the Sim never reads it.
 A bot profile (`game/ai/profiles/<name>.md`, [profiles.md](profiles.md)) resolves to an `llm` or `remote_api` dict with the rules-only eval seat's prompt settings, its mode and strategy, and `"profile": "<name>"`; controllers ignore that key, traces and the harness's labels use it.
 
 Map JSON (`game/data/maps/*.json`): `{name, width, height, starts:[{x,y},{x,y}], tiles:[ "string per row, chars: . open, # blocked, ~ decoration-only" ], resources:[{type:"brass_node",x,y,amount}]}` — symmetric starts, ≥3 brass nodes per side + 2 contested in the middle.

@@ -6,7 +6,7 @@ name: Match server
 
 on:
   push:
-    branches: [main, fb/74-online-matches]   # TEMPORARY: the branch entry tests the deploy before merge; remove it
+    branches: [main]
     paths:
       - "web/online/**"
       - ".github/workflows/online.yml"

@@ -26,6 +26,13 @@ const CONTROLLERS := [
 ]
 
 var spectate_preset := false
+## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
+## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
+## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
+var online := ""
+const ONLINE_TITLES := {"create": "ONLINE · CREATE A MATCH", "join": "ONLINE · JOIN WITH A CODE", "quick": "ONLINE · QUICK MATCH"}
+const ONLINE_START := {"create": "CREATE MATCH ›", "join": "JOIN MATCH ›", "quick": "FIND A MATCH ›"}
+var _online_code: LineEdit
 const ORDER_MODES := [
 	["Benchmark: rules only", "benchmark", "The model gets the rules and the state, nothing else (rated play, evals)."],
 	["Strategy: my plan, fixed", "strategy", "Your strategy is added to every turn's message; it is fixed for the match."],
@@ -136,7 +143,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label("SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP", 32, Art.CYAN))
+	v.add_child(UiTheme.neon_label(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
 	var slots := HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 20)
 	v.add_child(slots)
@@ -144,6 +151,9 @@ func _ready() -> void:
 	slots.size_flags_stretch_ratio = 12.0
 	for i in 2:
 		slots.add_child(_slot_card(i))
+	if online != "":
+		slots.get_child(1).visible = false   # the other player's seat is theirs to pick
+		slots.add_child(_online_card())
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 14)
 	v.add_child(opts)
@@ -166,12 +176,19 @@ func _ready() -> void:
 	_map.item_selected.connect(func(_i): _refresh())
 	_fill_maps()
 	opts.add_child(_map)
-	opts.add_child(UiTheme.label("   Speed", 14, Art.TEXT_DIM))
+	var speed_lbl := UiTheme.label("   Speed", 14, Art.TEXT_DIM)
+	opts.add_child(speed_lbl)
 	_speed = OptionButton.new()
 	for s in ["0.5x", "1x", "2x", "4x", "8x"]:
 		_speed.add_item(s)
 	_speed.select(1)
 	opts.add_child(_speed)
+	if online != "":
+		speed_lbl.visible = false   # online matches run at 1x on both machines
+		_speed.visible = false
+		opts.visible = online == "create"   # joining or quick match: the creator's rules (quick: the defaults)
+		if online == "join":
+			v.add_child(_online_code_row())
 	_warn = UiTheme.label("", 13, Art.AMBER)
 	_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_warn)
@@ -187,7 +204,7 @@ func _ready() -> void:
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(sp2)
-	var go := UiTheme.button("START MATCH ›", func(): _start())
+	var go := UiTheme.button(ONLINE_START.get(online, "START MATCH ›"), func(): _start())
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
 	row.add_child(go)
@@ -257,7 +274,7 @@ func _slot_card(i: int) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
-	v.add_child(UiTheme.neon_label("PLAYER %d" % (i + 1), 22, col))
+	v.add_child(UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col))
 	var slot := {}
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
@@ -690,6 +707,14 @@ func _refresh() -> void:
 				col = Color(1, 0.8, 0.3)
 			s.key_status.add_theme_color_override("font_color", col)
 	var w: PackedStringArray = []
+	if online != "":
+		humans = 1   # the hidden second seat is not on this screen: no hotseat or spectate notes
+		var mine := slot_type(_slots[0])
+		if mine == "human":
+			w.append("Online: you play this seat yourself; your orders reach the other player about a quarter of a second later.")
+		else:
+			w.append("Online: this seat runs on this machine%s; only its orders cross the network. You watch through its fog." % (
+				" with your key, which never leaves it" if mine == "remote_api" else ""))
 	if humans == 2:
 		w.append("Hotseat: both players share this screen. F4 passes the seat (the match pauses and the screen is hidden while you swap).")
 	if humans == 0:
@@ -720,7 +745,9 @@ func _refresh() -> void:
 	for s in _slots:
 		if slot_type(s) in ["llm", "remote_api"] and slot_mode(s) == "coached":
 			n_coached += 1
-	if n_coached > 0 and humans > 0:
+	if n_coached > 0 and online != "":
+		w.append("Coached: give your own model live orders from its thinking card during the match.")
+	elif n_coached > 0 and humans > 0:
 		w.append("Coaching works when you spectate (no human player): set both Controllers to AI to coach.")
 	elif n_coached == 2:
 		w.append("Two coached AIs on one screen: F2 switches between their views; neither side's fog is private.")
@@ -854,6 +881,10 @@ func _start() -> void:
 	if not _downloads.is_empty():
 		_refresh()
 		return
+	if online == "join" and online_code() == "":
+		_warn.text = "Type the 6-character code the other player shared with you."
+		_online_code.grab_focus()
+		return
 	for s in _slots:
 		if (slot_type(s) == "remote_api" and remote_key(s).key == "") or slot_type(s) == "profile" \
 				or (slot_type(s) == "remote_api" and not is_profile_slot(s) and s.remote_model.text.strip_edges() == ""):
@@ -870,6 +901,66 @@ func _start() -> void:
 				_refresh()   # the slot shows why the server did not start
 				return
 	start.emit(build_config())
+
+# ------------------------------------------------------------------ online (docs/online.md)
+## Where the second seat card would be: what the other player does, and what leaves this machine.
+func _online_card() -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", UiTheme.panel(Art.team_color(1).darkened(0.5)))
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	pc.add_child(v)
+	v.add_child(UiTheme.neon_label("THE OTHER PLAYER", 22, Art.team_color(1)))
+	var lines := {
+		"create": "You get a code to share. The other player types it in Online › Join with code, picks their own seat on their own machine, and the match starts.",
+		"join": "Type the code the other player shared. They already picked the rules and the map; you pick your seat here.",
+		"quick": "You wait in the queue and play the next player who is also looking for a match. Quick matches use the classic rules on the default map.",
+	}
+	for t in [str(lines.get(online, "")),
+			"Each player's seat runs on their own machine: a human, a scripted bot, a local model or a Remote API model with that player's own key.",
+			"Only orders and match state cross the network. Keys, prompts and model output stay on the machine that owns them.",
+			"Both machines run the whole match, so a modified game could see through the fog: play people you trust."]:
+		var l := UiTheme.label(t, 14, Art.TEXT)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(l)
+	return pc
+
+func _online_code_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.add_child(UiTheme.label("Match code", 16, Art.TEXT_DIM))
+	_online_code = LineEdit.new()
+	_online_code.placeholder_text = "e.g. K7Q2MX"
+	_online_code.max_length = 9
+	_online_code.custom_minimum_size = Vector2(220, 40)
+	_online_code.add_theme_font_size_override("font_size", 22)
+	_online_code.text_submitted.connect(func(_t): _start())
+	h.add_child(_online_code)
+	return h
+
+## Test hook (screenshots, ui/dev): pick seat i's controller by its CONTROLLERS label, as a click would.
+func select_controller(i: int, label: String) -> void:
+	var ctrl: OptionButton = _slots[i].ctrl
+	for j in ctrl.item_count:
+		if ctrl.get_item_text(j) == label:
+			ctrl.select(j)
+			ctrl.item_selected.emit(j)
+			return
+
+## The code typed on the join page: upper case, separators dropped ("" when it cannot be one).
+func online_code() -> String:
+	if _online_code == null:
+		return ""
+	var c := _online_code.text.strip_edges().to_upper().replace("-", "").replace(" ", "")
+	return c if c.length() == 6 else ""
+
+## The rules a created match is played under (the server clamps them; quick match uses its defaults).
+func online_rules() -> Dictionary:
+	var r := {"ruleset": "v2" if is_v2() else "v1", "seed": int(_seed.value), "speed": 1.0}
+	if _map.selected >= 0 and _map.selected < _maps.size():
+		r["map"] = str(_maps[_map.selected])
+	return r
 
 # ------------------------------------------------------------------ Get model (#29)
 func _downloader() -> AiModelDownloader:

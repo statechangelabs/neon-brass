@@ -4,6 +4,7 @@ extends Control
 ## Emits start(config) for Quick Battle / Spectate; opens MatchSetup, Credits, Settings.
 
 signal start(config: Dictionary)
+signal start_online(client: OnlineClient, me: Dictionary)   # Play Online (docs/online.md): the server started a match
 signal quit
 
 var _backdrop: Node3D
@@ -29,6 +30,10 @@ func _ready() -> void:
 		if a.begins_with("--menu-page="):
 			match a.substr(12):
 				"setup": _open_setup(false)
+				"online": _open_online("")
+				"online-create": _open_online("create")
+				"online-join": _open_online("join")
+				"online-quick": _open_online("quick")
 				"spectate": _open_setup(true)
 				"credits": _open_credits()
 				"settings": _open_settings()
@@ -94,6 +99,7 @@ func _build_main() -> void:
 	v.add_child(spacer)
 	for item in [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
+		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
 		["Quick Battle", func(): start.emit(MatchSetup.quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
@@ -128,6 +134,14 @@ func _open_setup(spectate: bool) -> void:
 	s.start.connect(func(cfg): start.emit(cfg))
 	s.back.connect(_build_main)
 	_pages.add_child(s)
+
+func _open_online(first: String) -> void:
+	_clear_page()
+	var o := OnlineMenu.new()
+	o.first_page = first
+	o.back.connect(_build_main)
+	o.start_online.connect(func(client, me): start_online.emit(client, me))
+	_pages.add_child(o)
 
 func _open_credits() -> void:
 	_clear_page()

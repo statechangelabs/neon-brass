@@ -55,6 +55,8 @@ var _open := false
 var _opened_at := 0
 var _sent: Array = []      # outgoing "in" frames, for resending after a reconnect
 var _have := 0             # the other seat's "in" frames delivered so far
+var _holding := true       # "in" frames wait in _held until release_input() (OnlineMatch.attach is listening)
+var _held: Array = []
 var _last_ping := 0
 var _reconnect_until := 0
 var _next_reconnect := 0
@@ -128,6 +130,16 @@ func cancel() -> void:
 
 
 ## Leave a running match: the server gives the other player the win (forfeit).
+## The match is attached (OnlineMatch.attach): deliver the other seat's frames that arrived before, then the rest as
+## they come. Until then they wait, so none is lost between `started` and the runner's setup.
+func release_input() -> void:
+	_holding = false
+	var held := _held
+	_held = []
+	for m in held:
+		input_received.emit(m)
+
+
 func leave() -> void:
 	if state == "playing":
 		_send_obj({"t": "leave"})
@@ -353,7 +365,10 @@ func _on_text(txt: String) -> void:
 			if n < _have:
 				return   # already delivered before a reconnect
 			_have += 1
-			input_received.emit(m)
+			if _holding:
+				_held.append(m)
+			else:
+				input_received.emit(m)
 		"pong":
 			rtt_ms = Time.get_ticks_msec() - int(m.get("ts", 0))
 		"searching":

@@ -139,6 +139,27 @@ The four drills are `focus_fire`, `hold_the_choke`, `mining_under_raid` and
 `python3 harness/scenarios.py` from a clone of the repository; [scenarios.md](scenarios.md)
 explains the drills, the scores and how to write a new one.
 
+## 5. Play someone online
+
+Main menu › **Play Online** plays someone on another computer:
+
+- **Create match**: pick your seat and the rules, and the game gives you a six-letter code
+  to send to the other player.
+- **Join with code**: type the code you were sent.
+- **Quick match**: play the next person who is also looking for a match.
+
+Each of you picks your own seat on your own machine: yourself, a scripted bot, a local
+model, a Remote API model or a bot profile. A model seat runs on its owner's computer with
+their key; only its orders cross the network. Online matches run at normal speed and cannot
+be paused, and leaving one forfeits it.
+
+The project's match server is not running yet. Until it is, one of you can run one from a
+clone of the repository (it needs Node 20 or later): `HOST=0.0.0.0 scripts/online_server.sh`.
+Then both of you type `ws://<that computer's address>:8799` in the Server field on the Play
+Online page. This works on one network; across the internet, that computer's port 8799 must
+be reachable. [online.md](online.md) explains how online play works, what is sent, and what
+happens when a connection drops.
+
 ## More
 
 - Voice orders: talk to a coached model instead of typing ([voice.md](voice.md)). Checked on

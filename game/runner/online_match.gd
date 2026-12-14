@@ -88,6 +88,9 @@ func attach(p_runner: Object, p_client: Node) -> void:
 	lockstep.record_hash(0, U.hex64(runner.sim.state_hash()))
 	# The first promise (ticks 0..delay) goes out now: neither client can step tick 0 before the other's arrives.
 	lockstep.commit(int(runner.sim.tick))
+	client.release_input()
+	if client.state == "ended" and not client.end_msg.is_empty():   # the server ended it during setup
+		_on_server_end(str(client.end_msg.get("reason", "")), int(client.end_msg.get("winner", -1)), client.end_msg)
 
 
 ## Call every frame: tracks how long the match has been waiting for the other seat.

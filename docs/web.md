@@ -46,6 +46,7 @@ scripts/web_deploy.sh --branch=main      # production
 | `web/functions/video/[name].js` | serves the fight clip with byte ranges: Pages answers a Range request for a static file with the whole file (200), and Safari on iPhone and iPad plays video only from a server that answers 206 |
 | `web/site/_routes.json` | sends only `/download/*` and `/video/*` to functions; Pages serves the rest as static files |
 | `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`), for #67's installers and the browser build |
+| `web/online/` | not part of the site: the online match server, a Worker of its own that `online.yml` deploys ([online.md](online.md)); `web.yml` ignores changes there |
 | `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, builds `/get-started`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |
 | `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `web/`, `docs/get-started.md` or the two scripts: stage, deploy, and post the preview URL on the pull request |
 

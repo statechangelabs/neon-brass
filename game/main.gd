@@ -13,6 +13,8 @@ extends Node
 ##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
+##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
+##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
 ##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
@@ -31,6 +33,7 @@ extends Node
 ##                                    orders through the real UI (#51, docs/orders.md)
 ##   --voice-check[=dir] [--voice-wav=<wav>]  DEV: like --orders-check, with orders spoken (#61, docs/voice.md): a
 ##                                    scripted speech-to-text engine, or the downloaded Whisper model fed by the WAV
+##   --online-check[=dir] [--online-server=<url>]  DEV: an online match through the real menus and a match server (#74)
 ##   --perf-census                    DEV: count meshes/casters/lights per entity type
 ##   --screenshot=<png> [--shot-after=<sec>] [--cam=x,y[,dist]]  save a frame and quit (verification)
 ##   --look-off=<a,b|all>      A/B the look-dev pass (#49): value, lightmap, ink, mist, grade,
@@ -39,6 +42,8 @@ extends Node
 ##        [--movie-cam=follow|overview|x,y[,dist]] [--movie-speed=4] [--movie-duration=<sec>]
 ##        [--movie-start=auto|<tick>] [--intro=3] [--outro=3] [--title=<text>]
 ##        [--movie-hud=cinematic|full|none]   combine with Godot --write-movie <out.avi>
+
+const Cli := preload("res://runner/cli.gd")
 
 var _screen: Node
 var _args: PackedStringArray
@@ -74,6 +79,8 @@ func _ready() -> void:
 		_start_match({}, _args)
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
+	elif opts.has("online"):
+		_online_from_flags(opts)
 	elif opts.has("spectate"):
 		var c0: Dictionary = {"type": "scripted", "level": "normal"}
 		var c1: Dictionary = {"type": "scripted", "level": "hard"}
@@ -136,6 +143,12 @@ func _ready() -> void:
 			vck.out_dir = str(opts["voice-check"])
 		vck.wav = str(opts.get("voice-wav", ""))
 		add_child(vck)
+	if opts.has("online-check"):
+		var olc: Node = load("res://ui/dev/online_check.gd").new()
+		if str(opts["online-check"]) != "true":
+			olc.out_dir = str(opts["online-check"])
+		olc.server = str(opts.get("online-server", ""))
+		add_child(olc)
 	if opts.has("perf-census"):
 		add_child(load("res://ui/dev/perf_census.gd").new())
 	if opts.has("ui-selftest"):
@@ -148,7 +161,7 @@ func _ready() -> void:
 ## HiDPI (#33): project.godot's 1600x900 is in physical pixels, so on a 2x Retina display the
 ## window would open at a quarter of the screen with half-size text. Interactive runs open at
 ## 1600x900 x screen scale, shrunk to fit the usable screen. Dev/capture runs keep 1600x900.
-const DEV_FLAGS := ["movie", "screenshot", "playtest", "ui-selftest", "panel-fit", "hotseat-check", "perf", "perf-census", "v2-ui-check", "orders-check", "voice-check"]
+const DEV_FLAGS := ["movie", "screenshot", "playtest", "ui-selftest", "panel-fit", "hotseat-check", "perf", "perf-census", "v2-ui-check", "orders-check", "voice-check", "online-check"]
 
 func _fit_window(opts: Dictionary) -> void:
 	for f in DEV_FLAGS:
@@ -220,8 +233,46 @@ func _show_menu() -> void:
 	var m := MainMenu.new()
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): get_tree().quit())
+	m.start_online.connect(_start_online)
 	add_child(m)
 	_screen = m
+
+## Online (docs/online.md): the match server started a match; this player's seat is `me` {faction, controller}.
+func _start_online(client: OnlineClient, me: Dictionary) -> void:
+	if client.get_parent() != null:
+		client.get_parent().remove_child(client)
+	_clear()
+	var g := GameScreen.new()
+	add_child(g)
+	g.start_online(client, me)
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
+	_screen = g
+	_apply_cam()
+
+## --online=create|quick|join:<CODE>: the lobby without the menu (testing, screenshots, two windows on one machine).
+func _online_from_flags(opts: Dictionary) -> void:
+	var how := str(opts.online)
+	var ccfg := Cli.controller_from_shorthand(str(opts.get("p0", "human")))
+	var me := {"faction": str(opts.get("f0", "hackers")), "controller": ccfg}
+	var client := OnlineClient.new()
+	client.server = str(opts.get("online-server", OnlineClient.default_server()))
+	add_child(client)
+	client.lobby.connect(func(st, info): print("[online] ", st, " ", JSON.stringify(info)))
+	client.failed.connect(func(err, msg):
+		printerr("[online] ", err, ": ", msg)
+		client.queue_free()
+		_show_menu())
+	client.started.connect(func(_m): _start_online(client, me))
+	var seat := OnlineClient.seat_summary(me.faction, ccfg, OnlineMenu._seat_label(ccfg))
+	if how == "create":
+		client.create(seat, {"ruleset": str(opts.get("ruleset", "v1")), "seed": int(opts.get("seed", randi() % 1000000))})
+	elif how == "quick":
+		client.quick(seat)
+	elif how.begins_with("join:"):
+		client.join(how.substr(5), seat)
+	else:
+		printerr("[online] --online takes create, quick or join:<CODE>")
+		_show_menu()
 
 func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	_clear()
