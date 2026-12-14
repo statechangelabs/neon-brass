@@ -111,7 +111,7 @@ A benchmark slot adds nothing to the config.
 
 ```sh
 godot --headless --path game -s res://ai/tests/run_all.gd     # includes test_orders.gd: form, block, prompt invariants, controller modes, runner wake-up
-godot --path game --resolution 1600x900 -- --spectate --ruleset=v2 --orders-check[=<dir>]   # end to end through the UI against a mock model server
+godot --path game --resolution 1600x900 -- --spectate [--ruleset=v2] --orders-check[=<dir>]   # end to end through the UI against a mock model server
 python3 harness/v1_lock.py check                              # v1 unchanged (36/36)
 ```
 
@@ -121,7 +121,8 @@ python3 harness/v1_lock.py check                              # v1 unchanged (36
 - the block sits where this document says.
 
 `--orders-check` drives a real spectate match:
-- **Setup:** P1 is a coached LLM answered by `ai/tests/mock_llm_server.gd`.
+- **Setup:** P1 is a coached LLM answered by `ai/tests/mock_llm_server.gd`. Its strategy uses only options of the
+  ruleset being run: Fast expand and Contest the masts on v2, Economy first on v1. Run it on both rulesets.
 - **Startup:** the strategy reaches the model, and vision is locked.
 - **Quick order:** the Attack button wakes the seat out of `wait(200)` within a tick, the next request carries the order, the system message is unchanged, and the card shows the reply.
 - **Typed order:** Enter focuses the box, and a typed order reaches the model.
