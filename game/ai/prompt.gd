@@ -5,6 +5,7 @@ extends RefCounted
 
 const _Tools = preload("res://ai/tools.gd")
 const _Rules = preload("res://ai/game_rules.gd")
+const _Mechs = preload("res://sim/mechs.gd")
 
 ## Verbatim from spec §8 (authoritative).
 const THINK_TIME_RULE := "The game keeps running while you think. Each second of thinking = 20 ticks that your units act without new orders. Think briefly when under pressure."
@@ -21,10 +22,11 @@ const NOTES_KEPT := 3
 ## v2 (docs/spec-v2.md): rules only, like every v2 prompt (the rules-only system prompt with a JSON-observation turn
 ## line); no strategy text.
 ## `friction`: observe().friction (v2, docs/friction.md); {} (off) leaves the prompt unchanged.
+## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on; false leaves the prompt unchanged.
 static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1",
-		friction: Dictionary = {}) -> String:
+		friction: Dictionary = {}, mechs: bool = false) -> String:
 	if ruleset == "v2":
-		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction)
+		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs)
 	var lines := PackedStringArray()
 	lines.append("You are the AI commander in NEON BRASS, a 1v1 real-time strategy game set in a steampunk city lit by neon. Hackers fight Corporate Suits.")
 	lines.append(FACTION_BLURB.get(faction, FACTION_BLURB.hackers))
@@ -214,10 +216,12 @@ static func system_prompt_lite(faction: String, native_tools: bool, text_protoco
 
 ## `friction` (v2 only): observe().friction, docs/friction.md. {} or level off adds nothing, so the prompt is byte-identical
 ## to a match without friction; otherwise a FRICTION section states the match's knobs (friction_lines).
+## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on, so a MECHS section follows the rules and the
+## train tool takes a loadout. false leaves the prompt byte-identical to a match without the setting.
 static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool = true,
-		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}) -> String:
+		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false) -> String:
 	if ruleset == "v2":
-		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction)
+		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs)
 	var lines := PackedStringArray()
 	lines.append("You command one side in NEON BRASS, a 1v1 real-time strategy game: the Hackers against the Corporate Suits. The state tells you which side you play.")
 	lines.append("")
@@ -310,7 +314,7 @@ static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, f
 # ---------------------------------------------------------------------------
 
 static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool,
-		friction: Dictionary = {}) -> String:
+		friction: Dictionary = {}, mechs: bool = false) -> String:
 	var rd := _Rules.rules("v2")
 	var m: Dictionary = rd.get("mast", {})
 	var lines := PackedStringArray()
@@ -330,6 +334,9 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	lines.append("- " + THINK_TIME_RULE + " Meanwhile your units keep following their last orders.")
 	lines.append("")
 	lines.append_array(_Rules.rules_reference("v2"))
+	if mechs:
+		lines.append("")
+		lines.append_array(_Rules.mechs_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -346,7 +353,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if not native_tools or text_protocol:
 		lines.append("")
 		lines.append("TOOLS")
-		lines.append(_Tools.tool_list_text("v2"))
+		lines.append(_Tools.tool_list_text("v2", mechs))
 		lines.append("")
 		lines.append("OUTPUT FORMAT: %s, then one block per command exactly like:" % ("the PLAN line" if plan else "one short sentence"))
 		lines.append("<tool_call>{\"name\": \"gather\", \"arguments\": {\"units\": [21, 22], \"node\": 55}}</tool_call>")
@@ -474,7 +481,8 @@ static func state_text_v2(obs: Dictionary) -> String:
 	if nwait > 0:
 		wl += ", %d waiting at busy nodes%s" % [nwait, (": " + _ids_text(waiting, 12)) if not waiting.is_empty() else ""]
 	L.append(wl + ").")
-	for t in ["infantry", "antiarmor", "tank", "siege", "drone"]:
+	var mech_on := _Rules.mechs_of(obs)
+	for t in (["infantry", "antiarmor", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else [])):
 		var g: Array = units.filter(func(u): return String(u.get("type", "")) == t)
 		if g.is_empty():
 			continue
@@ -498,6 +506,8 @@ static func state_text_v2(obs: Dictionary) -> String:
 			if ready.is_empty() and not later.is_empty():
 				later.sort()
 				s += " (next in %d ticks)" % later[0]
+		if mech_on and _Mechs.is_chassis(t):
+			s += "; " + _loadouts_text(own.get("units", []), t)
 		L.append(s + ".")
 	# Enemies.
 	var en: Array = obs.get("visible_enemies", [])
@@ -516,6 +526,8 @@ static func state_text_v2(obs: Dictionary) -> String:
 		for t in order:
 			var g: Array = by_t[t]
 			var s := "%d %s [ids %s] near %s" % [g.size(), t, _ids_text(g, 8), _pos(g[0])]
+			if mech_on and _Mechs.is_chassis(t):
+				s += " (%s)" % _loadouts_text(g, t)
 			for e in g:
 				if e.get("doctrine", null) != null and String(e.doctrine) != "":
 					s += " (lab %d doctrine %s)" % [int(e.id), String(e.doctrine)]
@@ -622,6 +634,34 @@ static func state_text_v2(obs: Dictionary) -> String:
 	if not evs.is_empty():
 		L.append("Recent events: " + "; ".join(PackedStringArray(evs.slice(maxi(0, evs.size() - 5)))) + ".")
 	return "\n".join(L)
+
+
+## Mechs (docs/mechs.md): "lance+plating 2, gatling 1", the loadouts of the rows of type `t`, most common first (ties in
+## first-seen order). A grouped row (more than 30 own units) carries a "loadouts" tally instead of one loadout.
+static func _loadouts_text(rows: Array, t: String) -> String:
+	var n := {}
+	var order: Array = []
+	for u in rows:
+		if typeof(u) != TYPE_DICTIONARY or String(u.get("type", "")) != t:
+			continue
+		var tally: Dictionary = {}
+		if typeof(u.get("loadouts")) == TYPE_DICTIONARY:
+			tally = u.loadouts
+		elif typeof(u.get("loadout")) == TYPE_ARRAY:
+			tally = {_Mechs.label(u.loadout): 1}
+		for k in tally:
+			if not n.has(k):
+				n[k] = 0
+				order.append(k)
+			n[k] += int(tally[k])
+	var idx := {}
+	for i in order.size():
+		idx[order[i]] = i
+	order.sort_custom(func(a, b): return n[a] > n[b] or (n[a] == n[b] and idx[a] < idx[b]))
+	var parts := PackedStringArray()
+	for k in order:
+		parts.append("%s %d" % [k, n[k]])
+	return ", ".join(parts) if not parts.is_empty() else "loadouts unknown"
 
 
 ## ", sweep ready" / ", sweep ready in 120 ticks" for a building with an ability (spec-v2 §7).

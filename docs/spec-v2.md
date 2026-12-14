@@ -242,3 +242,40 @@ Seeded unreliability, v2 only. Off by default; with it off, every hash, observat
 - Records (only when friction is on): trace `match_start.friction` (resolved knobs) and `match_end.friction` (level); summary, manifest and replay header `friction` (level); Halo rows `metadata.friction`. An export never mixes levels unless `--friction any`.
 - Prompt: the v2 rules prompt gets a FRICTION section with the match's numbers, only when `observe().friction` is present; the native-tools prompt stays within its 2,500-token budget at every level.
 - Harness: batch `friction_levels` runs each pairing at each level; `stats.json` `by_friction` has win rates per level.
+
+## 13. Mechs (opt-in prototype; design in `docs/mechs.md`)
+
+- **Selection:** match config `"mechs": true` together with `"ruleset": "v2"`.
+  - The runner refuses `"mechs"` without v2. The sim ignores it on v1 and prints a warning.
+  - Without the key, or with `false`, everything in §1–§11 is unchanged: the hash, observation, events, tools, prompts and bots.
+- **Data:** `game/data/v2/mechs.json`, read by `game/sim/mechs.gd`.
+  - Every chassis becomes a v2 unit type and is added to the `trains` of its `built_at` building.
+  - Parts have a `slot` (`weapon` or `system`) and a `cost`.
+    - A weapon part carries the weapon fields of a unit (`weapon`, `dmg`, `cooldown`, `range`, ...).
+    - A system part carries `effects` in the `tech.json` vocabulary and optionally an `armor_class`.
+- **Command:** `train {building, unit: <chassis>, loadout: [part ids], count?}`.
+  - The loadout is stored in catalogue order.
+  - It is `bad_args` when it is missing or empty, names an unknown part, has no weapon, or holds more parts of a slot than the chassis has.
+  - A loadout on any other unit is ignored.
+  - The cost (chassis plus parts) is paid and reserved like any train, and cancel refunds all of it.
+- **Stats:** the chassis, then the weapon part's fields, then each system's effects and armour class.
+  - The result is the unit's base.
+  - Research and doctrines apply on top of the base, as for any army unit.
+- **Observation** (only with the setting on):
+  - `mechs: {parts: [...]}` right after `ruleset`;
+  - `loadout` on own mechs, on visible enemy mechs and on queue entries;
+  - a `loadouts` tally on grouped own mech rows;
+  - `available.train` includes the chassis.
+- **Events:** `train_done` carries `loadout`.
+- **View:** a `loadout` on mechs and `queue_loadouts` on buildings.
+- **state_hash:** every mech's loadout and every queued loadout.
+- **Tools:**
+  - `game/ai/tools_v2_mechs.json`: the v2 schema with the chassis in `train.unit` and a `loadout` array of part enums (`maxItems` 3).
+  - `tools_v2.json` is unchanged.
+  - Traces record `"mechs": true` in `match_start`, and `harness/validate_traces.py` validates those against the mechs schema.
+- **Elimination** works as in §9: no units, nothing queued, and not enough brass for the cheapest unit a finished building can train. For a mech that price is the frame plus the cheapest weapon, not the bare frame.
+- **With friction (§12):** a mech is an ordinary train. Its train time varies like any unit's, and a failed mech refunds `refund_pct` of its whole cost, frame plus parts.
+- **Verification:**
+  - the mechs sections of `res://sim/selftest_v2.gd`;
+  - `game/ai/tests/test_mechs.gd`, which also checks that the prompts and tools without the setting are byte-identical to plain v2;
+  - `harness/tests/test_mechs.py`.

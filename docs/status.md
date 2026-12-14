@@ -45,6 +45,7 @@ Taken from the lane docs; each names its own proof command.
 | Halo competition: submitted on 2026-12-13 (SFT v2g c610). Results are announced on Dec 21. Until then, push nothing to the public fork `akshay-rakheja/halo` or to the Hugging Face repos of the entry. | #39–#48, [halo_submission/](halo_submission/) |
 | Ruleset v2 is still being tuned against a depth scorecard; doctrine presets are reported as worth ≤ 0. | #50, [depth.md](depth.md) |
 | Player orders (your strategy and live coaching for a model seat): built; adherence not measured, replays do not show orders, the fine-tuned model has never seen an ORDERS block. | #51, [orders.md](orders.md) "Not done yet" |
+| Mechs built from parts: a prototype behind `--mechs` on v2 (one frame, four parts). It has no toggle in the match setup menu, no depth measurement yet, and no prompt room left for more parts. | #60, [mechs.md](mechs.md) |
 | Look-dev pass in progress. | #49 |
 | No in-game how-to-play screen beyond F1. | #31 |
 | Thinking panel and match setup use hard-coded small font sizes. | #37 |

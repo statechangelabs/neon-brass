@@ -60,6 +60,9 @@ var _seat_cam := {}            # player -> [cam position, target dist]
 var _seat_groups := {}         # player -> control groups
 var _handover: CanvasLayer
 var _handover_was_paused := false
+## Mechs (docs/mechs.md): the loadout the factory's Mech button trains; the weapon and systems buttons cycle it.
+var _mech_design: Array = ["lance", "plating"]
+const MechParts := preload("res://sim/mechs.gd")
 
 func start(p_config: Dictionary, run_args: PackedStringArray = PackedStringArray(["--ui"])) -> void:
 	driver = MatchDriver.new()
@@ -105,6 +108,7 @@ func _begin() -> void:
 	# v2 one switches back). The sim's own value wins over the config when it has one.
 	var rs: Variant = sim.get("ruleset") if sim != null and "ruleset" in sim else null
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
+	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
@@ -488,6 +492,8 @@ func _update_selection_hud() -> void:
 				lines.append(dsc)
 			if float(d.get("progress", 1.0)) < 1.0:
 				lines.append("Under construction: %d%%" % int(float(d.progress) * 100))
+		if d.get("loadout") is Array and not (d.loadout as Array).is_empty():
+			lines.append("Loadout: " + _mech_label(d.loadout))
 		var bl := GameData.blurb(v.type)
 		if bl != "":
 			lines.append(bl)
@@ -499,6 +505,8 @@ func _update_selection_hud() -> void:
 			for item in q:
 				var ut := str(item.get("unit", "")) if item is Dictionary else str(item)
 				var e := {"label": GameData.display_name(ut, fac)}
+				if item is Dictionary and item.get("loadout") is Array and not (item.loadout as Array).is_empty():
+					e.label += " (%s)" % MechParts.label(item.loadout)
 				if qi.is_empty() and d.has("train_progress"):
 					e.frac = clampf(float(d.train_progress), 0.0, 1.0)
 				elif item is Dictionary and item.has("left_ticks"):
@@ -779,6 +787,8 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"hijack": _enter_mode("hijack")
 		"build": _enter_build(str(arg))
 		"train": _train_selected(str(arg))
+		"mech_weapon": _mech_cycle("weapon")     # mechs: cycle the design's weapon
+		"mech_systems": _mech_cycle("system")    # mechs: cycle its systems
 		"rally": _enter_mode("rally")
 		"research": _research(str(arg))           # v2: arg "<building id>:<tech>"
 		"sweep": _enter_mode("sweep")             # v2 Suits HQ
@@ -1071,7 +1081,41 @@ func _train_selected(unit: String = "") -> void:
 			best = id
 			best_unit = u
 	if best >= 0:
-		_submit({"tool": "train", "building": best, "unit": best_unit, "count": 1})
+		var cmd := {"tool": "train", "building": best, "unit": best_unit, "count": 1}
+		if GameData.is_mech(best_unit):
+			cmd["loadout"] = _mech_design.duplicate()
+		_submit(cmd)
+
+## Mechs: "Lance + Plating" for a loadout.
+func _mech_label(lo: Array) -> String:
+	var ps := PackedStringArray()
+	for p in lo:
+		ps.append(str(MechParts.part(str(p)).get("name", str(p).capitalize())))
+	return " + ".join(ps)
+
+## Mechs: the next weapon, or the next system combination (none, one, two of a kind, one of each), for the design.
+func _mech_cycle(slot: String) -> void:
+	var weapons: Array = MechParts.parts_of("weapon")
+	var systems: Array = MechParts.parts_of("system")
+	var w: Array = _mech_design.filter(func(p): return weapons.has(p))
+	var sy: Array = _mech_design.filter(func(p): return systems.has(p))
+	if slot == "weapon" and not weapons.is_empty():
+		var i := weapons.find(w[0]) if not w.is_empty() else -1
+		w = [weapons[(i + 1) % weapons.size()]]
+	elif slot == "system":
+		var combos: Array = [[]]
+		for a in systems.size():
+			combos.append([systems[a]])
+		var cap := int(MechParts.slots(str(MechParts.chassis_ids()[0])).get("system", 2))
+		if cap >= 2:
+			for a in systems.size():
+				for b in range(a, systems.size()):
+					combos.append([systems[a], systems[b]])
+		var j := combos.find(sy)
+		sy = combos[(j + 1) % combos.size()]
+	_mech_design = MechParts.canon(w + sy)
+	_cmd_sig = ""
+	_update_command_card()
 
 func _submit(cmd: Dictionary) -> void:
 	if local_player < 0:
@@ -1329,6 +1373,9 @@ func _update_command_card_v2() -> void:
 				for i in tl.size():
 					var ut := str(tl[i])
 					var tb := _train_block(ut, id)
+					if GameData.is_mech(ut):
+						_mech_cmds(cmds, ut, fac, tb)
+						continue
 					cmds.append({"id": "train", "arg": ut, "label": _cmd_label(GameData.display_name(ut, fac), tb, "%d◆" % GameData.cost(ut, fac)),
 						"hotkey": V2_TRAIN_KEYS[i] if i < V2_TRAIN_KEYS.size() else "", "enabled": tb.is_empty(),
 						"tooltip": GameData.blurb(ut) + ("" if tb.is_empty() else "\n" + str(tb.long))})
@@ -1352,6 +1399,20 @@ func _update_command_card_v2() -> void:
 	if sig != _cmd_sig:
 		_cmd_sig = sig
 		hud.set_commands(title, cmds)
+
+## Mechs (docs/mechs.md): the factory's Mech button (trains the current design) and the two buttons that change it.
+func _mech_cmds(cmds: Array, ut: String, fac: String, tb: Dictionary) -> void:
+	var c := GameData.mech_cost(ut, fac, _mech_design)
+	cmds.append({"id": "train", "arg": ut, "label": _cmd_label(GameData.display_name(ut, fac), tb, "%d◆" % c), "hotkey": "", "enabled": tb.is_empty(),
+		"tooltip": "%s: %s.\n%s" % [GameData.display_name(ut, fac), _mech_label(_mech_design), GameData.blurb(ut)] + ("" if tb.is_empty() else "\n" + str(tb.long))})
+	var weapons: Array = MechParts.parts_of("weapon")
+	var systems: Array = MechParts.parts_of("system")
+	var w: Array = _mech_design.filter(func(p): return weapons.has(p))
+	var sy: Array = _mech_design.filter(func(p): return systems.has(p))
+	cmds.append({"id": "mech_weapon", "label": "Weapon\n%s" % ("/".join(PackedStringArray(w)) if not w.is_empty() else "none"), "hotkey": "",
+		"tooltip": "Change the mech's weapon: %s" % ", ".join(PackedStringArray(weapons))})
+	cmds.append({"id": "mech_systems", "label": "Systems\n%s" % ("+".join(PackedStringArray(sy)) if not sy.is_empty() else "none"), "hotkey": "",
+		"tooltip": "Change the mech's systems (up to two, repeats allowed): %s" % ", ".join(PackedStringArray(systems))})
 
 func _count_own(type: String) -> int:
 	var n := 0
@@ -1401,7 +1462,7 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}
 		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name("depot", fac),
 			int(GameData.stat("depot", fac, "pop_provided", 10)), pmax]}
-	var c := GameData.cost(ut, fac)
+	var c := GameData.mech_cost(ut, fac, _mech_design)
 	if int(res.get("brass", 0)) < c:
 		return {"short": "%d◆" % c, "long": "Not enough brass (%d needed)" % c}
 	return {}

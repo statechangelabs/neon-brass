@@ -1281,6 +1281,15 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				"antiarmor":
 					vfx.charge(a, b, col)
 					vfx.muzzle(a, EntityVisual.CHARGE_COL, 0.6)
+				"mech":
+					# docs/mechs.md: the shot looks like the mech's weapon part
+					var lo: Variant = src.data.get("loadout", []) if src else []
+					if lo is Array and (lo as Array).has("lance"):
+						vfx.charge(a, b, col)
+						vfx.muzzle(a, EntityVisual.CHARGE_COL, 0.7)
+					else:
+						vfx.bolt(a, b, col, "laser")
+						vfx.muzzle(a, Color(1.0, 0.8, 0.4), 0.4)
 				"turret":
 					if fac == "hackers":
 						vfx.arc(a, b, Art.LIME, 0.22)

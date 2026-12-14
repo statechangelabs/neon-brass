@@ -41,6 +41,10 @@ func _init() -> void:
 	test_site_resume()
 	test_hash_coverage()
 	test_determinism()
+	test_mechs()
+	test_mechs_combat()
+	test_mechs_determinism()
+	test_mechs_friction()
 	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
@@ -2029,3 +2033,324 @@ func test_perf() -> void:
 	print("  %d entities + %d masts, %d ticks in %.1f ms -> %.0f ticks/s (headless, sim only); observe %.2f ms" % [n_ent, s.masts.size(), n, us / 1000.0, tps, obs_us / 1000.0])
 	check(n_ent >= 100, "bench has ~120 entities (%d)" % n_ent)
 	check(tps >= 2000.0, "v2 headless sim >= 2000 ticks/s (got %.0f)" % tps)
+
+
+# ------------------------------------------------------------------ mechs (docs/mechs.md, #60)
+
+## A v2 sim with the mechs setting on (or off).
+func v2m(map: Dictionary, on: bool = true, seed: int = 1, f0: String = "hackers", f1: String = "suits") -> SimScript:
+	var cfg := {"ruleset": "v2", "seed": seed, "map": map, "players": [{"faction": f0}, {"faction": f1}]}
+	if on:
+		cfg["mechs"] = true
+	return SimScript.new(cfg)
+
+
+func test_mechs() -> void:
+	section("mechs: setting, loadout validation, cost, train time, stats, observation")
+	var Mechs = SimScript.Mechs
+	# --- setting off: plain v2 has no mechs anywhere
+	var off := v2m(std_map(), false)
+	check(not off.mechs and not off.unit_types.has("mech") and not off.udata.has("mech"), "setting off: no mech unit type")
+	var fac_off := off.debug_spawn(0, "factory", 6, 18)
+	check(not off.debug_ent(fac_off).trains.has("mech"), "setting off: the factory does not train mechs")
+	var r_off := off.submit(0, {"tool": "train", "building": fac_off, "unit": "mech", "loadout": ["lance"]})
+	check(err(r_off) == "bad_args", "setting off: train mech -> bad_args (%s)" % err(r_off))
+	var o_off := off.observe(0)
+	check(not o_off.has("mechs"), "setting off: observation has no mechs key")
+	var v1m := SimScript.new({"seed": 1, "mechs": true})
+	check(not v1m.mechs and not v1m.v2 and not v1m.unit_types.has("mech"), "v1 + mechs: the setting is ignored (v1 stays v1)")
+	var v2f := SimScript.new({"ruleset": "v2", "seed": 3, "map": std_map(), "mechs": false})
+	var v2n := SimScript.new({"ruleset": "v2", "seed": 3, "map": std_map()})
+	check(v2f.state_hash() == v2n.state_hash() and JSON.stringify(v2f.observe(0)) == JSON.stringify(v2n.observe(0)),
+		"\"mechs\": false is the same match as no key")
+	# --- setting on
+	var s := v2m(std_map())
+	check(s.mechs and s.unit_types.has("mech") and s.army_types.has("mech"), "setting on: mech is a unit type and an army type")
+	var fac := s.debug_spawn(0, "factory", 6, 18)
+	check(s.debug_ent(fac).trains == ["tank", "siege", "mech"], "the factory trains tank, siege and mech (%s)" % [s.debug_ent(fac).trains])
+	var o := s.observe(0)
+	var keys: Array = o.keys()
+	check(o.get("mechs", {}).get("parts", []) == ["gatling", "lance", "plating", "servos"] and keys.find("mechs") == keys.find("ruleset") + 1,
+		"observation: mechs.parts right after ruleset (%s)" % [o.get("mechs")])
+	check(Array(o["available"]["train"].get(str(fac), [])).has("mech"), "available.train lists mech at the factory")
+	# --- loadout validation (submit-time; nothing queued, no brass taken)
+	s.debug_set_brass(0, 5000)
+	var bad := {
+		"no loadout": {"tool": "train", "building": fac, "unit": "mech"},
+		"empty loadout": {"tool": "train", "building": fac, "unit": "mech", "loadout": []},
+		"loadout not a list of ids": {"tool": "train", "building": fac, "unit": "mech", "loadout": [3]},
+		"unknown part": {"tool": "train", "building": fac, "unit": "mech", "loadout": ["lance", "laser"]},
+		"no weapon": {"tool": "train", "building": fac, "unit": "mech", "loadout": ["plating", "servos"]},
+		"two weapons": {"tool": "train", "building": fac, "unit": "mech", "loadout": ["lance", "gatling"]},
+		"three systems": {"tool": "train", "building": fac, "unit": "mech", "loadout": ["lance", "plating", "plating", "servos"]},
+	}
+	for k in bad:
+		var rb := s.submit(0, bad[k])
+		check(err(rb) == "bad_args" and String(rb.get("detail", "")) != "", "loadout %s -> bad_args: %s" % [k, rb.get("detail", "")])
+	check(s.players[0].brass == 5000 and s._queue.is_empty(), "rejected loadouts take no brass and queue nothing")
+	check(Mechs.loadout_error("mech", ["lance"]) == "" and Mechs.loadout_error("mech", ["servos", "lance", "servos"]) == "",
+		"valid: 1 weapon + 0..2 systems, repeats allowed")
+	check(Mechs.canon(["plating", "servos", "lance"]) == ["lance", "plating", "servos"], "canonical loadout: catalogue order")
+	# --- cost and train time = chassis + parts; the command is stored canonical
+	var lo := ["plating", "lance"]
+	var want_cost := Mechs.cost("mech", "hackers", ["lance", "plating"])
+	check(want_cost == 90 + 60 + 45, "cost: chassis 90 + lance 60 + plating 45 = %d" % want_cost)
+	var r := s.submit(0, {"tool": "train", "building": fac, "unit": "mech", "loadout": lo})
+	check(r.get("ok", false), "train mech [plating, lance] accepted (%s)" % [r])
+	# pending reservation counts the whole mech: 5000 - 195 left for more
+	s.debug_set_brass(0, want_cost + 100)
+	var r2 := s.submit(0, {"tool": "train", "building": fac, "unit": "mech", "loadout": "gatling, servos"})
+	check(err(r2) == "cant_afford", "a pending mech reserves its full cost (%s)" % err(r2))
+	s.step()
+	var b = s.debug_ent(fac)
+	check(b.queue == ["mech"] and b.qparts == [["lance", "plating"]], "queued mech keeps its canonical loadout (%s)" % [b.qparts])
+	check(s.players[0].brass == 100, "brass paid: %d (want 100)" % s.players[0].brass)
+	check(s.action_log()[-1]["cmd"].get("loadout") == ["lance", "plating"], "action log has the canonical loadout")
+	var tt := Mechs.train_ticks("mech", "hackers", ["lance", "plating"])
+	check(tt == 320, "train time: the frame's 320 ticks; prototype parts add none = %d ticks" % tt)
+	var qo: Dictionary = bld_obs(s.observe(0), fac)["queue"][0]
+	check(qo.get("unit") == "mech" and qo.get("loadout") == ["lance", "plating"] and int(qo.get("left_ticks", 0)) == tt - 1,
+		"observation queue entry: unit, loadout, left_ticks (%s)" % [qo])
+	# cancel refunds the whole mech
+	s.debug_set_brass(0, 1000)
+	s.submit(0, {"tool": "train", "building": fac, "unit": "tank"})
+	s.submit(0, {"tool": "train", "building": fac, "unit": "mech", "loadout": ["gatling", "servos", "servos"]})
+	s.step()
+	check(b.queue == ["mech", "tank", "mech"] and b.qparts == [["lance", "plating"], [], ["gatling", "servos", "servos"]],
+		"qparts stays parallel to the queue (%s / %s)" % [b.queue, b.qparts])
+	var before: int = s.players[0].brass
+	s.submit(0, {"tool": "cancel", "building": fac, "index": 2})
+	s.step()
+	check(s.players[0].brass - before == 90 + 40 + 30 + 30 and b.qparts == [["lance", "plating"], []], "cancel refunds chassis + parts (%d)" % (s.players[0].brass - before))
+	s.submit(0, {"tool": "cancel", "building": fac, "index": 1})
+	s.step()
+	check(b.queue == ["mech"] and b.qparts.size() == 1, "cancel a tank keeps the mech's loadout in place")
+	# --- the mech comes out with its loadout's stats
+	var t0 := s.tick
+	while b.queue.size() > 0 and s.tick < t0 + 600:
+		s.step()
+	var mid := -1
+	for e in s.events_since(t0):
+		if e["type"] == "train_done" and e.get("unit_type") == "mech":
+			mid = int(e["to"])
+			check(e.get("loadout") == ["lance", "plating"], "train_done event carries the loadout")
+	check(mid != -1 and s.tick - t0 <= tt, "mech trained after %d ticks" % (s.tick - t0))
+	var m = s.debug_ent(mid)
+	check(m.type == "mech" and m.parts == ["lance", "plating"], "mech %d has loadout %s" % [mid, m.parts])
+	check(m.max_hp == 200 and m.armor == 1 and m.speed == 100 and m.acls == SimScript.ARMOR_CODES["armoured"],
+		"plating: hp %d, armour %d, speed 125 -20%% = %d, armoured" % [m.max_hp, m.armor, m.speed])
+	check(m.wpn == "charge" and m.dmg == 32 and m.rng == 4500 and m.cd_max == 50 and m.proj_ticks == 4 and m.cost == 195 and m.pop == 3,
+		"lance: charge 32 every 50 ticks, range 4.5, cost 195, pop 3")
+	var uo := unit_obs(s.observe(0), mid)
+	check(uo.get("loadout") == ["lance", "plating"] and uo.get("type") == "mech", "own.units: the mech with its loadout")
+	var vd: Dictionary = {}
+	for e in s.view(0)["entities"]:
+		if int(e["id"]) == mid:
+			vd = e
+	check(vd.get("loadout") == ["lance", "plating"], "view(): the mech with its loadout (renderer)")
+	check(s.observe(0)["resources"]["pop"] >= 3, "a mech costs its chassis pop")
+	# --- a seen enemy mech shows its loadout; research applies on top of the parts
+	var em := s.debug_spawn(1, "mech", m.x / 1000.0 + 2.0, m.y / 1000.0, ["gatling", "servos", "servos"])
+	s.step()
+	var seen := {}
+	for e in s.observe(0)["visible_enemies"]:
+		if int(e["id"]) == em:
+			seen = e
+	check(seen.get("loadout") == ["gatling", "servos", "servos"], "visible enemy mech shows its loadout (%s)" % [seen])
+	var e2 = s.debug_ent(em)
+	check(e2.speed == 125 * 180 / 100 and e2.acls == SimScript.ARMOR_CODES["light"] and e2.wpn == "rifle" and e2.dmg == 7,
+		"servos x2: speed %d (+80%%), light, rifle 7" % e2.speed)
+	grant(s, 1, "weapons")
+	grant(s, 1, "armor")
+	check(e2.dmg == SimScript._pct_of(7, 115) and e2.armor == 1 and e2.speed == 225,
+		"weapons + armor research on top of the parts: dmg %d, armour %d, speed unchanged %d" % [e2.dmg, e2.armor, e2.speed])
+	# --- over obs_group_over own units, own.units become per-type groups; a mech group tallies its loadouts
+	var sg := v2m(open_map())
+	sg.debug_set_brass(0, 99999)
+	var designs := [["lance", "plating"], ["gatling"], ["lance", "plating"]]
+	for i in sg.obs_group_over + 1:
+		sg.debug_spawn(0, "mech", 8.5 + (i % 8), 30.5 + (i / 8), designs[i % 3])
+	var n_mech := sg.obs_group_over + 1
+	var want := {"lance+plating": n_mech - n_mech / 3, "gatling": n_mech / 3}
+	var grp := {}
+	for u in sg.observe(0)["own"]["units"]:
+		if u.has("ids") and String(u.get("type", "")) == "mech":
+			grp = u
+	check(not grp.is_empty() and grp.get("loadouts") == want,
+		"a grouped mech row tallies its loadouts (%s)" % [grp.get("loadouts")])
+	var wg := {}
+	for u in sg.observe(0)["own"]["units"]:
+		if u.has("ids") and String(u.get("type", "")) == "worker":
+			wg = u
+	check(not wg.is_empty() and not wg.has("loadouts"), "a grouped row of other units has no loadouts key")
+	# --- elimination: a player whose only option is a mech counts the cheapest whole mech
+	var se := v2m(open_map())
+	for e in se._order:
+		if e.alive and e.owner == 0 and e.kind == SimScript.K_UNIT:
+			kill(se, e.id)
+	var hq0 := first_of(se, 0, "hq")
+	se.debug_ent(hq0).trains = []
+	se.debug_spawn(0, "factory", 10, 10)
+	se.debug_set_brass(0, 100)     # chassis 90 but every mech needs a weapon: 90 + 40 = 130
+	se._check_elimination()
+	check(se.winner() == 1, "elimination counts the cheapest whole mech (chassis + gatling = %d), not the bare chassis" % Mechs.min_cost("mech", "hackers"))
+
+
+func test_mechs_combat() -> void:
+	section("mechs: parts map onto the v2 damage table")
+	var table := {}
+	# lance (charge) vs an armoured tank and a light infantry; gatling (rifle) vs plated and bare mechs
+	for pair in [["lance", "tank"], ["lance", "infantry"], ["gatling", "mech_plated"], ["gatling", "mech_bare"]]:
+		var s := v2m(open_map())
+		var a := s.debug_spawn(0, "mech", 20.5, 24.5, [pair[0]])
+		var tgt: int
+		if pair[1] == "mech_plated":
+			tgt = s.debug_spawn(1, "mech", 24.0, 24.5, ["gatling", "plating"])
+		elif pair[1] == "mech_bare":
+			tgt = s.debug_spawn(1, "mech", 24.0, 24.5, ["gatling"])
+		else:
+			tgt = s.debug_spawn(1, pair[1], 24.0, 24.5)
+		var t = s.debug_ent(tgt)
+		t.hp = 5000
+		t.max_hp = 5000
+		t.dmg = 0                  # the target does not shoot back
+		s.rules = s.rules.duplicate()
+		s.rules["damage_jitter_pct"] = 0
+		s.submit(0, {"tool": "attack", "units": [a], "target": tgt})
+		var since := s.tick
+		run(s, 200)
+		var shots := shots_from(s, a, since)
+		table["%s>%s" % pair] = [shots, 5000 - t.hp]
+	var lt: Array = table["lance>tank"]
+	var li: Array = table["lance>infantry"]
+	check(lt[0] > 0 and li[0] > 0, "lances fired (%s, %s)" % [lt, li])
+	# charge: 200% vs armoured (32*2 - tank armour), 40% vs light (32*0.4 - suits infantry armour 1)
+	check(lt[1] == lt[0] * (32 * 200 / 100 - 1), "lance vs tank: %d per hit (charge 200%%, armour 1)" % (lt[1] / maxi(1, lt[0])))
+	check(li[1] == li[0] * (32 * 40 / 100 - 1), "lance vs infantry: %d per hit (charge 40%%, armour 1)" % (li[1] / maxi(1, li[0])))
+	var gp: Array = table["gatling>mech_plated"]
+	var gb: Array = table["gatling>mech_bare"]
+	check(gp[1] == gp[0] * maxi(1, 7 * 50 / 100 - 1), "gatling vs plated mech: %d per hit (rifle 50%% vs armoured, armour 1)" % (gp[1] / maxi(1, gp[0])))
+	check(gb[1] == gb[0] * 7, "gatling vs bare mech: %d per hit (rifle 100%% vs light)" % (gb[1] / maxi(1, gb[0])))
+
+
+func test_mechs_determinism() -> void:
+	section("mechs: determinism, replay, hash covers loadouts")
+	var cfg := {"ruleset": "v2", "mechs": true, "seed": 7, "map": std_map(), "players": [{"faction": "hackers"}, {"faction": "suits"}],
+		"rules": {"start_brass": 2500}}
+	var h1: Array = []
+	var h2: Array = []
+	var s1 := play_mechs(cfg, 6000, h1)
+	play_mechs(cfg, 6000, h2)
+	check(h1.size() >= 40 and h1 == h2, "same seed -> identical state_hash every 100 ticks (%d samples)" % h1.size())
+	var made := 0
+	var designs := {}
+	for a in s1.action_log():
+		if a["cmd"]["tool"] == "train" and a["cmd"]["unit"] == "mech":
+			made += 1
+			designs[str(a["cmd"]["loadout"])] = true
+	check(made >= 4 and designs.size() >= 2, "the bots trained %d mechs in %d designs" % [made, designs.size()])
+	var back: Array = JSON.parse_string(JSON.stringify(s1.action_log()))
+	var cfg_back: Dictionary = JSON.parse_string(JSON.stringify(cfg))
+	check(SimScript.replay_hash(cfg_back, back, s1.tick) == s1.state_hash(), "replay (JSON round trip) reproduces the final hash")
+	# the hash sees a loadout: same queue length, different design
+	var a := v2m(std_map())
+	var b := v2m(std_map())
+	for s in [a, b]:
+		s.debug_set_brass(0, 2000)
+	var fa := a.debug_spawn(0, "factory", 6, 18)
+	var fb := b.debug_spawn(0, "factory", 6, 18)
+	a.submit(0, {"tool": "train", "building": fa, "unit": "mech", "loadout": ["gatling", "servos"]})
+	b.submit(0, {"tool": "train", "building": fb, "unit": "mech", "loadout": ["gatling", "plating"]})
+	a.debug_set_brass(0, 2000)
+	b.debug_set_brass(0, 2000)
+	a.step()
+	b.step()
+	a.debug_set_brass(0, 2000)
+	b.debug_set_brass(0, 2000)
+	check(a.state_hash() != b.state_hash(), "state_hash differs when only a queued loadout differs")
+	print("  mechs run: %d log entries, %d mechs trained, winner %d (%s), final hash %d" % [s1.action_log().size(), made, s1.winner(), s1.win_reason(), s1.state_hash()])
+
+
+## Mech duel driver (commands only, so replays rebuild it): barracks, factory, then mechs of rotating designs that
+## attack-move at the enemy hq in threes.
+const MECH_DESIGNS := [["lance", "plating"], ["gatling", "servos", "servos"], ["gatling"], ["plating", "lance", "plating"]]
+
+
+## Mechs with friction (#59): a mech is an ordinary train, so its train time varies and a failed one refunds refund_pct of
+## its whole cost (frame + parts), not the bare frame's.
+func test_mechs_friction() -> void:
+	section("mechs + friction: production variance and failure use the loadout")
+	var Mechs = SimScript.Mechs
+	var cfg := {"ruleset": "v2", "seed": 3, "map": std_map(), "players": [{"faction": "hackers"}, {"faction": "suits"}], "mechs": true,
+		"friction": {"level": "off", "production_variance": {"pct": 30}, "production_failure": {"unit_pct": 100, "refund_pct": 50}}}
+	var s := SimScript.new(cfg)
+	check(s.mechs and s._fr_on, "mechs and friction both on")
+	var fac := s.debug_spawn(0, "factory", 6, 18)
+	s.debug_set_brass(0, 5000)
+	var lo := ["lance", "plating"]
+	var cost: int = Mechs.cost("mech", "hackers", lo)
+	var r := s.submit(0, {"tool": "train", "building": fac, "unit": "mech", "loadout": lo})
+	check(bool(r.get("ok", false)), "train a lance+plating mech (%s)" % [r])
+	var t0: int = s.tick
+	s.step()
+	var b = s.debug_ent(fac)
+	var base_tt: int = s._train_ticks(0, "hackers", "mech", lo)
+	var ht: int = s._head_ticks(b)
+	check(b.qparts.size() == 1 and ht >= base_tt * 70 / 100 and ht <= base_tt * 130 / 100 + 1,
+		"variance: the mech's head time %d is its loadout time %d +-30%%" % [ht, base_tt])
+	var q0: Dictionary = s.observe(0)["own"]["buildings"].filter(func(x): return x["id"] == fac)[0]["queue"][0]
+	check(q0.get("loadout", []) == lo and int(q0["left_ticks"]) == ht - b.qprog, "observation: queue head shows the loadout and the drawn time (%s)" % [q0])
+	b.qprog = ht - 1
+	var brass0: int = s.players[0].brass
+	s.step()
+	var failed: Array = s.events_since(t0).filter(func(e): return e["type"] == "train_failed")
+	var done: Array = s.events_since(t0).filter(func(e): return e["type"] == "train_done")
+	check(failed.size() == 1 and done.is_empty(), "unit_pct 100: the mech fails in production")
+	check(not failed.is_empty() and int(failed[0]["refund"]) == cost * 50 / 100 and s.players[0].brass == brass0 + cost * 50 / 100,
+		"a failed mech refunds 50%% of its whole cost %d = %d" % [cost, cost * 50 / 100])
+	check(b.queue.is_empty() and b.qparts.is_empty(), "queue and its loadouts stay in step after a failure")
+
+
+func play_mechs(cfg: Dictionary, ticks: int, hashes: Array) -> SimScript:
+	var s := SimScript.new(cfg)
+	var n := [0, 0]
+	while s.tick < ticks and s.winner() == -1:
+		if s.tick % 10 == 0:
+			for p in 2:
+				n[p] += 1
+				mech_act(s, p, n[p])
+		s.step()
+		if s.tick % 100 == 0:
+			hashes.append(s.state_hash())
+	return s
+
+
+func mech_act(s: SimScript, p: int, k: int) -> void:
+	var o: Dictionary = s.observe(p)
+	var hq = o["own"]["hq"]
+	if hq == null:
+		return
+	var workers: Array = []
+	var mechs: Array = []
+	for u in o["own"]["units"]:
+		if u["type"] == "worker":
+			workers.append(int(u["id"]))
+		elif u["type"] == "mech" and u["orders"] == "idle":
+			mechs.append(int(u["id"]))
+	var nodes: Array = o["visible_resources"]
+	for i in o["summary"]["idle_workers"].size():
+		if not nodes.is_empty() and o["summary"]["idle_workers"][i] != workers[0]:
+			s.submit(p, {"tool": "gather", "units": [o["summary"]["idle_workers"][i]], "node": nodes[i % mini(4, nodes.size())]["id"]})
+	var have := {}
+	for b in o["own"]["buildings"]:
+		have[b["type"]] = b
+	var spots: Array = o["available"]["build_spots"].get("3x3", [])
+	if not have.has("barracks") and not spots.is_empty():
+		s.submit(p, {"tool": "build", "unit": workers[0], "building": "barracks", "x": spots[0][0], "y": spots[0][1]})
+	elif have.has("barracks") and have["barracks"]["done"] and not have.has("factory") and not spots.is_empty():
+		s.submit(p, {"tool": "build", "unit": workers[0], "building": "factory", "x": spots[0][0], "y": spots[0][1]})
+	elif have.has("factory") and have["factory"]["done"] and have["factory"]["queue"].size() < 2:
+		s.submit(p, {"tool": "train", "building": have["factory"]["id"], "unit": "mech", "loadout": MECH_DESIGNS[(k + p) % MECH_DESIGNS.size()]})
+	if mechs.size() >= 3:
+		var es: Array = o["map"]["enemy_start"]
+		s.submit(p, {"tool": "attack_move", "units": mechs, "x": es[0], "y": es[1]})

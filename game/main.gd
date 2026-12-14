@@ -16,6 +16,8 @@ extends Node
 ##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
+##   --mechs                   with --ruleset=v2: the mechs prototype (docs/mechs.md); a scripted seat
+##                             trains mechs given e.g. --p0='{"type":"scripted","mech_loadout":["lance","plating"]}'
 ##   --friction=low|medium|high   with --ruleset=v2: seeded late orders, production variance and failures,
 ##                             building wear (docs/friction.md); off (the default) is unchanged.
 ##   --ui-selftest[=<png>]    DEV: drive the UI with synthetic input, print pass/fail JSON
@@ -196,10 +198,14 @@ static func scenario_config(scenario: String, play: bool) -> Dictionary:
 
 ## --ruleset=v2: switch a quick config to v2 with the v2 default map (a --map= flag still
 ## overrides it in Runner.prepare_match). Without the flag (or with v1) the config is untouched.
+## --mechs (with --ruleset=v2): the mechs prototype on (docs/mechs.md).
 func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 	if str(opts.get("ruleset", "v1")) != "v2":
 		return cfg
-	return MatchSetup.as_v2(cfg, str(opts.map) if opts.has("map") else "")
+	var out := MatchSetup.as_v2(cfg, str(opts.map) if opts.has("map") else "")
+	if opts.has("mechs") and not str(opts.mechs) in ["false", "0", "off"]:
+		out["mechs"] = true
+	return out
 
 func _set_cursor() -> void:
 	UiTheme.set_cursor("ui.cursor.default")
@@ -248,6 +254,8 @@ func _apply_cam() -> void:
 	if _cam_override == null or not (_screen is GameScreen):
 		return
 	var g := _screen as GameScreen
+	if g.auto_cam:
+		g.set_auto_cam(false, false)   # a fixed --cam: spectate's follow camera would move it away
 	g.world.cam.focus(Vector2(_cam_override[0], _cam_override[1]))
 	if _cam_override[2] > 0:
 		g.world.cam.dist = _cam_override[2]
