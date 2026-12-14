@@ -32,7 +32,9 @@ running it on an M3 Max Mac that day, unless marked otherwise.
 - **`docs/spec.md` and `docs/spec-v2.md` are the contract between lanes;** lane docs
   describe what was built. On a disagreement the spec wins or is amended.
 - **There is no CI** (the handoff rules it out to save Actions minutes), so the local
-  suites are the only check and the pull request body carries their output.
+  suites are the only check and the pull request body carries their output. The one
+  exception is `.github/workflows/web.yml` (#8), which deploys the browser build on pushes
+  to `main` and on pull requests that touch `game/` or `web/`.
 - **Godot's class cache.** `class_name` scripts resolve only after `--import`; a new
   script without it fails with a confusing "identifier not declared". `scripts/play.sh`
   re-imports when files are newer than the cache; direct `godot` invocations do not.

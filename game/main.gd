@@ -155,6 +155,10 @@ func _fit_window(opts: Dictionary) -> void:
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--write-movie") or a == "--resolution" or a.begins_with("--fullscreen") or a.begins_with("--maximized"):
 			return
+	# In a browser the page owns the canvas size; resizing the window there shrinks the
+	# drawing into the canvas's lower-left corner and misaligns clicks (#8).
+	if OS.has_feature("web"):
+		return
 	var w := get_window()
 	var sc := DisplayServer.screen_get_scale(w.current_screen)
 	if DisplayServer.get_name() == "headless" or sc <= 1.0 or w.mode != Window.MODE_WINDOWED:
@@ -218,7 +222,7 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start(cfg, args)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
 	g.rematch_requested.connect(_rematch)
 	_screen = g
 	_apply_cam()
@@ -228,7 +232,7 @@ func _start_replay(path: String) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start_replay(path)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
 	_screen = g
 	_apply_cam()
 

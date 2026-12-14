@@ -100,6 +100,8 @@ func _build_main() -> void:
 		["Credits", func(): _open_credits(), "Third-party assets and licences"],
 		["Quit", func(): quit.emit(), ""],
 	]:
+		if item[0] == "Quit" and MatchSetup.web_build():
+			continue
 		var b := UiTheme.button(item[0], item[1], item[2])
 		b.custom_minimum_size = Vector2(340, 52)
 		b.add_theme_font_size_override("font_size", UiTheme.FS_MENU_BUTTON)

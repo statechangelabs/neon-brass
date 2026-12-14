@@ -1,0 +1,10 @@
+# Cloudflare Pages project for the browser build (#8). docs/web.md explains the layout.
+name = "neon-brass"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# index.wasm and index.pck are over Pages' 25 MiB per-file limit; functions/[[path]].js
+# streams them from this bucket.
+[[r2_buckets]]
+binding = "BUILDS"
+bucket_name = "neon-brass-builds"

@@ -51,7 +51,7 @@ Taken from the lane docs; each names its own proof command.
 | Movie Maker always captures at 1600x900 and scales. | #21 |
 | MLX backend and the remote API clients were only tested against a mock server; the Anthropic client does not stream its thinking. | [ai.md](ai.md) "Stubbed or untested" |
 | Sim: units do not block each other's paths; in v1 only the HQ accepts brass; fog updates every 0.5 s. v2: sensor positions leak through placement errors. | [sim.md](sim.md) "Known limitations" |
-| No web build. | PR #32 "Open work" |
+| The browser build is not live yet: the export and the Cloudflare deploy are written and tested locally, and wait for the one-time Cloudflare setup. Model seats are not offered in a browser; Safari and phones are untested; a first visit downloads about 70 MB. | [web.md](web.md), #8 |
 | `README.md` said the repo is public; it is private. It is written to go public for the Halo submission, so the no-secrets rule stands. | |
 | Where the exported app writes traces when launched from Finder is unchecked. | [setup.md](setup.md) |
 

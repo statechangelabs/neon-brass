@@ -158,6 +158,8 @@ static func git_sha() -> String:
 	var env := OS.get_environment("NB_GIT_SHA")
 	if env != "":
 		return env
+	if OS.has_feature("web"):
+		return "unknown"  # no processes in a browser (#8)
 	var out: Array = []
 	var code := OS.execute("git", ["-C", repo_root(), "rev-parse", "HEAD"], out, true)
 	if code == 0 and not out.is_empty():

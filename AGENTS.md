@@ -28,7 +28,8 @@ A script error such as "identifier not declared" right after you add or rename a
 ## Check your change
 
 There is no CI, so these local suites are the only check, and a pull request shows their
-output. Each takes under a minute.
+output. (The one workflow, `.github/workflows/web.yml`, only builds and deploys the browser
+version; see [docs/web.md](docs/web.md).) Each takes under a minute.
 
 | Suite | Command |
 |---|---|
@@ -84,7 +85,8 @@ change the other in the same pull request.
 
 Each area has its own doc: [sim](docs/sim.md), [ai](docs/ai.md),
 [harness](docs/harness.md), [rendering](docs/rendering.md), [video](docs/video.md),
-[maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md), [microscenarios](docs/scenarios.md). What is
+[maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md),
+[microscenarios](docs/scenarios.md), [browser build](docs/web.md). What is
 unfinished is in [docs/status.md](docs/status.md) and the GitHub issues, which are where
 work is tracked: comment and label when you start and finish
 ([docs/HANDOFF.md](docs/HANDOFF.md)).

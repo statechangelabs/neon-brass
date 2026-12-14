@@ -106,6 +106,11 @@ static func as_v2(cfg: Dictionary, map: String = "") -> Dictionary:
 	c["map"] = map if map != "" else GameData.v2_default_map()
 	return c
 
+## The browser build (#8) has no processes, no localhost model server and no environment
+## variables, so it offers human and scripted seats only.
+static func web_build() -> bool:
+	return OS.has_feature("web")
+
 static func default_map() -> String:
 	var maps := list_maps()
 	if "res://data/maps/district_one.json" in maps or maps.is_empty():
@@ -184,7 +189,8 @@ func _ready() -> void:
 	go.add_theme_font_size_override("font_size", 20)
 	row.add_child(go)
 	_refresh()
-	_detect_backends()
+	if not web_build():
+		_detect_backends()
 
 func _exit_tree() -> void:
 	for dl in _downloads.values():
@@ -263,10 +269,14 @@ func _slot_card(i: int) -> Control:
 	ch.add_child(_lbl("Controller"))
 	var ctrl := OptionButton.new()
 	for c in CONTROLLERS:
+		# The model seats (LLM, remote API, bot profile) are the last entries, so leaving them
+		# out keeps the indices aligned. A profile names a model too, so it needs a server or a key.
+		if web_build() and c[1].type in ["llm", "remote_api", "profile"]:
+			continue
 		ctrl.add_item(c[0])
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(2 if i == 0 else 4 if not _catalog.is_empty() else 3)
+		ctrl.select(2 if i == 0 else 4 if not _catalog.is_empty() and not web_build() else 3)
 	else:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)
