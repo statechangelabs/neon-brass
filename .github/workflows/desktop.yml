@@ -141,8 +141,6 @@ jobs:
           python3 scripts/desktop_check.py --platform=linux --manifest=export/desktop/manifest.json \
             --package=export/desktop/$(python3 -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["linux"]["name"])') \
             --expect-hash="${{ steps.reference.outputs.hash }}" --workdir=/tmp/nb-check
-          # Where a match started without NB_OUT_ROOT writes its trace (as from a file manager).
-          (cd /tmp && /tmp/nb-check/unpacked/neon-brass/neon-brass.x86_64 --headless -- --match=default --seed=7 --max-ticks=300 | grep final_hash_hex) || true
 
       - name: Check for Cloudflare credentials
         id: creds

@@ -9,6 +9,8 @@ const TICK_MS := 50
 const FLOAT_KEYS := ["x", "y"]
 # Rulesets a match config may name (docs/spec-v2.md §1). A config without "ruleset" is v1.
 const RULESETS := ["v1", "v2"]
+# Written into a packaged desktop game by scripts/desktop_bundle.sh: {"version", "commit"} (docs/downloads.md).
+const BUILD_INFO := "res://build_info.json"
 
 
 ## The config's ruleset ("v1" when the key is missing).
@@ -100,6 +102,11 @@ static func canon_cmd(cmd: Variant) -> Dictionary:
 
 
 static func repo_root() -> String:
+	# A packaged desktop game (docs/downloads.md) has no repo, and its working directory is "/" when it is opened from
+	# the Finder, so its traces/ and recordings/ go to the user data folder, next to profiles and models. The browser
+	# build keeps relative paths in its in-memory filesystem (docs/web.md).
+	if OS.has_feature("template") and not OS.has_feature("web"):
+		return OS.get_user_data_dir()
 	# game/ is the Godot project; the repo root is its parent.
 	return ProjectSettings.globalize_path("res://").trim_suffix("/").get_base_dir()
 
@@ -160,6 +167,11 @@ static func git_sha() -> String:
 		return env
 	if OS.has_feature("web"):
 		return "unknown"  # no processes in a browser (#8)
+	if OS.has_feature("template"):
+		# A packaged desktop game has no repo, and on a Mac without the developer tools `git` opens an install
+		# dialog. scripts/desktop_bundle.sh writes the commit it built into res://build_info.json.
+		var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(BUILD_INFO)) if FileAccess.file_exists(BUILD_INFO) else null
+		return str(info.get("commit", "unknown")) if info is Dictionary else "unknown"
 	var out: Array = []
 	var code := OS.execute("git", ["-C", repo_root(), "rev-parse", "HEAD"], out, true)
 	if code == 0 and not out.is_empty():

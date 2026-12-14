@@ -43,6 +43,11 @@ mkdir -p "$stage"
 
 "$GODOT" --headless --path game --import
 
+# The packaged game records this commit in its traces (RunnerUtil.git_sha): it has no repo to ask.
+build_info="$ROOT/game/build_info.json"
+trap 'rm -f "$build_info"' EXIT
+printf '{"version": "%s", "commit": "%s"}\n' "$version" "$commit" > "$build_info"
+
 # Godot can print an export error and still exit 0, so each step also checks its output exists.
 export_preset() {  # <preset name> <absolute output path>
 	"$GODOT" --headless --path game --export-release "$1" "$2"

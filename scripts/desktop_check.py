@@ -4,7 +4,8 @@ local package), check its size and SHA-256 against the manifest, unpack it, and 
 
   1. a headless match from the packaged game, which must print the same final hash as the
      reference (--expect-hash, e.g. from the Godot editor on the same commit), so the export
-     carries the whole game and the simulation stays deterministic on that platform;
+     carries the whole game and the simulation stays deterministic on that platform; its
+     trace must land at an absolute path (the user data folder) and record the built commit;
   2. the main menu, headless, for a few hundred frames, which must log no script errors;
   3. with --screenshot=<png> (needs a display), the rendered main menu saved to that file.
 
@@ -78,11 +79,11 @@ def unpack(package, dest):
                     os.chmod(path, mode)
 
 
-def run(cmd, timeout, env=None):
+def run(cmd, timeout, env=None, cwd=None):
     """(returncode or None on timeout, combined output)."""
     start = time.time()
     with tempfile.TemporaryFile() as out:
-        p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, env=env)
+        p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, env=env, cwd=cwd)
         try:
             code = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -103,6 +104,7 @@ def main():
     ap.add_argument("--package", help="check this local package instead of downloading one")
     ap.add_argument("--manifest", help="with --package: the manifest.json to check it against")
     ap.add_argument("--expect-hash", default="", help="final_hash_hex the headless match must print")
+    ap.add_argument("--expect-commit", default="", help="commit the match's trace must record (default: the manifest's)")
     ap.add_argument("--screenshot", help="also save the rendered main menu to this PNG (needs a display)")
     ap.add_argument("--workdir", help="where to download and unpack (default: a new temporary folder)")
     ap.add_argument("--json-out", help="write the results to this JSON file")
@@ -127,12 +129,14 @@ def main():
         results.update(version=manifest["version"], download=site + prefix + a.platform, file_url=final_url)
     else:
         package = os.path.abspath(a.package)
-        entry = None
+        entry = manifest = None
         if a.manifest:
             manifest = json.load(open(a.manifest))
             entry = manifest["files"][a.platform]
             results["version"] = manifest["version"]
 
+    if not a.expect_commit and manifest is not None:
+        a.expect_commit = manifest.get("commit", "")
     size, digest = os.path.getsize(package), sha256(package)
     results.update(file=os.path.basename(package), size=size, sha256=digest)
     if entry is not None:
@@ -149,9 +153,10 @@ def main():
     if not os.path.isfile(exe):
         failures.append("no %s in the package" % EXECUTABLES[a.platform])
     else:
-        env = dict(os.environ, NB_OUT_ROOT=os.path.join(work, "out"))
-        # 1. A headless match from the packaged game.
-        code, text = run([exe, "--headless", "--"] + MATCH_ARGS, 300, env)
+        # As a player's game runs: no NB_OUT_ROOT, so traces go to the user data folder (RunnerUtil.repo_root).
+        env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA")}
+        # 1. A headless match from the packaged game, started from another folder.
+        code, text = run([exe, "--headless", "--"] + MATCH_ARGS, 300, env, cwd=work)
         line = next((l for l in reversed(text.splitlines()) if l.startswith("{") and "final_hash_hex" in l), None)
         summary = json.loads(line) if line else {}
         got = summary.get("final_hash_hex", "")
@@ -164,10 +169,19 @@ def main():
             log("headless match: %s ticks, hash %s%s" % (summary.get("ticks"), got,
                                                           " (as expected)" if a.expect_hash else ""))
         for k in ("trace", "replay"):
-            if summary.get(k) and not os.path.isfile(summary[k]):
-                failures.append("headless match: its %s %s was not written" % (k, summary[k]))
+            p = summary.get(k) or ""
+            if not os.path.isabs(p) or not os.path.isfile(p):
+                failures.append("headless match: its %s '%s' is not a file at an absolute path" % (k, p))
+        if summary.get("trace") and os.path.isfile(summary["trace"]):
+            with open(summary["trace"], encoding="utf-8") as f:
+                sha = json.loads(f.readline()).get("git_sha", "")
+            results["match"]["git_sha"] = sha
+            if a.expect_commit and sha != a.expect_commit:
+                failures.append("headless match: trace records commit '%s', expected %s" % (sha, a.expect_commit))
+            else:
+                log("trace written to %s, commit %s" % (summary["trace"], sha))
         # 2. The main menu, headless.
-        code, text = run([exe, "--headless", "--quit-after", "600"], 180, env)
+        code, text = run([exe, "--headless", "--quit-after", "600"], 180, env, cwd=work)
         errors = [l for l in text.splitlines() if ERROR_RE.search(l)]
         results["menu"] = {"exit": code, "errors": errors[:20]}
         if code not in (0, None) or errors:
@@ -179,7 +193,7 @@ def main():
             shot = os.path.abspath(a.screenshot)
             if os.path.exists(shot):
                 os.remove(shot)
-            code, text = run([exe, "--", "--screenshot=" + shot, "--shot-after=6"], 120, env)
+            code, text = run([exe, "--", "--screenshot=" + shot, "--shot-after=6"], 120, env, cwd=work)
             results["screenshot"] = shot if os.path.isfile(shot) else None
             if not os.path.isfile(shot):
                 failures.append("rendered menu: no screenshot (exit %s)\n%s" % (code, text[-3000:]))
