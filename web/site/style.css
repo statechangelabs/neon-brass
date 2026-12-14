@@ -46,6 +46,7 @@ a { color: var(--cyan); text-underline-offset: 3px; }
 a:hover { color: #fff; }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 h1, h2, h3 { margin: 0; font-weight: 400; }
+[hidden] { display: none !important; }
 p { margin: 0 0 1em; }
 .sr-only {
 	position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
