@@ -13,6 +13,8 @@ name: Desktop build
 on:
   push:
     tags: ["v*"]
+    # TEMPORARY (#67 test run, reverted before merge): workflow_dispatch needs the file on main.
+    branches: ["fb/67-desktop-downloads"]
   workflow_dispatch:
     inputs:
       channel:
@@ -71,7 +73,7 @@ jobs:
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "site=${INPUT_SITE:-https://neon-brass.pages.dev}" >> "$GITHUB_OUTPUT"
+          echo "site=${INPUT_SITE:-https://fb-67-desktop-downloads.neon-brass.pages.dev}" >> "$GITHUB_OUTPUT"  # TEMPORARY (#67 test run)
           echo "Desktop build $version for the $channel channel" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Cache Godot and the desktop export templates
