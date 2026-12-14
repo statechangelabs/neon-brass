@@ -11,6 +11,7 @@ command from the repo root.
 | Python | 3.14; the harness uses the standard library only | `brew install python` | `harness/` |
 | Ollama | 0.40 | [ollama.com](https://ollama.com), then leave the app running | local model players |
 | ffmpeg | any recent | `brew install ffmpeg` | `scripts/make_video.sh` only |
+| whisper.cpp | 1.9.5 | `brew install whisper-cpp`, then the speech model from Settings › Voice (190 MB) | voice orders only ([voice.md](voice.md)) |
 | `uv` + `huggingface_hub`, Modal | | see [harness.md](harness.md) "Cloud runs" | cloud batches only |
 
 None of this needs an admin password. There is nothing to compile: the game is GDScript.

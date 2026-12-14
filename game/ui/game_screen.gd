@@ -26,6 +26,8 @@ var vision := -1               # spectate: -1 all, 0, 1
 ## Player orders (docs/orders.md): coached seats. With one, spectate vision is locked to its fog so the coach
 ## cannot pass on what the model cannot see; with two on one screen, F2 cycles P1/P2 only (never "all").
 var coached: Array = []
+## Voice orders for the coached seats (docs/voice.md): null unless the match has one.
+var voice: VoiceCoach
 var factions: Array = ["hackers", "suits"]
 var selection: Array = []
 var groups: Dictionary = {}
@@ -160,11 +162,9 @@ func _begin() -> void:
 			# A replay shows the recorded strategy but takes no orders ("strategy" card: no order box).
 			hud.thinking.add_player(p, "P%d %s" % [p + 1, factions[p].capitalize()], sub, {"mode": "strategy" if driver.replay_mode and om == "coached" else om,
 				"ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), factions[p], GameData.ruleset)})
-	hud.thinking.order.connect(func(p: int, text: String) -> void:
-		var r := driver.submit_order(p, text)
-		hud.thinking.order_result(p, text, r)
-		if bool(r.get("ok", false)):
-			AudioManager.ui("ui.click"))
+	hud.thinking.order.connect(func(p: int, text: String) -> void: _send_order(p, text))
+	if not coached.is_empty():
+		_setup_voice()
 	if hud.thinking.cards.is_empty():
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
@@ -208,6 +208,28 @@ func _begin() -> void:
 			_start_economy(p)
 	if hotseat:
 		hud.alert("Hotseat: P1 starts. F4 passes the seat to the other player.", Art.CYAN, 5.0)
+
+## A live order for a coached seat, typed, clicked or spoken: the runner takes it (docs/orders.md) and the card shows it.
+func _send_order(p: int, text: String) -> Dictionary:
+	var r := driver.submit_order(p, text)
+	hud.thinking.order_result(p, text, r)
+	if bool(r.get("ok", false)):
+		AudioManager.ui("ui.click")
+	return r
+
+## Voice orders (docs/voice.md): the MIC button and the live transcript on each coached card; M / hold V in spectate.
+func _setup_voice() -> void:
+	voice = VoiceCoach.new()
+	voice.name = "VoiceCoach"
+	voice.keys_enabled = spectate
+	add_child(voice)
+	voice.edit_for = hud.thinking.order_edit
+	voice.state_changed.connect(hud.thinking.voice_state)
+	voice.heard.connect(hud.thinking.voice_heard)
+	hud.thinking.voice.connect(func(p: int) -> void: voice.toggle(p))
+	hud.thinking.voice_action.connect(func(_p: int, action: String) -> void: voice.do_action(action))
+	driver.game_over.connect(func(_w) -> void: voice.stop())
+	voice.setup(coached, driver.orders_mode, _send_order)
 
 ## Human player: starting workers go to the nearest brass and the HQ rallies new workers
 ## there too (two ordinary §5 commands, so they are traced and replayed like any click).
@@ -418,7 +440,7 @@ func _update_resources() -> void:
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
 	if spectate:
-		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order" if coached.size() == 1 else " [F2] · Enter: order" if coached.size() == 2 else " [F2]"))
+		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() == 2 else " [F2]"))
 
 ## Spectate vision: -1 = all, 0 / 1 = that player's fog.
 func _set_vision(v: int) -> void:

@@ -102,6 +102,8 @@ A benchmark slot adds nothing to the config.
 - under it, the first PLAN line the model wrote after receiving it, so the player can see whether it took the order on;
 - quick orders (Defend, Attack, Expand, Masts, Tech, Scout, Clear; v1 swaps Expand / Masts / Tech for Economy);
 - a text box. Enter focuses it, Enter sends, and Esc leaves it.
+- voice ([voice.md](voice.md)): a MIC button (M toggles it, hold V to talk, in spectate) and the live transcript. A
+  spoken order goes through `submit_order` like a typed one and is recorded the same way.
 
 **Fog.** With one coached seat, the spectator view is locked to that seat's fog, and F2 refuses with an alert, so the coach cannot relay what the model cannot see. With two coached seats on one screen, F2 switches between P1 and P2 only, and Setup warns that neither side's fog is private.
 

@@ -72,6 +72,7 @@ static func _wait_frame() -> void:
 ##   should_abort: Callable() -> bool  polled every frame
 ##   max_redirects: int (default 5)
 ##   read_chunk_size: int (default 65536)
+##   body_raw: PackedByteArray        binary request body (sent instead of `body`; e.g. a multipart WAV upload)
 ## Returns {"ok":bool, "status":int, "headers":Dictionary(lowercase keys), "body":String,
 ##          "error":String, "aborted":bool, "timed_out":bool, "elapsed_ms":int, "url":String(final)}
 static func request(method: int, url: String, headers: PackedStringArray = PackedStringArray(),
@@ -143,7 +144,10 @@ static func _request_once(method: int, url: String, headers: PackedStringArray, 
 		return out
 
 	var hdrs := PackedStringArray(headers)
-	err = c.request(method, u.path, hdrs, body)
+	if opts.has("body_raw"):
+		err = c.request_raw(method, u.path, hdrs, opts.body_raw)
+	else:
+		err = c.request(method, u.path, hdrs, body)
 	if err != OK:
 		out.error = "request_failed:%d" % err
 		c.close()
