@@ -196,6 +196,7 @@
 		var name = step.dataset.shot;
 		if (name === current) return;
 		current = name;
+		if (shots[name]) showPoster(shots[name]);
 		Object.keys(shots).forEach(function (k) { shots[k].classList.toggle("is-on", k === name); });
 		var idx = order.indexOf(name);
 		rail.forEach(function (li, i) { li.classList.toggle("is-on", i === idx); li.classList.toggle("is-done", i < idx); });
@@ -217,16 +218,28 @@
 		syncClips();
 	}, SEEN).observe(stage);
 
-	// Fetch a scene's clip once its step is within half a screen of the viewport.
+	// A scene's poster, and its clip unless the visitor asked for stills, load once its step is
+	// within three quarters of a screen of the viewport.
+	function showPoster(fig) {
+		Array.prototype.forEach.call(fig.querySelectorAll("source[data-srcset], img[data-srcset]"), function (el) {
+			el.srcset = el.dataset.srcset;
+			el.removeAttribute("data-srcset");
+		});
+		Array.prototype.forEach.call(fig.querySelectorAll("img[data-src]"), function (el) {
+			el.src = el.dataset.src;
+			el.removeAttribute("data-src");
+		});
+	}
 	afterHero(function () {
-		if (still()) return;
 		var near = new IntersectionObserver(function (entries) {
 			entries.forEach(function (e) {
 				if (!e.isIntersecting) return;
-				(clips[e.target.dataset.shot] || []).forEach(load);
+				var name = e.target.dataset.shot;
+				if (shots[name]) showPoster(shots[name]);
+				if (!still()) (clips[name] || []).forEach(load);
 				near.unobserve(e.target);
 			});
-		}, { rootMargin: "50% 0px 50% 0px" });
+		}, { rootMargin: "75% 0px 75% 0px" });
 		steps.forEach(function (s) { near.observe(s); });
 	});
 

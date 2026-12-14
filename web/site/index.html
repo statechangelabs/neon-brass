@@ -55,33 +55,35 @@
 <!-- One match, scene by scene ---------------------------------------------------------------->
 <section class="match" id="match" aria-label="A match, scene by scene">
   <div class="stage" aria-hidden="true">
+    <!-- The first scene's poster loads with the page; the others (data-src) and every clip
+         load from main.js as their step comes near, so they leave the first second to the hero. -->
     <figure class="shot is-on" data-shot="city">
       <picture><source media="(max-width: 760px)" srcset="/img/city-poster-720.webp"><img src="/img/city-poster-1600.webp" srcset="/img/city-poster-960.webp 960w, /img/city-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="city"></video>
     </figure>
     <figure class="shot shot-split" data-shot="sides">
-      <div class="split-a"><picture><source media="(max-width: 760px)" srcset="/img/hackers-poster-720.webp"><img src="/img/hackers-poster-1600.webp" srcset="/img/hackers-poster-960.webp 960w, /img/hackers-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="hackers"></video></div>
-      <div class="split-b"><picture><source media="(max-width: 760px)" srcset="/img/suits-poster-720.webp"><img src="/img/suits-poster-1600.webp" srcset="/img/suits-poster-960.webp 960w, /img/suits-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="suits"></video></div>
+      <div class="split-a"><picture><source media="(max-width: 760px)" data-srcset="/img/hackers-poster-720.webp"><img data-src="/img/hackers-poster-1600.webp" data-srcset="/img/hackers-poster-960.webp 960w, /img/hackers-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="hackers"></video></div>
+      <div class="split-b"><picture><source media="(max-width: 760px)" data-srcset="/img/suits-poster-720.webp"><img data-src="/img/suits-poster-1600.webp" data-srcset="/img/suits-poster-960.webp 960w, /img/suits-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="suits"></video></div>
       <span class="split-line"></span>
     </figure>
     <figure class="shot" data-shot="mine">
-      <picture><source media="(max-width: 760px)" srcset="/img/mine-poster-720.webp"><img src="/img/mine-poster-1600.webp" srcset="/img/mine-poster-960.webp 960w, /img/mine-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <picture><source media="(max-width: 760px)" data-srcset="/img/mine-poster-720.webp"><img data-src="/img/mine-poster-1600.webp" data-srcset="/img/mine-poster-960.webp 960w, /img/mine-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="mine"></video>
     </figure>
     <figure class="shot" data-shot="build">
-      <picture><source media="(max-width: 760px)" srcset="/img/build-poster-720.webp"><img src="/img/build-poster-1600.webp" srcset="/img/build-poster-960.webp 960w, /img/build-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <picture><source media="(max-width: 760px)" data-srcset="/img/build-poster-720.webp"><img data-src="/img/build-poster-1600.webp" data-srcset="/img/build-poster-960.webp 960w, /img/build-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="build"></video>
     </figure>
     <figure class="shot" data-shot="army">
-      <picture><source media="(max-width: 760px)" srcset="/img/army-poster-720.webp"><img src="/img/army-poster-1600.webp" srcset="/img/army-poster-960.webp 960w, /img/army-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <picture><source media="(max-width: 760px)" data-srcset="/img/army-poster-720.webp"><img data-src="/img/army-poster-1600.webp" data-srcset="/img/army-poster-960.webp 960w, /img/army-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="army"></video>
     </figure>
     <figure class="shot" data-shot="fight">
-      <picture><source media="(max-width: 760px)" srcset="/img/fight-poster-720.webp"><img src="/img/fight-poster-1600.webp" srcset="/img/fight-poster-960.webp 960w, /img/fight-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <picture><source media="(max-width: 760px)" data-srcset="/img/fight-poster-720.webp"><img data-src="/img/fight-poster-1600.webp" data-srcset="/img/fight-poster-960.webp 960w, /img/fight-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="fight"></video>
     </figure>
     <figure class="shot" data-shot="think">
-      <picture><source media="(max-width: 760px)" srcset="/img/think-poster-720.webp"><img src="/img/think-poster-1600.webp" srcset="/img/think-poster-960.webp 960w, /img/think-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <picture><source media="(max-width: 760px)" data-srcset="/img/think-poster-720.webp"><img data-src="/img/think-poster-1600.webp" data-srcset="/img/think-poster-960.webp 960w, /img/think-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
       <video muted loop playsinline preload="none" disablepictureinpicture data-clip="think"></video>
     </figure>
     <div class="shade"></div>
