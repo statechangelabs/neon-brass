@@ -6,7 +6,7 @@ extends RefCounted
 #     if Runner.run_from_args(OS.get_cmdline_user_args()):
 #         return   # the runner owns the process now and calls get_tree().quit(code) itself
 #
-# run_from_args handles: --match (headless), --verify-replay, --replay with --headless.
+# run_from_args handles: --match (headless), --scenario (headless), --verify-replay, --replay with --headless.
 # It returns false for anything else (menus, rendered matches, rendered replays) so the UI can
 # take over; for a rendered match the UI can call Runner.prepare_match(args) to get a set-up
 # MatchRunner and drive it with advance_realtime()/tick_once()/submit_human().
@@ -41,7 +41,8 @@ static func run_from_args(args: PackedStringArray = PackedStringArray()) -> bool
 	if opts.has("verify-replay") or (opts.has("replay") and is_headless()):
 		_verify_async(str(opts.get("verify-replay", opts.get("replay", ""))))
 		return true
-	if opts.has("match"):
+	# --scenario=<name> alone is a headless match too (docs/scenarios.md); rendered runs leave it to main.gd.
+	if opts.has("match") or (opts.has("scenario") and is_headless() and not opts.has("play") and not opts.has("spectate")):
 		var built := Cli.build_config(opts)
 		if built["error"] != "":
 			_fail(built["error"])

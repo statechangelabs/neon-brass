@@ -148,8 +148,9 @@ def has_omniscient_seat(start: dict) -> bool:
 
 def controller_label(c: dict) -> str:
     """Stable human-readable label for a controller config, e.g. 'scripted:normal', 'llm:ollama:gemma3:4b'.
+    A bot profile's seat (docs/profiles.md) is 'profile:<name>': two profiles on one model stay apart.
     An omniscient seat (spec-v2 §10) gets '+omni', so it never pools with its fogged twin."""
-    lab = _controller_label(c)
+    lab = f"profile:{c['profile']}" if c.get("profile") else _controller_label(c)
     return lab + "+omni" if c.get("omniscient") else lab
 
 
@@ -165,6 +166,8 @@ def _controller_label(c: dict) -> str:
         return ":".join(parts)
     if t == "dev_llm":
         return f"dev_llm:{c.get('latency_ms', 300)}"
+    if t == "scenario":
+        return f"scenario:{c.get('policy', 'script')}"   # microscenario controllers (docs/scenarios.md)
     return t
 
 

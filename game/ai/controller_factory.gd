@@ -15,6 +15,7 @@ const _Llm = preload("res://ai/llm_controller.gd")
 const _Ollama = preload("res://ai/llm/ollama_client.gd")
 const _OpenAI = preload("res://ai/llm/openai_client.gd")
 const _Anthropic = preload("res://ai/llm/anthropic_client.gd")
+const _ScenarioBot = preload("res://ai/scenario_bot.gd")
 
 const LLM_BACKENDS := ["ollama", "llama_server", "mlx", "openai_compat"]
 
@@ -50,6 +51,9 @@ static func create(cfg: Dictionary, player: int, faction: String = "") -> RefCou
 			return _Scripted.new(player, cfg, faction)
 		"llm", "remote_api":
 			return _Llm.new(player, cfg, faction, make_client(cfg))
+		"scenario":
+			# microscenarios (docs/scenarios.md): the opponent's script, or the naive / idle baselines
+			return _ScenarioBot.new(player, cfg, faction)
 		_:
 			# human (UI submits directly) or unknown: inert controller used only for tracing.
 			return _Controller.new(player, cfg, faction)
@@ -74,6 +78,8 @@ static func parse_shorthand(s: String) -> Dictionary:
 			out = {"type": "human"}
 		"scripted", "bot":
 			out = {"type": "scripted", "level": rest if rest in ["easy", "normal", "hard"] else "normal"}
+		"scenario":
+			out = {"type": "scenario", "policy": rest if rest != "" else "naive"}
 		"remote", "remote_api":
 			var provider := rest.get_slice(":", 0)
 			var model := rest.substr(provider.length() + 1) if rest.contains(":") else ""

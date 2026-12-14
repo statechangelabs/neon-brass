@@ -9,6 +9,7 @@ const SHOW_SECS := 9.0
 
 var hud: Hud
 var _t := 0.0
+var _show := SHOW_SECS
 var _closing := false
 
 ## [icon id, text] rows; spectate swaps the controls row for a viewer's legend.
@@ -33,10 +34,13 @@ static func rows(spectate: bool) -> Array:
 	return r
 
 static func legend_box(spectate: bool, size: int = 15) -> VBoxContainer:
+	return _rows_box(rows(spectate), size)
+
+static func _rows_box(row_list: Array, size: int) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for row in rows(spectate):
+	for row in row_list:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 10)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -59,7 +63,18 @@ static func legend_box(spectate: bool, size: int = 15) -> VBoxContainer:
 		v.add_child(h)
 	return v
 
-func setup(p_hud: Hud, spectate: bool) -> void:
+## A microscenario's card (docs/scenarios.md): the drill's brief, goal and fail conditions instead of the match rules.
+static func scenario_rows(sc: Dictionary) -> Array:
+	var r: Array = []
+	if str(sc.get("brief", "")) != "":
+		r.append(["ui.icon.info", str(sc.brief)])
+	r.append(["ui.icon.attack", "Goal: " + str(sc.get("goal", ""))])
+	var fails: Array = sc.get("fail", [])
+	if not fails.is_empty():
+		r.append(["ui.icon.info", " ".join(fails)])
+	return r
+
+func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}) -> void:
 	hud = p_hud
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.3)))
@@ -74,13 +89,19 @@ func setup(p_hud: Hud, spectate: bool) -> void:
 	add_child(v)
 	var head := HBoxContainer.new()
 	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	head.add_child(UiTheme.neon_label("HOW IT WORKS", 22, Art.CYAN))
+	head.add_child(UiTheme.neon_label("HOW IT WORKS" if scenario.is_empty() else "DRILL: " + str(scenario.get("title", "")).to_upper(), 22, Art.CYAN))
 	var hint := UiTheme.label("click to close · F1 shows this again", 13, Art.TEXT_DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	head.add_child(hint)
 	v.add_child(head)
-	v.add_child(legend_box(spectate, 16))
+	if scenario.is_empty():
+		v.add_child(legend_box(spectate, 16))
+	else:
+		offset_left = -380
+		offset_right = 380
+		_show = 16.0   # a drill's brief is longer: keep it up longer
+		v.add_child(_rows_box(scenario_rows(scenario), 16))
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.4)
 
@@ -89,7 +110,7 @@ func _process(delta: float) -> void:
 		queue_free()
 		return
 	_t += delta
-	if _t > SHOW_SECS:
+	if _t > _show:
 		close()
 
 func _input(event: InputEvent) -> void:

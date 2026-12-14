@@ -148,6 +148,8 @@ func _begin() -> void:
 				sub += " · " + str(cc.model)
 			elif cc.has("level"):
 				sub += " · " + str(cc.level)
+			if cc.has("profile"):   # a bot profile (docs/profiles.md) names itself first
+				sub = str(cc.profile) + " · " + sub
 			var om := driver.orders_mode(p)
 			if driver.replay_mode:
 				om = AiOrders.mode_of(cc)
@@ -169,7 +171,14 @@ func _begin() -> void:
 		_set_vision(coached[0])
 	var starts: Array = map.get("starts", [])
 	var focus_p := local_player if local_player >= 0 else 0
-	if focus_p < starts.size():
+	if is_scenario():
+		# a microscenario's map is small: frame all of it
+		var w := float(map.get("width", 32))
+		var h := float(map.get("height", 32))
+		world.cam.dist = clampf(maxf(w, h * 1.6) * 1.45, 14.0, 60.0)
+		world.cam._target_dist = world.cam.dist
+		look_at_tile(Vector2(w * 0.5, h * 0.5), false)
+	elif focus_p < starts.size():
 		# own base, centred in the part of the screen the HUD leaves free
 		world.cam.dist = 21.0
 		world.cam._target_dist = 21.0
@@ -182,7 +191,7 @@ func _begin() -> void:
 		director.free_center = Vector2(590, 350)
 		director.free_rect = Rect2(20, 50, 1150, 600)
 		driver.events.connect(func(evs): director.on_events(evs, int(sim.tick)))
-		set_auto_cam(true, false)
+		set_auto_cam(not is_scenario(), false)   # a drill's whole map is in frame already; C still toggles follow
 	hud.set_engine_note("")
 	if local_player >= 0:
 		AudioManager.faction = factions[local_player]
@@ -193,8 +202,8 @@ func _begin() -> void:
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		hud.root.add_child(card)
-		card.setup(hud, spectate)
-	if not spectate:
+		card.setup(hud, spectate, scenario_obs())
+	if not spectate and not is_scenario():   # a scenario sets its own starting orders
 		for p in ([0, 1] if hotseat else [local_player]):
 			_start_economy(p)
 	if hotseat:
@@ -323,10 +332,27 @@ func _on_human_result(cmd: Dictionary, r: Dictionary) -> void:
 		hud.alert(txt, Color(1, 0.35, 0.35), 2.6 if GameData.is_v2() else 1.8)
 		AudioManager.ui("ui.error")
 
+## Microscenarios (docs/scenarios.md): the match runs a scenario.
+func is_scenario() -> bool:
+	return config.get("scenario") != null and not (config.get("scenario") is String and str(config.scenario) == "")
+
+## Seat 0's observe().scenario block ({} outside a scenario): brief, goal, fail conditions, zones, status.
+func scenario_obs() -> Dictionary:
+	if not is_scenario() or driver == null:
+		return {}
+	var sc: Variant = driver.obs_cache[0].get("scenario", null)
+	if not (sc is Dictionary) and sim != null:
+		sc = sim.observe(0).get("scenario", null)
+	return sc if sc is Dictionary else {}
+
 func _on_game_over(w: int) -> void:
 	if _ended:
 		return
 	_ended = true
+	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
+	if not sr.is_empty():
+		_scenario_over(sr)
+		return
 	var stats: Dictionary = sim.stats()
 	var lines: Array = []
 	for p in 2:
@@ -355,6 +381,22 @@ func _on_game_over(w: int) -> void:
 	AudioManager.duck(10.0, 3.0)
 	if not spectate and not hotseat:
 		AudioManager.sfx("announce.victory" if w == local_player else ("announce.draw" if w != 0 and w != 1 else "announce.defeat"), 0.0, 0.0)
+	hud.show_end(title, col, lines)
+
+## End panel for a microscenario: the drill's result and score for seat 0.
+func _scenario_over(sr: Dictionary) -> void:
+	var res := str(sr.get("result", ""))
+	var title := str({"win": "DRILL PASSED", "lose": "DRILL FAILED", "timeout": "TIME UP"}.get(res, "DRILL OVER"))
+	var col: Color = Art.LIME if res == "win" else (Art.AMBER if res == "timeout" else Color(1, 0.25, 0.3))
+	var lines: Array = [
+		"%s · %s" % [str(sr.get("title", "")), str(sr.get("skill", ""))],
+		"%s: %s" % [res.capitalize(), str(sr.get("reason", ""))],
+		"Score %d / 100 · goal %d%% done · %d%% of your units' value kept" % [int(sr.get("score", 0)), int(sr.get("progress", 0)), int(sr.get("preserved", 0))],
+		"%s of %s (%d ticks)" % [_clock(int(sr.get("ticks", sim.tick))), _clock(int(sr.get("tick_limit", 0))), int(sr.get("ticks", sim.tick))],
+	]
+	var me_won := res == "win"
+	AudioManager.music("victory" if (me_won or spectate) else "defeat")
+	AudioManager.duck(10.0, 3.0)
 	hud.show_end(title, col, lines)
 
 func _clock(t: int) -> String:

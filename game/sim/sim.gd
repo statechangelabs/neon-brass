@@ -9,6 +9,7 @@ extends RefCounted
 ##  * no Node / SceneTree dependencies.
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
+const ScenarioScript := preload("res://sim/scenario.gd")
 
 const TICK_MS := 50
 const TICKS_PER_SEC := 20
@@ -313,6 +314,9 @@ var _fr_wear_floor := 50          # building_wear.floor_pct
 var _late: Array = []             # orders in transit: [arrive_tick, lseq, player, cmd]
 var _lseq := 0
 var _no_pend := false             # _pending() reserves nothing (apply-time validation without executing)
+# microscenarios (sim/scenario.gd, docs/scenarios.md): set only when the config has "scenario"
+var _scn = null                   # ScenarioScript.Run, or null for a normal match
+var scenario_error := ""          # why a config's "scenario" could not be loaded ("" = none asked or loaded)
 
 static var _json_cache := {}
 
@@ -320,6 +324,16 @@ static var _json_cache := {}
 # ================================================================ API
 
 func _init(cfg: Dictionary = {}) -> void:
+	var sv = cfg.get("scenario", null)
+	if sv != null and not (sv is String and sv == ""):
+		# A scenario brings its own ruleset, rules, map, tick limit and factions (sim/scenario.gd).
+		var ld: Dictionary = ScenarioScript.load_spec(sv)
+		if ld["error"] == "":
+			_scn = ScenarioScript.Run.new(ld["spec"])
+			cfg = ScenarioScript.sim_config(ld["spec"], cfg)
+		else:
+			scenario_error = ld["error"]
+			push_error("Sim: " + scenario_error)
 	config = cfg
 	var rs = cfg.get("ruleset", "v1")
 	if rs is String and rs == "v2":
@@ -369,7 +383,10 @@ func _init(cfg: Dictionary = {}) -> void:
 		p.explored.resize(W * H)
 		p.explored.fill(0)
 		players.append(p)
-	_setup_start()
+	if _scn != null:
+		_scn.setup(self)
+	else:
+		_setup_start()
 	_update_fog()
 
 
@@ -410,11 +427,15 @@ func step() -> void:
 		e.oy = e.y
 	if t % int(rules.get("fog_interval", 5)) == 0:
 		_update_fog()
-	if _winner == -1 and t % 100 == 99:
+	if _winner == -1 and t % 100 == 99 and _scn == null:
 		_check_elimination()
 	if v2 and _winner == -1 and not masts.is_empty():
 		_update_masts(t)
-	if _winner == -1 and t + 1 >= max_ticks:
+	if _scn != null:
+		# a scenario ends only by its own goal, fail conditions or tick limit
+		if _winner == -1:
+			_scn.update(self, t)
+	elif _winner == -1 and t + 1 >= max_ticks:
 		_decide_by_hp()
 		_win_reason = "tick_cap"
 	if t % 100 == 0:
@@ -461,9 +482,15 @@ func observe_full(player: int) -> Dictionary:
 	return o
 
 
-## Why the match ended: "hq" | "elimination" | "mast" | "tick_cap", or "" while running.
+## Why the match ended: "hq" | "elimination" | "mast" | "tick_cap" | "scenario", or "" while running.
 func win_reason() -> String:
 	return _win_reason
+
+
+## A scenario match's result for seat 0 (sim/scenario.gd): {name, title, skill, goal, result: "" | "win" | "lose" |
+## "timeout", reason, score 0-100, ticks, tick_limit, progress, preserved, ...}. {} for a normal match.
+func scenario_result() -> Dictionary:
+	return _scn.summary(self) if _scn != null else {}
 
 
 func view(player: int) -> Dictionary:
@@ -534,6 +561,9 @@ func state_hash() -> int:
 		hsh = _mix(hsh, pr.target)
 		hsh = _mix(hsh, pr.dmg)
 	hsh = _mix(hsh, _queue.size())
+	if _scn != null:
+		for v in _scn.hash_values():
+			hsh = _mix(hsh, int(v))
 	if v2:
 		hsh = _mix(hsh, masts.size())
 		for m: Mast in masts:
@@ -815,6 +845,12 @@ func _setup_start() -> void:
 		for k in nw:
 			var pt := _spawn_point(b, cx, cy, k)
 			_spawn_unit(i, "worker", pt.x, pt.y)
+	_setup_resources()
+
+
+## The map's brass nodes, then (v2) its masts and sites. Part of the normal start; a scenario calls it after
+## spawning its own entities.
+func _setup_resources() -> void:
 	for r in _map_data.get("resources", []):
 		var e := Ent.new()
 		e.id = next_id
@@ -2867,6 +2903,8 @@ func _cleanup() -> void:
 
 
 func _check_hq_win() -> void:
+	if _scn != null:
+		return    # a scenario decides its own end (a side may have no HQ at all)
 	var before := _winner
 	var a0: bool = players[0].hq_alive > 0
 	var a1: bool = players[1].hq_alive > 0
@@ -2983,7 +3021,7 @@ func _update_masts(t: int) -> void:
 			_note(1 - who, "enemy captured mast %d at (%d,%d)" % [m.id, m.tx, m.ty])
 	# mast victory: hold a majority for victory_ticks
 	var vt := _mast_rule("victory_ticks", 0)
-	if vt <= 0:
+	if vt <= 0 or _scn != null:
 		return
 	var need := masts.size() / 2 + 1
 	var owned := [0, 0]
@@ -4011,7 +4049,9 @@ func _observe(p: int) -> Dictionary:
 		"events": evs,
 	}
 	if v2:
-		return _observe_v2(p, o, waiting_ws, omni)
+		o = _observe_v2(p, o, waiting_ws, omni)
+	if _scn != null:
+		o["scenario"] = _scn.obs_block(self, p)
 	return o
 
 

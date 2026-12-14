@@ -44,7 +44,8 @@ python3 -m unittest discover -s harness/tests -t harness/tests
 | change the code (agents and people) | [AGENTS.md](AGENTS.md), [docs/HANDOFF.md](docs/HANDOFF.md) |
 | the interfaces between the parts | [docs/spec.md](docs/spec.md), [docs/spec-v2.md](docs/spec-v2.md) (ruleset v2) |
 | the simulation and its rules | [docs/sim.md](docs/sim.md), [docs/maps.md](docs/maps.md), [docs/depth.md](docs/depth.md) |
-| bots, model players, prompts, the model catalog | [docs/ai.md](docs/ai.md), [docs/orders.md](docs/orders.md) |
+| bots, model players, prompts, the model catalog | [docs/ai.md](docs/ai.md), [docs/orders.md](docs/orders.md), [docs/profiles.md](docs/profiles.md) (bot profiles: a bot as a text file) |
+| small tactical drills to test and train bots | [docs/scenarios.md](docs/scenarios.md) |
 | batches, traces, replays, training data | [docs/harness.md](docs/harness.md), [docs/halo.md](docs/halo.md), [docs/data-v2.md](docs/data-v2.md), [docs/grpo_env.md](docs/grpo_env.md) |
 | rendering, art, video export | [docs/rendering.md](docs/rendering.md), [docs/art-direction.md](docs/art-direction.md), [docs/video.md](docs/video.md) |
 | asset credits and licences | [ASSETS.md](ASSETS.md), [docs/assets.md](docs/assets.md) |
@@ -155,7 +156,8 @@ Each player slot is set to one of these controllers:
    - Runs many matches with fixed seeds and pairings set in config.
    - Writes JSONL traces: observation, the model's thinking, tool calls, outcome and reward for each decision, plus match metadata.
    - The traces should be ready to feed into SFT/RL with HALO.
-4. **Replay and video:** a deterministic replay from a seed plus the logged actions, then MP4 export (Godot Movie Maker mode) for player-vs-bot and bot-vs-bot clips.
+4. **Microscenarios:** small tactical drills (focus fire, retreat a wounded unit, hold a choke, mining under a raid) that score one bot on one skill in seconds, headless or in the game ([docs/scenarios.md](docs/scenarios.md)).
+5. **Replay and video:** a deterministic replay from a seed plus the logged actions, then MP4 export (Godot Movie Maker mode) for player-vs-bot and bot-vs-bot clips.
 
 ## Engineering notes
 - **Deterministic simulation:** fixed tick, seeded RNG. The simulation is kept separate from rendering so it can run headless, fast, and in replays.

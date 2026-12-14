@@ -203,7 +203,7 @@ All numbers live in `game/data/v2/*.json`. The tables in this file describe what
 
 Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts don't count); mast victory; tick cap (HQ hp %, as v1).
 
-`sim.win_reason()` returns `"hq" | "elimination" | "mast" | "tick_cap" | ""` (empty while running) in both rulesets; v1 sets it without changing any other behaviour or hash. The runner puts it in the match summary and the trace `match_end` as `end_reason`.
+`sim.win_reason()` returns `"hq" | "elimination" | "mast" | "tick_cap" | ""` (empty while running) in both rulesets, or `"scenario"` for a microscenario (spec §16); v1 sets it without changing any other behaviour or hash. The runner puts it in the match summary and the trace `match_end` as `end_reason`.
 
 ## 10. Scripted bot v2 contract (AI lane ↔ harness lane)
 

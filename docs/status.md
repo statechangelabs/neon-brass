@@ -26,6 +26,11 @@ Taken from the lane docs; each names its own proof command.
   ([harness.md](harness.md), [data-v2.md](data-v2.md), [grpo_env.md](grpo_env.md)).
 - llama-server and GGUF download, remote API players.
 
+## Added after the snapshot
+
+- Microscenarios (#58): four tactical drills, `--scenario=` in the CLI and the game, `harness/scenarios.py`
+  ([scenarios.md](scenarios.md)). No LLM has been scored on them yet.
+
 ## Unfinished or known wrong
 
 | What | Where |

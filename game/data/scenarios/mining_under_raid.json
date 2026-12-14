@@ -1,0 +1,74 @@
+{
+  "_doc": "Microscenario (docs/scenarios.md). Coordinates are tiles: unit x/y is the unit's centre, building tx/ty its top-left tile.",
+  "format": 1,
+  "name": "mining_under_raid",
+  "title": "Mining under raid",
+  "skill": "mining vs raid trade-off",
+  "brief": "Six Tinkers mine brass east of your HQ and you need 300 brass. Soon 3 enemy Cutouts raid your mining field: they sweep it for a while, then push on to your HQ. Left mining, your Tinkers die; hidden for too long, you run out of time. Pull the Tinkers and your 2 Cutouts back behind the HQ as soon as the raiders show up; do not fight 2 against 3 in the open. When the raiders come to shoot the HQ, attack them with both Cutouts together, focusing one at a time (the HQ's turret only reaches 6.5 tiles from its centre, so it may not reach them), then send the Tinkers straight back to mining.",
+  "ruleset": "v1",
+  "tick_limit": 2400,
+  "map": {
+    "width": 30,
+    "height": 18,
+    "tiles": [
+      "..............................",
+      ".~..................~.........",
+      "......~.......................",
+      "..............................",
+      "........................~.....",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..................~...........",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "..............................",
+      "...........................~..",
+      "........~.....................",
+      ".............................."
+    ],
+    "resources": [
+      {"type": "brass_node", "x": 12, "y": 6, "amount": 1500},
+      {"type": "brass_node", "x": 13, "y": 8, "amount": 1500},
+      {"type": "brass_node", "x": 13, "y": 10, "amount": 1500},
+      {"type": "brass_node", "x": 12, "y": 12, "amount": 1500}
+    ]
+  },
+  "sides": [
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "buildings": [{"type": "hq", "tx": 2, "ty": 7, "tag": "hq"}],
+      "units": [
+        {"type": "worker", "x": 11.5, "y": 6.5, "gather": true, "tag": "w1"},
+        {"type": "worker", "x": 11.5, "y": 8.5, "gather": true, "tag": "w2"},
+        {"type": "worker", "x": 12.5, "y": 9.5, "gather": true, "tag": "w3"},
+        {"type": "worker", "x": 11.5, "y": 10.5, "gather": true, "tag": "w4"},
+        {"type": "worker", "x": 11.5, "y": 12.5, "gather": true, "tag": "w5"},
+        {"type": "worker", "x": 10.5, "y": 9.5, "gather": true, "tag": "w6"},
+        {"type": "infantry", "x": 7.5, "y": 8.0, "tag": "g1"},
+        {"type": "infantry", "x": 7.5, "y": 10.0, "tag": "g2"}
+      ]
+    },
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 27.5, "y": 8.5, "tag": "r1"},
+        {"type": "infantry", "x": 27.5, "y": 9.5, "tag": "r2"},
+        {"type": "infantry", "x": 28.5, "y": 9.0, "tag": "r3"}
+      ]
+    }
+  ],
+  "goal": {"type": "gather", "brass": 300},
+  "fail": [{"type": "lose_all", "unit_types": ["worker"]}],
+  "opponent": {
+    "script": [
+      {"tick": 200, "tool": "attack_move", "units": "all", "x": 12.5, "y": 9.0},
+      {"tick": 450, "tool": "attack_move", "units": "all", "x": 4.0, "y": 9.0}
+    ]
+  }
+}

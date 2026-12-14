@@ -13,7 +13,9 @@ const FAKE_BOT_PATH := "res://runner/dev/fake_bot.gd"
 const AI_FACTORY_PATHS := ["res://ai/controller_factory.gd", "res://ai/factory.gd", "res://ai/controllers.gd"]
 const AI_FACTORY_METHODS := ["create", "make", "from_config", "create_controller"]
 
-const SCRIPTED_TYPES := ["scripted", "dev_bot", "dev_scripted"]
+# "scenario" (ai/scenario_bot.gd, docs/scenarios.md) is scripted too: zero think cost, so a scenario's
+# opponent timeline lands on the same ticks in every time mode.
+const SCRIPTED_TYPES := ["scripted", "dev_bot", "dev_scripted", "scenario"]
 
 
 static func uses_fake_sim(config: Dictionary) -> bool:
@@ -38,6 +40,8 @@ static func make_controller(ccfg: Dictionary, player: int, config: Dictionary) -
 	var type := str(ccfg.get("type", "scripted"))
 	if type == "human":
 		return {"controller": null, "impl": "human", "error": ""}
+	if type == "invalid" and ccfg.has("error"):   # e.g. --p0=profile:<name> naming no valid profile (runner/cli.gd)
+		return {"controller": null, "impl": "", "error": str(ccfg["error"])}
 	if type.begins_with("dev_") or bool(config.get("dev_fakes", false)):
 		return {"controller": _fake(ccfg, player), "impl": FAKE_BOT_PATH, "error": ""}
 	for path in AI_FACTORY_PATHS:

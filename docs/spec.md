@@ -117,6 +117,7 @@ Multi-unit commands skip dead or unknown ids and report them as `"skipped":[ids]
 }
 ```
 Controller types: `human`, `scripted` (levels `easy|normal|hard`), `llm` (backends `ollama|llama_server|mlx|openai_compat`), `remote_api` (openai-compatible/Anthropic, key from env var named in `api_key_env`, never in config files).
+A bot profile (`game/ai/profiles/<name>.md`, [profiles.md](profiles.md)) resolves to an `llm` or `remote_api` dict with the rules-only eval seat's prompt settings, its mode and strategy, and `"profile": "<name>"`; controllers ignore that key, traces and the harness's labels use it.
 
 Map JSON (`game/data/maps/*.json`): `{name, width, height, starts:[{x,y},{x,y}], tiles:[ "string per row, chars: . open, # blocked, ~ decoration-only" ], resources:[{type:"brass_node",x,y,amount}]}` — symmetric starts, ≥3 brass nodes per side + 2 contested in the middle.
 
@@ -127,7 +128,7 @@ Handled in `game/main.gd`, which delegates to `runner/`:
 - `--replay=<replay.json>`: play a replay (rendered), `--spectate` = rendered watch mode with no human.
 - `--movie=<out.avi|png dir>`: combine with Godot `--write-movie` for video (REPLAY lane).
 - no args: main menu → match setup (pick faction + controller per slot, model picker) → play.
-Config overrides: `--seed=`, `--p0=<controllerjson-or-shorthand>`, `--p1=…`, `--speed=`, `--time-mode=`.
+Config overrides: `--seed=`, `--p0=<controllerjson-or-shorthand>`, `--p1=…`, `--speed=`, `--time-mode=`. The shorthand `profile:<name>` plays a bot profile; an unknown or invalid one stops the match with the reason.
 
 ## 8. Controller interface (`game/ai/controller.gd`, `class_name Controller`, extends RefCounted)
 
@@ -214,3 +215,11 @@ Converts traces → chat-format SFT/RL records: `{"messages":[system,user(obs js
 - `main.gd` must start with: `if Runner.run_from_args(OS.get_cmdline_user_args()): return`. Rendered matches use `Runner.prepare_match(...)` (docs/harness.md).
 - Replay `actions[].tick` = sim.tick at submission, applied by next `step()`; replay stores `final_hash_hex`.
 - Reward: brass shaping weight is 0.0001 per brass (not 0.001).
+
+## 16. Microscenarios (#58, docs/scenarios.md)
+- Match config key `"scenario"`: a scenario name (`game/data/scenarios/<name>.json`), a path, or the scenario object. With it, `Sim._init` takes the ruleset, rules, map, `max_ticks` (= `tick_limit`) and factions from the scenario and spawns its units and buildings in place of the normal start; the runner inlines the object into the config, so traces and replays carry it. Without it nothing changes.
+- A scenario match ends by the scenario only: `winner` 0 (seat 0 met the goal), 1 (a fail condition) or 2 (the tick limit), and `sim.win_reason()` = `"scenario"`. HQ, elimination, mast and tick-cap endings are off. `sim.scenario_result()` = `{name, title, skill, goal, result: "win"|"lose"|"timeout"|"" , reason, score 0-100, tick_limit, ticks, progress, preserved, held?}` for seat 0 (`{}` without a scenario).
+- `observe(p)["scenario"]` (scenario matches only): seat 0 gets `role: "player"` with brief, goal and fail texts, zones, tags, targets, protect and status; seat 1 gets `role: "opponent"`, tags and the clock.
+- Controller type `scenario` (`policy: script | naive | idle`; shorthand `scenario[:policy]`), zero think cost like `scripted`.
+- CLI: `--scenario=<name|path>` runs one headless (default `--p0` is `scenario:naive`, seat 1 the scenario's opponent unless `--p1`); with `--play` or `--spectate` it opens in the game.
+- Runner summary and trace `match_end`: `"scenario": sim.scenario_result()` and `"end_reason": "scenario"`.

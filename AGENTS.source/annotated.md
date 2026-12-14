@@ -37,6 +37,7 @@ output. Each takes under a minute.
 |---|---|
 | Sim v1 | `godot --headless --path game -s res://sim/selftest.gd` |
 | Sim v2 | `godot --headless --path game -s res://sim/selftest_v2.gd` |
+| Microscenarios | `godot --headless --path game -s res://sim/selftest_scenarios.gd` |
 | AI (bots, prompts, tool schema, mock model servers) | `godot --headless --path game -s res://ai/tests/run_all.gd` |
 | v1 unchanged | `python3 harness/v1_lock.py check` |
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
@@ -82,6 +83,7 @@ change the other in the same pull request.
 | `game/sim/` | the simulation (`sim.gd`), pathfinding, self-tests |
 | `game/data/` | unit, building and rule numbers, maps; `v2/` for ruleset v2 |
 | `game/ai/` | controllers: scripted bots, model clients (Ollama, OpenAI-compatible, Anthropic), prompts, model catalog and downloader |
+| `game/ai/profiles/` | bot profiles: one text file per bot, its model plus its strategy prompt ([docs/profiles.md](docs/profiles.md)); the `define-bot` skill in `.claude/skills/` tells an agent how to write and run one |
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
@@ -89,7 +91,7 @@ change the other in the same pull request.
 
 Each area has its own doc: [sim](docs/sim.md), [ai](docs/ai.md),
 [harness](docs/harness.md), [rendering](docs/rendering.md), [video](docs/video.md),
-[maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md). What is
+[maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md), [microscenarios](docs/scenarios.md). What is
 unfinished is in [docs/status.md](docs/status.md) and the GitHub issues, which are where
 work is tracked: comment and label when you start and finish
 ([docs/HANDOFF.md](docs/HANDOFF.md)).

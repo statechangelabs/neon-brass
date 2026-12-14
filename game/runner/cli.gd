@@ -11,12 +11,18 @@ extends RefCounted
 #        scripted[:easy|normal|hard] | human | dev_bot | dev_llm[:latency_ms]
 #        llm:<backend>:<model...>       e.g. llm:ollama:qwen2.5:7b-instruct
 #        remote_api:<model>
+#        profile:<name>                 a bot profile (game/ai/profiles/<name>.md, docs/profiles.md)
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
 #   --friction=off|low|medium|high   (v2 only, docs/friction.md; off removes the key)
+#   --scenario=<name | path>   a microscenario (docs/scenarios.md): its map, units, ruleset, factions and tick
+#        limit replace the match's; seat 1 plays the scenario's opponent unless --p1 is given, seat 0 defaults to
+#        scenario:naive. Works with or without --match (default config).
 
 const U := preload("res://runner/rutil.gd")
+const ScenarioScript := preload("res://sim/scenario.gd")
+const PROFILES_PATH := "res://ai/bot_profiles.gd"
 
 
 static func parse(args: PackedStringArray) -> Dictionary:
@@ -69,7 +75,22 @@ static func controller_from_shorthand(s: String) -> Dictionary:
 			return {"type": "llm", "backend": backend, "model": model}
 		"remote_api":
 			return {"type": "remote_api", "model": ":".join(parts.slice(1))}
+		"scenario":
+			return {"type": "scenario", "policy": parts[1] if parts.size() > 1 else "naive"}
+		"profile":
+			return profile_controller(":".join(parts.slice(1)))
 	return {"type": type}
+
+
+## The controller config of bot profile `name` (docs/profiles.md). An unknown or invalid profile gives
+## {"type": "invalid", "error": ...}, which RunnerFactory reports instead of starting the match.
+static func profile_controller(name: String) -> Dictionary:
+	if not ResourceLoader.exists(PROFILES_PATH):
+		return {"type": "invalid", "raw": "profile:" + name, "error": "bot profiles are not in this build"}
+	var r: Dictionary = load(PROFILES_PATH).find(name)
+	if not r.ok:
+		return {"type": "invalid", "raw": "profile:" + name, "error": str(r.error)}
+	return (r.profile.controller as Dictionary).duplicate(true)
 
 
 ## Returns {"config": Dictionary, "error": String}
@@ -84,7 +105,27 @@ static func build_config(opts: Dictionary) -> Dictionary:
 			return {"config": {}, "error": "cannot read match config '%s' (resolved %s)" % [src, U.resolve_path(src)]}
 		cfg = v
 	cfg = apply_overrides(cfg, opts)
+	if opts.has("scenario"):
+		return with_scenario(cfg, opts)
 	return {"config": cfg, "error": ""}
+
+
+## --scenario=<name|path>: the scenario's match config on top of cfg (overrides already applied). Seat 0 keeps a
+## --p0 controller (default scenario:naive); seat 1 is the scenario's opponent unless --p1 names one. Default
+## trace and replay paths get the scenario's name. Returns {"config", "error"}.
+static func with_scenario(cfg: Dictionary, opts: Dictionary) -> Dictionary:
+	var ld := ScenarioScript.load_spec(str(opts["scenario"]))
+	if ld["error"] != "":
+		return {"config": {}, "error": ld["error"]}
+	var c := cfg.duplicate(true)
+	if not opts.has("p0"):
+		c["players"][0]["controller"] = {"type": "scenario", "policy": "naive"}
+	var nm := str(ld["spec"]["name"])
+	if not opts.has("trace") and str(c.get("trace_path", "")) == str(default_config()["trace_path"]):
+		c["trace_path"] = "traces/scenario_%s.jsonl" % nm
+	if not opts.has("replay-out") and str(c.get("replay_path", "")) == str(default_config()["replay_path"]):
+		c["replay_path"] = "recordings/scenario_%s.replay.json" % nm
+	return {"config": ScenarioScript.match_config(ld["spec"], c, opts.has("p1")), "error": ""}
 
 
 static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:

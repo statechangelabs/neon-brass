@@ -52,7 +52,7 @@ Exit 0 means at least one valid command, 1 means the model answered with nothing
 
 ## Controller configs
 
-Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>`) or a full dict in the match config:
+Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>`, `profile:<name>`, `scenario:naive`) or a full dict in the match config. A bot profile ([profiles.md](profiles.md)) is a file in `game/ai/profiles/` that names a model and a strategy prompt; it resolves to one of these dicts with the rules-only eval seat's settings:
 
 ```json
 {"type": "scripted", "level": "hard"}
@@ -91,6 +91,14 @@ In Match Setup, a Remote API slot takes either a pasted key or an env var name. 
 **Grouped units (fixed).** When a side has more than 30 units, the sim groups own units by type (spec §9). The lite state text failed on those groups and came out empty, and the advisor undercounted workers and army, so big late-game LLM prompts had no STATE section. `AiPrompt.own_units()` now expands groups for both. In v2 the sim keeps `own.units` per unit up to `pop_max` (60), so v2 observations are never grouped; the v2 bot's grouped fallbacks (type centres, no per-unit checks) no longer trigger in real games.
 
 The Local LLM model picker lists installed models first (marked ●: in Ollama, or a GGUF already downloaded for llama-server). Installed Ollama models that are not in the catalog are added at the top too.
+
+## Microscenario controller
+
+`scenario_bot.gd`, type `scenario` ([scenarios.md](scenarios.md)): `policy: "script"` plays a scenario's opponent
+timeline, `"naive"` is a no-tactics baseline (idle army attack-moves at the goal, idle workers mine) and `"idle"` does
+nothing. In a drill, an LLM seat's user message opens with a `SCENARIO` block (`Prompt.scenario_block`: title, brief,
+goal, fail conditions, clock, every unit with hp), placed where the ORDERS block goes; it is `""` without a scenario,
+so normal prompts are unchanged. Tests: `ai/tests/test_scenario.gd`.
 
 ## Scripted bot
 

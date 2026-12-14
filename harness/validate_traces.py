@@ -26,7 +26,7 @@ NUM = (int, float)
 TOOLS = {"move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally",
          "use_ability", "group", "wait", "note"}
 TOOLS_BY_RULESET = {"v1": TOOLS, "v2": TOOLS | {"research"}}
-END_REASONS = {"hq", "elimination", "mast", "tick_cap", ""}
+END_REASONS = {"hq", "elimination", "mast", "tick_cap", "scenario", ""}   # "scenario": a microscenario (docs/scenarios.md)
 _ENUMS: dict[str, dict] = {}
 
 
