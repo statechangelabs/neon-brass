@@ -1,6 +1,7 @@
-// Neon Brass landing page (#66, #82): the in-engine clips behind the hero and each scene, the
-// scroll-driven match, the HUD, the typed thinking text and the download buttons. The page reads
-// fine without this script: every scene keeps its poster and the downloads are plain links.
+// Neon Brass landing page (#66, #82, #84): the in-engine clips behind the hero, each scene of the
+// match and the online section, the scroll-driven match, the HUD, the typed thinking text and the
+// download buttons. The page reads fine without this script: every scene keeps its poster and the
+// downloads are plain links.
 (function () {
 	"use strict";
 	var doc = document.documentElement;
@@ -60,6 +61,33 @@
 		if (!heroClip || still()) { go(); return; }
 		heroClip.addEventListener("playing", go);
 		setTimeout(go, 2500);
+	}
+
+	// --- Scenes outside the match (#84: playing online) ---------------------------------------
+	// The rules of the match's scenes: the clip loads once its section is within three quarters of
+	// a screen, and only after the hero's has started; it plays only while the section is on
+	// screen; under reduced motion or Save-Data it never loads and the poster (a lazy image) stays.
+	if ("IntersectionObserver" in window) {
+		Array.prototype.forEach.call(document.querySelectorAll(".scene"), function (sc) {
+			var vids = Array.prototype.slice.call(sc.querySelectorAll("video[data-clip]"));
+			if (!vids.length) return;
+			var seen = false;
+			function sync() { vids.forEach(function (v) { if (seen && !still()) play(v); else pause(v); }); }
+			new IntersectionObserver(function (entries) {
+				seen = entries[0].intersectionRatio >= 0.02;
+				sync();
+			}, SEEN).observe(sc);
+			afterHero(function () {
+				var near = new IntersectionObserver(function (entries) {
+					if (!entries[0].isIntersecting) return;
+					if (!still()) vids.forEach(load);
+					near.disconnect();
+				}, { rootMargin: "75% 0px 75% 0px" });
+				near.observe(sc);
+			});
+			if (reduce.addEventListener) reduce.addEventListener("change", sync);
+			else if (reduce.addListener) reduce.addListener(sync);
+		});
 	}
 
 	// --- Downloads: highlight the visitor's platform ------------------------------------------

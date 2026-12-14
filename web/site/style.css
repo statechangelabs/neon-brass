@@ -86,10 +86,10 @@ p { margin: 0 0 1em; }
 /* Each scene is a poster picture with its clip on top. The clip stays transparent until it
    plays (main.js adds .is-live), so the poster shows while it loads, if autoplay is refused,
    and under reduced motion or Save-Data, where no clip loads at all. */
-.hero-bg picture, .hero-bg video, .shot picture, .shot video { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hero-bg img, .hero-bg video, .shot img, .shot video { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); }
-.hero-bg video, .shot video { opacity: 0; transition: opacity 0.5s ease; }
-.hero-bg video.is-live, .shot video.is-live { opacity: 1; }
+.hero-bg picture, .hero-bg video, .shot picture, .shot video, .scene-bg picture, .scene-bg video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero-bg img, .hero-bg video, .shot img, .shot video, .scene-bg img, .scene-bg video { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); }
+.hero-bg video, .shot video, .scene-bg video { opacity: 0; transition: opacity 0.5s ease; }
+.hero-bg video.is-live, .shot video.is-live, .scene-bg video.is-live { opacity: 1; }
 .hero::before {
 	content: ""; position: absolute; inset: 0; z-index: -1;
 	background:
@@ -214,6 +214,31 @@ p { margin: 0 0 1em; }
 .seat h3 { font: 400 21px/1.2 var(--display); margin-bottom: 10px; }
 .seat p { color: #cbd3e8; }
 
+/* Playing online (#84): a scene of its own, in the form of the match's: an in-engine clip behind a card. The clip
+   is the game's match-code page, drawn right of centre (scripts/web_clips_menu.gd) so the card leaves it in view.
+   Its height stops at 60vw, so a tall window does not crop the page out of the sides. */
+.scene {
+	position: relative; isolation: isolate; overflow: hidden;
+	display: flex; align-items: center;
+	min-height: min(var(--stage-h), 60vw);
+	padding: 90px var(--gutter);
+	background: var(--night);
+}
+.scene-bg { position: absolute; inset: 0; z-index: -2; --focus: 40% 50%; }
+.scene::before {
+	content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+	background:
+		linear-gradient(90deg, rgba(3, 4, 9, 0.82) 0%, rgba(3, 4, 9, 0.5) 28%, rgba(3, 4, 9, 0) 44%),
+		linear-gradient(180deg, var(--night-2) 0%, rgba(10, 13, 22, 0) 16%),
+		linear-gradient(0deg, var(--night-2) 0%, rgba(10, 13, 22, 0) 16%);
+}
+.card-online { width: min(480px, 100%); }
+.ways { list-style: none; margin: 0 0 1em; padding: 0; }
+.ways li { margin: 0 0 8px; padding: 1px 0 1px 12px; border-left: 2px solid var(--cyan); color: #d6ddf0; }
+.ways b { color: #fff; font-weight: 600; }
+.card .own-seat { padding: 10px 12px; color: #e6ebf8; background: rgba(255, 173, 51, 0.06); border: 1px solid rgba(255, 173, 51, 0.38); border-radius: 4px; }
+.card .more { display: inline-block; margin: 2px 0 18px; }
+
 .take-part { padding: clamp(60px, 8vw, 110px) 0; background: var(--night-2); border-top: 1px solid rgba(107, 77, 36, 0.35); }
 .part-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin-top: 34px; }
 .part {
@@ -287,6 +312,15 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 .footer-small a { color: inherit; }
 
 /* Tablets and phones ------------------------------------------------------------------------ */
+/* Below 1180 px the code page would slide under the card, so the online scene stacks: the picture, then the card. */
+@media (max-width: 1180px) {
+	.scene { display: block; min-height: 0; padding: 0 0 clamp(48px, 7vw, 80px); background: var(--night-2); }
+	.scene::before { content: none; }
+	.scene-bg { position: relative; inset: auto; z-index: 0; aspect-ratio: 16 / 9; --focus: 50% 50%;
+		-webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 78%, transparent 100%);
+		mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 78%, transparent 100%); }
+	.scene .card { position: relative; z-index: 1; width: auto; max-width: 560px; margin: -48px var(--gutter) 0; }
+}
 @media (max-width: 960px) {
 	.seat-grid { grid-template-columns: 1fr; gap: 12px; }
 	.part-grid { grid-template-columns: 1fr; }
@@ -304,6 +338,8 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 	.scroll-cue { display: none; }
 	.lede { font-size: 16px; }
 	.cta .btn { flex: 1 1 auto; }
+	.scene-bg { aspect-ratio: 1 / 1; max-height: 78svh; }
+	.scene .card { margin: -36px 16px 0; }
 
 	/* The picture takes the top of the screen; cards scroll through the dark band below. */
 	.shot { bottom: 38%; }
@@ -336,7 +372,7 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 /* Reduced motion: no glide, no loops, no typing (main.js also checks this). */
 @media (prefers-reduced-motion: reduce) {
 	html { scroll-behavior: auto; }
-	.shot, .hud, .rail li, .hero-bg video, .shot video { transition: none; }
+	.shot, .hud, .rail li, .hero-bg video, .shot video, .scene-bg video { transition: none; }
 	.scroll-cue::after, .typed::after { animation: none; }
 }
 

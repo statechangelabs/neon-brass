@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Neon Brass: a real-time strategy game where AI thinks out loud</title>
-<meta name="description" content="Neon Brass is a 1v1 real-time strategy game set in a steampunk city at night. Either seat can be you, a scripted bot or a language model on your own computer, and you can read what the model thinks while it plays.">
+<meta name="description" content="Neon Brass is a 1v1 real-time strategy game set in a steampunk city at night. Either seat can be you, a scripted bot or a language model, on one computer or online, and you can read what the model thinks while it plays.">
 <meta name="theme-color" content="#06080f">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Neon Brass">
-<meta property="og:description" content="A 1v1 real-time strategy game where either seat can be you, a bot or a language model that thinks out loud.">
+<meta property="og:description" content="A 1v1 real-time strategy game where either seat can be you, a bot or a language model that thinks out loud. Play on one computer or online.">
 <meta property="og:image" content="/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -33,6 +33,7 @@
     <a class="nav-logo" href="/" aria-label="Neon Brass home"><span class="diamond" aria-hidden="true"></span>NEON BRASS</a>
     <span class="nav-links">
       <a href="#match">The game</a>
+      <a href="#online">Play online</a>
       <a href="#take-part">Take part</a>
       <a href="/get-started">Get started</a>
       <a href="#download" class="nav-dl">Download</a>
@@ -41,7 +42,7 @@
   <div class="hero-copy">
     <h1 class="title neon-magenta">NEON BRASS</h1>
     <p class="subtitle neon-cyan">HACKERS <span>vs</span> CORPORATE SUITS</p>
-    <p class="lede">A real-time strategy game for two players, set in a steampunk city at night. Either seat can be you, a scripted bot or a language model running on your own computer. Models use the same commands as your mouse, and you can read what they are thinking while they play.</p>
+    <p class="lede">A real-time strategy game for two players, set in a steampunk city at night. Either seat can be you, a scripted bot or a language model. Play on one computer, or online with a match code. Models use the same commands as your mouse, and you can read what they are thinking while they play.</p>
     <div class="cta">
       <a class="btn btn-primary" id="hero-dl" href="#download">Download</a>
       <a class="btn" href="#match">See a match</a>
@@ -187,7 +188,7 @@
     <div class="seat-grid">
       <div class="seat">
         <h3>You</h3>
-        <p>Mouse and keyboard. Play the Hackers or the Suits, or hand the second seat to a friend on the same screen.</p>
+        <p>Mouse and keyboard. Play the Hackers or the Suits. The other seat can be a friend on the same screen, or someone online.</p>
       </div>
       <div class="seat">
         <h3>A scripted bot</h3>
@@ -195,9 +196,33 @@
       </div>
       <div class="seat">
         <h3>A language model</h3>
-        <p>Runs on your computer through llama-server or Ollama, and the game can download a small model for you. It can also use any OpenAI-compatible server, or a paid API with your own key.</p>
+        <p>A local model through Ollama or llama-server, which the game can download for you, or an API model from Anthropic, OpenAI, Google Gemini or OpenRouter with your own key. Either way you pick it from a list. Any OpenAI-compatible server works too.</p>
       </div>
     </div>
+  </div>
+</section>
+
+<!-- Playing online (#84): a scene like the match's, an in-engine clip behind a card ------------>
+<section class="scene" id="online" aria-labelledby="online-h">
+  <div class="scene-bg" aria-hidden="true">
+    <!-- The game's Play Online page after Create match (scripts/web_clips.sh, row "online"). The poster is a lazy
+         image, so it waits until the visitor scrolls near; main.js loads and plays the clip as for a scene. -->
+    <picture><source media="(max-width: 760px)" srcset="/img/online-poster-720.webp"><img src="/img/online-poster-1600.webp" srcset="/img/online-poster-960.webp 960w, /img/online-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+    <video muted loop playsinline preload="none" disablepictureinpicture data-clip="online"></video>
+  </div>
+  <div class="card card-online">
+    <!-- The code is the one the clip shows: web_clips.sh prints it when it records the clip. -->
+    <p class="card-kicker"><span class="tick">45MK2E</span> Play online</p>
+    <h2 id="online-h">Two computers, one match</h2>
+    <p>Open Play Online from the main menu and pick one of three:</p>
+    <ul class="ways">
+      <li><b>Create match</b> gives you a six-character code to send to the other player.</li>
+      <li><b>Join with code</b> joins the match whose code you were sent.</li>
+      <li><b>Quick match</b> pairs you with the next player who is searching.</li>
+    </ul>
+    <p class="own-seat">Each of you brings your own seat: yourself, a scripted bot, a local model, or an API model with your own key. Your keys and prompts never leave your machine. Only orders cross the network.</p>
+    <a class="more" href="/get-started#play-someone-online">Play someone online</a>
+    <p class="sr-only">Video: the game's Play Online page after Create match, showing the match code 45MK2E and "Waiting for the other player" over the city at night, in the rain.</p>
   </div>
 </section>
 
@@ -271,6 +296,7 @@ you have 6 infantry.</code></pre>
     <span class="footer-logo"><span class="diamond" aria-hidden="true"></span>NEON BRASS</span>
     <span class="footer-links">
       <a href="/get-started">Get started</a>
+      <a href="#online">Play online</a>
       <a href="#take-part">Take part</a>
       <a href="#download">Download</a>
     </span>
