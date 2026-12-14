@@ -1,5 +1,5 @@
 {
 	"version": 1,
-	"include": ["/index.wasm", "/index.pck"],
+	"include": ["/index.wasm", "/index.pck", "/download/*"],
 	"exclude": []
 }
