@@ -127,8 +127,13 @@ Double-clicking opens the main menu. The app takes the same flags as `scripts/pl
   setting is on.
 - The app is not notarized. It opens on the Mac that built it; a copy sent to another Mac
   is blocked until `xattr -dr com.apple.quarantine "Neon Brass.app"`.
-- Where the app writes traces and replays when started from Finder has not been checked.
-  The harness and batch tools run from a checkout, not from the app.
+- A packaged app writes traces and replays to its user data folder
+  (`~/Library/Application Support/Godot/app_userdata/Neon Brass/traces/` and `recordings/`),
+  since it has no repo root; `NB_OUT_ROOT` overrides that. The harness and batch tools run
+  from a checkout, not from the app.
+- The macOS, Windows and Linux builds that people download from the site are built by a
+  GitHub Actions workflow, not this script: [downloads.md](downloads.md), and for players
+  [get-started.md](get-started.md).
 
 ## When something goes wrong
 

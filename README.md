@@ -40,6 +40,7 @@ python3 -m unittest discover -s harness/tests -t harness/tests
 | If you want to | Read |
 |---|---|
 | set up, run a local model, export the app, fix a failed start | [docs/setup.md](docs/setup.md) |
+| download the game for macOS, Windows or Linux and connect a model | [docs/get-started.md](docs/get-started.md); releasing a build: [docs/downloads.md](docs/downloads.md) |
 | know what works and what is unfinished | [docs/status.md](docs/status.md), then the [issues](https://github.com/statechangelabs/neon-brass/issues) |
 | change the code (agents and people) | [AGENTS.md](AGENTS.md), [docs/HANDOFF.md](docs/HANDOFF.md) |
 | the interfaces between the parts | [docs/spec.md](docs/spec.md), [docs/spec-v2.md](docs/spec-v2.md) (ruleset v2) |

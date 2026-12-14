@@ -53,7 +53,7 @@ Taken from the lane docs; each names its own proof command.
 | Sim: units do not block each other's paths; in v1 only the HQ accepts brass; fog updates every 0.5 s. v2: sensor positions leak through placement errors. | [sim.md](sim.md) "Known limitations" |
 | The browser build is not live yet: the export and the Cloudflare deploy are written and tested locally, and wait for the one-time Cloudflare setup. Model seats are not offered in a browser; Safari and phones are untested; a first visit downloads about 70 MB. | [web.md](web.md), #8 |
 | `README.md` said the repo is public; it is private. It is written to go public for the Halo submission, so the no-secrets rule stands. | |
-| Where the exported app writes traces when launched from Finder is unchecked. | [setup.md](setup.md) |
+| Desktop downloads (macOS universal, Windows and Linux x86_64) are built and published by a workflow on a tag or by hand, and served at `/download/*`. They are not signed: the first launch warns about an unknown publisher until the project has an Apple Developer ID (and notarization) and a Windows code-signing certificate. The macOS build was checked by hand on one Mac; Windows and Linux are checked headless in CI, never on a desktop with a display. | [downloads.md](downloads.md), #67 |
 
 ## Found while setting up
 

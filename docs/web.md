@@ -43,7 +43,7 @@ The export needs Godot's web template: `web_nothreads_release.zip` from
 | `game/export_presets.cfg`, preset "Web" | single-threaded and without GDExtension, so the page needs no cross-origin-isolation headers |
 | `scripts/web_bundle.sh` | copies the export into `web/dist/` minus `index.wasm` and `index.pck`, writes those two to `web/r2/` under content-hash keys (the engine gzipped), and writes `web/generated/build.js` with the keys |
 | `web/functions/[[path]].js` | Pages Function that streams `/index.wasm` and `/index.pck` from the R2 bucket, with the content hash as ETag so a repeat visit costs a 304 |
-| `web/static/_routes.json` | sends only those two paths to the function; Pages serves the rest directly |
+| `web/static/_routes.json` | sends only those two paths, and `/download/*` (the desktop downloads, [downloads.md](downloads.md)), to the functions; Pages serves the rest directly |
 | `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`) |
 | `scripts/web_deploy.sh` | creates the bucket and project on first use, uploads the R2 objects, runs `wrangler pages deploy`, prints the URL |
 | `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `game/` or `web/`: export, bundle, deploy, and post the preview URL on the pull request |

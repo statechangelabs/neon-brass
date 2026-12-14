@@ -63,6 +63,7 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_SITE: ${{ inputs.site }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             channel=latest
@@ -70,6 +71,14 @@ jobs:
           else
             channel="${INPUT_CHANNEL:-preview}"
             version="${INPUT_VERSION:-$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}}"
+          fi
+          # What the site links is built from main: the commit must be on it.
+          if [[ "$channel" == latest ]]; then
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+            if [[ "$status" != identical && "$status" != behind ]]; then
+              echo "::error::${GITHUB_SHA:0:7} is not on main ($status); the latest channel only takes commits on main. Merge first, or publish to preview."
+              exit 1
+            fi
           fi
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -121,7 +130,7 @@ jobs:
         run: |
           # Only a plain x.y.z fits the version fields of macOS and Windows apps.
           if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            sed -i -E "s/^application\/(short_version|version)=.*/application\/\1=\"$VERSION\"/" game/export_presets.cfg
+            sed -i -E "s/^application\/(short_version|version|file_version|product_version)=.*/application\/\1=\"$VERSION\"/" game/export_presets.cfg
             grep -n '^application/.*version' game/export_presets.cfg
           fi
 
