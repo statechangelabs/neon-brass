@@ -148,6 +148,11 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 	var f := faction if faction != "" else String(obs.get("faction", "hackers"))
 	_ruleset = ruleset_for(obs, ctx)
 	_orders_block = orders_block(obs, ctx)
+	# A microscenario's SCENARIO block (docs/scenarios.md) goes first, then the ORDERS block; both "" in a normal
+	# benchmark match, so its prompts are unchanged.
+	var top := _Prompt.scenario_block(obs)
+	if _orders_block != "":
+		top = _orders_block if top == "" else top + "\n" + _orders_block
 	var sys: String
 	var user: String
 	if lite:
@@ -156,18 +161,18 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 			"advisor_pick": advisor_pick, "plan": plan, "rules": rules_only}
 		if _ruleset == "v2":
 			opts["ruleset"] = "v2"
-		if _orders_block != "":
-			opts["orders"] = _orders_block
+		if top != "":
+			opts["orders"] = top
 		var lm := lite_messages(obs, ctx, f, notes.get_all(), opts)
 		_advice = lm.advice
 		sys = lm.system
 		user = lm.user
 	elif _ruleset == "v2":
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2")
-		user = _with_orders(_orders_block, _Prompt.user_message(obs, ctx, notes.get_all()))
+		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	else:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
-		user = _with_orders(_orders_block, _Prompt.user_message(obs, ctx, notes.get_all()))
+		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	_system_hash = str(sys.hash())
 	return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 

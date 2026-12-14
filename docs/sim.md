@@ -131,6 +131,11 @@ The error codes are exactly the ones in spec §5. Notes on when each applies:
 2. **Elimination (an addition, see below):** checked every 100 ticks. A player with no units, nothing in production or under construction, and not enough brass for the cheapest unit any of their finished buildings can train can never act again, so they lose. If both players are in that state, HQ hp % decides.
 3. Tick cap (`max_ticks`, default 72000): the higher HQ hp % wins, and equal is a draw (2).
 
+A microscenario ([scenarios.md](scenarios.md)) replaces all three with its own goal, fail conditions and tick limit.
+`game/sim/scenario.gd` holds that code; `sim.gd` only calls it when the config has `"scenario"`, so other matches
+take none of its branches (`_setup_start` was split so the scenario start can reuse `_setup_resources`). Self-test:
+`godot --headless --path game -s res://sim/selftest_scenarios.gd`.
+
 ## observe() / view() details and deviations from spec §9
 
 `observe(p)` follows §9, with these choices:

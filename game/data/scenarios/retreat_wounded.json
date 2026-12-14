@@ -1,0 +1,58 @@
+{
+  "_doc": "Microscenario (docs/scenarios.md). Coordinates are tiles: unit x/y is the unit's centre, building tx/ty its top-left tile.",
+  "format": 1,
+  "name": "retreat_wounded",
+  "title": "Pull back the wounded",
+  "skill": "retreat a damaged unit",
+  "brief": "Your Rattletrap tank is nearly dead (50 of 220 hp) and stands in front of your Cutouts. Four enemy Cutouts will attack in a few seconds and shoot the closest armed unit first. Move the tank back behind your line, out of their reach, then win the fight with your Cutouts. Losing the tank loses the drill.",
+  "ruleset": "v1",
+  "tick_limit": 1400,
+  "map": {
+    "width": 28,
+    "height": 14,
+    "tiles": [
+      "..............~.............",
+      "...~.....................~..",
+      "..........~.................",
+      "............................",
+      "............................",
+      "............................",
+      "............................",
+      "............................",
+      "............................",
+      "............................",
+      "............................",
+      "..................~.........",
+      "..~.......................~.",
+      "...............~............"
+    ],
+    "resources": []
+  },
+  "sides": [
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "tank", "x": 10.5, "y": 6.5, "hp": 50, "tag": "wounded"},
+        {"type": "infantry", "x": 6.5, "y": 4.5, "tag": "a1"},
+        {"type": "infantry", "x": 6.5, "y": 5.5, "tag": "a2"},
+        {"type": "infantry", "x": 6.5, "y": 6.5, "tag": "a3"},
+        {"type": "infantry", "x": 6.5, "y": 7.5, "tag": "a4"},
+        {"type": "infantry", "x": 6.5, "y": 8.5, "tag": "a5"}
+      ]
+    },
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 22.5, "y": 5.5, "tag": "e1"},
+        {"type": "infantry", "x": 22.5, "y": 7.5, "tag": "e2"},
+        {"type": "infantry", "x": 23.5, "y": 6.5, "tag": "e3"},
+        {"type": "infantry", "x": 24.5, "y": 5.5, "tag": "e4"}
+      ]
+    }
+  ],
+  "goal": {"type": "destroy"},
+  "fail": [{"type": "protect", "tags": ["wounded"]}, {"type": "lose_all"}],
+  "opponent": {"script": [{"tick": 60, "tool": "attack_move", "units": "all", "x": 8.5, "y": 6.5}]}
+}

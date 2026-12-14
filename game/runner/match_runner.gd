@@ -27,6 +27,11 @@ extends RefCounted
 # (set_order) and wakes the seat: a seat in wait() decides on the next tick; a seat whose call is in flight
 # decides again right after that call. Decision records carry the orders in prompt_meta; no new trace line types.
 #
+# Microscenarios (docs/scenarios.md, #58): a config with "scenario" (name, path or spec) is completed by
+# Scenario.match_config (the spec inlined, so traces and replays carry it; its tick limit, ruleset and factions;
+# seat 1 = the scenario's opponent unless the config names a controller for it). The summary and match_end carry
+# "scenario": sim.scenario_result() (result win | lose | timeout, reason, score 0-100), and end_reason "scenario".
+#
 # Headless:   `await runner.run_headless()` loops as fast as possible (no frame limit; it only
 #             yields to the engine while an async controller call is in flight).
 # Rendered:   UI calls `await runner.advance_realtime(delta)` from _process (realtime mode) or
@@ -41,6 +46,7 @@ const Factory := preload("res://runner/factory.gd")
 const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
+const ScenarioScript := preload("res://sim/scenario.gd")
 
 const MAX_COMMANDS := 12
 const SCRIPTED_MIN_INTERVAL := 10
@@ -81,6 +87,12 @@ var _stepping: bool = false
 ## Returns "" on success or an error message.
 func setup(cfg: Dictionary) -> String:
 	config = U.normalize(cfg)
+	var scn: Variant = config.get("scenario", null)
+	if scn != null and not (scn is String and scn == ""):
+		var ld := ScenarioScript.load_spec(scn)
+		if ld["error"] != "":
+			return ld["error"]
+		config = ScenarioScript.match_config(ld["spec"], config, true)
 	time_mode = str(config.get("time_mode", "fast"))
 	if not time_mode in ["realtime", "fast", "fixed"]:
 		return "bad time_mode '%s'" % time_mode
@@ -571,6 +583,9 @@ func finish() -> Dictionary:
 	var end_extra := {"final_hash": h, "final_hash_hex": U.hex64(h), "players": per_player, "value_lost": _value_lost}
 	if reason != null:
 		end_extra["end_reason"] = reason
+	var scn_res := scenario_result()
+	if not scn_res.is_empty():
+		end_extra["scenario"] = scn_res
 	trace.write_end(w, ticks, U.normalize(st) if st is Dictionary else {"raw": st}, wall,
 		[_snapshot(0), _snapshot(1)], end_extra)
 	trace.close()
@@ -583,8 +598,18 @@ func finish() -> Dictionary:
 	}
 	if reason != null:
 		summary["end_reason"] = reason
+	if not scn_res.is_empty():
+		summary["scenario"] = scn_res
 	match_finished.emit(summary)
 	return summary
+
+
+## The scenario's result for seat 0 ({} for a normal match or a sim without scenarios).
+func scenario_result() -> Dictionary:
+	if sim == null or not sim.has_method("scenario_result"):
+		return {}
+	var r: Variant = sim.scenario_result()
+	return r if r is Dictionary else {}
 
 
 ## spec-v2 §9: sim.win_reason() ("hq" | "elimination" | "mast" | "tick_cap" | ""), or null when the sim

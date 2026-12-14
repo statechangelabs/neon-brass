@@ -37,6 +37,10 @@ func _chip() -> RichTextLabel:
 
 ## Called from GameScreen._update_resources (every 0.2 s).
 func refresh(gs: GameScreen) -> void:
+	var sc: Dictionary = gs.scenario_obs()
+	if not sc.is_empty():
+		_scenario_chip(gs, sc)
+		return
 	var who: Array = [0, 1] if gs.spectate else [gs.local_player]
 	# v2 maps with masts: one more chip, the mast race (owners + both hold timers)
 	var mast_row := GameData.is_v2() and not (gs.driver.obs_cache[who[0]].get("masts", []) as Array).is_empty()
@@ -54,6 +58,29 @@ func refresh(gs: GameScreen) -> void:
 		_chips[i].text = line(p, gs.driver.obs_cache[p], gs.factions[p], rate, gs.spectate)
 	if mast_row:
 		_chips[who.size()].text = mast_line(who[0], gs.driver.obs_cache[who[0]], gs.spectate)
+
+## A microscenario (docs/scenarios.md) has one chip: the drill, its goal, progress and clock for seat 0.
+func _scenario_chip(gs: GameScreen, sc: Dictionary) -> void:
+	while _chips.size() < 1:
+		_chips.append(_chip())
+	for i in _chips.size():
+		_chips[i].get_parent().visible = i == 0
+	var l: RichTextLabel = _chips[0]
+	if l.autowrap_mode == TextServer.AUTOWRAP_OFF:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(560, 0)
+	var st: Dictionary = sc.get("status", {})
+	var prog := "%d%%" % int(st.get("progress", 0))
+	if st.has("need"):
+		prog = "%d / %d" % [int(st.get("held", st.get("gathered", 0))), int(st.need)]
+	var c := Art.team_color(0).to_html(false)
+	var txt := "[b][color=#%s]DRILL[/color] %s[/b]  [color=#8c96b8]%s[/color]   %s left   progress %s" % [c, str(sc.get("title", "")),
+		str(sc.get("skill", "")), _mmss(int(sc.get("ticks_left", 0))), prog]
+	txt += "\n[color=#ffd27a]Goal:[/color] " + str(sc.get("goal", ""))
+	var sr: Dictionary = gs.sim.scenario_result() if gs.sim.has_method("scenario_result") else {}
+	if str(sr.get("result", "")) != "":
+		txt += "\n[b]%s[/b]: %s · score %d" % [str(sr.result).to_upper(), str(sr.get("reason", "")), int(sr.get("score", 0))]
+	l.text = txt
 
 ## Brass gathered per minute over the last WINDOW_TICKS, or -1 while there is too little data.
 func _income(p: int, tick: int, gathered: int) -> int:

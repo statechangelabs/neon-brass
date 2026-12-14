@@ -10,6 +10,9 @@ extends Node
 ##   --match=<cfg.json>        rendered match when the config has "headless": false
 ##   --replay=<replay.json>    rendered replay playback (thinking from the sidecar)
 ##   --seed= --p0= --p1= --f0= --f1= --speed=   overrides (same syntax as runner/cli.gd)
+##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
+##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
+##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
@@ -60,6 +63,8 @@ func _ready() -> void:
 		_start_replay(str(opts.replay))
 	elif opts.has("match"):
 		_start_match({}, _args)
+	elif opts.has("scenario"):
+		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("spectate"):
 		var c0: Dictionary = {"type": "scripted", "level": "normal"}
 		var c1: Dictionary = {"type": "scripted", "level": "hard"}
@@ -159,6 +164,18 @@ func _opts() -> Dictionary:
 		else:
 			o[body.substr(0, eq)] = body.substr(eq + 1)
 	return o
+
+## --scenario=<name>: a rendered microscenario. The runner (MatchRunner.setup -> Scenario.match_config) fills in its
+## map, units, ruleset, factions, tick limit and seat 1's opponent; a bad name shows the setup error screen.
+static func scenario_config(scenario: String, play: bool) -> Dictionary:
+	var c0: Dictionary = {"type": "human"} if play else {"type": "scenario", "policy": "naive"}
+	var cfg := MatchSetup.quick_config("hackers", "suits", c0, {})
+	cfg["scenario"] = scenario
+	cfg.erase("map")
+	var nm := scenario.get_file().get_basename()
+	cfg["trace_path"] = str(cfg.trace_path).replace("/ui_", "/scenario_%s_" % nm)
+	cfg["replay_path"] = str(cfg.replay_path).replace("/ui_", "/scenario_%s_" % nm)
+	return cfg
 
 ## --ruleset=v2: switch a quick config to v2 with the v2 default map (a --map= flag still
 ## overrides it in Runner.prepare_match). Without the flag (or with v1) the config is untouched.

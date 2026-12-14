@@ -344,8 +344,44 @@ func _text(pos: Vector2, text: String, size: int, col: Color, center := true, ch
 	draw_string_outline(font, Vector2(x, pos.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, 0.85 * col.a))
 	draw_string(font, Vector2(x, pos.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
+## Microscenarios (docs/scenarios.md): the scenario's zones as dashed ground rings with their name, and a tag over
+## each unit seat 0 must protect. Read from seat 0's observation; nothing outside a scenario.
+func _draw_scenario(cam) -> void:
+	var sc: Dictionary = gs.scenario_obs()
+	if sc.is_empty():
+		return
+	var defend: Array = sc.get("defend", [])
+	var zones: Dictionary = sc.get("zones", {})
+	for zn in zones:
+		var z: Dictionary = zones[zn]
+		var col := Color(1.0, 0.35, 0.35, 0.85) if defend.has(zn) else Color(0.35, 0.95, 1.0, 0.85)
+		var c := Vector3(float(z.x), 0.06, float(z.y))
+		var r := float(z.r)
+		var n := clampi(int(r * 10.0), 24, 96)
+		for i in n:
+			if i % 2 == 1:
+				continue   # dashed
+			var a0 := TAU * i / n
+			var a1 := TAU * (i + 1) / n
+			var p0 := c + Vector3(cos(a0) * r, 0, sin(a0) * r)
+			var p1 := c + Vector3(cos(a1) * r, 0, sin(a1) * r)
+			if cam.camera.is_position_behind(p0) or cam.camera.is_position_behind(p1):
+				continue
+			draw_line(cam.camera.unproject_position(p0), cam.camera.unproject_position(p1), col, 3.0)
+		var lp := c + Vector3(0, 0, -r)
+		if not cam.camera.is_position_behind(lp):
+			_text(cam.camera.unproject_position(lp), ("keep out: " if defend.has(zn) else "") + str(zn), 15, col, true, true)
+	for id in sc.get("protect", []):
+		var v: EntityVisual = world.visuals.get(int(id))
+		if v == null or not v.visible:
+			continue
+		var wp := v.global_position + Vector3(0, 1.6, 0)
+		if not cam.camera.is_position_behind(wp):
+			_text(cam.camera.unproject_position(wp), "PROTECT", 14, Art.AMBER, true, true)
+
 func _draw_inner() -> void:
 	var cam := world.cam
+	_draw_scenario(cam)
 	var zoom := clampf(22.0 / cam.dist, 0.6, 1.6)
 	var tsize := int(clampf(15.0 * sqrt(zoom), 13.0, 18.0))
 	var far := cam.dist > 18.0

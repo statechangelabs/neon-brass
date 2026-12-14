@@ -1,0 +1,60 @@
+{
+  "_doc": "Microscenario (docs/scenarios.md). Coordinates are tiles: unit x/y is the unit's centre, building tx/ty its top-left tile.",
+  "format": 1,
+  "name": "focus_fire",
+  "title": "Focus fire",
+  "skill": "focus fire",
+  "brief": "Four Suits Enforcers are about to charge your eight Cutouts. An Enforcer has 105 hp and 1 armor (your shots do 5 to it) and hits almost twice as hard as a Cutout; the one at the back is already down to 60 hp. If every Cutout shoots whoever is nearest, the damage spreads over all four and they win. Focus fire: order all your Cutouts to attack the SAME Enforcer, the wounded one first, and switch them together to the next one as soon as it dies.",
+  "ruleset": "v1",
+  "tick_limit": 1200,
+  "map": {
+    "width": 26,
+    "height": 14,
+    "tiles": [
+      "............~.............",
+      "..~....................~..",
+      ".........~................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "..........................",
+      "................~.........",
+      ".~......................~.",
+      ".............~............"
+    ],
+    "resources": []
+  },
+  "sides": [
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 5.5, "y": 2.65, "tag": "a1"},
+        {"type": "infantry", "x": 5.5, "y": 3.75, "tag": "a2"},
+        {"type": "infantry", "x": 5.5, "y": 4.85, "tag": "a3"},
+        {"type": "infantry", "x": 5.5, "y": 5.95, "tag": "a4"},
+        {"type": "infantry", "x": 5.5, "y": 7.05, "tag": "a5"},
+        {"type": "infantry", "x": 5.5, "y": 8.15, "tag": "a6"},
+        {"type": "infantry", "x": 5.5, "y": 9.25, "tag": "a7"},
+        {"type": "infantry", "x": 5.5, "y": 10.35, "tag": "a8"}
+      ]
+    },
+    {
+      "faction": "suits",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 20.0, "y": 6.5, "tag": "e1"},
+        {"type": "infantry", "x": 20.0, "y": 5.3, "tag": "e2"},
+        {"type": "infantry", "x": 20.0, "y": 7.7, "tag": "e3"},
+        {"type": "infantry", "x": 21.2, "y": 7.1, "tag": "e4", "hp": 60}
+      ]
+    }
+  ],
+  "goal": {"type": "destroy"},
+  "fail": [{"type": "lose_all"}],
+  "opponent": {"script": [{"tick": 40, "tool": "attack_move", "units": "all", "x": 5.5, "y": 6.5}]}
+}

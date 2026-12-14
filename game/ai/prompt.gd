@@ -248,6 +248,42 @@ static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmd
 	return "\n".join(lines)
 
 
+## Microscenarios (docs/scenarios.md, #58): the drill's brief, goal, fail conditions and clock for the seat under test
+## (observe().scenario with role "player"). It goes where the ORDERS block goes, at the top of the user message; the
+## system prompt is untouched. "" for every observation without a scenario, so normal prompts are unchanged.
+static func scenario_block(obs: Dictionary) -> String:
+	var sc: Variant = obs.get("scenario", null)
+	if typeof(sc) != TYPE_DICTIONARY or String(sc.get("role", "")) != "player":
+		return ""
+	var lines := PackedStringArray(["SCENARIO: %s. A short tactical drill, not a full match: the usual win conditions do not apply, only these." % String(sc.get("title", sc.get("name", "")))])
+	if String(sc.get("brief", "")) != "":
+		lines.append("- " + String(sc.brief))
+	lines.append("- Goal: " + String(sc.get("goal", "")))
+	for f in sc.get("fail", []):
+		lines.append("- " + String(f))
+	var st: Dictionary = sc.get("status", {}) if typeof(sc.get("status")) == TYPE_DICTIONARY else {}
+	var prog := "%d%% done" % int(st.get("progress", 0))
+	if st.has("need"):
+		prog = "%s %d of %d (%s)" % ["held" if st.has("held") else "gathered", int(st.get("held", st.get("gathered", 0))), int(st.need), prog]
+	lines.append("- Now: %d ticks left of %d; %s." % [int(sc.get("ticks_left", 0)), int(sc.get("tick_limit", 0)), prog])
+	# Drills are small, so every unit is listed with its hp (the state text below groups them by type).
+	lines.append("- Your units: " + _roster(own_units(obs), 16) + ".")
+	lines.append("- Visible enemy units: " + _roster(obs.get("visible_enemies", []).filter(func(e): return String(e.get("kind", "unit")) != "building"), 16) + ".")
+	return "\n".join(lines)
+
+
+## "infantry 7 at (6.5,4.5) hp 50/50, ..." for up to `cap` units ("none" when empty).
+static func _roster(units: Array, cap: int) -> String:
+	if units.is_empty():
+		return "none"
+	var parts := PackedStringArray()
+	for u in units.slice(0, cap):
+		parts.append("%s %d at %s hp %d/%d" % [String(u.get("type", "?")), int(u.get("id", -1)), _pos(u), int(u.get("hp", 0)), int(u.get("max_hp", u.get("hp", 0)))])
+	if units.size() > cap:
+		parts.append("+%d more" % (units.size() - cap))
+	return ", ".join(parts)
+
+
 ## Rules-only user message: which side the model plays, then the lite state, no advisor block.
 ## `orders` (AiOrders.block, docs/orders.md): the player's ORDERS block, placed after the side line and before the
 ## tick so it stays in the prompt prefix that repeats every turn. "" (benchmark mode) leaves the message unchanged.
@@ -352,7 +388,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 		s += _ability_text(hq) + (", jammed" if hq.get("jammed", false) else "")
 		L.append(s + ".")
 	else:
-		L.append("Your hq is destroyed.")
+		L.append("Your hq is destroyed." if not obs.has("scenario") else "You have no hq in this drill.")
 	# Other buildings.
 	var bl := PackedStringArray()
 	for b in own.get("buildings", []):
@@ -459,7 +495,10 @@ static func state_text_v2(obs: Dictionary) -> String:
 		L.append("Known enemy buildings: " + "; ".join(kb) + ".")
 	var es: Variant = map.get("enemy_start", null)
 	if typeof(es) == TYPE_ARRAY and es.size() >= 2:
-		L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
+		if obs.has("scenario"):
+			L.append("The enemy started around (%d,%d)." % [int(es[0]), int(es[1])])
+		else:
+			L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
 	# Masts.
 	var masts: Array = _ids_list(obs.get("masts", []))
 	if not masts.is_empty():
@@ -630,7 +669,7 @@ static func state_text(obs: Dictionary, all_worker_ids: bool = false) -> String:
 	if typeof(hq) == TYPE_DICTIONARY and not hq.is_empty():
 		L.append("Your hq: id %d at %s, hp %d/%d, queue %d." % [int(hq.id), _pos(hq), int(hq.get("hp", 0)), int(hq.get("max_hp", hq.get("hp", 0))), hq.get("queue", []).size()])
 	else:
-		L.append("Your hq is destroyed.")
+		L.append("Your hq is destroyed." if not obs.has("scenario") else "You have no hq in this drill.")
 	var bl := PackedStringArray()
 	for b in own.get("buildings", []):
 		bl.append("%s %d at %s%s queue %d" % [b.type, int(b.id), _pos(b), "" if b.get("done", true) else " (under construction)", b.get("queue", []).size()])
@@ -672,7 +711,10 @@ static func state_text(obs: Dictionary, all_worker_ids: bool = false) -> String:
 		L.append("Known enemy buildings: " + "; ".join(kb) + ".")
 	var es: Variant = obs.get("map", {}).get("enemy_start", null)
 	if typeof(es) == TYPE_ARRAY and es.size() >= 2:
-		L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
+		if obs.has("scenario"):
+			L.append("The enemy started around (%d,%d)." % [int(es[0]), int(es[1])])
+		else:
+			L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
 	var nodes: Array = obs.get("visible_resources", []).filter(func(r): return int(r.get("amount", 1)) > 0)
 	if typeof(hq) == TYPE_DICTIONARY and not hq.is_empty():
 		var hp := Vector2(float(hq.x), float(hq.y))
