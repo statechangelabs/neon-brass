@@ -6,8 +6,8 @@ const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
 const Tools = preload("res://ai/tools.gd")
 const Fixtures = preload("res://ai/dev/fixtures.gd")
+const Budget = preload("res://ai/tests/prompt_budget.gd")   # the v2 rules-prompt budget, characters / 4
 
-const TOKEN_BUDGET := 2500        # docs/depth.md P5, measured as chars/4
 const STATE_BUDGET := 1500        # typical mid-game rules user message
 
 
@@ -36,8 +36,8 @@ func run(t) -> bool:
 	var rs := Prompt.system_prompt_rules(true, false, 12, true, "v2")
 	t.eq(rs, Prompt.system_prompt_rules(true, false, 12, true, "v2"), "v2 rules prompt is deterministic")
 	t.check(rs != Prompt.system_prompt_rules(true, false, 12, true), "v2 prompt differs from v1")
-	var tokens := rs.length() / 4
-	t.check(tokens <= TOKEN_BUDGET, "v2 system prompt within %d tokens (%d)" % [TOKEN_BUDGET, tokens])
+	var tokens := Budget.tokens(rs)
+	t.check(tokens <= Budget.TOKENS, "v2 system prompt within %d tokens (%d)" % [Budget.TOKENS, tokens])
 	for bad in ["ADVISOR", "CHEAT SHEET", "Aim for", "nonstop", "should", "recommend", "best ", "good vs", "strong against",
 			"weak against", "counter", "build order", "Win with", "beats", "spotter"]:
 		t.check(not rs.to_lower().contains(bad.to_lower()), "v2 rules prompt has no strategy text (%s)" % bad)
@@ -178,8 +178,8 @@ func _friction(t, rs: String, full: String, obs: Dictionary, ctx: Dictionary, Ct
 				"- %d%% of units and %d%% of buildings fail on completion: lost, %d%% refunded." % [pf["unit_pct"], pf["building_pct"], pf["refund_pct"]],
 				"may lose %d%% max hp (%d%% chance, floor %d%%)." % [bw["damage_pct"], bw["chance_pct"], bw["floor_pct"]]]:
 			t.check(fs.contains(want), "%s friction prompt states: %s" % [lv, want])
-		var tok := fs.length() / 4
-		t.check(tok <= TOKEN_BUDGET, "%s friction: v2 system prompt within %d tokens (%d)" % [lv, TOKEN_BUDGET, tok])
+		var tok := Budget.tokens(fs)
+		t.check(tok <= Budget.TOKENS, "%s friction: v2 system prompt within %d tokens (%d)" % [lv, Budget.TOKENS, tok])
 		t.check(Prompt.system_prompt("hackers", true, false, "v2", fr).contains("FRICTION (%s)" % lv), "%s: v2 full prompt has the section" % lv)
 	t.check(Prompt.system_prompt_rules(true, false, 12, true, "v2", false, med).contains("- 30% of commands arrive 0.5-3 s late (checked on arrival)."),
 		"latency in seconds from ticks")

@@ -78,7 +78,9 @@ The affected player sees every friction event.
   building_wear}`. It is the last key, and only present when friction is on.
 - **The rules prompt** gets a short FRICTION section with the match's numbers, only when friction is on. Off, the
   system prompt is byte-identical. The section costs about 70 tokens: the native-tools v2 prompt is 2,492 tokens at
-  every level, against a 2,500-token budget (`test_prompt_v2.gd` checks it). At high:
+  every level, and 2,568 with mechs too, against a 3,000-token budget counted as characters / 4 (`test_prompt_v2.gd`
+  and `test_mechs.gd` check it). Gemma's tokenizer counts more: plain v2 is about 3,100 Gemma tokens
+  (`docs/data-v2.md`). At high:
 
   ```
   FRICTION (high)

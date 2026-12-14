@@ -240,7 +240,7 @@ Seeded unreliability, v2 only. Off by default; with it off, every hash, observat
 - Events: `order_late {owner, tool, delay, arrive}` (at the owner's HQ), `train_failed {from, unit_type, owner, refund}`, `build_failed {to, from, unit_type, owner, refund}`, `wear {to, owner, unit_type, damage}`.
 - `stats()[p].friction`: `orders, late_orders, late_ticks, late_rejected, units_finished, units_failed, sites_finished, buildings_failed, refunded, wear_checks, wear_hits, wear_damage`, only when friction is on.
 - Records (only when friction is on): trace `match_start.friction` (resolved knobs) and `match_end.friction` (level); summary, manifest and replay header `friction` (level); Halo rows `metadata.friction`. An export never mixes levels unless `--friction any`.
-- Prompt: the v2 rules prompt gets a FRICTION section with the match's numbers, only when `observe().friction` is present; the native-tools prompt stays within its 2,500-token budget at every level.
+- Prompt: the v2 rules prompt gets a FRICTION section with the match's numbers, only when `observe().friction` is present; the native-tools prompt stays within its 3,000-token budget at every level, with or without mechs (§13). The budget is counted as characters / 4; Gemma's tokenizer counts more (plain v2 is about 3,100 Gemma tokens, `docs/data-v2.md`).
 - Harness: batch `friction_levels` runs each pairing at each level; `stats.json` `by_friction` has win rates per level.
 
 ## 13. Mechs (opt-in prototype; design in `docs/mechs.md`)
@@ -277,5 +277,5 @@ Seeded unreliability, v2 only. Off by default; with it off, every hash, observat
 - **With friction (§12):** a mech is an ordinary train. Its train time varies like any unit's, and a failed mech refunds `refund_pct` of its whole cost, frame plus parts.
 - **Verification:**
   - the mechs sections of `res://sim/selftest_v2.gd`;
-  - `game/ai/tests/test_mechs.gd`, which also checks that the prompts and tools without the setting are byte-identical to plain v2;
+  - `game/ai/tests/test_mechs.gd`, which also checks that the prompts and tools without the setting are byte-identical to plain v2, and that the native-tools prompts with it, alone and with friction at every level, stay within the 3,000-token budget (§12);
   - `harness/tests/test_mechs.py`.

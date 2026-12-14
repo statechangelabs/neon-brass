@@ -362,7 +362,8 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 
 
 ## The FRICTION section of the v2 rules prompt (issue #59, docs/friction.md), every number from the match's resolved
-## knobs (observe().friction). Empty when friction is off. Kept short: the native-tools prompt has a 2,500-token budget.
+## knobs (observe().friction). Empty when friction is off. Kept short: the native-tools prompt has a 3,000-token budget
+## (characters / 4, docs/depth.md P5), with mechs too.
 static func friction_lines(fr: Dictionary) -> PackedStringArray:
 	var L := PackedStringArray()
 	if fr.is_empty() or String(fr.get("level", "off")) == "off":

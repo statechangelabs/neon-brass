@@ -3,7 +3,7 @@
 A mech is a unit you design: a **chassis** (frame) plus a **loadout** of parts in its slots. This document is the
 design and the record of the prototype that ships behind an opt-in setting on top of ruleset v2. It covers the
 chassis and slots, how parts map onto v2's armour classes and damage table, cost and build time, how mechs fit the
-factions, tech and doctrines, how the rules prompt describes them within its 2,500-token budget, and how the depth
+factions, tech and doctrines, how the rules prompt describes them within its 3,000-token budget, and how the depth
 scorecard would show that they add depth.
 
 ![Hackers walkers (brass) fight Suits walkers (steel, plated) on district_two](screens/mechs_fight.jpg)
@@ -172,7 +172,7 @@ its tool:
   - glowing servo pistons;
   - a leg swing that follows the real speed.
 
-## 7. The rules prompt within its 2,500-token budget
+## 7. The rules prompt within its 3,000-token budget
 
 With the setting on, the rules-only system prompt gets one section between the rules and EACH TURN. It is generated
 from `mechs.json` (`AiGameRules.mechs_reference`). Facts only:
@@ -183,15 +183,17 @@ MECHS: factory trains mech, a light frame (hp 200, speed 2.5, vision 7.5, pop 3,
 - plating: armoured, +1 armour, -20% speed (+45); servos: +40% speed (+30).
 ```
 
-The budget, measured like `test_prompt_v2` (characters / 4):
+The budget is 3,000 tokens (2,500 until #71), counted like `test_prompt_v2` as characters / 4. Gemma's tokenizer
+counts more: plain v2 is about 3,100 Gemma tokens (`docs/data-v2.md`).
 
-| prompt | plain v2 | with mechs |
-|---|---|---|
-| rules prompt (LLM seats; plan line) | 9,683 chars = 2,420 tokens | 9,986 = **2,496** |
-| rules prompt, no plan line | 2,402 | 2,478 |
-| full v2 prompt (JSON observation) | 2,408 | 2,484 |
+| prompt | plain v2 | with mechs | mechs + friction (worst level) |
+|---|---|---|---|
+| rules prompt (LLM seats; plan line) | 9,683 chars = 2,420 tokens | 9,986 = **2,496** | **2,568** |
+| rules prompt, no plan line | 2,402 | 2,478 | 2,550 |
+| full v2 prompt (JSON observation) | 2,408 | 2,484 | 2,556 |
 
-The section costs about 76 tokens of the 80 that v2 has left. To fit, the prototype made three choices:
+The section costs about 76 tokens. It was written for the 2,500 budget, when v2 had 80 left, so the prototype made
+three choices to fit:
 
 - **The loadout rule lives in the `train` tool's description, not in the system prompt.** "1 weapon (gatling or
   lance) and up to 2 systems (plating, servos), repeats allowed." A model sees it in both tool modes: in the native
@@ -201,20 +203,16 @@ The section costs about 76 tokens of the 80 that v2 has left. To fit, the protot
 
 What this means for the owner:
 
-- **There is no room for more parts, and none for mechs plus friction (#59) together.** Friction, now on `main`,
-  adds its own section after MECHS, and its test checks the budget without mechs. Both together measure 2,568 tokens
-  at low friction and 2,567 at high. They work together (a mech's train time varies, and a failed mech refunds
-  `refund_pct` of its whole cost), but that prompt is 68 tokens over. `test_mechs.gd` prints the size and does not
-  enforce the budget for the combination.
-- Growing the mech catalogue needs one of:
-  - **(a) a budget for the mechs setting**, e.g. 2,700 tokens, since mechs is an opt-in variant with its own
-    `system_hash`;
-  - **(b) trimming plain v2's prompt**, which changes the plain v2 `system_hash` and so needs the same sign-off as
-    any v2 prompt change;
-  - **(c) listing parts in the state** (for example only while the player has a factory). This costs tokens every
-    turn instead of once.
-- This is a decision for the project owner. The prototype stays within 2,500 tokens and
-  `game/ai/tests/test_mechs.gd` fails if it ever stops.
+- **Mechs plus friction (#59) fit.** Friction adds its own section after MECHS. Both together measure 2,568 tokens
+  at low and medium friction and 2,567 at high. They work together (a mech's train time varies, and a failed mech
+  refunds `refund_pct` of its whole cost). Under the old 2,500 budget that prompt was 68 tokens over.
+- **The owner raised the budget to 3,000 tokens (#71)** rather than trim plain v2 or move parts into the state. That
+  leaves about 430 tokens with mechs and friction both on, so the catalogue can grow. Past that, the options are
+  still **trimming plain v2's prompt**, which changes the plain v2 `system_hash` and needs the same sign-off as any v2
+  prompt change, or **listing parts in the state** (for example only while the player has a factory), which costs
+  tokens every turn instead of once.
+- `game/ai/tests/test_mechs.gd` checks the three prompts above against the shared budget (`tests/prompt_budget.gd`),
+  with mechs alone and with friction at every level, and fails if any goes over.
 
 ## 8. How the depth scorecard would show mechs add depth
 
