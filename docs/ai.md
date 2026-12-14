@@ -23,7 +23,7 @@ after a fresh checkout so `class_name`s resolve.
 | Regenerate `game/ai/tools.json` | `godot --headless --path game -s res://ai/dev/export_tools.gd` |
 
 `llm_smoke.gd` flags: `--backend=ollama|llama_server|mlx|openai_compat|remote_api`, `--model`,
-`--base_url`, `--provider=anthropic|openai`, `--api_key_env=VAR`, `--fixture=early_game|mid_game|under_attack`,
+`--base_url`, `--provider=anthropic|openai|gemini|openrouter`, `--api_key_env=VAR`, `--api=responses|chat`, `--fixture=early_game|mid_game|under_attack`,
 `--faction`, `--runs=N`, `--max_think_ms`, `--think=true|false`, `--native_tools=true|false`, `--json`.
 Exit 0 means at least one valid command, 1 means the model answered with nothing valid, 2 means a connection or config error.
 
@@ -52,7 +52,7 @@ Exit 0 means at least one valid command, 1 means the model answered with nothing
 
 ## Controller configs
 
-Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>`, `profile:<name>`, `scenario:naive`) or a full dict in the match config. A bot profile ([profiles.md](profiles.md)) is a file in `game/ai/profiles/` that names a model and a strategy prompt; it resolves to one of these dicts with the rules-only eval seat's settings:
+Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote:<provider>:<model>` or `llm:remote:<provider>:<model>`, `remote_api:<model>`, `profile:<name>`, `scenario:naive`) or a full dict in the match config. A bot profile ([profiles.md](profiles.md)) is a file in `game/ai/profiles/` that names a model and a strategy prompt; it resolves to one of these dicts with the rules-only eval seat's settings:
 
 ```json
 {"type": "scripted", "level": "hard"}
@@ -60,8 +60,14 @@ Use runner shorthand (`scripted:hard`, `llm:ollama:<model>`, `remote_api:<model>
 {"type": "llm", "backend": "llama_server", "base_url": "http://127.0.0.1:8080", "model": "local"}
 {"type": "llm", "backend": "mlx", "base_url": "http://127.0.0.1:8080", "model": "mlx-community/..."}
 {"type": "remote_api", "provider": "anthropic", "model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY"}
+{"type": "remote_api", "provider": "openai", "model": "gpt-6.2-sol", "api_key_env": "OPENAI_API_KEY"}
+{"type": "remote_api", "provider": "gemini", "model": "gemini-4-hydrogen", "api_key_env": "GEMINI_API_KEY"}
+{"type": "remote_api", "provider": "openrouter", "model": "anthropic/claude-sonnet-5.5", "api_key_env": "OPENROUTER_API_KEY"}
 {"type": "remote_api", "provider": "openai", "base_url": "https://...", "model": "...", "api_key_env": "OPENAI_API_KEY"}
 ```
+
+The last line is any other OpenAI-compatible host (a profile may name its own provider word, `base_url` and
+`api_key_env`).
 
 Optional LLM keys:
 - `prompt`: `lite` (default) or `full` (the JSON observation prompt)
@@ -75,12 +81,67 @@ Optional LLM keys:
 - `default_wait_ticks`
 - `temperature`
 - `num_ctx`
-- `effort` (Anthropic, default `low`)
+- `effort` (Anthropic, default `low`); `reasoning_effort` (OpenAI default `low`, Gemini default `low`, OpenRouter and
+  other hosts: sent only when set)
+- `api` (`responses` or `chat`): which OpenAI API a `provider: openai` seat uses. The default is the Responses API on
+  api.openai.com and Chat Completions on any other `base_url`.
 - `mode` (`benchmark` default, `strategy`, `coached`), `strategy` (text or `{fields, notes}`), `orders` (coached: `[{tick, text}]`): the player's own strategy and live orders, sent in an ORDERS block at the top of the user message and never in the system prompt. See [orders.md](orders.md).
 
 API keys are read only from the environment variable named by `api_key_env`, never from config files.
 
-In Match Setup, a Remote API slot takes either a pasted key or an env var name. A pasted key is put into a process-local env var (`NEON_BRASS_API_KEY_P<n>`), and only that name goes into the config, trace and replay. The slot says where its key comes from, and START is blocked while no key is found. Apps launched from Finder or the dock do not see shell exports, so the env var route needs the game started from a shell. When a call fails (no key, 401, 404, 429, refusal), the thinking panel shows the reason in red and the controller backs off with a `wait`: 200 ticks for config or auth errors, 60 for transient ones. The error is also kept in the trace as `raw.error`.
+### Remote providers
+
+A Remote API seat (match setup, a bot profile, `--p0=llm:remote:<provider>:<model>`) plays on one of four providers.
+`game/ai/llm/providers.gd` is the one table behind all of them: key variable, endpoint, client, suggested models.
+
+| Provider | Key env var | Client and endpoint | Suggested models (the first is the default) |
+|---|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | Messages API, `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-opus-5-5`, `claude-fable-5-2` |
+| `openai` | `OPENAI_API_KEY` | Responses API, `https://api.openai.com/v1/responses` | `gpt-6.2-sol`, `gpt-6-luna`, `gpt-6.3-astra` |
+| `gemini` | `GEMINI_API_KEY` | OpenAI-compatible Chat Completions, `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions` | `gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-4-carbon` |
+| `openrouter` | `OPENROUTER_API_KEY` | Chat Completions, `https://openrouter.ai/api/v1/chat/completions` | `anthropic/claude-sonnet-5.5`, `openai/gpt-6.2-sol`, `google/gemini-4-hydrogen`, `deepseek/deepseek-v4.1-flash` |
+
+Any other model id the provider serves can be typed in; the suggestions are only a starting point. The ids were
+checked against each provider's own model list on 2026-12-13.
+
+Which client, and why:
+- **Anthropic: native.** The Messages API client (`anthropic_client.gd`) was already in place: adaptive thinking with
+  summaries for the thinking panel, the system prompt cached.
+- **OpenAI: native, the Responses API** (`openai_responses_client.gd`). OpenAI's docs say Chat Completions takes
+  function calls from its current models only in some cases: not at all from GPT-6 Astra or GPT-6.1 Sol, and from
+  GPT-6 Luna only with `reasoning_effort: none`. The Responses API takes them from every model and returns reasoning
+  summaries, which the thinking panel shows. Each call sends `store: false`, `reasoning.effort` `low` and
+  `reasoning.summary` `auto`, with no temperature unless the config sets one. An organization that may not receive
+  summaries gets a 400; the client then asks again without them for the rest of the match. A `provider: openai` seat
+  with another `base_url` keeps Chat Completions, so OpenAI-compatible hosts (Nebius and the like) play as before.
+- **Gemini: its OpenAI-compatible endpoint** (`openai_client.gd`). It covers what a seat needs: streaming, tools with
+  `tool_choice: auto`, `reasoning_effort` and usage. Thinking cannot be turned off on Gemini 3 and 4, so the seat
+  asks for `low`, and `max_tokens` is 8192 because thinking counts toward it. Temperature is left out: Gemini 3.6+
+  and 4 ignore it, and Google's guide says to remove it. Gemini's tool support is known, so the seat gets the
+  native-tools prompt.
+- **OpenRouter: OpenAI-compatible by design** (`openai_client.gd`). Its seats keep the settings the Sonnet data was
+  collected with (`harness/batches/sonnet_main_*.json`), so nothing changes for them. The client reads reasoning
+  from `delta.reasoning` or `reasoning_details`, and it reports an error that arrives inside a stream (HTTP 200 with
+  an `error` chunk) instead of dropping it.
+
+Errors: every client turns an API's error body into one line, `http_<status>: <type/code> <message>`, with key-like
+strings masked (OpenAI quotes part of a rejected key). The thinking panel explains it in words: a rejected key (401,
+or Gemini's 400 "API key not valid"), no credit (402, or OpenAI's 429 `insufficient_quota`), no access (403), an
+unknown model (404, or OpenRouter's 400 "not a valid model ID"), a rate limit (429) and an overloaded API (503 or
+529). A seat whose key variable is empty sends no request and reports `missing_api_key`.
+
+All four are tested only against mock servers: `test_llm_clients.gd` checks each provider's request shape, tool calls
+and errors, and `harness/tests/test_remote_providers.py` plays two whole headless matches, one seat per provider.
+No real key was used, so the first real match on each provider is still to be played.
+
+Screens (`docs/screens/remote_providers/`): the provider menu, OpenRouter's suggested models, a Gemini seat with a
+pasted key, an Anthropic key pasted under OpenAI, and a spectated match where the Gemini seat plays through a mock
+while the OpenRouter seat's key is rejected (`remote_seats_in_match.jpg`).
+
+In Match Setup, a Remote API slot takes either a pasted key or an env var name. A pasted key is put into a process-local env var (`NEON_BRASS_API_KEY_P<n>`), and only that name goes into the config, trace and replay. The slot says where its key comes from, and START is blocked while no key is found. Apps launched from Finder or the dock do not see shell exports, so the env var route needs the game started from a shell. Its provider menu sets the key variable and lists that provider's models; a model id the player types is kept, and a
+pasted key that clearly belongs to another provider (an `sk-ant-` key under OpenAI, say) turns the key line amber.
+`ui/dev/remote_seat_check.gd` drives all of this through the real controls. When a call fails (no key, 401, 402, 404,
+429, refusal), the thinking panel shows the reason in red and the controller backs off with a `wait`: 200 ticks for config or auth errors, 60 for transient ones. The error is also kept in the trace as `raw.error`.
 
 **Local GGUF files (no download).** Any `*.gguf` file, or a symlink to one, in `user://models/local/` (on macOS `~/Library/Application Support/Godot/app_userdata/Neon Brass/models/local/`) shows up in the picker as "<file> · llama-server (local file)". START launches llama-server with it, so models already on disk elsewhere work without copying. Example: `ln -s /path/to/gemma-4-E2B_q4_0-it.gguf ".../Neon Brass/models/local/"`. Gemma 4 E2B (q4_0) checked this way: native tools via `--jinja`, 1.6–4.2 s per lite decision, 4 valid commands per call.
 
@@ -515,7 +576,7 @@ I checked both download paths end to end (#11):
 ## Stubbed or untested
 
 - The fine-tune catalog entries are placeholders.
-- The remote API clients (Anthropic, OpenAI) are tested only against the in-process mock server, because no real key was available.
+- The remote API clients (Anthropic, OpenAI, Gemini, OpenRouter) are tested only against mock servers, because no real key was available.
 - MLX was not installed, so it is covered by the OpenAI-compatible mock and has not been tested live.
 - The Anthropic client does not stream; its thinking arrives with the final response.
 - Thinking-token counts from Ollama are estimates (chars/4), flagged with `reasoning_estimated`.

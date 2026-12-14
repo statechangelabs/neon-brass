@@ -73,17 +73,31 @@ in it. Any setting not in this table is an error, so a typo such as `modle:` can
 | `local:<file.gguf>` | llama-server, with a GGUF from the game's local models folder (see [setup.md](setup.md)) | `local:gemma-4-E2B_q4_0-it.gguf` |
 | `ollama:<tag>` | Ollama, any tag | `ollama:qwen3:1.7b` |
 | `llama_server`, `mlx:<model>`, `openai_compat:<model>` | an OpenAI-compatible server at `base_url`, on this machine or on the network | `openai_compat:qwen3` + `base_url: http://10.0.0.5:8000/v1` |
-| `remote:<provider>:<model>` | a remote API, **paid per decision** | `remote:anthropic:claude-sonnet-5-5`, `remote:openrouter:anthropic/claude-sonnet-5.5` |
+| `remote:<provider>:<model>` | a remote API, **paid per decision** | `remote:anthropic:claude-sonnet-5-5`, `remote:gemini:gemini-4-hydrogen` |
 
-The game already knows three remote providers, so their profiles need no endpoint settings:
+The game knows four remote providers, so their profiles need no endpoint settings. `api_key_env` defaults to the
+provider's own variable:
 
-| Provider | Key env var | URL |
-|---|---|---|
-| `anthropic` | `ANTHROPIC_API_KEY` | the Anthropic API |
-| `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
-| `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
+| Provider | Key env var | URL | Example `model:` |
+|---|---|---|---|
+| `anthropic` | `ANTHROPIC_API_KEY` | the Anthropic API (Messages) | `remote:anthropic:claude-sonnet-5-5` |
+| `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` (Responses) | `remote:openai:gpt-6.2-sol` |
+| `gemini` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` | `remote:gemini:gemini-4-hydrogen` |
+| `openrouter` | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` | `remote:openrouter:anthropic/claude-sonnet-5.5` |
 
-For any other provider, give its `base_url` and `api_key_env`.
+For any other provider, give its `base_url` and `api_key_env`. A Gemini bot, for example:
+
+```markdown
+---
+name: gemini-turtle
+model: remote:gemini:gemini-4-hydrogen
+description: Gemini 4 Hydrogen told to defend first (paid).
+---
+Defend first. Keep 12 workers on brass and build a second barracks before you attack.
+```
+
+`python3 harness/profiles.py validate <file>` checks it. Which API each provider is called through, and why, is in
+[ai.md](ai.md) (Remote providers).
 
 A profile is **local** when its model runs on this machine and **network** otherwise. Match setup and
 `profiles.py list` show which.

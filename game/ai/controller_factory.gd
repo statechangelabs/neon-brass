@@ -7,7 +7,8 @@ extends RefCounted
 ##   AiFactory.create({"type":"llm","backend":"ollama","model":"qwen2.5:7b-instruct"}, 0, "hackers")
 ## Also parses CLI shorthands for --p0= / --p1= (spec §7):
 ##   "human", "scripted", "scripted:hard", "ollama:gemma3:4b", "llama_server", "mlx:<model>",
-##   "openai_compat:<model>@http://host:port", "remote:anthropic:claude-sonnet-5-5", or a JSON object.
+##   "openai_compat:<model>@http://host:port", "remote:<provider>:<model>" (anthropic, openai, gemini, openrouter:
+##   ai/llm/providers.gd), e.g. "remote:anthropic:claude-sonnet-5-5", or a JSON object.
 
 const _Controller = preload("res://ai/controller.gd")
 const _Scripted = preload("res://ai/scripted_bot.gd")
@@ -15,6 +16,8 @@ const _Llm = preload("res://ai/llm_controller.gd")
 const _Ollama = preload("res://ai/llm/ollama_client.gd")
 const _OpenAI = preload("res://ai/llm/openai_client.gd")
 const _Anthropic = preload("res://ai/llm/anthropic_client.gd")
+const _Responses = preload("res://ai/llm/openai_responses_client.gd")
+const _Providers = preload("res://ai/llm/providers.gd")
 const _ScenarioBot = preload("res://ai/scenario_bot.gd")
 
 const LLM_BACKENDS := ["ollama", "llama_server", "mlx", "openai_compat"]
@@ -23,14 +26,15 @@ const LLM_BACKENDS := ["ollama", "llama_server", "mlx", "openai_compat"]
 static func make_client(cfg: Dictionary) -> RefCounted:
 	var backend := String(cfg.get("backend", "ollama"))
 	if String(cfg.get("type", "")) == "remote_api":
-		var provider := String(cfg.get("provider", ""))
-		if provider == "" and String(cfg.get("base_url", "")).contains("anthropic.com"):
-			provider = "anthropic"
-		if provider == "" and String(cfg.get("model", "")).begins_with("claude"):
-			provider = "anthropic"
-		if provider == "anthropic":
-			return _Anthropic.new(cfg)
-		var c := cfg.duplicate()
+		# The provider picks the client (ai/llm/providers.gd): Anthropic's Messages API, OpenAI's Responses API, or
+		# Chat Completions for Gemini, OpenRouter and any other OpenAI-compatible host. An unknown provider keeps the
+		# old default: Chat Completions at api.openai.com unless the config names its base_url.
+		match _Providers.client_kind(cfg):
+			"anthropic":
+				return _Anthropic.new(cfg)
+			"responses":
+				return _Responses.new(_Providers.with_defaults(cfg))
+		var c := _Providers.with_defaults(cfg)
 		c["backend"] = "remote_api"
 		if not c.has("api_key_env"):
 			c["api_key_env"] = "OPENAI_API_KEY"
@@ -81,9 +85,13 @@ static func parse_shorthand(s: String) -> Dictionary:
 		"scenario":
 			out = {"type": "scenario", "policy": rest if rest != "" else "naive"}
 		"remote", "remote_api":
-			var provider := rest.get_slice(":", 0)
-			var model := rest.substr(provider.length() + 1) if rest.contains(":") else ""
-			out = {"type": "remote_api", "provider": provider, "model": model}
+			# remote:<provider>:<model>; a profile's own provider (base_url + api_key_env) is any word before the
+			# first colon. remote:<model> alone guesses the provider (claude-* -> anthropic, else openai).
+			if rest.contains(":"):
+				var provider := rest.get_slice(":", 0)
+				out = {"type": "remote_api", "provider": provider, "model": rest.substr(provider.length() + 1)}
+			else:
+				out = {"type": "remote_api", "provider": "", "model": rest}
 		"llm":
 			return parse_shorthand(rest + ("@" + base_url if base_url != "" else ""))
 		_:

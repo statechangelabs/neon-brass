@@ -1,7 +1,8 @@
 extends "res://ai/llm/llm_client.gd"
 ## OpenAI-compatible /v1/chat/completions with SSE streaming.
 ## Used by backends: llama_server (llama.cpp, start with --jinja for tools),
-## mlx (mlx_lm.server), openai_compat (vLLM, LM Studio, ...), remote_api (OpenAI-style hosts).
+## mlx (mlx_lm.server), openai_compat (vLLM, LM Studio, ...), remote_api (OpenAI-style hosts: Gemini's
+## OpenAI-compatible endpoint, OpenRouter, any host a profile names; ai/llm/providers.gd).
 ## Reasoning is read from delta.reasoning_content / delta.reasoning; tool calls are
 ## accumulated from streamed deltas. If the server rejects `tools`, the caller can
 ## retry in text-protocol mode (error "tools_unsupported").
@@ -26,7 +27,8 @@ func _endpoint(path: String) -> String:
 	var b := base_url
 	while b.ends_with("/"):
 		b = b.substr(0, b.length() - 1)
-	if b.ends_with("/v1"):
+	# Gemini's OpenAI-compatible root is .../v1beta/openai: it already names its version.
+	if b.ends_with("/v1") or b.ends_with("/openai"):
 		return b + path
 	return b + "/v1" + path
 
@@ -40,7 +42,14 @@ func _headers() -> PackedStringArray:
 	return h
 
 
+## A remote seat whose key env var is empty: no request can succeed, so none is sent.
+func _missing_key() -> bool:
+	return backend == "remote_api" and api_key == "" and String(extra.get("api_key_env", "")) != ""
+
+
 func probe() -> Dictionary:
+	if _missing_key():
+		return {"ok": false, "error": "missing_api_key (set env %s)" % String(extra.api_key_env)}
 	var r: Dictionary = await _Http.get_json(_endpoint("/models"), 4000, _headers())
 	if not r.ok:
 		return {"ok": false, "error": r.error}
@@ -71,11 +80,18 @@ func list_models() -> Array:
 
 func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 	var res := empty_result()
+	if _missing_key():
+		res.ok = false
+		res.error = "missing_api_key"
+		return res
 	var t0 := Time.get_ticks_msec()
 	var payload := {"messages": _cache_marked(messages), "stream": true,
 		"stream_options": {"include_usage": true},
-		"temperature": float(opts.get("temperature", extra.get("temperature", 0.4))),
 		"max_tokens": int(opts.get("max_tokens", extra.get("max_tokens", 1024)))}
+	# A config "temperature": null leaves it out (Gemini 3.6+ and 4 ignore it, and Google says to remove it).
+	var temp: Variant = opts.get("temperature", extra.get("temperature", 0.4))
+	if temp != null:
+		payload["temperature"] = float(temp)
 	if model != "":
 		payload["model"] = model
 	if native_tools and not tools.is_empty():
@@ -93,7 +109,7 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 		ctk.merge(extra.chat_template_kwargs, true)
 	if not ctk.is_empty():
 		payload["chat_template_kwargs"] = ctk
-	var st := {"thinking": "", "content": "", "usage": {}, "sse": false}
+	var st := {"thinking": "", "content": "", "usage": {}, "sse": false, "error": ""}
 	var acc: Dictionary = {}  # tool call index -> {name, args}
 	var on_thinking: Callable = opts.get("on_thinking", Callable())
 	var on_content: Callable = opts.get("on_content", Callable())
@@ -111,11 +127,16 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 			return
 		if first[0] < 0:
 			first[0] = Time.get_ticks_msec() - t0
+		# An error after the stream started (OpenRouter): HTTP 200, a chunk with a top-level "error".
+		if typeof(ev.get("error", null)) == TYPE_DICTIONARY:
+			st.error = stream_error(ev.error)
 		if typeof(ev.get("usage", null)) == TYPE_DICTIONARY:
 			st.usage = ev.usage
 		for ch in ev.get("choices", []):
 			var d: Dictionary = ch.get("delta", ch.get("message", {}))
 			var rc: Variant = d.get("reasoning_content", d.get("reasoning", null))
+			if (typeof(rc) != TYPE_STRING or rc == "") and typeof(d.get("reasoning_details")) == TYPE_ARRAY:
+				rc = details_text(d.reasoning_details)
 			if typeof(rc) == TYPE_STRING and rc != "":
 				st.thinking += rc
 				if on_thinking.is_valid():
@@ -150,6 +171,8 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 	if r.ok and not st.sse:
 		var j: Variant = _Http.parse_json(r.body)
 		if typeof(j) == TYPE_DICTIONARY:
+			if typeof(j.get("error", null)) == TYPE_DICTIONARY:
+				st.error = stream_error(j.error)
 			for ch in j.get("choices", []):
 				var m: Dictionary = ch.get("message", {})
 				var rcv: Variant = m.get("reasoning_content", m.get("reasoning", null))
@@ -180,7 +203,10 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 			native_tools = false
 			res.error = "tools_unsupported"
 		else:
-			res.error = r.error if (body == "" or r.timed_out or r.aborted) else "%s: %s" % [r.error, body.substr(0, 200)]
+			res.error = http_error(r)
+		res.ok = false
+	elif st.error != "":
+		res.error = st.error
 		res.ok = false
 	var u: Dictionary = st.usage
 	var reasoning := 0
