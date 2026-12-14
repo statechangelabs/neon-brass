@@ -99,7 +99,8 @@ reverse.
   already handle, but no prototype part uses one because of the prompt budget (§7).
 - **Production stays on the normal path.** `train` goes through the factory's queue with a parallel `qparts` list
   holding each entry's loadout, the normal pop check and the normal completion. Nothing about mechs bypasses
-  production, so seeded friction (#59) applies to mechs as to any unit once the two branches meet.
+  production, so seeded friction (#59) applies to mechs as to any unit: production variance changes a mech's train time,
+  and a failed mech refunds `refund_pct` of its whole cost (frame plus parts).
 - **Elimination:** a player who can only afford a bare frame is not saved by it. The check counts the cheapest whole
   mech (frame plus the cheapest weapon, 130).
 
@@ -200,8 +201,11 @@ The section costs about 76 tokens of the 80 that v2 has left. To fit, the protot
 
 What this means for the owner:
 
-- **There is no room for more parts, and none for mechs plus friction (#59) together.** Friction adds its own
-  section, and its test checks the budget without mechs.
+- **There is no room for more parts, and none for mechs plus friction (#59) together.** Friction, now on `main`,
+  adds its own section after MECHS, and its test checks the budget without mechs. Both together measure 2,568 tokens
+  at low friction and 2,567 at high. They work together (a mech's train time varies, and a failed mech refunds
+  `refund_pct` of its whole cost), but that prompt is 68 tokens over. `test_mechs.gd` prints the size and does not
+  enforce the budget for the combination.
 - Growing the mech catalogue needs one of:
   - **(a) a budget for the mechs setting**, e.g. 2,700 tokens, since mechs is an opt-in variant with its own
     `system_hash`;
@@ -275,8 +279,7 @@ The tests cover:
 
 ## 10. Not in the prototype
 
-- A mechs toggle in the in-game match setup menu (the CLI flags cover it; the setup screen is also being changed by
-  #59).
+- A mechs toggle in the in-game match setup menu; the CLI flags cover it.
 - Weapon-specific sounds: mech shots use the default rifle sound, while the VFX follow the weapon (a lance fires a
   charge bolt).
 - A scripted bot that picks loadouts by itself. The knob is fixed; the adaptive loadout picker belongs with the

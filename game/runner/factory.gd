@@ -13,7 +13,9 @@ const FAKE_BOT_PATH := "res://runner/dev/fake_bot.gd"
 const AI_FACTORY_PATHS := ["res://ai/controller_factory.gd", "res://ai/factory.gd", "res://ai/controllers.gd"]
 const AI_FACTORY_METHODS := ["create", "make", "from_config", "create_controller"]
 
-const SCRIPTED_TYPES := ["scripted", "dev_bot", "dev_scripted"]
+# "scenario" (ai/scenario_bot.gd, docs/scenarios.md) is scripted too: zero think cost, so a scenario's
+# opponent timeline lands on the same ticks in every time mode.
+const SCRIPTED_TYPES := ["scripted", "dev_bot", "dev_scripted", "scenario"]
 
 
 static func uses_fake_sim(config: Dictionary) -> bool:

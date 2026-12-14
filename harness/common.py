@@ -166,6 +166,8 @@ def _controller_label(c: dict) -> str:
         return ":".join(parts)
     if t == "dev_llm":
         return f"dev_llm:{c.get('latency_ms', 300)}"
+    if t == "scenario":
+        return f"scenario:{c.get('policy', 'script')}"   # microscenario controllers (docs/scenarios.md)
     return t
 
 

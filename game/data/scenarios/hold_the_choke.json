@@ -1,0 +1,61 @@
+{
+  "_doc": "Microscenario (docs/scenarios.md). Coordinates are tiles: unit x/y is the unit's centre, building tx/ty its top-left tile.",
+  "format": 1,
+  "name": "hold_the_choke",
+  "title": "Hold the choke",
+  "skill": "defend a choke",
+  "brief": "Four enemy Cutouts will come through the only gap in the wall, a corridor two tiles wide (x 13-18, y 8-9), and march west. Your four start far behind. Any enemy unit that gets about two tiles out of the corridor's west mouth is inside zone 'west' and loses the drill, so you cannot wait at home: move your units to the corridor's west mouth now, spread in an arc a few tiles from it (around x 8-9, y 6-12), and kill them, focusing fire, as they come through.",
+  "ruleset": "v1",
+  "tick_limit": 1600,
+  "map": {
+    "width": 32,
+    "height": 18,
+    "tiles": [
+      ".............######.............",
+      "..~..........######.............",
+      ".............######.....~.......",
+      ".............######.............",
+      ".............######.............",
+      ".............######.............",
+      ".............######.............",
+      ".............######.............",
+      "................................",
+      "......................~.........",
+      ".............######.............",
+      ".............######.............",
+      ".............######.............",
+      ".............######.............",
+      ".............######.........~...",
+      "...~.........######.............",
+      ".......~.....######.............",
+      ".............######............."
+    ],
+    "resources": []
+  },
+  "zones": {"west": {"x": 2.0, "y": 9.0, "r": 9.0}},
+  "sides": [
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 3.5, "y": 7.5, "tag": "d1"},
+        {"type": "infantry", "x": 3.5, "y": 10.5, "tag": "d2"},
+        {"type": "infantry", "x": 2.5, "y": 9.0, "tag": "d3"},
+        {"type": "infantry", "x": 4.5, "y": 9.0, "tag": "d4"}
+      ]
+    },
+    {
+      "faction": "hackers",
+      "brass": 0,
+      "units": [
+        {"type": "infantry", "x": 27.5, "y": 7.5, "tag": "e1"},
+        {"type": "infantry", "x": 27.5, "y": 9.5, "tag": "e2"},
+        {"type": "infantry", "x": 28.5, "y": 8.5, "tag": "e3"},
+        {"type": "infantry", "x": 26.5, "y": 8.5, "tag": "e4"}
+      ]
+    }
+  ],
+  "goal": {"type": "destroy"},
+  "fail": [{"type": "enemy_in_zone", "zone": "west"}, {"type": "lose_all"}],
+  "opponent": {"script": [{"tick": 100, "tool": "attack_move", "units": "all", "x": 3.0, "y": 9.0}]}
+}

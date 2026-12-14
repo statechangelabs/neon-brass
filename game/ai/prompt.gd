@@ -20,11 +20,13 @@ const NOTES_KEPT := 3
 
 ## System prompt. `native_tools` = the backend accepts an OpenAI `tools` list.
 ## v2 (docs/spec-v2.md): rules only, like every v2 prompt (the rules-only system prompt with a JSON-observation turn
-## line); no strategy text. `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on.
+## line); no strategy text.
+## `friction`: observe().friction (v2, docs/friction.md); {} (off) leaves the prompt unchanged.
+## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on; false leaves the prompt unchanged.
 static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1",
-		mechs: bool = false) -> String:
+		friction: Dictionary = {}, mechs: bool = false) -> String:
 	if ruleset == "v2":
-		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, mechs)
+		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs)
 	var lines := PackedStringArray()
 	lines.append("You are the AI commander in NEON BRASS, a 1v1 real-time strategy game set in a steampunk city lit by neon. Hackers fight Corporate Suits.")
 	lines.append(FACTION_BLURB.get(faction, FACTION_BLURB.hackers))
@@ -212,12 +214,14 @@ static func system_prompt_lite(faction: String, native_tools: bool, text_protoco
 # order, no advisor. The user message says which side the model plays.
 # ---------------------------------------------------------------------------
 
+## `friction` (v2 only): observe().friction, docs/friction.md. {} or level off adds nothing, so the prompt is byte-identical
+## to a match without friction; otherwise a FRICTION section states the match's knobs (friction_lines).
 ## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on, so a MECHS section follows the rules and the
 ## train tool takes a loadout. false leaves the prompt byte-identical to a match without the setting.
 static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool = true,
-		ruleset: String = "v1", json_obs: bool = false, mechs: bool = false) -> String:
+		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false) -> String:
 	if ruleset == "v2":
-		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, mechs)
+		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs)
 	var lines := PackedStringArray()
 	lines.append("You command one side in NEON BRASS, a 1v1 real-time strategy game: the Hackers against the Corporate Suits. The state tells you which side you play.")
 	lines.append("")
@@ -252,6 +256,42 @@ static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmd
 	return "\n".join(lines)
 
 
+## Microscenarios (docs/scenarios.md, #58): the drill's brief, goal, fail conditions and clock for the seat under test
+## (observe().scenario with role "player"). It goes where the ORDERS block goes, at the top of the user message; the
+## system prompt is untouched. "" for every observation without a scenario, so normal prompts are unchanged.
+static func scenario_block(obs: Dictionary) -> String:
+	var sc: Variant = obs.get("scenario", null)
+	if typeof(sc) != TYPE_DICTIONARY or String(sc.get("role", "")) != "player":
+		return ""
+	var lines := PackedStringArray(["SCENARIO: %s. A short tactical drill, not a full match: the usual win conditions do not apply, only these." % String(sc.get("title", sc.get("name", "")))])
+	if String(sc.get("brief", "")) != "":
+		lines.append("- " + String(sc.brief))
+	lines.append("- Goal: " + String(sc.get("goal", "")))
+	for f in sc.get("fail", []):
+		lines.append("- " + String(f))
+	var st: Dictionary = sc.get("status", {}) if typeof(sc.get("status")) == TYPE_DICTIONARY else {}
+	var prog := "%d%% done" % int(st.get("progress", 0))
+	if st.has("need"):
+		prog = "%s %d of %d (%s)" % ["held" if st.has("held") else "gathered", int(st.get("held", st.get("gathered", 0))), int(st.need), prog]
+	lines.append("- Now: %d ticks left of %d; %s." % [int(sc.get("ticks_left", 0)), int(sc.get("tick_limit", 0)), prog])
+	# Drills are small, so every unit is listed with its hp (the state text below groups them by type).
+	lines.append("- Your units: " + _roster(own_units(obs), 16) + ".")
+	lines.append("- Visible enemy units: " + _roster(obs.get("visible_enemies", []).filter(func(e): return String(e.get("kind", "unit")) != "building"), 16) + ".")
+	return "\n".join(lines)
+
+
+## "infantry 7 at (6.5,4.5) hp 50/50, ..." for up to `cap` units ("none" when empty).
+static func _roster(units: Array, cap: int) -> String:
+	if units.is_empty():
+		return "none"
+	var parts := PackedStringArray()
+	for u in units.slice(0, cap):
+		parts.append("%s %d at %s hp %d/%d" % [String(u.get("type", "?")), int(u.get("id", -1)), _pos(u), int(u.get("hp", 0)), int(u.get("max_hp", u.get("hp", 0)))])
+	if units.size() > cap:
+		parts.append("+%d more" % (units.size() - cap))
+	return ", ".join(parts)
+
+
 ## Rules-only user message: which side the model plays, then the lite state, no advisor block.
 ## `orders` (AiOrders.block, docs/orders.md): the player's ORDERS block, placed after the side line and before the
 ## tick so it stays in the prompt prefix that repeats every turn. "" (benchmark mode) leaves the message unchanged.
@@ -274,7 +314,7 @@ static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, f
 # ---------------------------------------------------------------------------
 
 static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool,
-		mechs: bool = false) -> String:
+		friction: Dictionary = {}, mechs: bool = false) -> String:
 	var rd := _Rules.rules("v2")
 	var m: Dictionary = rd.get("mast", {})
 	var lines := PackedStringArray()
@@ -297,6 +337,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if mechs:
 		lines.append("")
 		lines.append_array(_Rules.mechs_reference())
+	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
 	if json_obs:
@@ -318,6 +359,36 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 		lines.append("<tool_call>{\"name\": \"gather\", \"arguments\": {\"units\": [21, 22], \"node\": 55}}</tool_call>")
 		lines.append("Output nothing after the last </tool_call>.")
 	return "\n".join(lines)
+
+
+## The FRICTION section of the v2 rules prompt (issue #59, docs/friction.md), every number from the match's resolved
+## knobs (observe().friction). Empty when friction is off. Kept short: the native-tools prompt has a 2,500-token budget.
+static func friction_lines(fr: Dictionary) -> PackedStringArray:
+	var L := PackedStringArray()
+	if fr.is_empty() or String(fr.get("level", "off")) == "off":
+		return L
+	var la: Dictionary = fr.get("order_latency", {})
+	var pv: Dictionary = fr.get("production_variance", {})
+	var pf: Dictionary = fr.get("production_failure", {})
+	var bw: Dictionary = fr.get("building_wear", {})
+	L.append("")
+	L.append("FRICTION (%s)" % String(fr.get("level", "")))
+	if int(la.get("chance_pct", 0)) > 0 and int(la.get("max_ticks", 0)) > 0:
+		L.append("- %d%% of commands arrive %s-%s s late (checked on arrival)." % [int(la.chance_pct),
+			_Rules._secs(float(la.get("min_ticks", 0))), _Rules._secs(float(la.max_ticks))])
+	if int(pv.get("pct", 0)) > 0:
+		L.append("- Train and build times vary up to %d%%." % int(pv.pct))
+	var fu := int(pf.get("unit_pct", 0))
+	var fb := int(pf.get("building_pct", 0))
+	if fu > 0 or fb > 0:
+		var what := "%d%% of units and %d%% of buildings" % [fu, fb] if fu > 0 and fb > 0 else (
+			"%d%% of units" % fu if fu > 0 else "%d%% of buildings" % fb)
+		L.append("- %s fail on completion: lost, %d%% refunded." % [what, int(pf.get("refund_pct", 0))])
+	if int(bw.get("chance_pct", 0)) > 0 and int(bw.get("damage_pct", 0)) > 0:
+		L.append("- Every %s s each building may lose %d%% max hp (%d%% chance, floor %d%%)." % [
+			_Rules._secs(float(bw.get("interval_ticks", 100))), int(bw.damage_pct), int(bw.chance_pct), int(bw.get("floor_pct", 0))])
+	L.append("- Events report each one.")
+	return L
 
 
 static func _pt(x: Variant, y: Variant) -> String:
@@ -360,7 +431,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 		s += _ability_text(hq) + (", jammed" if hq.get("jammed", false) else "")
 		L.append(s + ".")
 	else:
-		L.append("Your hq is destroyed.")
+		L.append("Your hq is destroyed." if not obs.has("scenario") else "You have no hq in this drill.")
 	# Other buildings.
 	var bl := PackedStringArray()
 	for b in own.get("buildings", []):
@@ -472,7 +543,10 @@ static func state_text_v2(obs: Dictionary) -> String:
 		L.append("Known enemy buildings: " + "; ".join(kb) + ".")
 	var es: Variant = map.get("enemy_start", null)
 	if typeof(es) == TYPE_ARRAY and es.size() >= 2:
-		L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
+		if obs.has("scenario"):
+			L.append("The enemy started around (%d,%d)." % [int(es[0]), int(es[1])])
+		else:
+			L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
 	# Masts.
 	var masts: Array = _ids_list(obs.get("masts", []))
 	if not masts.is_empty():
@@ -671,7 +745,7 @@ static func state_text(obs: Dictionary, all_worker_ids: bool = false) -> String:
 	if typeof(hq) == TYPE_DICTIONARY and not hq.is_empty():
 		L.append("Your hq: id %d at %s, hp %d/%d, queue %d." % [int(hq.id), _pos(hq), int(hq.get("hp", 0)), int(hq.get("max_hp", hq.get("hp", 0))), hq.get("queue", []).size()])
 	else:
-		L.append("Your hq is destroyed.")
+		L.append("Your hq is destroyed." if not obs.has("scenario") else "You have no hq in this drill.")
 	var bl := PackedStringArray()
 	for b in own.get("buildings", []):
 		bl.append("%s %d at %s%s queue %d" % [b.type, int(b.id), _pos(b), "" if b.get("done", true) else " (under construction)", b.get("queue", []).size()])
@@ -713,7 +787,10 @@ static func state_text(obs: Dictionary, all_worker_ids: bool = false) -> String:
 		L.append("Known enemy buildings: " + "; ".join(kb) + ".")
 	var es: Variant = obs.get("map", {}).get("enemy_start", null)
 	if typeof(es) == TYPE_ARRAY and es.size() >= 2:
-		L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
+		if obs.has("scenario"):
+			L.append("The enemy started around (%d,%d)." % [int(es[0]), int(es[1])])
+		else:
+			L.append("Enemy start position (their hq unless seen elsewhere): (%d,%d)." % [int(es[0]), int(es[1])])
 	var nodes: Array = obs.get("visible_resources", []).filter(func(r): return int(r.get("amount", 1)) > 0)
 	if typeof(hq) == TYPE_DICTIONARY and not hq.is_empty():
 		var hp := Vector2(float(hq.x), float(hq.y))

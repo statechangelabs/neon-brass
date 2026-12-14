@@ -10,11 +10,16 @@ extends Node
 ##   --match=<cfg.json>        rendered match when the config has "headless": false
 ##   --replay=<replay.json>    rendered replay playback (thinking from the sidecar)
 ##   --seed= --p0= --p1= --f0= --f1= --speed=   overrides (same syntax as runner/cli.gd)
+##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
+##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
+##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
 ##   --mechs                   with --ruleset=v2: the mechs prototype (docs/mechs.md); a scripted seat
 ##                             trains mechs given e.g. --p0='{"type":"scripted","mech_loadout":["lance","plating"]}'
+##   --friction=low|medium|high   with --ruleset=v2: seeded late orders, production variance and failures,
+##                             building wear (docs/friction.md); off (the default) is unchanged.
 ##   --ui-selftest[=<png>]    DEV: drive the UI with synthetic input, print pass/fail JSON
 ##   --playtest=<dir> [--playtest-speed=4]   DEV: play a full match through the UI, screenshots + JSON
 ##   --perf[=<secs>] [--perf-label=x] [--perf-exp=a,b]  DEV: frame-time profile, one JSON line
@@ -62,6 +67,8 @@ func _ready() -> void:
 		_start_replay(str(opts.replay))
 	elif opts.has("match"):
 		_start_match({}, _args)
+	elif opts.has("scenario"):
+		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("spectate"):
 		var c0: Dictionary = {"type": "scripted", "level": "normal"}
 		var c1: Dictionary = {"type": "scripted", "level": "hard"}
@@ -139,6 +146,10 @@ func _fit_window(opts: Dictionary) -> void:
 	for a in OS.get_cmdline_args():
 		if a.begins_with("--write-movie") or a == "--resolution" or a.begins_with("--fullscreen") or a.begins_with("--maximized"):
 			return
+	# In a browser the page owns the canvas size; resizing the window there shrinks the
+	# drawing into the canvas's lower-left corner and misaligns clicks (#8).
+	if OS.has_feature("web"):
+		return
 	var w := get_window()
 	var sc := DisplayServer.screen_get_scale(w.current_screen)
 	if DisplayServer.get_name() == "headless" or sc <= 1.0 or w.mode != Window.MODE_WINDOWED:
@@ -161,6 +172,18 @@ func _opts() -> Dictionary:
 		else:
 			o[body.substr(0, eq)] = body.substr(eq + 1)
 	return o
+
+## --scenario=<name>: a rendered microscenario. The runner (MatchRunner.setup -> Scenario.match_config) fills in its
+## map, units, ruleset, factions, tick limit and seat 1's opponent; a bad name shows the setup error screen.
+static func scenario_config(scenario: String, play: bool) -> Dictionary:
+	var c0: Dictionary = {"type": "human"} if play else {"type": "scenario", "policy": "naive"}
+	var cfg := MatchSetup.quick_config("hackers", "suits", c0, {})
+	cfg["scenario"] = scenario
+	cfg.erase("map")
+	var nm := scenario.get_file().get_basename()
+	cfg["trace_path"] = str(cfg.trace_path).replace("/ui_", "/scenario_%s_" % nm)
+	cfg["replay_path"] = str(cfg.replay_path).replace("/ui_", "/scenario_%s_" % nm)
+	return cfg
 
 ## --ruleset=v2: switch a quick config to v2 with the v2 default map (a --map= flag still
 ## overrides it in Runner.prepare_match). Without the flag (or with v1) the config is untouched.
@@ -194,7 +217,7 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start(cfg, args)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
 	g.rematch_requested.connect(_rematch)
 	_screen = g
 	_apply_cam()
@@ -204,7 +227,7 @@ func _start_replay(path: String) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start_replay(path)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
 	_screen = g
 	_apply_cam()
 

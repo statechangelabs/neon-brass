@@ -1,0 +1,7 @@
+# Written by scripts/web_bundle.sh
+dist/
+r2/
+generated/
+# wrangler's local state
+.wrangler/
+node_modules/

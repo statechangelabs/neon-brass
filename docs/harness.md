@@ -38,9 +38,10 @@ With `main.gd` wired up (UI lane, see "Interface for main.gd"), the spec §7 for
 | arg | meaning |
 |---|---|
 | `--match=<config.json>` or `--match=default` | Run a match. The config follows spec §6. Relative paths resolve against `$NB_OUT_ROOT`, else the repo root. `default` = scripted vs scripted, hackers vs suits, seed 1234. |
+| `--scenario=<name\|path>` | Run one microscenario headless ([scenarios.md](scenarios.md)): `--p0` defaults to `scenario:naive`, seat 1 is the scenario's opponent unless `--p1` is given; the summary line adds `"scenario"`. |
 | `--verify-replay=<replay.json>` | Headless determinism check. `--replay=X` together with `--headless` does the same. |
 | `--seed=N --speed=F --time-mode=realtime\|fast\|fixed --max-ticks=N --fixed-latency=N` | config overrides (§7) |
-| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `profile:<name>` (a bot profile, [profiles.md](profiles.md)), `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
+| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `profile:<name>` (a bot profile, [profiles.md](profiles.md)), `scenario[:policy]`, `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
 | `--f0=hackers\|suits --f1=…` | factions |
 | `--trace=<path> --replay-out=<path> --match-id=<id> --map=<res://…>` | outputs and map |
 | `--ruleset=v1\|v2` | Ruleset override (docs/spec-v2.md §1). `v1` removes the key, since a v1 config carries none. See [Ruleset v2](#ruleset-v2). |
@@ -96,6 +97,16 @@ Human players are traced through `MatchRunner.submit_human(p, cmd)`. Each call w
 
 To check determinism for a whole batch, run `python3 harness/run_batch.py <batch> --verify`, or set `"verify_replays": true` in the batch. Every replay is re-run in parallel.
 
+## Microscenarios (`harness/scenarios.py`)
+
+Runs one bot on the drills in `game/data/scenarios/` over a list of seeds and writes per-scenario results
+(`results.json` and a table); `--compare` sets several results side by side. Usage, output and baselines are in
+[scenarios.md](scenarios.md).
+
+```sh
+python3 harness/scenarios.py --p0 scenario:naive --seeds 1-10 --verify
+```
+
 ## Batches (`harness/run_batch.py`)
 
 To play bot profiles against each other by name, `harness/profiles.py match|league <name> ...` writes and runs a batch for you (round robin, both faction orders, a llama-server per local profile, paid seats only with `--allow-paid`); see [profiles.md](profiles.md).
@@ -121,6 +132,7 @@ Batch file (JSON):
 - Output in `traces/<batch_id>/` (gitignored): `<match_id>.jsonl`, `replays/`, `configs/`, `logs/` (stdout and stderr per match), `manifest.json` (per-match summary, exit code, wall time, verify result) and `stats.json`. Stats cover win rate per controller label, per faction and per pairing, average match length in ticks and game-minutes, average think latency and cost in ticks, and the replay verify tally.
 - Flags: `--parallel N`, `--verify`, `--dev`, `--max-ticks N`, `--dry-run`, `--no-import`, `--out DIR`, `--godot PATH`.
 - `--stats-only traces/<batch_id>` recomputes `stats.json` from the manifest.
+- Friction (v2, [friction.md](friction.md)): `"friction_levels": ["off", "low", "medium", "high"]` (or `--friction-levels off,high`) runs every job at each level. The match id gets the level after the pairing (`<pairing>__<level>__<f0[0]><f1[0]>__s<seed>`), `off` leaves the config without the key, and `stats.json` gains `by_friction` (per level: matches, draws, seat-0 win rate, average length, per-controller tally). `harness/batches/friction_v2.json` runs scripted hard vs normal at every level.
 - Before each batch it runs `godot --import` (skip with `--no-import`) and passes `NB_GIT_SHA` to the child processes.
 
 ### Long unattended runs (overnight data collection)
@@ -174,6 +186,7 @@ A match config's `"ruleset"` picks the rules (docs/spec-v2.md §1). A missing ke
   - v2 adds the `research` tool and warns on enum values outside the v2 tool schema;
   - an `end_reason` outside spec-v2 §9 is an error, and a v2 `match_end` without one is a warning.
 - `halo_export.py` gives v2 rows the v2 tools (`game/ai/tools_v2.json`, else the §8 mirror in `tool_schema.py`) and `metadata.ruleset` / `metadata.map`.
+- Rows from a friction match carry `metadata.friction` (the level). `halo_export.py` refuses traces that mix friction levels unless `--friction LEVEL` keeps one level (`off` = no friction) or `--friction any` keeps them all ([friction.md](friction.md)).
 - One export never mixes rulesets: `--ruleset v1|v2` keeps one, and finding two without it is an error.
 - Matches with an omniscient seat are never exported.
 - v1 rows are byte-identical to before.

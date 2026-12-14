@@ -91,19 +91,19 @@ func _prompts(t) -> void:
 	for pl in [true, false]:
 		for jo in [false, true]:
 			for nat in [true, false]:
-				t.eq(Prompt.system_prompt_rules(nat, not nat, 12, pl, "v2", jo, false), Prompt.system_prompt_rules(nat, not nat, 12, pl, "v2", jo),
+				t.eq(Prompt.system_prompt_rules(nat, not nat, 12, pl, "v2", jo, {}, false), Prompt.system_prompt_rules(nat, not nat, 12, pl, "v2", jo),
 					"mechs off: rules prompt unchanged (plan %s, json %s, native %s)" % [pl, jo, nat])
-	t.eq(Prompt.system_prompt("suits", true, false, "v2", false), Prompt.system_prompt("suits", true, false, "v2"), "mechs off: v2 full prompt unchanged")
-	t.eq(Prompt.system_prompt_rules(true, false, 12, true, "v1", false, true), Prompt.system_prompt_rules(true, false, 12, true, "v1"),
+	t.eq(Prompt.system_prompt("suits", true, false, "v2", {}, false), Prompt.system_prompt("suits", true, false, "v2"), "mechs off: v2 full prompt unchanged")
+	t.eq(Prompt.system_prompt_rules(true, false, 12, true, "v1", false, {}, true), Prompt.system_prompt_rules(true, false, 12, true, "v1"),
 		"mechs is ignored on v1")
 	var off := Prompt.system_prompt_rules(true, false, 12, true, "v2")
-	var on := Prompt.system_prompt_rules(true, false, 12, true, "v2", false, true)
+	var on := Prompt.system_prompt_rules(true, false, 12, true, "v2", false, {}, true)
 	var sec := "\n".join(Rules.mechs_reference())
 	t.check(not off.contains("MECHS") and on.contains("\n\n" + sec + "\n\nEACH TURN"), "MECHS section after the rules, before EACH TURN")
 	t.eq(on.replace("\n\n" + sec, ""), off, "removing the section gives the prompt without mechs")
 	# Within the budget: the rules prompt (plan or not) and the full v2 prompt, the ones the seats use.
-	for pr in [[on, "rules, plan"], [Prompt.system_prompt_rules(true, false, 12, false, "v2", false, true), "rules, no plan"],
-			[Prompt.system_prompt("hackers", true, false, "v2", true), "full v2 prompt"]]:
+	for pr in [[on, "rules, plan"], [Prompt.system_prompt_rules(true, false, 12, false, "v2", false, {}, true), "rules, no plan"],
+			[Prompt.system_prompt("hackers", true, false, "v2", {}, true), "full v2 prompt"]]:
 		t.check(String(pr[0]).length() / 4 <= TOKEN_BUDGET, "mechs on: %s within %d tokens (%d)" % [pr[1], TOKEN_BUDGET, String(pr[0]).length() / 4])
 	# Facts from the data, no strategy words.
 	for want in ["MECHS: factory trains mech, a light frame (hp 200, speed 2.5, vision 7.5, pop 3, cost 90, train 16 s)",
@@ -112,8 +112,23 @@ func _prompts(t) -> void:
 		t.check(sec.contains(want), "MECHS states: %s\n%s" % [want, sec])
 	for bad in ["should", "recommend", "best ", "counter", "strong against", "weak against", "beats"]:
 		t.check(not sec.to_lower().contains(bad), "MECHS section has no strategy text (%s)" % bad)
-	var txt := Prompt.system_prompt_rules(false, true, 12, true, "v2", false, true)
+	var txt := Prompt.system_prompt_rules(false, true, 12, true, "v2", false, {}, true)
 	t.check(txt.contains("MECHS") and txt.contains("loadout"), "text-tools prompt: MECHS section and the loadout argument")
+	# With friction (#59) too: MECHS after the rules, then FRICTION, then EACH TURN. The two together do not fit the budget
+	# (docs/mechs.md §7, an owner decision), so the size is printed here, not checked.
+	var levels: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/friction.json"))["levels"]
+	for lv in ["low", "high"]:
+		var fr := {"level": lv}
+		for eff in levels[lv]:
+			var sub := {}
+			for kn in levels[lv][eff]:
+				sub[kn] = int(levels[lv][eff][kn])
+			fr[eff] = sub
+		var both := Prompt.system_prompt_rules(true, false, 12, true, "v2", false, fr, true)
+		var fl := "\n".join(Prompt.friction_lines(fr))
+		t.check(both.contains("\n\n" + sec + "\n" + fl + "\n\nEACH TURN"), "%s friction + mechs: MECHS, then FRICTION, then EACH TURN" % lv)
+		t.eq(both.replace("\n\n" + sec, ""), Prompt.system_prompt_rules(true, false, 12, true, "v2", false, fr), "%s friction + mechs: removing MECHS gives the friction prompt" % lv)
+		print("  mechs + %s friction: rules prompt %d tokens (budget %d)" % [lv, both.length() / 4, TOKEN_BUDGET])
 
 
 func _state(t) -> void:
@@ -146,7 +161,7 @@ func _controller(t) -> void:
 	s.step()
 	var o: Dictionary = s.observe(0)
 	var lm: Dictionary = Ctl.lite_messages(o, CTX, "hackers", [], {"max_commands": 12})
-	t.eq(lm.system, Prompt.system_prompt_rules(true, false, 12, true, "v2", false, true), "lite_messages: obs.mechs -> MECHS section")
+	t.eq(lm.system, Prompt.system_prompt_rules(true, false, 12, true, "v2", false, {}, true), "lite_messages: obs.mechs -> MECHS section")
 	var so := sim(false)
 	so.step()
 	t.eq(Ctl.lite_messages(so.observe(0), CTX, "hackers", [], {"max_commands": 12}).system, Prompt.system_prompt_rules(true, false, 12, true, "v2"),

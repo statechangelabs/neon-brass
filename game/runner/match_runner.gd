@@ -22,10 +22,19 @@ extends RefCounted
 # "omniscient": true gets sim.observe_full(p) instead of observe(p) (§10; never training data); its
 # decisions carry "omniscient": true and match_start lists the flags.
 #
+# Friction (docs/friction.md, #59): config "friction" (v2 only) goes to the Sim too. When it is on, match_start
+# carries "friction" (the resolved knobs with their level), and match_end, the summary and the replay carry the
+# level; with it off nothing is added, so records keep their exact shape.
+#
 # Player orders (docs/orders.md, #51): a controller with "mode": "coached" takes live orders through
 # submit_order(p, text) (the UI) or its config "orders": [{tick, text}] (headless). An order goes to the controller
 # (set_order) and wakes the seat: a seat in wait() decides on the next tick; a seat whose call is in flight
 # decides again right after that call. Decision records carry the orders in prompt_meta; no new trace line types.
+#
+# Microscenarios (docs/scenarios.md, #58): a config with "scenario" (name, path or spec) is completed by
+# Scenario.match_config (the spec inlined, so traces and replays carry it; its tick limit, ruleset and factions;
+# seat 1 = the scenario's opponent unless the config names a controller for it). The summary and match_end carry
+# "scenario": sim.scenario_result() (result win | lose | timeout, reason, score 0-100), and end_reason "scenario".
 #
 # Headless:   `await runner.run_headless()` loops as fast as possible (no frame limit; it only
 #             yields to the engine while an async controller call is in flight).
@@ -42,6 +51,7 @@ const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
+const ScenarioScript := preload("res://sim/scenario.gd")
 
 const MAX_COMMANDS := 12
 const SCRIPTED_MIN_INTERVAL := 10
@@ -69,6 +79,7 @@ var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
 var mechs := false                # config "mechs": the v2 mechs prototype (docs/mechs.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
+var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
 var _pending: Array = []         # [{apply_tick, seq, player, cmds:[{idx, cmd}], rec}]
 var _seq: int = 0
@@ -83,6 +94,12 @@ var _stepping: bool = false
 ## Returns "" on success or an error message.
 func setup(cfg: Dictionary) -> String:
 	config = U.normalize(cfg)
+	var scn: Variant = config.get("scenario", null)
+	if scn != null and not (scn is String and scn == ""):
+		var ld := ScenarioScript.load_spec(scn)
+		if ld["error"] != "":
+			return ld["error"]
+		config = ScenarioScript.match_config(ld["spec"], config, true)
 	time_mode = str(config.get("time_mode", "fast"))
 	if not time_mode in ["realtime", "fast", "fixed"]:
 		return "bad time_mode '%s'" % time_mode
@@ -92,6 +109,9 @@ func setup(cfg: Dictionary) -> String:
 	mechs = bool(config.get("mechs", false))
 	if mechs and ruleset != "v2":
 		return "\"mechs\" needs ruleset v2 (docs/mechs.md)"
+	var fr_err := U.friction_error(config)
+	if fr_err != "":
+		return fr_err
 	speed = float(config.get("speed", 1.0))
 	max_ticks = int(config.get("max_ticks", 72000))
 	fixed_latency_ticks = int(config.get("fixed_latency_ticks", 0))
@@ -133,6 +153,10 @@ func setup(cfg: Dictionary) -> String:
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
 	if mechs:
 		start_extra["mechs"] = true
+	if sim.has_method("friction_level"):
+		friction = str(sim.friction_level())
+	if friction != "off":   # friction off: match records keep their exact shape
+		start_extra["friction"] = sim.friction_info()
 	if omni_flags.has(true):
 		start_extra["omniscient"] = omni_flags
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
@@ -582,10 +606,18 @@ func finish() -> Dictionary:
 	var end_extra := {"final_hash": h, "final_hash_hex": U.hex64(h), "players": per_player, "value_lost": _value_lost}
 	if reason != null:
 		end_extra["end_reason"] = reason
+	if friction != "off":
+		end_extra["friction"] = friction
+	var scn_res := scenario_result()
+	if not scn_res.is_empty():
+		end_extra["scenario"] = scn_res
 	trace.write_end(w, ticks, U.normalize(st) if st is Dictionary else {"raw": st}, wall,
 		[_snapshot(0), _snapshot(1)], end_extra)
 	trace.close()
-	replay.finish(config, h, ticks, w, {"map_name": map_name})
+	var rep_extra := {"map_name": map_name}
+	if friction != "off":
+		rep_extra["friction"] = friction
+	replay.finish(config, h, ticks, w, rep_extra)
 	summary = {
 		"winner": w, "ticks": ticks, "wall_ms": wall, "trace": trace_path, "replay": replay_path,
 		"match_id": match_id, "final_hash_hex": U.hex64(h), "returns": trace.returns,
@@ -596,8 +628,20 @@ func finish() -> Dictionary:
 		summary["mechs"] = true
 	if reason != null:
 		summary["end_reason"] = reason
+	if friction != "off":
+		summary["friction"] = friction
+	if not scn_res.is_empty():
+		summary["scenario"] = scn_res
 	match_finished.emit(summary)
 	return summary
+
+
+## The scenario's result for seat 0 ({} for a normal match or a sim without scenarios).
+func scenario_result() -> Dictionary:
+	if sim == null or not sim.has_method("scenario_result"):
+		return {}
+	var r: Variant = sim.scenario_result()
+	return r if r is Dictionary else {}
 
 
 ## spec-v2 §9: sim.win_reason() ("hq" | "elimination" | "mast" | "tick_cap" | ""), or null when the sim

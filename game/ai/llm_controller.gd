@@ -152,6 +152,11 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 	_ruleset = ruleset_for(obs, ctx)
 	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
 	_orders_block = orders_block(obs, ctx)
+	# A microscenario's SCENARIO block (docs/scenarios.md) goes first, then the ORDERS block; both "" in a normal
+	# benchmark match, so its prompts are unchanged.
+	var top := _Prompt.scenario_block(obs)
+	if _orders_block != "":
+		top = _orders_block if top == "" else top + "\n" + _orders_block
 	var sys: String
 	var user: String
 	if lite:
@@ -160,18 +165,18 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 			"advisor_pick": advisor_pick, "plan": plan, "rules": rules_only}
 		if _ruleset == "v2":
 			opts["ruleset"] = "v2"
-		if _orders_block != "":
-			opts["orders"] = _orders_block
+		if top != "":
+			opts["orders"] = top
 		var lm := lite_messages(obs, ctx, f, notes.get_all(), opts)
 		_advice = lm.advice
 		sys = lm.system
 		user = lm.user
 	elif _ruleset == "v2":
-		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _mechs)
-		user = _with_orders(_orders_block, _Prompt.user_message(obs, ctx, notes.get_all()))
+		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs)
+		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	else:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
-		user = _with_orders(_orders_block, _Prompt.user_message(obs, ctx, notes.get_all()))
+		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	_system_hash = str(sys.hash())
 	return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
@@ -192,7 +197,7 @@ static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list
 	var pl: bool = bool(opts.get("plan", true))
 	var mc: int = clampi(int(opts.get("max_commands", 6)), 1, _Tools.MAX_COMMANDS)
 	if _Rules.ruleset_of(obs, String(opts.get("ruleset", "v1"))) == "v2":
-		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _Rules.mechs_of(obs)),
+		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs)),
 			"user": _Prompt.user_message_rules(obs, ctx, note_list, f, pl, ob), "advice": {}}
 	if bool(opts.get("rules", false)):
 		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl),
@@ -203,6 +208,12 @@ static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list
 	return {"system": _Prompt.system_prompt_lite(f, native, hybrid, mc, pick, pl),
 		"user": _with_orders(ob, _Prompt.user_message_lite(obs, ctx, note_list, advice, (not native) or hybrid, pl)),
 		"advice": advice}
+
+
+## observe().friction (v2, docs/friction.md), {} when the match has none: the rules prompt states it only then.
+static func _friction_of(obs: Dictionary) -> Dictionary:
+	var fr: Variant = obs.get("friction", {})
+	return fr if fr is Dictionary else {}
 
 
 ## Paths without a side line (v1 lite, JSON observation): the ORDERS block opens the user message.

@@ -203,7 +203,7 @@ All numbers live in `game/data/v2/*.json`. The tables in this file describe what
 
 Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts don't count); mast victory; tick cap (HQ hp %, as v1).
 
-`sim.win_reason()` returns `"hq" | "elimination" | "mast" | "tick_cap" | ""` (empty while running) in both rulesets; v1 sets it without changing any other behaviour or hash. The runner puts it in the match summary and the trace `match_end` as `end_reason`.
+`sim.win_reason()` returns `"hq" | "elimination" | "mast" | "tick_cap" | ""` (empty while running) in both rulesets, or `"scenario"` for a microscenario (spec §16); v1 sets it without changing any other behaviour or hash. The runner puts it in the match summary and the trace `match_end` as `end_reason`.
 
 ## 10. Scripted bot v2 contract (AI lane ↔ harness lane)
 
@@ -228,7 +228,22 @@ Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts do
 - `python3 -m unittest discover -s harness/tests -t harness/tests`
 - UI: `godot --path game -- --play --ui-selftest --ui-e2e`, plus a v2 render check.
 
-## 12. Mechs (opt-in prototype; design in `docs/mechs.md`)
+## 12. Friction (#59, docs/friction.md)
+
+Seeded unreliability, v2 only. Off by default; with it off, every hash, observation, prompt, record and dataset is as before.
+
+- Match config: `"friction": "off" | "low" | "medium" | "high"`, or `{"level": <preset>, <effect>: {<knob>: int}}` to override knobs one level deep (the level is then reported as `custom` if any knob differs). Presets: `game/data/v2/friction.json`. Missing or `"off"` = off. The runner rejects an unknown level and friction in a v1 match; CLI `--friction=<level>` (`off` removes the key).
+- Effects and knobs: `order_latency {chance_pct, min_ticks, max_ticks}`, `production_variance {pct}`, `production_failure {unit_pct, building_pct, refund_pct}`, `building_wear {interval_ticks, chance_pct, damage_pct, floor_pct}`. Semantics in docs/friction.md.
+- Determinism: every draw uses the sim's seeded `rng` inside `step()`; no other random source. Late orders are checked as at apply time before the draw (a command that would be rejected draws nothing), then checked again on arrival. `action_log()` entries of delayed orders carry `"late": <ticks>`, logged at the tick they came due; replaying the log reproduces the draws. Orders in transit, the drawn train time of each queue head and each site's build time are in `state_hash` (only when friction is on).
+- A failed construction site is removed without a `death` event and does not count in `buildings_lost`; `refund_pct` of the cost is refunded (rounded down) and `brass_spent` is reduced by the refund. A failed unit never spawns.
+- `observe()` gains `friction` (the resolved knobs with `level`) as its last key, only when friction is on. The owner gets a note per friction event in `observe().events`.
+- Events: `order_late {owner, tool, delay, arrive}` (at the owner's HQ), `train_failed {from, unit_type, owner, refund}`, `build_failed {to, from, unit_type, owner, refund}`, `wear {to, owner, unit_type, damage}`.
+- `stats()[p].friction`: `orders, late_orders, late_ticks, late_rejected, units_finished, units_failed, sites_finished, buildings_failed, refunded, wear_checks, wear_hits, wear_damage`, only when friction is on.
+- Records (only when friction is on): trace `match_start.friction` (resolved knobs) and `match_end.friction` (level); summary, manifest and replay header `friction` (level); Halo rows `metadata.friction`. An export never mixes levels unless `--friction any`.
+- Prompt: the v2 rules prompt gets a FRICTION section with the match's numbers, only when `observe().friction` is present; the native-tools prompt stays within its 2,500-token budget at every level.
+- Harness: batch `friction_levels` runs each pairing at each level; `stats.json` `by_friction` has win rates per level.
+
+## 13. Mechs (opt-in prototype; design in `docs/mechs.md`)
 
 - **Selection:** match config `"mechs": true` together with `"ruleset": "v2"`.
   - The runner refuses `"mechs"` without v2. The sim ignores it on v1 and prints a warning.
@@ -259,6 +274,7 @@ Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts do
   - `tools_v2.json` is unchanged.
   - Traces record `"mechs": true` in `match_start`, and `harness/validate_traces.py` validates those against the mechs schema.
 - **Elimination** works as in §9: no units, nothing queued, and not enough brass for the cheapest unit a finished building can train. For a mech that price is the frame plus the cheapest weapon, not the bare frame.
+- **With friction (§12):** a mech is an ordinary train. Its train time varies like any unit's, and a failed mech refunds `refund_pct` of its whole cost, frame plus parts.
 - **Verification:**
   - the mechs sections of `res://sim/selftest_v2.gd`;
   - `game/ai/tests/test_mechs.gd`, which also checks that the prompts and tools without the setting are byte-identical to plain v2;

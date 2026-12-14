@@ -131,6 +131,11 @@ The error codes are exactly the ones in spec §5. Notes on when each applies:
 2. **Elimination (an addition, see below):** checked every 100 ticks. A player with no units, nothing in production or under construction, and not enough brass for the cheapest unit any of their finished buildings can train can never act again, so they lose. If both players are in that state, HQ hp % decides.
 3. Tick cap (`max_ticks`, default 72000): the higher HQ hp % wins, and equal is a draw (2).
 
+A microscenario ([scenarios.md](scenarios.md)) replaces all three with its own goal, fail conditions and tick limit.
+`game/sim/scenario.gd` holds that code; `sim.gd` only calls it when the config has `"scenario"`, so other matches
+take none of its branches (`_setup_start` was split so the scenario start can reuse `_setup_resources`). Self-test:
+`godot --headless --path game -s res://sim/selftest_scenarios.gd`.
+
 ## observe() / view() details and deviations from spec §9
 
 `observe(p)` follows §9, with these choices:
@@ -388,6 +393,21 @@ Each event also writes a note to `observe().events`:
 | mast | id, owner, capturer, progress, contested |
 
 The `state_hash covers ...` checks in the self-test mutate each field and confirm the hash moves.
+
+### Friction (#59)
+
+Seeded unreliability on v2, off unless the config has `"friction"`: late orders, production time variance, production
+failures and building wear. Everything is in `docs/friction.md` (semantics, events, notes, records) and spec-v2 §12.
+For the sim:
+- The code is the `friction` section at the end of `sim.gd`, with hooks in `_apply_due` (late orders land first, then
+  newly due commands are dry-checked and may be delayed), `_update_building` (the train-time draw on a queue head's first
+  progress tick, the failure roll when it finishes), `_check_build_v2` (the build-time draw), `_construct` (the site
+  failure roll), `step()` (wear every `interval_ticks`, after cleanup) and `_cleanup` (a failed site leaves without a
+  death event).
+- With friction off none of it runs or draws, and `state_hash` is unchanged. `selftest_friction.gd` (run by
+  `selftest_v2.gd`) proves that and checks each effect's rate.
+- `run_actions` / `replay_hash` re-enqueue a logged command straight into the queue at its tick when latency is on, so
+  it is checked and draws exactly as in the original step.
 
 ### Mechs (opt-in, `docs/mechs.md`)
 

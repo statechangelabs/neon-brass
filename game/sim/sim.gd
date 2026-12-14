@@ -10,6 +10,7 @@ extends RefCounted
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
 const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
+const ScenarioScript := preload("res://sim/scenario.gd")
 
 const TICK_MS := 50
 const TICKS_PER_SEC := 20
@@ -180,6 +181,7 @@ class Ent:
 	var parts: Array = []      # mech: its loadout (canonical part ids)
 	var base := {}             # mech: its stats from chassis + parts, the base research effects apply to
 	var qparts: Array = []     # building: the loadout of each queue entry ([] for other units), parallel to queue
+	var qvar := 0              # building, friction: train-time variance (percent) of the queue head
 
 
 class Mast:
@@ -227,6 +229,7 @@ class Player:
 	var reveals: Array = []    # active sweeps: [x, y, radius_mt, until_tick]
 	var mast_income := 0
 	var mast_hold := 0         # ticks holding a mast majority
+	var fr := {}               # friction counters (empty while friction is off), see _fr_count
 
 
 class Proj:
@@ -298,6 +301,29 @@ var _omni_p := -1                 # observe_full: the player whose observation i
 var obs_group_over := 30          # observe(): above this many own units, own.units become per-type groups (v2: pop_max)
 # mechs prototype (docs/mechs.md): on only in a v2 match whose config has "mechs": true; v1 and plain v2 never touch it
 var mechs := false
+# Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
+# none of the code below draws from rng or changes state, so matches are bit for bit as before.
+const FRICTION_LEVELS := ["off", "low", "medium", "high"]
+const KILLED_BY_FRICTION := -2    # Ent.killer of a construction site that failed to complete
+var friction := {}                # resolved knobs {level, order_latency, production_variance, ...}; {} = off
+var _fr_on := false
+var _fr_lat := 0                  # order_latency.chance_pct
+var _fr_lat_min := 0
+var _fr_lat_max := 0
+var _fr_var := 0                  # production_variance.pct
+var _fr_fail_u := 0               # production_failure.unit_pct
+var _fr_fail_b := 0               # production_failure.building_pct
+var _fr_refund := 0               # production_failure.refund_pct
+var _fr_wear_every := 100         # building_wear.interval_ticks
+var _fr_wear := 0                 # building_wear.chance_pct
+var _fr_wear_dmg := 0             # building_wear.damage_pct
+var _fr_wear_floor := 50          # building_wear.floor_pct
+var _late: Array = []             # orders in transit: [arrive_tick, lseq, player, cmd]
+var _lseq := 0
+var _no_pend := false             # _pending() reserves nothing (apply-time validation without executing)
+# microscenarios (sim/scenario.gd, docs/scenarios.md): set only when the config has "scenario"
+var _scn = null                   # ScenarioScript.Run, or null for a normal match
+var scenario_error := ""          # why a config's "scenario" could not be loaded ("" = none asked or loaded)
 
 static var _json_cache := {}
 
@@ -305,6 +331,16 @@ static var _json_cache := {}
 # ================================================================ API
 
 func _init(cfg: Dictionary = {}) -> void:
+	var sv = cfg.get("scenario", null)
+	if sv != null and not (sv is String and sv == ""):
+		# A scenario brings its own ruleset, rules, map, tick limit and factions (sim/scenario.gd).
+		var ld: Dictionary = ScenarioScript.load_spec(sv)
+		if ld["error"] == "":
+			_scn = ScenarioScript.Run.new(ld["spec"])
+			cfg = ScenarioScript.sim_config(ld["spec"], cfg)
+		else:
+			scenario_error = ld["error"]
+			push_error("Sim: " + scenario_error)
 	config = cfg
 	var rs = cfg.get("ruleset", "v1")
 	if rs is String and rs == "v2":
@@ -328,6 +364,7 @@ func _init(cfg: Dictionary = {}) -> void:
 		bdata = _load_json(DATA_DIR + "buildings.json")
 	seed_value = int(cfg.get("seed", 0))
 	rng.seed = seed_value
+	_init_friction(cfg.get("friction", null))
 	max_ticks = int(cfg.get("max_ticks", rules.get("max_ticks", 72000)))
 	var m = cfg.get("map", "res://data/maps/district_one.json")
 	if v2:
@@ -357,7 +394,10 @@ func _init(cfg: Dictionary = {}) -> void:
 		p.explored.resize(W * H)
 		p.explored.fill(0)
 		players.append(p)
-	_setup_start()
+	if _scn != null:
+		_scn.setup(self)
+	else:
+		_setup_start()
 	_update_fog()
 
 
@@ -389,6 +429,8 @@ func step() -> void:
 		_update_projectiles()
 	if not _dead.is_empty():
 		_cleanup()
+	if _fr_wear > 0 and t > 0 and t % _fr_wear_every == 0:
+		_fr_wear_tick()
 	if (t & 1) == 0:
 		_separate()
 	for e: Ent in _order:
@@ -396,11 +438,15 @@ func step() -> void:
 		e.oy = e.y
 	if t % int(rules.get("fog_interval", 5)) == 0:
 		_update_fog()
-	if _winner == -1 and t % 100 == 99:
+	if _winner == -1 and t % 100 == 99 and _scn == null:
 		_check_elimination()
 	if v2 and _winner == -1 and not masts.is_empty():
 		_update_masts(t)
-	if _winner == -1 and t + 1 >= max_ticks:
+	if _scn != null:
+		# a scenario ends only by its own goal, fail conditions or tick limit
+		if _winner == -1:
+			_scn.update(self, t)
+	elif _winner == -1 and t + 1 >= max_ticks:
 		_decide_by_hp()
 		_win_reason = "tick_cap"
 	if t % 100 == 0:
@@ -447,9 +493,15 @@ func observe_full(player: int) -> Dictionary:
 	return o
 
 
-## Why the match ended: "hq" | "elimination" | "mast" | "tick_cap", or "" while running.
+## Why the match ended: "hq" | "elimination" | "mast" | "tick_cap" | "scenario", or "" while running.
 func win_reason() -> String:
 	return _win_reason
+
+
+## A scenario match's result for seat 0 (sim/scenario.gd): {name, title, skill, goal, result: "" | "win" | "lose" |
+## "timeout", reason, score 0-100, ticks, tick_limit, progress, preserved, ...}. {} for a normal match.
+func scenario_result() -> Dictionary:
+	return _scn.summary(self) if _scn != null else {}
 
 
 func view(player: int) -> Dictionary:
@@ -522,6 +574,9 @@ func state_hash() -> int:
 		hsh = _mix(hsh, pr.target)
 		hsh = _mix(hsh, pr.dmg)
 	hsh = _mix(hsh, _queue.size())
+	if _scn != null:
+		for v in _scn.hash_values():
+			hsh = _mix(hsh, int(v))
 	if v2:
 		hsh = _mix(hsh, masts.size())
 		for m: Mast in masts:
@@ -530,6 +585,8 @@ func state_hash() -> int:
 			hsh = _mix(hsh, m.capturer)
 			hsh = _mix(hsh, m.progress)
 			hsh = _mix(hsh, 1 if m.contested else 0)
+	if _fr_on:
+		hsh = _hash_friction(hsh)
 	return hsh
 
 
@@ -605,6 +662,8 @@ func stats() -> Dictionary:
 		if v2:
 			out[p.idx]["mast_income"] = p.mast_income
 			out[p.idx]["techs"] = p.tech_done.duplicate()
+		if _fr_on:
+			out[p.idx]["friction"] = _fr_stats(p)
 	return out
 
 
@@ -628,7 +687,10 @@ func run_actions(actions: Array, ticks: int) -> void:
 	while tick < ticks and _winner == -1:
 		while ai < actions.size() and int(actions[ai]["tick"]) <= tick:
 			var a: Dictionary = actions[ai]
-			submit(int(a["player"]), a["cmd"], tick)
+			if _fr_lat > 0:
+				_replay_enqueue(int(a["player"]), a["cmd"])
+			else:
+				submit(int(a["player"]), a["cmd"], tick)
 			ai += 1
 		step()
 
@@ -830,6 +892,12 @@ func _setup_start() -> void:
 		for k in nw:
 			var pt := _spawn_point(b, cx, cy, k)
 			_spawn_unit(i, "worker", pt.x, pt.y)
+	_setup_resources()
+
+
+## The map's brass nodes, then (v2) its masts and sites. Part of the normal start; a scenario calls it after
+## spawning its own entities.
+func _setup_resources() -> void:
 	for r in _map_data.get("resources", []):
 		var e := Ent.new()
 		e.id = next_id
@@ -1694,6 +1762,7 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 				b.queue.remove_at(ix)
 				if ix == 0:
 					b.qprog = 0
+					b.qvar = 0
 			return r
 		"set_rally":
 			var r := _check_own_building(p, c["building"])
@@ -1774,7 +1843,12 @@ func _pending(p: int) -> Dictionary:
 	var doctrine := ""    # v2: doctrine with a pending research command
 	var sweeps := {}      # v2: buildings with a pending sweep
 	var resumes := {}     # v2: site id -> worker of a pending resume (free, no footprint)
-	for it in _queue:
+	var src: Array = _queue
+	if _no_pend:
+		src = []
+	elif not _late.is_empty():
+		src = _queue + _late   # friction: orders in transit still reserve
+	for it in src:
 		if it[2] != p:
 			continue
 		var c: Dictionary = it[3]
@@ -1881,6 +1955,8 @@ func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		pl.brass -= cost
 		pl.brass_spent += cost
 		var b := _spawn_building(p, bt, c["x"], c["y"], false)
+		if _fr_var > 0:   # friction: build time drawn when the site is placed
+			b.btotal = maxi(1, _pct_of(b.btotal, 100 + rng.randi_range(-_fr_var, _fr_var)))
 		_clear_orders(u)
 		u.order = O_BUILD
 		u.site = b.id
@@ -2229,6 +2305,8 @@ func _do_group(p: int, c: Dictionary) -> Dictionary:
 
 
 func _apply_due(t: int) -> void:
+	if not _late.is_empty():
+		_land_late(t)
 	if _queue.is_empty():
 		return
 	var due: Array = []
@@ -2242,9 +2320,21 @@ func _apply_due(t: int) -> void:
 		return
 	_queue = rest
 	due.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var late: Array = []
 	for q in due:
 		var p: int = q[2]
 		var c: Dictionary = q[3]
+		if _fr_lat > 0:
+			# friction: the order may arrive late. Logged now (with "late"), applied when it arrives.
+			var d := _fr_delay(p, c)
+			if d < 0:
+				continue
+			if d > 0:
+				_lseq += 1
+				_late.append([t + d, _lseq, p, c])
+				_log.append({"tick": t, "player": p, "cmd": c, "late": d})
+				late.append([p, c, d])
+				continue
 		var r := _check(p, c, true)
 		if r["ok"]:
 			_log.append({"tick": t, "player": p, "cmd": c})
@@ -2252,6 +2342,8 @@ func _apply_due(t: int) -> void:
 				_note(p, "%s applied without %d dead/unknown unit id(s) %s" % [c["tool"], r["skipped"].size(), r["skipped"]])
 		else:
 			_note(p, "%s rejected at apply: %s" % [c["tool"], r["error"]])
+	if not late.is_empty():
+		_fr_note_late(late, t)
 
 
 # ================================================================ orders / movement
@@ -2852,6 +2944,13 @@ func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 
 func _cleanup() -> void:
 	for e: Ent in _dead:
+		if e.killer == KILLED_BY_FRICTION:
+			# friction: a site that failed to complete leaves without a death event or a loss in stats
+			for yy in range(e.ty, e.ty + e.h):
+				for xx in range(e.tx, e.tx + e.w):
+					block[yy * W + xx] = 0
+			ents.erase(e.id)
+			continue
 		_event("death", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]})
 		if e.kind == K_RESOURCE:
 			block[e.ty * W + e.tx] = 0
@@ -2886,6 +2985,8 @@ func _cleanup() -> void:
 
 
 func _check_hq_win() -> void:
+	if _scn != null:
+		return    # a scenario decides its own end (a side may have no HQ at all)
 	var before := _winner
 	var a0: bool = players[0].hq_alive > 0
 	var a1: bool = players[1].hq_alive > 0
@@ -3002,7 +3103,7 @@ func _update_masts(t: int) -> void:
 			_note(1 - who, "enemy captured mast %d at (%d,%d)" % [m.id, m.tx, m.ty])
 	# mast victory: hold a majority for victory_ticks
 	var vt := _mast_rule("victory_ticks", 0)
-	if vt <= 0:
+	if vt <= 0 or _scn != null:
 		return
 	var need := masts.size() / 2 + 1
 	var owned := [0, 0]
@@ -3295,6 +3396,9 @@ func _construct(u: Ent) -> void:
 		var after := b.max_hp * 9 / 10 * b.bprog / b.btotal
 		b.hp = mini(b.max_hp, b.hp + after - before)
 		if b.bprog >= b.btotal:
+			if _fr_on and _fr_site_failed(b, u):
+				_set_idle(u)
+				return
 			b.done = true
 			var pl: Player = players[b.owner]
 			pl.buildings_built += 1
@@ -3385,15 +3489,21 @@ func _update_building(b: Ent) -> void:
 		b.state = S_IDLE
 		return
 	b.state = S_TRAINING
+	if _fr_var > 0 and b.qprog == 0:   # friction: train time drawn when the unit starts
+		b.qvar = rng.randi_range(-_fr_var, _fr_var)
 	b.qprog += 1
 	var ut: String = b.queue[0]
 	var lo: Array = b.qparts[0] if mechs else []
-	if b.qprog < _train_ticks(b.owner, b.faction, ut, lo):
+	if b.qprog < _head_ticks(b):
 		return
 	b.queue.remove_at(0)
 	if mechs:
 		b.qparts.remove_at(0)
 	b.qprog = 0
+	if _fr_on:
+		b.qvar = 0
+		if _fr_train_failed(b, ut, lo):
+			return
 	var tx := b.rally_x if b.rally_set else W * MT / 2
 	var ty := b.rally_y if b.rally_set else H * MT / 2
 	var pt := _spawn_point(b, tx, ty, 0)
@@ -3745,7 +3855,7 @@ func _ent_dict(e: Ent) -> Dictionary:
 		d["w"] = e.w
 		d["h"] = e.h
 		d["queue"] = e.queue.duplicate()
-		d["train_progress"] = float(e.qprog) / float(_train_ticks(e.owner, e.faction, e.queue[0], e.qparts[0] if mechs else [])) if not e.queue.is_empty() else 0.0
+		d["train_progress"] = float(e.qprog) / float(_head_ticks(e)) if not e.queue.is_empty() else 0.0
 		if mechs:
 			d["queue_loadouts"] = e.qparts.duplicate(true)
 		d["state"] = STATE_NAMES[S_CONSTRUCTING] if not e.done else (STATE_NAMES[S_TRAINING] if not e.queue.is_empty() else "idle")
@@ -3842,6 +3952,8 @@ func _bld_obs(b: Ent) -> Dictionary:
 		var ut: String = b.queue[i]
 		var lo: Array = b.qparts[i] if mechs else []
 		var tt := _train_ticks(b.owner, b.faction, ut, lo)
+		if i == 0 and b.qvar != 0:
+			tt = _head_ticks(b)   # friction: the drawn train time of the unit in production
 		q.append({"unit": ut, "left_ticks": tt - b.qprog if i == 0 else tt} if lo.is_empty() else
 			{"unit": ut, "loadout": lo.duplicate(), "left_ticks": tt - b.qprog if i == 0 else tt})
 	var d := {"id": b.id, "type": b.type, "x": _f1(b.x), "y": _f1(b.y), "tile": [b.tx, b.ty], "hp": b.hp, "max_hp": b.max_hp, "done": b.done, "queue": q}
@@ -4050,7 +4162,9 @@ func _observe(p: int) -> Dictionary:
 		"events": evs,
 	}
 	if v2:
-		return _observe_v2(p, o, waiting_ws, omni)
+		o = _observe_v2(p, o, waiting_ws, omni)
+	if _scn != null:
+		o["scenario"] = _scn.obs_block(self, p)
 	return o
 
 
@@ -4073,7 +4187,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 	for m: Mast in masts:
 		ms.append({"id": m.id, "x": _f1(m.x), "y": _f1(m.y), "owner": _rel(m.owner, p), "progress": m.progress * 100 / ct,
 			"capturing": null if m.capturer < 0 else _rel(m.capturer, p), "contested": m.contested})
-	var out := {
+	var o2 := {
 		"tick": o["tick"], "clock": o["clock"], "ruleset": "v2", "you": o["you"], "faction": o["faction"], "map": o["map"],
 		"resources": o["resources"],
 		"last_decision": o["last_decision"],
@@ -4090,12 +4204,14 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		"available": o["available"],
 		"events": o["events"],
 	}
+	if _fr_on:
+		o2["friction"] = friction_info()
 	if not mechs:
-		return out
+		return o2
 	# docs/mechs.md: "mechs" (the parts a loadout can use now) right after "ruleset"; plain v2 has no such key
 	var om := {}
-	for k in out:
-		om[k] = out[k]
+	for k in o2:
+		om[k] = o2[k]
 		if k == "ruleset":
 			om["mechs"] = {"parts": Mechs.part_ids()}
 	return om
@@ -4365,3 +4481,270 @@ func _build_spots(p: int, hq: Ent, bw: int, bh: int, n: int) -> Array:
 						if out.size() >= n:
 							return out
 	return out
+
+
+# ================================================================ friction (issue #59, docs/friction.md)
+# Seeded unreliability, ruleset v2 only: late orders, production time variance, production failures and building
+# wear. Every draw uses `rng` inside step(), in a fixed order, so a friction match is deterministic and replays from
+# its seed. With friction off (the default) nothing here runs and no draw is made.
+
+const FR_COUNTERS := ["orders", "late_orders", "late_ticks", "late_rejected", "units_finished", "units_failed",
+	"sites_finished", "buildings_failed", "refunded", "wear_checks", "wear_hits", "wear_damage"]
+
+
+## Config "friction": a level name ("off" | "low" | "medium" | "high") or {"level": name, <effect>: {<knob>: value}},
+## resolved against data/v2/friction.json (overrides go one level deep). Missing, "off", v1 or unknown = off.
+func _init_friction(spec: Variant) -> void:
+	if spec == null or (spec is String and (spec == "" or spec == "off")):
+		return
+	if not v2:
+		push_warning("Sim: friction needs ruleset v2; ignored")
+		return
+	var ov: Dictionary = {}
+	var lv := ""
+	if spec is String:
+		lv = spec
+	elif spec is Dictionary:
+		ov = spec
+		lv = String(ov.get("level", "off"))
+	else:
+		push_warning("Sim: friction must be a level name or a dictionary; friction off")
+		return
+	var levels: Dictionary = _load_json(DATA_DIR + "v2/friction.json").get("levels", {})
+	if not FRICTION_LEVELS.has(lv) or not levels.has(lv):
+		push_warning("Sim: unknown friction level '%s' (%s); friction off" % [lv, ", ".join(FRICTION_LEVELS)])
+		return
+	var preset: Dictionary = levels[lv]
+	var k := {}
+	var custom := false
+	for eff in preset:
+		var sub := {}
+		for kn in preset[eff]:
+			sub[kn] = int(preset[eff][kn])
+		if ov.get(eff) is Dictionary:
+			for kn in ov[eff]:
+				if not sub.has(kn):
+					push_warning("Sim: unknown friction knob %s.%s ignored" % [eff, kn])
+				elif int(ov[eff][kn]) != sub[kn]:
+					sub[kn] = int(ov[eff][kn])
+					custom = true
+		k[eff] = sub
+	for eff in ov:
+		if eff != "level" and not preset.has(eff):
+			push_warning("Sim: unknown friction effect '%s' ignored" % eff)
+	var la: Dictionary = k["order_latency"]
+	var pv: Dictionary = k["production_variance"]
+	var pf: Dictionary = k["production_failure"]
+	var bw: Dictionary = k["building_wear"]
+	la["chance_pct"] = clampi(la["chance_pct"], 0, 100)
+	la["min_ticks"] = clampi(la["min_ticks"], 0, 1200)
+	la["max_ticks"] = clampi(la["max_ticks"], la["min_ticks"], 1200)
+	pv["pct"] = clampi(pv["pct"], 0, 90)
+	for kn in ["unit_pct", "building_pct", "refund_pct"]:
+		pf[kn] = clampi(pf[kn], 0, 100)
+	bw["interval_ticks"] = maxi(1, bw["interval_ticks"])
+	for kn in ["chance_pct", "damage_pct", "floor_pct"]:
+		bw[kn] = clampi(bw[kn], 0, 100)
+	_fr_lat = la["chance_pct"] if la["max_ticks"] > 0 else 0
+	_fr_lat_min = la["min_ticks"]
+	_fr_lat_max = la["max_ticks"]
+	_fr_var = pv["pct"]
+	_fr_fail_u = pf["unit_pct"]
+	_fr_fail_b = pf["building_pct"]
+	_fr_refund = pf["refund_pct"]
+	_fr_wear_every = bw["interval_ticks"]
+	_fr_wear = bw["chance_pct"] if bw["damage_pct"] > 0 and bw["floor_pct"] < 100 else 0
+	_fr_wear_dmg = bw["damage_pct"]
+	_fr_wear_floor = bw["floor_pct"]
+	if _fr_lat == 0 and _fr_var == 0 and _fr_fail_u == 0 and _fr_fail_b == 0 and _fr_wear == 0:
+		return   # every effect is zero: the same as off
+	_fr_on = true
+	friction = {"level": "custom" if custom else lv}
+	friction.merge(k)
+
+
+## "off" | "low" | "medium" | "high", or "custom" when per-effect knobs were overridden.
+func friction_level() -> String:
+	return String(friction.get("level", "off"))
+
+
+## The resolved friction knobs ({level, order_latency, production_variance, production_failure, building_wear}),
+## {} when off. Match records and observe().friction carry this.
+func friction_info() -> Dictionary:
+	return friction.duplicate(true)
+
+
+func _fr_count(p: int, key: String, n: int = 1) -> void:
+	var c: Dictionary = players[p].fr
+	c[key] = int(c.get(key, 0)) + n
+
+
+func _fr_stats(pl: Player) -> Dictionary:
+	var out := {}
+	for k in FR_COUNTERS:
+		out[k] = int(pl.fr.get(k, 0))
+	return out
+
+
+func _hq_of(p: int) -> Ent:
+	for e: Ent in _order:
+		if e.alive and e.owner == p and e.kind == K_BUILDING and e.type == "hq":
+			return e
+	return null
+
+
+## Order latency for a command that came due: -1 = rejected now (noted, no draw), 0 = applies now, else the delay in
+## ticks. The command is checked first exactly as it would be applied (no reservations, nothing executed), so only a
+## command that would apply draws, the same in a replay of the action log.
+func _fr_delay(p: int, c: Dictionary) -> int:
+	_no_pend = true
+	var r := _check(p, c, false)
+	_no_pend = false
+	if not r["ok"]:
+		_note(p, "%s rejected at apply: %s" % [c["tool"], r["error"]])
+		return -1
+	_fr_count(p, "orders")
+	if rng.randi_range(0, 99) >= _fr_lat:
+		return 0
+	var d := rng.randi_range(_fr_lat_min, _fr_lat_max)
+	if d > 0:
+		_fr_count(p, "late_orders")
+		_fr_count(p, "late_ticks", d)
+	return d
+
+
+## Late orders whose arrival tick has come apply first in a step, in arrival order, and are checked again then.
+func _land_late(t: int) -> void:
+	var due: Array = []
+	var rest: Array = []
+	for q in _late:
+		if q[0] <= t:
+			due.append(q)
+		else:
+			rest.append(q)
+	if due.is_empty():
+		return
+	_late = rest
+	due.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	for q in due:
+		var p: int = q[2]
+		var c: Dictionary = q[3]
+		var r := _check(p, c, true)
+		if r["ok"]:
+			if r.has("skipped"):
+				_note(p, "late %s applied without %d dead/unknown unit id(s) %s" % [c["tool"], r["skipped"].size(), r["skipped"]])
+		else:
+			_fr_count(p, "late_rejected")
+			_note(p, "late %s rejected at apply: %s" % [c["tool"], r["error"]])
+
+
+## One note per player for the orders delayed this tick, and an order_late event per order (at the player's hq).
+func _fr_note_late(late: Array, t: int) -> void:
+	for p in 2:
+		var parts := PackedStringArray()
+		for it in late:
+			if it[0] == p:
+				parts.append("%s +%.1f s" % [it[1]["tool"], float(it[2]) / TICKS_PER_SEC])
+				var hq := _hq_of(p)
+				var x := hq.x if hq != null else W * MT / 2
+				var y := hq.y if hq != null else H * MT / 2
+				_event("order_late", x, y, {"owner": p, "tool": String(it[1]["tool"]), "delay": it[2], "arrive": t + it[2]})
+		if not parts.is_empty():
+			_note(p, "friction: %d order%s delayed: %s" % [parts.size(), "" if parts.size() == 1 else "s", ", ".join(parts)])
+
+
+## Train ticks of building b's queue head, with its production variance.
+func _head_ticks(b: Ent) -> int:
+	var tt := _train_ticks(b.owner, b.faction, b.queue[0], b.qparts[0] if mechs else [])
+	if b.qvar != 0:
+		tt = maxi(1, _pct_of(tt, 100 + b.qvar))
+	return tt
+
+
+## Production failure of a unit that just finished training (already off the queue): no unit, refund_pct back.
+func _fr_train_failed(b: Ent, ut: String, lo: Array = []) -> bool:
+	_fr_count(b.owner, "units_finished")
+	if _fr_fail_u <= 0 or rng.randi_range(0, 99) >= _fr_fail_u:
+		return false
+	var cost := int(udata[ut][b.faction]["cost"]) if lo.is_empty() else Mechs.cost(ut, b.faction, lo)   # a mech: frame + parts
+	var refund := cost * _fr_refund / 100
+	var pl: Player = players[b.owner]
+	pl.brass += refund
+	pl.brass_spent -= refund
+	_fr_count(b.owner, "units_failed")
+	_fr_count(b.owner, "refunded", refund)
+	_event("train_failed", b.x, b.y, {"from": b.id, "unit_type": ut, "owner": b.owner, "refund": refund})
+	_note(b.owner, "friction: %s failed in production at %s %d and is lost (%d brass refunded)" % [ut, b.type, b.id, refund])
+	return true
+
+
+## Production failure of a construction site at completion: the site is lost (no death event, not a building loss in
+## stats; _cleanup frees its tiles), refund_pct of its cost back, the builder goes idle.
+func _fr_site_failed(b: Ent, u: Ent) -> bool:
+	_fr_count(b.owner, "sites_finished")
+	if _fr_fail_b <= 0 or rng.randi_range(0, 99) >= _fr_fail_b:
+		return false
+	var refund := b.cost * _fr_refund / 100
+	var pl: Player = players[b.owner]
+	pl.brass += refund
+	pl.brass_spent -= refund
+	_fr_count(b.owner, "buildings_failed")
+	_fr_count(b.owner, "refunded", refund)
+	b.alive = false
+	b.killer = KILLED_BY_FRICTION
+	_dead.append(b)
+	_event("build_failed", b.x, b.y, {"to": b.id, "from": u.id, "unit_type": b.type, "owner": b.owner, "refund": refund})
+	_note(b.owner, "friction: %s %d failed to complete and the site is lost (%d brass refunded)" % [b.type, b.id, refund])
+	return true
+
+
+## Building wear, every interval_ticks: each finished building (id order) rolls chance_pct; a hit takes damage_pct of
+## max hp, never below floor_pct. Armour does not apply and no attack alert is raised.
+func _fr_wear_tick() -> void:
+	var hits := [PackedStringArray(), PackedStringArray()]
+	for e: Ent in _order:
+		if not e.alive or e.kind != K_BUILDING or not e.done or e.owner < 0:
+			continue
+		_fr_count(e.owner, "wear_checks")
+		if rng.randi_range(0, 99) >= _fr_wear:
+			continue
+		_fr_count(e.owner, "wear_hits")
+		var d := mini(maxi(1, e.max_hp * _fr_wear_dmg / 100), e.hp - e.max_hp * _fr_wear_floor / 100)
+		if d <= 0:
+			continue
+		e.hp -= d
+		_fr_count(e.owner, "wear_damage", d)
+		_event("wear", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type, "damage": d})
+		hits[e.owner].append("%s %d -%d hp" % [e.type, e.id, d])
+	for p in 2:
+		if not hits[p].is_empty():
+			_note(p, "friction: wear on %s" % ", ".join(hits[p]))
+
+
+## Friction state in state_hash (only when friction is on, so other hashes are unchanged).
+func _hash_friction(hsh: int) -> int:
+	hsh = _mix(hsh, _late.size())
+	for q in _late:
+		hsh = _mix(hsh, int(q[0]))
+		hsh = _mix(hsh, int(q[1]))
+		hsh = _mix(hsh, int(q[2]))
+	hsh = _mix(hsh, _lseq)
+	for e: Ent in _order:
+		if e.alive and e.kind == K_BUILDING:
+			hsh = _mix(hsh, e.qvar)
+			hsh = _mix(hsh, e.btotal)
+	return hsh
+
+
+## run_actions with order latency: a logged command goes straight into the queue at its logged tick, so it is checked
+## and draws exactly as in the original step (submit-time reservations would count orders still in transit there).
+func _replay_enqueue(p: int, cmd: Dictionary) -> void:
+	var tool = cmd.get("tool", cmd.get("name", ""))
+	if not (tool is String) or not tools.has(tool) or tool == "group" or tool == "wait" or tool == "note":
+		submit(p, cmd, tick)
+		return
+	var norm = _normalize(String(tool), cmd)
+	if norm is String:
+		return
+	_seq += 1
+	_queue.append([tick, _seq, p, norm])

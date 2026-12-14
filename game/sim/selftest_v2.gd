@@ -44,6 +44,8 @@ func _init() -> void:
 	test_mechs()
 	test_mechs_combat()
 	test_mechs_determinism()
+	test_mechs_friction()
+	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
 	print("SELFTEST_V2 %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
@@ -2272,6 +2274,41 @@ func test_mechs_determinism() -> void:
 ## Mech duel driver (commands only, so replays rebuild it): barracks, factory, then mechs of rotating designs that
 ## attack-move at the enemy hq in threes.
 const MECH_DESIGNS := [["lance", "plating"], ["gatling", "servos", "servos"], ["gatling"], ["plating", "lance", "plating"]]
+
+
+## Mechs with friction (#59): a mech is an ordinary train, so its train time varies and a failed one refunds refund_pct of
+## its whole cost (frame + parts), not the bare frame's.
+func test_mechs_friction() -> void:
+	section("mechs + friction: production variance and failure use the loadout")
+	var Mechs = SimScript.Mechs
+	var cfg := {"ruleset": "v2", "seed": 3, "map": std_map(), "players": [{"faction": "hackers"}, {"faction": "suits"}], "mechs": true,
+		"friction": {"level": "off", "production_variance": {"pct": 30}, "production_failure": {"unit_pct": 100, "refund_pct": 50}}}
+	var s := SimScript.new(cfg)
+	check(s.mechs and s._fr_on, "mechs and friction both on")
+	var fac := s.debug_spawn(0, "factory", 6, 18)
+	s.debug_set_brass(0, 5000)
+	var lo := ["lance", "plating"]
+	var cost: int = Mechs.cost("mech", "hackers", lo)
+	var r := s.submit(0, {"tool": "train", "building": fac, "unit": "mech", "loadout": lo})
+	check(bool(r.get("ok", false)), "train a lance+plating mech (%s)" % [r])
+	var t0: int = s.tick
+	s.step()
+	var b = s.debug_ent(fac)
+	var base_tt: int = s._train_ticks(0, "hackers", "mech", lo)
+	var ht: int = s._head_ticks(b)
+	check(b.qparts.size() == 1 and ht >= base_tt * 70 / 100 and ht <= base_tt * 130 / 100 + 1,
+		"variance: the mech's head time %d is its loadout time %d +-30%%" % [ht, base_tt])
+	var q0: Dictionary = s.observe(0)["own"]["buildings"].filter(func(x): return x["id"] == fac)[0]["queue"][0]
+	check(q0.get("loadout", []) == lo and int(q0["left_ticks"]) == ht - b.qprog, "observation: queue head shows the loadout and the drawn time (%s)" % [q0])
+	b.qprog = ht - 1
+	var brass0: int = s.players[0].brass
+	s.step()
+	var failed: Array = s.events_since(t0).filter(func(e): return e["type"] == "train_failed")
+	var done: Array = s.events_since(t0).filter(func(e): return e["type"] == "train_done")
+	check(failed.size() == 1 and done.is_empty(), "unit_pct 100: the mech fails in production")
+	check(not failed.is_empty() and int(failed[0]["refund"]) == cost * 50 / 100 and s.players[0].brass == brass0 + cost * 50 / 100,
+		"a failed mech refunds 50%% of its whole cost %d = %d" % [cost, cost * 50 / 100])
+	check(b.queue.is_empty() and b.qparts.is_empty(), "queue and its loadouts stay in step after a failure")
 
 
 func play_mechs(cfg: Dictionary, ticks: int, hashes: Array) -> SimScript:
