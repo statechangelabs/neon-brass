@@ -1637,3 +1637,21 @@ func _on_events_v2(evs: Array) -> void:
 			"sweep":
 				if owner == local_player and not spectate:
 					hud.minimap.ping(pos, Art.team_color(owner))
+			"train_failed", "build_failed":
+				# friction (docs/friction.md): the affected side sees what it lost and what came back
+				if owner != local_player and not spectate:
+					continue
+				var nm := GameData.display_name(str(ev.get("unit_type", "")), factions[owner])
+				var what := "lost in production" if str(ev.type) == "train_failed" else "site failed to complete"
+				hud.alert("%s%s %s (+%d brass back)" % [("P%d " % (owner + 1)) if spectate else "", nm, what,
+					int(ev.get("refund", 0))], V2_RED, 2.8)
+				hud.minimap.ping(pos, V2_RED)
+				if owner == local_player:
+					AudioManager.ui("ui.error")
+			"wear":
+				if owner == local_player and not spectate:
+					hud.alert("%s wore down (-%d hp)" % [GameData.display_name(str(ev.get("unit_type", "")), factions[owner]),
+						int(ev.get("damage", 0))], Art.AMBER, 1.8)
+			"order_late":
+				if owner == local_player and not spectate:
+					hud.alert("Order delayed (friction)", Art.AMBER, 1.2)

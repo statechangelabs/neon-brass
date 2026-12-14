@@ -1088,6 +1088,7 @@ func fog_image() -> Image:
 const PUBLIC_EVENTS := ["mast_capture", "mast_victory"]
 ## Effects that outlive the moment (a sweep circle) or end the match: never culled off-screen.
 const UNCULLED_EVENTS := ["mast_victory", "sweep"]
+const FRICTION_RED := Color(1.0, 0.3, 0.25)   # friction failures (docs/friction.md)
 var _sim_speed := 1.0
 var _tick := 0
 var _jam_until := {}        # building id -> tick its jam ends (from jam events)
@@ -1315,6 +1316,19 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			vfx.steam_burst(p + Vector3(0, 0.5, 0), 12)
 		"train_done":
 			vfx.pulse(p, col, 0.8, 0.5)
+		"train_failed":
+			# friction (docs/friction.md): the unit never leaves the building
+			vfx.pulse(p, FRICTION_RED, 1.6, 0.7)
+			vfx.sparks(p + Vector3(0, 0.8, 0), FRICTION_RED, 10, 2.5)
+			vfx.steam_burst(p + Vector3(0, 0.6, 0), 8)
+		"build_failed":
+			# the site is gone without a death event: show it collapsing
+			vfx.pulse(p, FRICTION_RED, 2.6, 0.9)
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 16)
+			if marks:
+				marks.debris(p, 8, 1.8, col)
+		"wear":
+			vfx.sparks(p + Vector3(0, 1.0, 0), Color(1.0, 0.6, 0.2), 6, 1.8)
 		"deposit":
 			vfx.sparks(p + Vector3(0, 0.4, 0), Art.AMBER, 4, 1.5)
 		"gather":

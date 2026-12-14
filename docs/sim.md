@@ -394,6 +394,21 @@ Each event also writes a note to `observe().events`:
 
 The `state_hash covers ...` checks in the self-test mutate each field and confirm the hash moves.
 
+### Friction (#59)
+
+Seeded unreliability on v2, off unless the config has `"friction"`: late orders, production time variance, production
+failures and building wear. Everything is in `docs/friction.md` (semantics, events, notes, records) and spec-v2 §12.
+For the sim:
+- The code is the `friction` section at the end of `sim.gd`, with hooks in `_apply_due` (late orders land first, then
+  newly due commands are dry-checked and may be delayed), `_update_building` (the train-time draw on a queue head's first
+  progress tick, the failure roll when it finishes), `_check_build_v2` (the build-time draw), `_construct` (the site
+  failure roll), `step()` (wear every `interval_ticks`, after cleanup) and `_cleanup` (a failed site leaves without a
+  death event).
+- With friction off none of it runs or draws, and `state_hash` is unchanged. `selftest_friction.gd` (run by
+  `selftest_v2.gd`) proves that and checks each effect's rate.
+- `run_actions` / `replay_hash` re-enqueue a logged command straight into the queue at its tick when latency is on, so
+  it is checked and draws exactly as in the original step.
+
 ### Known limitations (v2)
 
 - Sensor information can still leak through side channels: a `build` on a hidden sensor tile is rejected (`bad_placement`), and ground paths route around its tile.

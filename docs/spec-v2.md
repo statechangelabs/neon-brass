@@ -227,3 +227,18 @@ Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts do
 - `godot --headless --path game -s res://ai/tests/run_all.gd`
 - `python3 -m unittest discover -s harness/tests -t harness/tests`
 - UI: `godot --path game -- --play --ui-selftest --ui-e2e`, plus a v2 render check.
+
+## 12. Friction (#59, docs/friction.md)
+
+Seeded unreliability, v2 only. Off by default; with it off, every hash, observation, prompt, record and dataset is as before.
+
+- Match config: `"friction": "off" | "low" | "medium" | "high"`, or `{"level": <preset>, <effect>: {<knob>: int}}` to override knobs one level deep (the level is then reported as `custom` if any knob differs). Presets: `game/data/v2/friction.json`. Missing or `"off"` = off. The runner rejects an unknown level and friction in a v1 match; CLI `--friction=<level>` (`off` removes the key).
+- Effects and knobs: `order_latency {chance_pct, min_ticks, max_ticks}`, `production_variance {pct}`, `production_failure {unit_pct, building_pct, refund_pct}`, `building_wear {interval_ticks, chance_pct, damage_pct, floor_pct}`. Semantics in docs/friction.md.
+- Determinism: every draw uses the sim's seeded `rng` inside `step()`; no other random source. Late orders are checked as at apply time before the draw (a command that would be rejected draws nothing), then checked again on arrival. `action_log()` entries of delayed orders carry `"late": <ticks>`, logged at the tick they came due; replaying the log reproduces the draws. Orders in transit, the drawn train time of each queue head and each site's build time are in `state_hash` (only when friction is on).
+- A failed construction site is removed without a `death` event and does not count in `buildings_lost`; `refund_pct` of the cost is refunded (rounded down) and `brass_spent` is reduced by the refund. A failed unit never spawns.
+- `observe()` gains `friction` (the resolved knobs with `level`) as its last key, only when friction is on. The owner gets a note per friction event in `observe().events`.
+- Events: `order_late {owner, tool, delay, arrive}` (at the owner's HQ), `train_failed {from, unit_type, owner, refund}`, `build_failed {to, from, unit_type, owner, refund}`, `wear {to, owner, unit_type, damage}`.
+- `stats()[p].friction`: `orders, late_orders, late_ticks, late_rejected, units_finished, units_failed, sites_finished, buildings_failed, refunded, wear_checks, wear_hits, wear_damage`, only when friction is on.
+- Records (only when friction is on): trace `match_start.friction` (resolved knobs) and `match_end.friction` (level); summary, manifest and replay header `friction` (level); Halo rows `metadata.friction`. An export never mixes levels unless `--friction any`.
+- Prompt: the v2 rules prompt gets a FRICTION section with the match's numbers, only when `observe().friction` is present; the native-tools prompt stays within its 2,500-token budget at every level.
+- Harness: batch `friction_levels` runs each pairing at each level; `stats.json` `by_friction` has win rates per level.

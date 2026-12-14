@@ -30,6 +30,9 @@ Taken from the lane docs; each names its own proof command.
 
 - Microscenarios (#58): four tactical drills, `--scenario=` in the CLI and the game, `harness/scenarios.py`
   ([scenarios.md](scenarios.md)). No LLM has been scored on them yet.
+- Friction (#59): seeded late orders, production variance, production failures and building wear on ruleset v2,
+  levels off/low/medium/high, `--friction=` in the CLI and the game, `friction_levels` in batches
+  ([friction.md](friction.md)). Measured with scripted bots only; no LLM has played under friction yet.
 
 ## Unfinished or known wrong
 

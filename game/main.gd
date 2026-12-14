@@ -16,6 +16,8 @@ extends Node
 ##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
+##   --friction=low|medium|high   with --ruleset=v2: seeded late orders, production variance and failures,
+##                             building wear (docs/friction.md); off (the default) is unchanged.
 ##   --ui-selftest[=<png>]    DEV: drive the UI with synthetic input, print pass/fail JSON
 ##   --playtest=<dir> [--playtest-speed=4]   DEV: play a full match through the UI, screenshots + JSON
 ##   --perf[=<secs>] [--perf-label=x] [--perf-exp=a,b]  DEV: frame-time profile, one JSON line

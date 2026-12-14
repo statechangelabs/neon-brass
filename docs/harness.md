@@ -132,6 +132,7 @@ Batch file (JSON):
 - Output in `traces/<batch_id>/` (gitignored): `<match_id>.jsonl`, `replays/`, `configs/`, `logs/` (stdout and stderr per match), `manifest.json` (per-match summary, exit code, wall time, verify result) and `stats.json`. Stats cover win rate per controller label, per faction and per pairing, average match length in ticks and game-minutes, average think latency and cost in ticks, and the replay verify tally.
 - Flags: `--parallel N`, `--verify`, `--dev`, `--max-ticks N`, `--dry-run`, `--no-import`, `--out DIR`, `--godot PATH`.
 - `--stats-only traces/<batch_id>` recomputes `stats.json` from the manifest.
+- Friction (v2, [friction.md](friction.md)): `"friction_levels": ["off", "low", "medium", "high"]` (or `--friction-levels off,high`) runs every job at each level. The match id gets the level after the pairing (`<pairing>__<level>__<f0[0]><f1[0]>__s<seed>`), `off` leaves the config without the key, and `stats.json` gains `by_friction` (per level: matches, draws, seat-0 win rate, average length, per-controller tally). `harness/batches/friction_v2.json` runs scripted hard vs normal at every level.
 - Before each batch it runs `godot --import` (skip with `--no-import`) and passes `NB_GIT_SHA` to the child processes.
 
 ### Long unattended runs (overnight data collection)
@@ -185,6 +186,7 @@ A match config's `"ruleset"` picks the rules (docs/spec-v2.md §1). A missing ke
   - v2 adds the `research` tool and warns on enum values outside the v2 tool schema;
   - an `end_reason` outside spec-v2 §9 is an error, and a v2 `match_end` without one is a warning.
 - `halo_export.py` gives v2 rows the v2 tools (`game/ai/tools_v2.json`, else the §8 mirror in `tool_schema.py`) and `metadata.ruleset` / `metadata.map`.
+- Rows from a friction match carry `metadata.friction` (the level). `halo_export.py` refuses traces that mix friction levels unless `--friction LEVEL` keeps one level (`off` = no friction) or `--friction any` keeps them all ([friction.md](friction.md)).
 - One export never mixes rulesets: `--ruleset v1|v2` keeps one, and finding two without it is an error.
 - Matches with an omniscient seat are never exported.
 - v1 rows are byte-identical to before.
