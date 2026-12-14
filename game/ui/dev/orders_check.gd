@@ -2,7 +2,8 @@ extends Node
 ## DEV (#51, docs/orders.md): player orders through the real UI, end to end. main.gd starts a spectate match whose P1 is
 ## a coached LLM seat (OpenAI-compatible backend) and P2 a scripted bot; this node answers P1 from an in-process mock
 ## server (ai/tests/mock_llm_server.gd), so no model is needed.
-##   godot --path game --resolution 1600x900 -- --spectate --ruleset=v2 --orders-check[=<dir>]
+##   godot --path game --resolution 1600x900 -- --spectate [--ruleset=v2] --orders-check[=<dir>]
+## Either ruleset: main.gd gives P1 a strategy that opens with Fast expand on v2 and Economy first on v1.
 ## Checks: the P1 card shows the strategy and the order controls; vision is locked to P1's fog (F2 refuses); a quick
 ## order wakes the seat out of its wait() and the next request carries the ORDERS block with strategy and order; the
 ## system message never changes and never holds ORDERS; the card shows the woken decision's PLAN; Enter focuses the order
@@ -102,8 +103,11 @@ func _run() -> void:
 		return
 	var sys0: String = str(_msgs(_requests()[0])[0].get("content", ""))
 	var user0: String = str(_msgs(_requests()[0])[1].get("content", ""))
-	checks["strategy_on_card"] = card._orders_box.get_child(0).text.contains("Expand early")
-	checks["strategy_in_first_prompt"] = user0.contains(Orders.HEADER) and user0.contains("- Strategy: Expand early") and not user0.contains("Latest order")
+	# The opening sentence of the strategy main.gd set for this ruleset (ai/orders.gd FIELDS).
+	var opening := "Expand early" if GameData.is_v2() else "Build workers and economy first"
+	notes["ruleset"] = "v2" if GameData.is_v2() else "v1"
+	checks["strategy_on_card"] = card._orders_box.get_child(0).text.contains(opening)
+	checks["strategy_in_first_prompt"] = user0.contains(Orders.HEADER) and user0.contains("- Strategy: " + opening) and not user0.contains("Latest order")
 	checks["system_has_no_orders"] = not sys0.contains("ORDERS")
 	checks["vision_locked_to_p1"] = g.vision == 0
 	await _key(KEY_F2)
@@ -137,7 +141,8 @@ func _run() -> void:
 		var m: Array = _msgs(_requests().back())
 		checks["system_unchanged"] = str(m[0].get("content", "")) == sys0
 		var u := str(m[1].get("content", ""))
-		checks["block_order"] = u.find("- Strategy: Expand early") < u.find("- Latest order (given at tick") and u.find("- Latest order") < u.find("\nTick ")
+		var at := u.find("- Strategy: " + opening)
+		checks["block_order"] = at >= 0 and at < u.find("- Latest order (given at tick") and u.find("- Latest order") < u.find("\nTick ")
 	checks["card_ack"] = await _wait_until(func(): return card._order_lbl.text.contains("Following the order"), 10.0)
 	await _shot("orders_2_ack.png")
 

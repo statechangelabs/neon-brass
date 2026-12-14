@@ -86,9 +86,12 @@ func _ready() -> void:
 		var c1: Dictionary = {"type": "scripted", "level": "hard"}
 		if opts.has("orders-check") or opts.has("voice-check"):
 			# ui/dev/orders_check.gd (voice_check.gd) points this seat at its mock server before the first decision.
+			# The strategy only uses options of the ruleset being run: Fast expand and the masts are v2 only, so v1
+			# opens with Economy first. orders_check.gd expects that opening (#79).
+			var fields: Dictionary = {"opening": "boom", "masts": "contest"} if str(opts.get("ruleset", "v1")) == "v2" else {"opening": "eco"}
 			c0 = {"type": "llm", "backend": "openai_compat", "model": "mock", "base_url": "http://127.0.0.1:9/v1",
 				"max_think_ms": 8000, "mode": "coached",
-				"strategy": {"fields": {"opening": "boom", "masts": "contest"}, "notes": "Scout at 3:00."}}
+				"strategy": {"fields": fields, "notes": "Scout at 3:00."}}
 			c1 = {"type": "scripted", "level": "normal"}
 		_start_match(_ruleset_cfg(MatchSetup.quick_config(str(opts.get("f0", "hackers")), str(opts.get("f1", "suits")), c0, c1), opts), _args)
 	elif opts.has("play"):
