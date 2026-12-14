@@ -29,6 +29,12 @@ The card offers what is missing: **Get speech model (190 MB)** with progress, or
 start)**. Benchmark and strategy seats have no voice controls, and `VoiceCoach.start()` refuses them, so the
 microphone never opens for them.
 
+| Listening: the live transcript | Sent: the order and the model's acknowledgement |
+|---|---|
+| ![MIC ON, HEARD shows the live transcript](screens/voice_hearing.png) | ![HEARD shows the sent order; ORDER and the PLAN line acknowledge it](screens/voice_sent.png) |
+
+These frames come from `--voice-check --voice-wav=…`, with the real Whisper model transcribing a WAV file fed through the mic path.
+
 ## Which engine it uses
 
 Best first. `VoiceModels.choose()` decides, and the card and Settings show the result and what is missing.
