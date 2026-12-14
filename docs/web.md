@@ -10,6 +10,10 @@ preview URL in a comment.
 The repository is private, so the site links nowhere on GitHub: what a visitor needs to take
 part is on the site itself, in `/get-started`.
 
+Screenshots from 2026-12-13 are in [screens/landing/](screens/landing/): the top, the fight
+and the downloads on a desktop, the top, the thinking scene and the downloads on a phone, and
+`/get-started`.
+
 The browser build of the game (#8) used to be served at the site root. It came off the site in
 #66: a browser tab cannot reach local model servers or the localhost API, so the desktop game
 is the one to download. Its export and deploy code stay in the repo (see
