@@ -1,8 +1,8 @@
-// The landing page's fight clip, with byte ranges (#66). Pages answers a Range request for a
+// The landing page's clips, with byte ranges (#66, #82). Pages answers a Range request for a
 // static file with the whole file and status 200, and Safari on iPhone and iPad plays video
 // only from a server that answers ranges with 206. This reads the clip from the site's own
 // static files (env.ASSETS) and returns the requested bytes. web/site/_routes.json sends
-// /video/* here; the clips are 0.8 and 2 MB, so holding one in memory is fine.
+// /video/* here; each clip is 0.2 to 1 MB, so holding one in memory is fine.
 
 const HEADERS = {
 	"Content-Type": "video/mp4",

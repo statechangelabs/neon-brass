@@ -5,14 +5,16 @@ at night, the two sides, mining, building, the army, the fight, a model thinking
 part" section and the Download buttons, plus a `/get-started` page built from
 [get-started.md](get-started.md). It is served by Cloudflare Pages. A push to `main` updates
 production, and every pull request that touches `web/` or the get-started doc gets its own
-preview URL in a comment.
+preview URL in a comment. Since #82 the page opens on a fight and every scene of the match
+plays its own short loop recorded in the game ([Clips and posters](#clips-and-posters)).
 
 The repository is private, so the site links nowhere on GitHub: what a visitor needs to take
 part is on the site itself, in `/get-started`.
 
-Screenshots from 2026-12-13 are in [screens/landing/](screens/landing/): the top, the fight
-and the downloads on a desktop, the top, the thinking scene and the downloads on a phone, and
-`/get-started`.
+Screenshots from 2026-12-14 (#82) are in [screens/landing/](screens/landing/): the top, the
+fight and the downloads on a desktop, the top, the thinking scene and the downloads on a
+phone, `/get-started` (2026-12-13), and two short screen recordings of scrolling the page
+(`scroll_desktop.mp4`, `scroll_phone.mp4`).
 
 The browser build of the game (#8) used to be served at the site root. It came off the site in
 #66: a browser tab cannot reach local model servers or the localhost API, so the desktop game
@@ -43,45 +45,98 @@ scripts/web_deploy.sh --branch=main      # production
 | `web/site/` | the landing page, as served: `index.html`, `style.css`, `main.js`, `img/`, `video/`, `fonts/`, `_headers`, `_routes.json`, `404.html` |
 | `scripts/web_pages.py` | writes `get-started.html` (served at `/get-started`) from `docs/get-started.md` while staging; links to other docs become their file names, and it stops on Markdown it does not handle |
 | `web/functions/download/[[path]].js` | the desktop downloads (#67): `/download/mac`, `/download/windows`, `/download/linux` and `/download/latest.json`, served from R2 ([downloads.md](downloads.md)) |
-| `web/functions/video/[name].js` | serves the fight clip with byte ranges: Pages answers a Range request for a static file with the whole file (200), and Safari on iPhone and iPad plays video only from a server that answers 206 |
+| `web/functions/video/[name].js` | serves the clips with byte ranges: Pages answers a Range request for a static file with the whole file (200), and Safari on iPhone and iPad plays video only from a server that answers 206 |
 | `web/site/_routes.json` | sends only `/download/*` and `/video/*` to functions; Pages serves the rest as static files |
 | `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`), for #67's installers and the browser build |
 | `web/online/` | not part of the site: the online match server, a Worker of its own that `online.yml` deploys ([online.md](online.md)); `web.yml` ignores changes there |
+| `scripts/web_clips.sh` | records the clips and their posters from the game (#82): not part of a deploy, run it by hand ([Clips and posters](#clips-and-posters)) |
 | `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, builds `/get-started`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |
 | `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `web/`, `docs/get-started.md` or the two scripts: stage, deploy, and post the preview URL on the pull request |
 
 The landing page needs no build: edit the files in `web/site/` and deploy. To change
-`/get-started`, edit `docs/get-started.md`. The script `main.js`
-switches the screenshot behind the text as each step crosses the middle of the screen, counts
-the HUD clock and resources to the values of that frame, plays the fight clip while its step
-is on screen, types the two thinking panels once, and highlights the visitor's platform among
-the Download buttons (iPhones, iPads and Android phones get a note instead). It reads
-`/download/latest.json` to put the version and size under each button, or, while no release
-is published, a line saying so. With
-`prefers-reduced-motion` the pictures switch without fading, the clip waits for its Play
-button, and the text appears whole. Without JavaScript the first picture stays up and
-everything else still reads.
+`/get-started`, edit `docs/get-started.md`. The script `main.js` plays the clips (below),
+switches the scene behind the text as each step crosses the middle of the screen, counts the
+HUD clock and resources to the values of that scene's first frame, types the two thinking
+panels once, and highlights the visitor's platform among the Download buttons (iPhones, iPads
+and Android phones get a note instead). It reads `/download/latest.json` to put the version
+and size under each button, or, while no release is published, a line saying so. With
+`prefers-reduced-motion` the scenes switch without fading, the HUD does not count and the text
+appears whole. Without JavaScript every scene shows its poster and everything else still reads.
 
-### Pictures and the clip
+### Clips and posters
 
-Every picture is a frame of the game, captured with `scripts/make_video.sh --hud=none` (no
-HUD) or `--hud=cinematic` (the thinking panels) from two replays on 2026-12-13:
+Every scene is a poster picture with a looping clip on top (#82): the hero, the city, the
+Hackers' and the Suits' bases (the split "two sides" scene plays both), mining, building, the
+army, the fight and the thinking scene. Nothing on the page is stock or generated footage.
 
-- a scripted match, normal Hackers vs hard Suits, seed 7 on `district_one`, played headless
-  by `make_video.sh` (the city, both bases, mining, building, the army and the fight);
+How the page plays them (`main.js`):
+
+- The hero's clip starts as soon as the script runs and pauses when the hero is scrolled off
+  screen. Measured on the #82 preview with Chrome throttled to 10 Mbit/s and 40 ms, with the
+  cache off, its first frame plays about 0.7 s after navigation.
+- A scene's clip starts downloading when its step comes within half a screen, and only after
+  the hero's clip has started, so the two do not share the first second's bandwidth. Only the
+  scene on screen plays; the others pause where they are, and every clip pauses when the match
+  is off screen.
+- A clip stays transparent until it really plays, so its poster shows while it loads, and
+  stays up when the browser refuses autoplay (an iPhone in Low Power Mode, for example).
+- Phones (up to 760 px wide) get 720x720 square cuts made around the action, for the squarish
+  picture the phone layout shows; larger screens get 1280x720.
+- With `prefers-reduced-motion`, or Save-Data (`navigator.connection.saveData`), no clip loads
+  or plays: the posters stay. The fight keeps a Play button for those visitors, which also
+  appears if autoplay is refused.
+- Clips are muted and `playsinline`, and go through `web/functions/video/[name].js` for the
+  206 answers Safari on iPhone needs.
+
+How they are made: `scripts/web_clips.sh` renders each one with `scripts/make_video.sh` (Godot
+Movie Maker at 1600x900, fixed camera, no HUD except in the thinking scene, no audio). It cuts
+the first 4 s while the camera settles, cross-fades the last second into the first so the loop
+has no seam, and turns the loop so it starts at the scene's tick. That first frame becomes the
+posters (WebP at 1600 and 960 px, and 720x720). Then it encodes H.264 with the moov atom first.
+The table at the top of the script holds each clip's tick, camera, speed and phone cut. The
+replays:
+
+- a scripted match, normal Hackers vs hard Suits, seed 7 on `district_one`, ruleset v1, which
+  the script plays headless itself (every scene but the thinking one);
 - a recorded match between Claude Sonnet 5.5 (Hackers) and DeepSeek V4 Pro (Suits), seed 6,
   from the `openrouter_vs_deepseek` batch of 2026-12-08 (the thinking scene and the panel
-  text, quoted as the models wrote it).
+  text, quoted as the models wrote it). It is not in the repository:
+  `sonnet55_or_vs_dsv4pro__hs__s6.replay.json`, with its `.thinking.jsonl` sidecar unzipped
+  next to it, was in the archived traces of that batch.
 
-The HUD numbers in each step are that frame's brass and population from the match trace.
-Frames are WebP at 1600 and 960 px wide (35-125 KB each). The fight clip is 6 s of H.264 with
-no audio: 1280x720 (2.0 MB) and 768x432 (0.8 MB) for phones or Save-Data; it loads only when
-its step is close. Fonts are the game's own: Audiowide is its TTF file unchanged (the name is
-reserved under its licence, so a converted or subset copy could not be called Audiowide), and
-Chakra Petch and JetBrains Mono are subset to Latin as WOFF2. Their licences sit next to them.
-A visit that scrolls to the end loads about 1 MB of page, fonts and pictures, plus the clip; a
-small low-density screen gets the 960 px pictures, about half that.
-[ASSETS.md](../ASSETS.md) lists the files.
+To re-record them all, or some:
+
+```sh
+godot --headless --path game --import       # once in a fresh checkout
+scripts/web_clips.sh --think-replay=<path>/sonnet55_or_vs_dsv4pro__hs__s6.replay.json
+scripts/web_clips.sh --only=hero,fight --sheet    # a few, plus a contact sheet per loop to check the framing
+```
+
+It writes `web/site/video/<name>-{1280x720,720x720}.mp4` and
+`web/site/img/<name>-poster-{1600,960,720}.webp`, and keeps its work files in
+`recordings/landing/` (gitignored). A match replays bit for bit, so the same table gives the
+same pictures. When a tick changes, put that tick's clock, brass and population (from the
+trace the script writes to `traces/landing/s7.jsonl`) in the step's `data-` attributes in
+`index.html`.
+
+| Scene | Tick (clock) | Speed | Desktop | Phone |
+|---|---|---|---|---|
+| hero | 4340 (03:37) | 1.5x | 964 KB | 737 KB |
+| city | 220 (00:11) | 2x | 333 KB | 185 KB |
+| hackers | 4800 (04:00) | 2x | 473 KB | 306 KB |
+| suits | 2560 (02:08) | 2x | 491 KB | 335 KB |
+| mine | 560 (00:28) | 2x | 348 KB | 224 KB |
+| build | 960 (00:48) | 4x | 462 KB | 282 KB |
+| army | 2680 (02:14) | 1.5x | 366 KB | 229 KB |
+| fight | 5600 (04:40) | 1.5x | 776 KB | 595 KB |
+| think | 4490 (03:44, other match) | 1x | 584 KB | 220 KB |
+
+Each loop is 6 s at 30 fps. All nine come to 4.9 MB for desktops and 3.2 MB for phones; the
+posters add 0.9 MB at 1600 px, 0.3 MB at 960 px and 0.4 MB at 720x720. A visit
+fetches only the clips of the scenes it reaches. Fonts are the game's own: Audiowide is its
+TTF file unchanged (the name is reserved under its licence, so a converted or subset copy
+could not be called Audiowide), and Chakra Petch and JetBrains Mono are subset to Latin as
+WOFF2. Their licences sit next to them. [ASSETS.md](../ASSETS.md) lists the files.
 
 ## The browser build
 
@@ -135,9 +190,10 @@ and phones were never tested with it.
 ## Costs
 
 All within free tiers at current use: Pages allows 500 deployments a month and serves static
-files for free; the download function counts against the Workers free plan's 100,000 requests
-a day (per visit: one for `/download/latest.json` and two or three for the fight clip; two per
-download: the redirect and the file). One workflow run takes under a minute of GitHub Actions time, since only one small page
+files for free; the download and clip functions count against the Workers free plan's 100,000
+requests a day (per visit: one for `/download/latest.json`, and one to three for each clip the
+visit plays, so up to about 25 for a visit that scrolls through every scene; two per download:
+the redirect and the file). One workflow run takes under a minute of GitHub Actions time, since only one small page
 is built. R2 holds the browser builds already uploaded (about 62 MB per changed build) and the
 desktop downloads ([downloads.md](downloads.md)); 10 GB-month is free, then $0.015 per
 GB-month.

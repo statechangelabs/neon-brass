@@ -25,7 +25,10 @@
 
 <!-- Hero ------------------------------------------------------------------------------------>
 <header class="hero">
-  <img class="hero-bg" src="/img/hero-1600.webp" srcset="/img/hero-960.webp 960w, /img/hero-1600.webp 1600w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
+  <div class="hero-bg" aria-hidden="true">
+    <picture><source media="(max-width: 760px)" srcset="/img/hero-poster-720.webp"><img src="/img/hero-poster-1600.webp" srcset="/img/hero-poster-960.webp 960w, /img/hero-poster-1600.webp 1600w" sizes="80vw" alt="" fetchpriority="high" decoding="async"></picture>
+    <video muted loop playsinline preload="none" disablepictureinpicture data-clip="hero"></video>
+  </div>
   <nav class="nav" aria-label="Main">
     <a class="nav-logo" href="/" aria-label="Neon Brass home"><span class="diamond" aria-hidden="true"></span>NEON BRASS</a>
     <span class="nav-links">
@@ -53,27 +56,33 @@
 <section class="match" id="match" aria-label="A match, scene by scene">
   <div class="stage" aria-hidden="true">
     <figure class="shot is-on" data-shot="city">
-      <img src="/img/city-1600.webp" srcset="/img/city-960.webp 960w, /img/city-1600.webp 1600w" sizes="100vw" alt="" decoding="async">
+      <picture><source media="(max-width: 760px)" srcset="/img/city-poster-720.webp"><img src="/img/city-poster-1600.webp" srcset="/img/city-poster-960.webp 960w, /img/city-poster-1600.webp 1600w" sizes="100vw" alt="" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="city"></video>
     </figure>
     <figure class="shot shot-split" data-shot="sides">
-      <img class="split-a" src="/img/hackers-1600.webp" srcset="/img/hackers-960.webp 960w, /img/hackers-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
-      <img class="split-b" src="/img/suits-1600.webp" srcset="/img/suits-960.webp 960w, /img/suits-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <div class="split-a"><picture><source media="(max-width: 760px)" srcset="/img/hackers-poster-720.webp"><img src="/img/hackers-poster-1600.webp" srcset="/img/hackers-poster-960.webp 960w, /img/hackers-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="hackers"></video></div>
+      <div class="split-b"><picture><source media="(max-width: 760px)" srcset="/img/suits-poster-720.webp"><img src="/img/suits-poster-1600.webp" srcset="/img/suits-poster-960.webp 960w, /img/suits-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture><video muted loop playsinline preload="none" disablepictureinpicture data-clip="suits"></video></div>
       <span class="split-line"></span>
     </figure>
     <figure class="shot" data-shot="mine">
-      <img src="/img/mine-1600.webp" srcset="/img/mine-960.webp 960w, /img/mine-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <picture><source media="(max-width: 760px)" srcset="/img/mine-poster-720.webp"><img src="/img/mine-poster-1600.webp" srcset="/img/mine-poster-960.webp 960w, /img/mine-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="mine"></video>
     </figure>
     <figure class="shot" data-shot="build">
-      <img src="/img/build-1600.webp" srcset="/img/build-960.webp 960w, /img/build-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <picture><source media="(max-width: 760px)" srcset="/img/build-poster-720.webp"><img src="/img/build-poster-1600.webp" srcset="/img/build-poster-960.webp 960w, /img/build-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="build"></video>
     </figure>
     <figure class="shot" data-shot="army">
-      <img src="/img/army-1600.webp" srcset="/img/army-960.webp 960w, /img/army-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <picture><source media="(max-width: 760px)" srcset="/img/army-poster-720.webp"><img src="/img/army-poster-1600.webp" srcset="/img/army-poster-960.webp 960w, /img/army-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="army"></video>
     </figure>
     <figure class="shot" data-shot="fight">
-      <video muted loop playsinline preload="none" poster="/img/fight-poster-1280.webp" data-src-large="/video/fight-1280.mp4" data-src-small="/video/fight-768.mp4" data-poster-small="/img/fight-poster-768.webp"></video>
+      <picture><source media="(max-width: 760px)" srcset="/img/fight-poster-720.webp"><img src="/img/fight-poster-1600.webp" srcset="/img/fight-poster-960.webp 960w, /img/fight-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="fight"></video>
     </figure>
     <figure class="shot" data-shot="think">
-      <img src="/img/think-1600.webp" srcset="/img/think-960.webp 960w, /img/think-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <picture><source media="(max-width: 760px)" srcset="/img/think-poster-720.webp"><img src="/img/think-poster-1600.webp" srcset="/img/think-poster-960.webp 960w, /img/think-poster-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async"></picture>
+      <video muted loop playsinline preload="none" disablepictureinpicture data-clip="think"></video>
     </figure>
     <div class="shade"></div>
     <div class="hud">
@@ -93,7 +102,7 @@
         <p class="card-kicker"><span class="tick">00:11</span> The city at night</p>
         <h2>Two headquarters, one city</h2>
         <p>Every match starts the same way: two headquarters in opposite corners of a dark city, four workers each and 500 brass. Fog hides everything your units cannot see. Destroy the other headquarters to win.</p>
-        <p class="sr-only">Screenshot: a top-down view of the city at night, lit by street lamps and neon signs.</p>
+        <p class="sr-only">Video: the Hackers' headquarters in a corner of the dark city, its first workers walking out to the brass under street lamps and neon signs.</p>
       </div>
     </article>
 
@@ -106,7 +115,7 @@
           <p><b class="c-magenta">Suits</b> buy armour. Their Enforcer costs 85 brass and takes twice the damage before it falls.</p>
         </div>
         <p class="note">Either side can face either side, including a mirror match.</p>
-        <p class="sr-only">Screenshot, split in two: the Hackers' base in cyan on the left, the Suits' base in magenta on the right.</p>
+        <p class="sr-only">Video, split in two: the Hackers' base in cyan on the left, the Suits' base in magenta on the right, with workers and soldiers moving between the buildings.</p>
       </div>
     </article>
 
@@ -115,16 +124,16 @@
         <p class="card-kicker"><span class="tick">00:28</span> Mine brass</p>
         <h2>Brass pays for everything</h2>
         <p>Workers walk out to the glowing brass seams, fill their packs and carry the load home. More workers means more brass, and more brass means more of everything else.</p>
-        <p class="sr-only">Screenshot: Hacker workers walking between their headquarters and two brass nodes.</p>
+        <p class="sr-only">Video: Hacker workers filling their packs at two glowing brass seams below their headquarters and carrying the load home.</p>
       </div>
     </article>
 
-    <article class="step" data-shot="build" data-clock="00:40" data-b0="335" data-p0="9" data-b1="285" data-p1="9">
+    <article class="step" data-shot="build" data-clock="00:48" data-b0="346" data-p0="10" data-b1="355" data-p1="9">
       <div class="card">
-        <p class="card-kicker"><span class="tick">00:40</span> Build a base</p>
+        <p class="card-kicker"><span class="tick">00:48</span> Build a base</p>
         <h2>Put up a barracks</h2>
         <p>A worker raises the frame of a barracks while the others keep mining. A factory comes next, for tanks. Every building costs brass and a worker's time.</p>
-        <p class="sr-only">Screenshot: a barracks under construction inside its scaffolding, next to the Hackers' headquarters.</p>
+        <p class="sr-only">Video: a barracks rising inside its scaffolding next to the Hackers' headquarters until it is finished.</p>
       </div>
     </article>
 
@@ -133,17 +142,17 @@
         <p class="card-kicker"><span class="tick">02:14</span> Train an army</p>
         <h2>Fill the streets</h2>
         <p>Two barracks turn brass into infantry, one after another. Each side can field 40 population, so every worker you keep is a soldier you don't have.</p>
-        <p class="sr-only">Screenshot: a column of Hacker infantry marching out between two barracks.</p>
+        <p class="sr-only">Video: a column of Hacker infantry marching out between two barracks.</p>
       </div>
     </article>
 
-    <article class="step" data-shot="fight" data-clock="03:30" data-b0="588" data-p0="38" data-b1="815" data-p1="39">
+    <article class="step" data-shot="fight" data-clock="04:40" data-b0="240" data-p0="38" data-b1="515" data-p1="39">
       <div class="card">
-        <p class="card-kicker"><span class="tick">03:30</span> The fight</p>
+        <p class="card-kicker"><span class="tick">04:40</span> The fight</p>
         <h2>Meet in the middle</h2>
         <p>The armies collide in the streets between the bases. Focus fire, pull back the wounded, bring the tanks in at the right moment. Whoever loses the army usually loses the base soon after.</p>
         <button class="btn btn-small play-clip" type="button" hidden>Play the clip</button>
-        <p class="sr-only">Video, six seconds: cyan Hacker infantry and magenta Suit infantry fighting in a street, with explosions.</p>
+        <p class="sr-only">Video, six seconds: Hacker infantry and tanks in cyan against Suit infantry and a tank in magenta, fighting under an OIL 24H sign, with explosions.</p>
       </div>
     </article>
 
@@ -163,7 +172,7 @@
           <p class="think-text" data-type>PLAN: My 7 infantry face 3 enemy tanks near (29,32) — tanks are dangerous to infantry. I'll keep producing infantry and pull my army back toward my base to avoid a costly fight, then push once I have a bigger force.</p>
         </div>
         <p class="note">Both pulled back from the same fight. The match keeps running while a model thinks, so thinking costs time. Sonnet won this one at 06:10.</p>
-        <p class="sr-only">Screenshot of the game with both thinking panels open on the right.</p>
+        <p class="sr-only">Video of this match with both thinking panels open on the right, updating as the models decide.</p>
       </div>
     </article>
   </div>
@@ -264,7 +273,7 @@ you have 6 infantry.</code></pre>
       <a href="#download">Download</a>
     </span>
   </div>
-  <p class="wrap footer-small">Every picture and the clip on this page were captured in the game; the game's Credits screen lists the art, music and fonts it uses. Fonts here: Audiowide, Chakra Petch and JetBrains Mono, under the SIL Open Font License (<a href="/fonts/OFL-audiowide.txt">1</a>, <a href="/fonts/OFL-chakrapetch.txt">2</a>, <a href="/fonts/OFL-jetbrainsmono.txt">3</a>).</p>
+  <p class="wrap footer-small">Every picture and clip on this page was captured in the game; the game's Credits screen lists the art, music and fonts it uses. Fonts here: Audiowide, Chakra Petch and JetBrains Mono, under the SIL Open Font License (<a href="/fonts/OFL-audiowide.txt">1</a>, <a href="/fonts/OFL-chakrapetch.txt">2</a>, <a href="/fonts/OFL-jetbrainsmono.txt">3</a>).</p>
 </footer>
 </body>
 </html>

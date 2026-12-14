@@ -80,10 +80,16 @@ p { margin: 0 0 1em; }
 .hero { position: relative; min-height: var(--stage-h); display: flex; flex-direction: column; isolation: isolate; overflow: hidden; }
 .hero-bg {
 	position: absolute; top: 0; right: 0; bottom: 0; width: 80%; height: 100%; z-index: -2;
-	object-fit: cover; object-position: 36% 42%;
 	-webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%);
 	mask-image: linear-gradient(90deg, transparent 0%, #000 34%);
 }
+/* Each scene is a poster picture with its clip on top. The clip stays transparent until it
+   plays (main.js adds .is-live), so the poster shows while it loads, if autoplay is refused,
+   and under reduced motion or Save-Data, where no clip loads at all. */
+.hero-bg picture, .hero-bg video, .shot picture, .shot video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hero-bg img, .hero-bg video, .shot img, .shot video { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); }
+.hero-bg video, .shot video { opacity: 0; transition: opacity 0.5s ease; }
+.hero-bg video.is-live, .shot video.is-live { opacity: 1; }
 .hero::before {
 	content: ""; position: absolute; inset: 0; z-index: -1;
 	background:
@@ -113,7 +119,6 @@ p { margin: 0 0 1em; }
 .stage { position: sticky; top: 0; height: var(--stage-h); overflow: hidden; background: var(--night); }
 .shot { position: absolute; inset: 0; margin: 0; opacity: 0; transition: opacity 0.7s ease; }
 .shot.is-on { opacity: 1; }
-.shot img, .shot video { width: 100%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); }
 .shot-split .split-a, .shot-split .split-b { position: absolute; inset: 0; }
 .shot-split .split-a { clip-path: polygon(0 0, 58% 0, 46% 100%, 0 100%); }
 .shot-split .split-b { clip-path: polygon(58% 0, 100% 0, 100% 100%, 46% 100%); }
@@ -292,7 +297,7 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 	.nav-links a:not(.nav-dl) { display: none; }
 	.hero { min-height: 0; }
 	.hero .nav { position: absolute; top: 0; left: 0; right: 0; z-index: 2; padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); background: linear-gradient(180deg, rgba(4, 5, 10, 0.85), rgba(4, 5, 10, 0)); }
-	.hero-bg { position: relative; inset: auto; width: 100%; height: clamp(230px, 44svh, 420px); object-position: 42% 40%;
+	.hero-bg { position: relative; inset: auto; width: 100%; height: clamp(230px, 44svh, 420px);
 		-webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 38%); mask-image: linear-gradient(0deg, transparent 0%, #000 38%); }
 	.hero::before { content: none; }
 	.hero-copy { margin: -64px 0 0; padding: 0 16px 56px; }
@@ -302,8 +307,8 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 
 	/* The picture takes the top of the screen; cards scroll through the dark band below. */
 	.shot { bottom: 38%; }
-	.shot img, .shot video { object-position: var(--focus-m, var(--focus, 50% 50%)); }
-	.shot-split img { object-position: var(--focus-m, 50% 50%); }
+	/* Phones get square posters and clips, already cut around the action (scripts/web_clips.sh). */
+	.hero-bg img, .hero-bg video, .shot img, .shot video { object-position: 50% 50%; }
 	.shade { background: linear-gradient(0deg, var(--night) 0%, var(--night) 38%, rgba(6, 8, 15, 0.4) 48%, rgba(6, 8, 15, 0) 60%), linear-gradient(180deg, rgba(3, 4, 9, 0.6) 0%, rgba(3, 4, 9, 0) 16%); }
 	.hud { font-size: 13px; gap: 10px; padding-left: 16px; padding-right: 16px; }
 	.hud-logo, .hud-p b, .hud-p em { display: none; }
@@ -331,7 +336,7 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 /* Reduced motion: no glide, no loops, no typing (main.js also checks this). */
 @media (prefers-reduced-motion: reduce) {
 	html { scroll-behavior: auto; }
-	.shot, .hud, .rail li { transition: none; }
+	.shot, .hud, .rail li, .hero-bg video, .shot video { transition: none; }
 	.scroll-cue::after, .typed::after { animation: none; }
 }
 
@@ -339,12 +344,14 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 .plain-main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 16px; text-align: center; }
 .plain-main p { color: var(--dim); max-width: 32em; }
 
-/* Where each picture is aimed: desktop (--focus) and the narrower phone crop (--focus-m). */
-.shot[data-shot="city"] { --focus: 50% 45%; --focus-m: 52% 40%; }
-.shot[data-shot="mine"] { --focus: 45% 40%; --focus-m: 22% 40%; }
-.shot[data-shot="build"] { --focus: 50% 40%; --focus-m: 50% 30%; }
-.shot[data-shot="army"] { --focus: 50% 50%; --focus-m: 52% 50%; }
-.shot[data-shot="fight"] { --focus: 50% 45%; --focus-m: 48% 45%; }
-.shot[data-shot="think"] { --focus: 50% 50%; --focus-m: 30% 45%; }
-.shot-split .split-a { --focus: 30% 40%; --focus-m: 38% 40%; }
-.shot-split .split-b { --focus: 60% 50%; --focus-m: 52% 50%; }
+/* Where each scene is aimed when a desktop window is narrower than 16:9 (--focus, the x and y
+   of the frame kept in view). Phones use square cuts made around the action instead. */
+.hero-bg { --focus: 50% 50%; }
+.shot[data-shot="city"] { --focus: 40% 45%; }
+.shot[data-shot="mine"] { --focus: 62% 45%; }
+.shot[data-shot="build"] { --focus: 58% 40%; }
+.shot[data-shot="army"] { --focus: 60% 45%; }
+.shot[data-shot="fight"] { --focus: 64% 50%; }
+.shot[data-shot="think"] { --focus: 72% 50%; }
+.shot-split .split-a { --focus: 36% 45%; }
+.shot-split .split-b { --focus: 64% 50%; }
