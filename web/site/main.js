@@ -35,6 +35,31 @@
 		if (note) note.hidden = false;
 	}
 
+	// Version and size under each button, from the release the buttons point at (#67,
+	// docs/downloads.md). Until one is published the buttons lead to a "not published yet" page,
+	// so say that here too.
+	if (window.fetch && document.querySelector(".dl-meta")) {
+		fetch("/download/latest.json", { cache: "no-cache" }).then(function (r) {
+			if (r.status === 404) {
+				var status = document.querySelector(".dl-status");
+				if (status) {
+					status.textContent = "The first release is not out yet. These buttons work as soon as it is.";
+					status.hidden = false;
+				}
+				return null;
+			}
+			return r.ok ? r.json() : null;
+		}).then(function (m) {
+			if (!m || !m.files) return;
+			Object.keys(NAMES).forEach(function (p) {
+				var meta = document.querySelector('.dl[data-os="' + p + '"] .dl-meta');
+				var f = m.files[p];
+				if (!meta) return;
+				meta.textContent = f && f.size ? m.version + " · " + Math.max(1, Math.round(f.size / 1e6)) + " MB" : "Not published yet";
+			});
+		}).catch(function () {});
+	}
+
 	// --- The match: which scene is on screen --------------------------------------------------
 	var stage = document.querySelector(".stage");
 	var steps = Array.prototype.slice.call(document.querySelectorAll(".step"));

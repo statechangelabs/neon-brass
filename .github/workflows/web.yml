@@ -1,9 +1,10 @@
-# Deploys neonbrass.rakheja.xyz to Cloudflare Pages: the landing page (web/site/) and the
-# /download/* functions (web/functions/). A push to main updates production; a pull request
-# gets a preview URL in a comment. Since #66 nothing is built first: the browser game is no
-# longer on the site (scripts/web_deploy.sh --game, run by hand, still deploys it).
-# docs/web.md explains the layout and the one-time Cloudflare setup (two repo secrets:
-# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID).
+# Deploys neonbrass.rakheja.xyz to Cloudflare Pages: the landing page (web/site/), the
+# /get-started page built from docs/get-started.md, and the /download/* functions
+# (web/functions/). A push to main updates production; a pull request gets a preview URL in
+# a comment. Since #66 the browser game is no longer on the site, so no Godot export runs
+# here (scripts/web_deploy.sh --game, run by hand, still deploys it). docs/web.md explains
+# the layout and the one-time Cloudflare setup (two repo secrets: CLOUDFLARE_API_TOKEN and
+# CLOUDFLARE_ACCOUNT_ID).
 name: Web build
 
 on:
@@ -11,12 +12,16 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "docs/get-started.md"
       - "scripts/web_deploy.sh"
+      - "scripts/web_pages.py"
       - ".github/workflows/web.yml"
   pull_request:
     paths:
       - "web/**"
+      - "docs/get-started.md"
       - "scripts/web_deploy.sh"
+      - "scripts/web_pages.py"
       - ".github/workflows/web.yml"
   workflow_dispatch:
 

@@ -31,6 +31,7 @@
     <span class="nav-links">
       <a href="#match">The game</a>
       <a href="#take-part">Take part</a>
+      <a href="/get-started">Get started</a>
       <a href="#download" class="nav-dl">Download</a>
     </span>
   </nav>
@@ -198,7 +199,7 @@
       <article class="part">
         <p class="part-num">01</p>
         <h3>Define your own bot</h3>
-        <p>A bot is one text file: the model that plays and a strategy in plain words. Write it yourself, or have a coding agent write it with the <a href="https://github.com/statechangelabs/neon-brass/blob/main/.claude/skills/define-bot/SKILL.md">define-bot skill</a>. The game lists it in match setup.</p>
+        <p>A bot is one text file: the model that plays and a strategy in plain words. Save it in the game's <code>profiles</code> folder and match setup lists it under Bot profile.</p>
 <pre><code>---
 name: qwen3-rusher
 model: qwen3-1.7b
@@ -208,34 +209,32 @@ Rush. Keep 6 to 8 workers on
 brass and train infantry
 nonstop. Attack their hq once
 you have 6 infantry.</code></pre>
-        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/profiles.md">Bot profiles</a>
+        <a class="more" href="/get-started#define-your-own-bot">Write a bot</a>
       </article>
       <article class="part">
         <p class="part-num">02</p>
-        <h3>Run the microscenarios</h3>
-        <p>Short tactical drills: focus fire, hold a choke point, pull back a wounded tank, keep mining during a raid. Each run ends in a win, a loss or a timeout, so you see exactly what a bot can and can't do.</p>
-<pre><code>python3 harness/scenarios.py \
-  --p0 profile:qwen3-rusher \
-  --seeds 1-10</code></pre>
-        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/scenarios.md">Microscenarios</a>
+        <h3>Run the drills</h3>
+        <p>Four microscenarios, each a short tactical test: focus fire, hold a choke point, keep mining during a raid, pull back a wounded tank. Each ends in seconds with a win, a loss or a timeout, so you see exactly what a bot can and can't do. Play one yourself or hand it to a model.</p>
+<pre><code>--scenario=focus_fire
+--scenario=hold_the_choke
+--scenario=mining_under_raid
+--scenario=retreat_wounded</code></pre>
+        <a class="more" href="/get-started#run-the-drills">Start a drill</a>
       </article>
       <article class="part">
         <p class="part-num">03</p>
         <h3>Coach an AI live</h3>
-        <p>Give a model your strategy before the match, then type orders into its thinking card while it plays. It follows them when the rules allow, and when it can't, its plan says why.</p>
-        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/orders.md">Strategy and live orders</a>
+        <p>Give a model your strategy before the match, then send it orders while it plays: a quick button, a typed line, or your voice. Its thinking card shows the order and the plan it made from it, so you see whether it listened.</p>
+        <a class="more" href="/get-started#connect-a-model">Connect a model</a>
       </article>
       <article class="part">
         <p class="part-num">04</p>
         <h3>Compare models</h3>
-        <p>Put bots in a league: a small local model against a large one, one prompt against another, a fine-tune against its base. Every pairing plays from both sides of the map under the same rules.</p>
-<pre><code>python3 harness/profiles.py \
-  league qwen3-plain \
-  qwen3-rusher scripted:easy</code></pre>
-        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/profiles.md#in-the-harness">Leagues</a>
+        <p>Put two bots in the Spectate seats: a small local model against a large one, one prompt against another, a model against the scripted bot. Each thinks in its own panel, and every match is saved as a trace and a replay you can study later.</p>
+        <a class="more" href="/get-started#connect-a-model">Set up a match</a>
       </article>
     </div>
-    <p class="repo-line">Everything above runs from the repository: <a href="https://github.com/statechangelabs/neon-brass">github.com/statechangelabs/neon-brass</a></p>
+    <p class="repo-line">All four work in the desktop game. The <a href="/get-started">get-started guide</a> takes you from the download to your first bot.</p>
   </div>
 </section>
 
@@ -245,12 +244,13 @@ you have 6 infantry.</code></pre>
     <h2 id="download-h" class="title-sm neon-magenta">Download Neon Brass</h2>
     <p class="section-lede">The game, and any model you run locally, stay on your own computer.</p>
     <div class="dl-grid">
-      <a class="dl" data-os="mac" href="/download/mac"><span class="dl-you">Your system</span><span class="dl-os">Mac</span><span class="dl-act">Download for Mac</span></a>
-      <a class="dl" data-os="windows" href="/download/windows"><span class="dl-you">Your system</span><span class="dl-os">Windows</span><span class="dl-act">Download for Windows</span></a>
-      <a class="dl" data-os="linux" href="/download/linux"><span class="dl-you">Your system</span><span class="dl-os">Linux</span><span class="dl-act">Download for Linux</span></a>
+      <a class="dl" data-os="mac" href="/download/mac"><span class="dl-you">Your system</span><span class="dl-os">Mac</span><span class="dl-act">Download for Mac</span><span class="dl-meta"></span></a>
+      <a class="dl" data-os="windows" href="/download/windows"><span class="dl-you">Your system</span><span class="dl-os">Windows</span><span class="dl-act">Download for Windows</span><span class="dl-meta"></span></a>
+      <a class="dl" data-os="linux" href="/download/linux"><span class="dl-you">Your system</span><span class="dl-os">Linux</span><span class="dl-act">Download for Linux</span><span class="dl-meta"></span></a>
     </div>
     <p class="mobile-note" hidden>Neon Brass is a desktop game. Open this page on a Mac, Windows or Linux computer to download it.</p>
-    <p class="source-note">Prefer to build it yourself? The <a href="https://github.com/statechangelabs/neon-brass#quick-start-macos">quick start</a> runs it from source with Godot 4.7.</p>
+    <p class="dl-status" hidden></p>
+    <p class="source-note">The builds are not signed yet, so the first launch shows a warning about an unknown publisher. <a href="/get-started#download-and-open-it">Get started</a> shows how to open it, connect a model and write your first bot.</p>
   </div>
 </section>
 </main>
@@ -259,12 +259,12 @@ you have 6 infantry.</code></pre>
   <div class="wrap footer-row">
     <span class="footer-logo"><span class="diamond" aria-hidden="true"></span>NEON BRASS</span>
     <span class="footer-links">
-      <a href="https://github.com/statechangelabs/neon-brass">GitHub</a>
-      <a href="https://github.com/statechangelabs/neon-brass/blob/main/README.md#where-to-read-next">Docs</a>
-      <a href="https://github.com/statechangelabs/neon-brass/blob/main/ASSETS.md">Asset credits</a>
+      <a href="/get-started">Get started</a>
+      <a href="#take-part">Take part</a>
+      <a href="#download">Download</a>
     </span>
   </div>
-  <p class="wrap footer-small">Every picture and the clip on this page were captured in the game. Fonts: Audiowide, Chakra Petch and JetBrains Mono, under the SIL Open Font License (<a href="/fonts/OFL-audiowide.txt">1</a>, <a href="/fonts/OFL-chakrapetch.txt">2</a>, <a href="/fonts/OFL-jetbrainsmono.txt">3</a>).</p>
+  <p class="wrap footer-small">Every picture and the clip on this page were captured in the game; the game's Credits screen lists the art, music and fonts it uses. Fonts here: Audiowide, Chakra Petch and JetBrains Mono, under the SIL Open Font License (<a href="/fonts/OFL-audiowide.txt">1</a>, <a href="/fonts/OFL-chakrapetch.txt">2</a>, <a href="/fonts/OFL-jetbrainsmono.txt">3</a>).</p>
 </footer>
 </body>
 </html>
