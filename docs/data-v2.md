@@ -231,8 +231,9 @@ it is the only one of the two that meets the plan's aims. Any other cut is a ten
   tokens, the 14 tool schemas 1,680, the state ~1,700 and the answer ~120. About 70% of rows exceed v3's `max_length`
   6144, so training uses 8192: the smallest round cap above the longest row, and the context the game gives
   llama-server (`game/ai/model_downloader.gd`), so training rows fit the window the model plays in.
-- The "≤ 2,500 tokens" prompt budget (docs/depth.md P5) has always been counted as chars/4: v1's "1,040 tokens" is
-  4,141 chars. By that count v2 is 2,420. By Gemma's tokenizer v1 is 1,329 tokens and v2 is 3,122.
+- The prompt budget (docs/depth.md P5; "≤ 2,500 tokens" then, 3,000 since #71) has always been counted as chars/4:
+  v1's "1,040 tokens" is 4,141 chars. By that count v2 is 2,420. By Gemma's tokenizer v1 is 1,329 tokens and v2 is
+  3,122.
 
 ## Dependencies and gates
 

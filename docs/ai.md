@@ -169,13 +169,13 @@ Everything v2 is selected by `obs.ruleset == "v2"` (spec-v2 §1) or an explicit 
 
 ### Prompts (rules and state only)
 
-The v2 system prompt is generated from `game/data/v2` (units, buildings, damage table, research, abilities, masts, how a match ends, fog). It has no strategy tips, build orders or advice; `tests/test_prompt_v2.gd` checks a no-strategy word list. Sizes, measured as chars/4 with `godot --headless --path game -s res://ai/dev/prompt_size.gd -- --ruleset=v2`:
+The v2 system prompt is generated from `game/data/v2` (units, buildings, damage table, research, abilities, masts, how a match ends, fog). It has no strategy tips, build orders or advice; `tests/test_prompt_v2.gd` checks a no-strategy word list. Sizes, measured as chars/4 with `godot --headless --path game -s res://ai/dev/prompt_size.gd -- --ruleset=v2`. The budget (`docs/depth.md` P5) is 3,000 tokens by that count for every native-tools v2 prompt: plain, friction at every level, mechs, and mechs with friction. `tests/prompt_budget.gd` holds it; `tests/test_prompt_v2.gd` and `tests/test_mechs.gd` check it. Gemma's tokenizer counts more: plain v2 is about 3,100 Gemma tokens (`docs/data-v2.md`).
 
 | Prompt | Size |
 |---|---|
-| system, native tools (the training setup) | 2,281 tokens (budget 2,500) |
-| system, text tool protocol (tool list inlined) | 2,875 tokens |
-| user state text, mid-game fixture `v2_mid_game` | 711 tokens (budget about 1,500) |
+| system, native tools (the training setup) | 2,420 tokens (budget 3,000) |
+| system, text tool protocol (tool list inlined; not budgeted) | 3,042 tokens |
+| user state text, mid-game fixture `v2_mid_game` | 718 tokens (budget about 1,500) |
 
 ### Mechs (opt-in, `docs/mechs.md`)
 
@@ -188,7 +188,7 @@ Everything here is keyed on `obs.mechs`, which only a v2 match with `"mechs": tr
   - `dev/export_tools.gd` also writes `tools_v2_mechs.json`.
 - **Prompt:**
   - `system_prompt_rules(..., mechs)` adds one MECHS section after the rules (`AiGameRules.mechs_reference()`, generated from the data, facts only).
-  - The rules prompt goes from 2,420 to 2,496 tokens, within the 2,500 budget (`docs/mechs.md` §7).
+  - The rules prompt goes from 2,420 to 2,496 tokens (characters / 4), and to 2,568 with friction too, within the 3,000 budget (`docs/mechs.md` §7). Gemma's tokenizer counts more.
   - `state_text_v2` lists loadouts on own and enemy mech lines.
 - **Controller:**
   - `llm_controller.gd` passes the flag to the prompt, tools and validation.

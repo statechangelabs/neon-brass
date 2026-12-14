@@ -38,7 +38,7 @@ In short, the diagnosis holds. v1 has one good plan: mine at home, build an army
 - **P2. Reward planning at an LLM's pace, not reflexes.** Models decide every 1–5 s. Avoid mechanics won by actions per minute: dodging, frame-tight abilities, kiting. Favour decisions that pay off 30 s to 5 min later: what to build, where to expand, when to attack, what to research, and what the enemy is up to.
 - **P3. Hidden commitments plus scouting.** A big choice should take time and brass, and a scout should be able to see it. Reading the opponent should win games.
 - **P4. Non-transitive at the strategy level.** Rush beats greed, greed beats defence and tech, and defence beats rush. Unit counters sit on top of that.
-- **P5. Learnable by a 2B model.** The rules-only system prompt is about 1,040 tokens today; the v2 budget is 2,500 tokens. Observations stay under about 3k tokens. Prefer a few mechanics that interact deeply over many shallow ones.
+- **P5. Learnable by a 2B model.** The rules-only system prompt is about 1,040 tokens today; the v2 budget is 3,000 tokens (2,500 until #71) for every native-tools v2 prompt: plain, friction at every level, mechs, and mechs with friction. Tokens here are characters / 4; Gemma's tokenizer counts more (v2 is about 3,100 Gemma tokens, docs/data-v2.md). Observations stay under about 3k tokens. Prefer a few mechanics that interact deeply over many shallow ones.
 - **P6. One action space.** Reuse `build`, `train` and `use_ability`. The only new tool is `research` (the README already lists it).
 - **P7. Deterministic, integer-only sim,** as now.
 - **P8. Behind a flag.** Match config gets `"ruleset": "v2"`. v1 stays the default and frozen until the Halo submission is in (2026-12-13). Traces record the ruleset, and training sets never mix rulesets.
@@ -123,7 +123,7 @@ Expected effect: boom and turtle archetypes enter the equilibrium, while a rush 
 | **Counter-pick value** (`counter_pick`): knowing which strategy the opponent drew from the equilibrium mix and picking its best observed counter, minus 50 % | not measured | ≥ +10 points |
 | Median game length | 6.7 min | 10–15 min |
 | Suits share of wins at normal | 54.6 % | 45–55 % |
-| Rules prompt | ≈ 1,040 tokens | ≤ 2,500 |
+| Rules prompt (characters / 4; Gemma's tokenizer counts more, P5) | ≈ 1,040 tokens | ≤ 3,000 |
 
 The counter-pick value is the bot-independent version: it reads only the win matrix, so it says whether the game rewards knowing the opponent's plan even when no scripted bot reacts well. It collapses toward zero or below when an uncountered strategy holds equilibrium weight. The adaptive-bot test is the one that matters most. If a script that reads the opponent and switches plans cannot beat fixed scripts, the game still does not reward responding to information, and no model can learn to. The two "not measured" rows need that bot, plus an omniscient flag for the scripted bot. Phase A builds both, so v1 gets measured on them too.
 
@@ -262,7 +262,7 @@ Run health: 4,984 games, 0 failures; every trace validates; 40 sampled replays r
 | Median game length | 6.7 min | 10–15 min | **10.8 min** | 9.7 min |
 | Suits share of decisive cross-faction games | 54.6% | 45–55% | **50.0%** | 44.9% (54.5% when neither side is a doctrine preset) |
 | End reasons | 73% HQ | | HQ 86%, elimination 7%, masts 6%, time cap 1% | HQ 91%, elimination 3%, masts 6% |
-| Rules prompt | ≈ 1,040 tokens | ≤ 2,500 | 2,281 (docs/ai.md) | |
+| Rules prompt (characters / 4; Gemma's tokenizer counts more, P5) | ≈ 1,040 tokens | ≤ 3,000 | 2,281 then; 2,420 now (docs/ai.md) | |
 
 Held-out counter-pick: pick the equilibrium and each opponent's best counter on a random half of the games, then score those picks on the other half (random splits scored both ways: 80 for the presets, 20 for the league). It removes the upward bias of taking a maximum over noisy cells; the in-sample +44.6 for the presets is mostly that bias, the held-out +19.6 is the number to quote.
 

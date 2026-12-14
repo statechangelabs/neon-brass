@@ -1,7 +1,8 @@
 extends RefCounted
 ## Mechs prototype (docs/mechs.md, issue #60) on the AI side: the train tool's loadout, its validation, the MECHS
-## section of the v2 rules prompt (byte-identical prompts with the setting off, within the 2,500-token budget with
-## it on), the state text, the LLM controller plumbing and the scripted bot's mech_loadout knob.
+## section of the v2 rules prompt (byte-identical prompts with the setting off, within the 3,000-token budget with
+## it on, alone and with friction at every level), the state text, the LLM controller plumbing and the scripted bot's
+## mech_loadout knob.
 
 const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
@@ -10,8 +11,8 @@ const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 const SimScript = preload("res://sim/sim.gd")
 const Mechs = preload("res://sim/mechs.gd")
 const Fixtures = preload("res://ai/dev/fixtures.gd")
+const Budget = preload("res://ai/tests/prompt_budget.gd")   # the v2 rules-prompt budget, characters / 4
 
-const TOKEN_BUDGET := 2500        # docs/depth.md P5, measured as chars/4 (test_prompt_v2)
 const CTX := {"tick": 0, "last_cost": {"ms": 0, "ticks": 0}, "time_mode": "fixed"}
 
 
@@ -102,9 +103,7 @@ func _prompts(t) -> void:
 	t.check(not off.contains("MECHS") and on.contains("\n\n" + sec + "\n\nEACH TURN"), "MECHS section after the rules, before EACH TURN")
 	t.eq(on.replace("\n\n" + sec, ""), off, "removing the section gives the prompt without mechs")
 	# Within the budget: the rules prompt (plan or not) and the full v2 prompt, the ones the seats use.
-	for pr in [[on, "rules, plan"], [Prompt.system_prompt_rules(true, false, 12, false, "v2", false, {}, true), "rules, no plan"],
-			[Prompt.system_prompt("hackers", true, false, "v2", {}, true), "full v2 prompt"]]:
-		t.check(String(pr[0]).length() / 4 <= TOKEN_BUDGET, "mechs on: %s within %d tokens (%d)" % [pr[1], TOKEN_BUDGET, String(pr[0]).length() / 4])
+	_within_budget(t, {}, "mechs on")
 	# Facts from the data, no strategy words.
 	for want in ["MECHS: factory trains mech, a light frame (hp 200, speed 2.5, vision 7.5, pop 3, cost 90, train 16 s)",
 			"gatling: rifle 7 every 0.6 s, range 5 (+40)", "lance: charge 32 every 2.5 s, range 4.5 (+60)",
@@ -114,10 +113,10 @@ func _prompts(t) -> void:
 		t.check(not sec.to_lower().contains(bad), "MECHS section has no strategy text (%s)" % bad)
 	var txt := Prompt.system_prompt_rules(false, true, 12, true, "v2", false, {}, true)
 	t.check(txt.contains("MECHS") and txt.contains("loadout"), "text-tools prompt: MECHS section and the loadout argument")
-	# With friction (#59) too: MECHS after the rules, then FRICTION, then EACH TURN. The two together do not fit the budget
-	# (docs/mechs.md §7, an owner decision), so the size is printed here, not checked.
+	# With friction (#59) too: MECHS after the rules, then FRICTION, then EACH TURN, and the same prompts within the budget
+	# at every level (docs/mechs.md §7).
 	var levels: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/friction.json"))["levels"]
-	for lv in ["low", "high"]:
+	for lv in ["low", "medium", "high"]:
 		var fr := {"level": lv}
 		for eff in levels[lv]:
 			var sub := {}
@@ -128,7 +127,17 @@ func _prompts(t) -> void:
 		var fl := "\n".join(Prompt.friction_lines(fr))
 		t.check(both.contains("\n\n" + sec + "\n" + fl + "\n\nEACH TURN"), "%s friction + mechs: MECHS, then FRICTION, then EACH TURN" % lv)
 		t.eq(both.replace("\n\n" + sec, ""), Prompt.system_prompt_rules(true, false, 12, true, "v2", false, fr), "%s friction + mechs: removing MECHS gives the friction prompt" % lv)
-		print("  mechs + %s friction: rules prompt %d tokens (budget %d)" % [lv, both.length() / 4, TOKEN_BUDGET])
+		_within_budget(t, fr, "mechs + %s friction" % lv)
+
+
+## The three native-tools prompts an LLM seat uses with mechs on (rules prompt with and without the plan line, full v2
+## prompt), with the friction knobs `fr` ({} = off), each within the shared budget.
+func _within_budget(t, fr: Dictionary, what: String) -> void:
+	for pr in [[Prompt.system_prompt_rules(true, false, 12, true, "v2", false, fr, true), "rules, plan"],
+			[Prompt.system_prompt_rules(true, false, 12, false, "v2", false, fr, true), "rules, no plan"],
+			[Prompt.system_prompt("hackers", true, false, "v2", fr, true), "full v2 prompt"]]:
+		var tok := Budget.tokens(String(pr[0]))
+		t.check(tok <= Budget.TOKENS, "%s: %s within %d tokens (%d)" % [what, pr[1], Budget.TOKENS, tok])
 
 
 func _state(t) -> void:

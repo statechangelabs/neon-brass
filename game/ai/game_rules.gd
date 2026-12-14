@@ -540,9 +540,10 @@ static func _reference_v2() -> PackedStringArray:
 
 # ---------------------------------------------------------------------------
 # Mechs prototype (docs/mechs.md): the MECHS section of the v2 rules prompt, only with the mechs setting on. Generated
-# from data/v2/mechs.json; facts only. The whole prompt must stay within the 2,500-token budget (docs/depth.md P5),
-# which leaves about 320 characters, so the section is stats only: the loadout rule (slots, repeats) is in the train
-# tool's description, which the model sees in both tool modes. Units as in UNITS (tiles, tiles/s, s).
+# from data/v2/mechs.json; facts only. The whole prompt, with friction too, must stay within the 3,000-token budget
+# (characters / 4, docs/depth.md P5; tests/prompt_budget.gd). The section was written for the earlier 2,500, which
+# left about 320 characters, so it is stats only: the loadout rule (slots, repeats) is in the train tool's
+# description, which the model sees in both tool modes. Units as in UNITS (tiles, tiles/s, s).
 # ---------------------------------------------------------------------------
 
 ## "gatling: rifle 7 every 0.6 s, range 5 (+40)" / "plating: armoured, +1 armour, -20% speed (+45)": the part's
