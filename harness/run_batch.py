@@ -26,6 +26,10 @@ Ruleset v2 (docs/spec-v2.md §1): "base_config": {"ruleset": "v2", ...}. Without
 rules.default_map (not v1's district_one); "map": "pool" lets the sim pick rules.map_pool[seed % len]. A pairing may
 carry "config": {...}, match-config overrides for its games only (e.g. {"map": "canal_cross"}). The runner's summary
 (manifest) records ruleset, the resolved map and end_reason; stats.json adds rulesets, end_reasons and by_map.
+Friction (docs/friction.md, v2 only): "friction_levels": ["off", "low", "medium", "high"] plays every pairing at each
+level (match ids gain "__<level>", the job records "friction"); --friction-levels off,low,... sets it from the command
+line. stats.json then adds by_friction: per level, the matches, draws, seat and per-controller win rates and length.
+Batches without friction_levels and without friction in their summaries keep their exact stats.
 Seeds reserved for evaluation (harness/eval_split.json) are skipped unless "purpose" is "eval";
 an eval batch must use only those seeds.
 llama_servers are started before the matches with the game's flags (--jinja, same as
@@ -188,9 +192,30 @@ def base_config(batch: dict, overrides: dict | None = None) -> dict:
     return base
 
 
+FRICTION_ORDER = ["off", "low", "medium", "high", "custom"]
+
+
+def friction_label(level) -> str:
+    """A friction_levels entry's name: a level string, or a {"level": ...} dict (overridden knobs = "custom")."""
+    if isinstance(level, dict):
+        return "custom" if set(level) - {"level"} else str(level.get("level", "off"))
+    return str(level or "off")
+
+
+def with_friction(cfg: dict, level) -> dict:
+    """Match config at friction `level`: "off" removes the key (a config without friction has none)."""
+    out = json.loads(json.dumps(cfg))
+    if friction_label(level) == "off" and not isinstance(level, dict):
+        out.pop("friction", None)
+    else:
+        out["friction"] = level
+    return out
+
+
 def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
     """Batch spec -> list of job dicts, each holding a full §6 match config."""
     base = base_config(batch)
+    levels = batch.get("friction_levels")   # docs/friction.md: every pairing at each level
     pairings = batch.get("pairings") or [{"name": "scripted_vs_scripted", "p0": {"type": "scripted"}, "p1": {"type": "scripted"}}]
     factions = batch.get("factions") or ALL_FACTIONS
     seeds = split_seeds(batch, expand_seeds(batch.get("seeds", [1])))
@@ -203,9 +228,9 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
         p_seeds = split_seeds(batch, expand_seeds(pairing["seeds"])) if "seeds" in pairing else seeds
         p_factions = pairing.get("factions") or factions
         p_base = base_config(batch, pairing["config"]) if pairing.get("config") else base
-        for (f0, f1), seed, rep in itertools.product(p_factions, p_seeds, range(repeats)):
-            mid = f"{pname}__{f0[0]}{f1[0]}__s{seed}" + (f"_r{rep}" if repeats > 1 else "")
-            cfg = json.loads(json.dumps(p_base))
+        for fl, (f0, f1), seed, rep in itertools.product(levels or [None], p_factions, p_seeds, range(repeats)):
+            mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + f"{f0[0]}{f1[0]}__s{seed}" + (f"_r{rep}" if repeats > 1 else "")
+            cfg = json.loads(json.dumps(p_base)) if not levels else with_friction(p_base, fl)
             cfg.update({
                 "seed": seed,
                 "match_id": mid,
@@ -224,6 +249,8 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
                 "config_path": str(out_dir / "configs" / f"{mid}.json"),
                 "log_path": str(out_dir / "logs" / f"{mid}.log"),
             })
+            if levels:
+                jobs[-1]["friction"] = friction_label(fl)
     return jobs
 
 
@@ -387,6 +414,45 @@ def aggregate(results: list[dict]) -> dict:
                    "passed": sum(1 for r in results if r.get("verify", {}).get("ok"))},
     }
     out.update(_v2_aggregates(ok))
+    bf = _friction_aggregates(results)
+    if bf:
+        out["by_friction"] = bf
+    return out
+
+
+def match_friction(r: dict) -> str:
+    """Friction level of a batch result: the runner's summary, else the job's batch level; missing = off."""
+    return str((r.get("summary") or {}).get("friction") or r.get("friction") or "off")
+
+
+def _friction_aggregates(results: list[dict]) -> dict:
+    """Per friction level (docs/friction.md): matches, draws, p0 win rate, average length and per-controller win rates.
+    Empty (no by_friction key) unless some result ran with friction or came from a friction_levels batch."""
+    if not any("friction" in r or "friction" in (r.get("summary") or {}) for r in results):
+        return {}
+    ok = [r for r in results if r.get("status") == "ok"]
+    by = defaultdict(lambda: {"matches": 0, "draws": 0, "p0_wins": 0, "_ticks": [], "_ctl": defaultdict(lambda: [0, 0, 0, 0])})
+    for r in ok:
+        d = by[match_friction(r)]
+        w = int(r["summary"].get("winner", 2))
+        d["matches"] += 1
+        d["_ticks"].append(int(r["summary"].get("ticks", 0)))
+        d["draws"] += w not in (0, 1)
+        d["p0_wins"] += w == 0
+        for p in (0, 1):
+            c = d["_ctl"][r["labels"][p]]
+            c[0] += 1
+            c[1 if w == p else (3 if w not in (0, 1) else 2)] += 1
+    out = {}
+    for lv in sorted(by, key=lambda k: (FRICTION_ORDER.index(k) if k in FRICTION_ORDER else len(FRICTION_ORDER), k)):
+        d = by[lv]
+        t = d.pop("_ticks")
+        ctl = d.pop("_ctl")
+        d["p0_win_rate"] = round(d["p0_wins"] / d["matches"], 4) if d["matches"] else 0.0
+        d["avg_minutes"] = round(sum(t) / len(t) / 1200.0, 2) if t else 0
+        d["by_controller"] = {k: {"matches": m, "wins": wn, "losses": ls, "draws": dr, "win_rate": round(wn / m, 4) if m else 0.0}
+                              for k, (m, wn, ls, dr) in sorted(ctl.items())}
+        out[lv] = d
     return out
 
 
@@ -427,6 +493,10 @@ def format_stats(st: dict) -> str:
         lines.append("end reasons " + ", ".join(f"{k or '-'} {n}" for k, n in st["end_reasons"].items()))
     for k, d in (st.get("by_map") or {}).items():
         lines.append(f"map {k:16s} n={d['matches']} avg {d['avg_minutes']} game-min")
+    for lv, d in (st.get("by_friction") or {}).items():
+        rates = ", ".join(f"{k} {100 * c['win_rate']:.1f}%" for k, c in d["by_controller"].items())
+        lines.append(f"friction {lv:7s} n={d['matches']} draws={d['draws']} p0 {100 * d['p0_win_rate']:.1f}% "
+                     f"avg {d['avg_minutes']} game-min | win% {rates}")
     if st["verify"]["checked"]:
         lines.append(f"replay verify: {st['verify']['passed']}/{st['verify']['checked']} passed")
     return "\n".join(lines)
@@ -498,6 +568,8 @@ def main(argv=None) -> int:
     ap.add_argument("--resume", action="store_true", help="skip matches whose trace already has match_end")
     ap.add_argument("--hours", type=float, default=None, help="keep running rounds with fresh seeds for N hours")
     ap.add_argument("--until", default=None, metavar="HH:MM", help="keep running rounds until this local time")
+    ap.add_argument("--friction-levels", default=None, metavar="off,low,medium,high",
+                    help="play every pairing at each friction level (v2 only, docs/friction.md); sets friction_levels")
     a = ap.parse_args(argv)
 
     if a.stats_only:
@@ -514,6 +586,8 @@ def main(argv=None) -> int:
         batch["dev_fakes"] = True
     if a.max_ticks:
         batch.setdefault("base_config", {})["max_ticks"] = a.max_ticks
+    if a.friction_levels:
+        batch["friction_levels"] = [x.strip() for x in a.friction_levels.split(",") if x.strip()]
     batch_id = batch.get("batch_id") or Path(a.batch).stem
     batch["batch_id"] = batch_id
     out_dir = Path(a.out).resolve() / batch_id

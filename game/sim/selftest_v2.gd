@@ -41,6 +41,7 @@ func _init() -> void:
 	test_site_resume()
 	test_hash_coverage()
 	test_determinism()
+	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
 	print("SELFTEST_V2 %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])

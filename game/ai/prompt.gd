@@ -20,9 +20,11 @@ const NOTES_KEPT := 3
 ## System prompt. `native_tools` = the backend accepts an OpenAI `tools` list.
 ## v2 (docs/spec-v2.md): rules only, like every v2 prompt (the rules-only system prompt with a JSON-observation turn
 ## line); no strategy text.
-static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1") -> String:
+## `friction`: observe().friction (v2, docs/friction.md); {} (off) leaves the prompt unchanged.
+static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1",
+		friction: Dictionary = {}) -> String:
 	if ruleset == "v2":
-		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true)
+		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction)
 	var lines := PackedStringArray()
 	lines.append("You are the AI commander in NEON BRASS, a 1v1 real-time strategy game set in a steampunk city lit by neon. Hackers fight Corporate Suits.")
 	lines.append(FACTION_BLURB.get(faction, FACTION_BLURB.hackers))
@@ -210,10 +212,12 @@ static func system_prompt_lite(faction: String, native_tools: bool, text_protoco
 # order, no advisor. The user message says which side the model plays.
 # ---------------------------------------------------------------------------
 
+## `friction` (v2 only): observe().friction, docs/friction.md. {} or level off adds nothing, so the prompt is byte-identical
+## to a match without friction; otherwise a FRICTION section states the match's knobs (friction_lines).
 static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool = true,
-		ruleset: String = "v1", json_obs: bool = false) -> String:
+		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}) -> String:
 	if ruleset == "v2":
-		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs)
+		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction)
 	var lines := PackedStringArray()
 	lines.append("You command one side in NEON BRASS, a 1v1 real-time strategy game: the Hackers against the Corporate Suits. The state tells you which side you play.")
 	lines.append("")
@@ -269,7 +273,8 @@ static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, f
 # order, no advisor. Every number in the system prompt comes from game/data/v2 (AiGameRules._reference_v2).
 # ---------------------------------------------------------------------------
 
-static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool) -> String:
+static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool,
+		friction: Dictionary = {}) -> String:
 	var rd := _Rules.rules("v2")
 	var m: Dictionary = rd.get("mast", {})
 	var lines := PackedStringArray()
@@ -289,6 +294,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	lines.append("- " + THINK_TIME_RULE + " Meanwhile your units keep following their last orders.")
 	lines.append("")
 	lines.append_array(_Rules.rules_reference("v2"))
+	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
 	if json_obs:
@@ -310,6 +316,36 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 		lines.append("<tool_call>{\"name\": \"gather\", \"arguments\": {\"units\": [21, 22], \"node\": 55}}</tool_call>")
 		lines.append("Output nothing after the last </tool_call>.")
 	return "\n".join(lines)
+
+
+## The FRICTION section of the v2 rules prompt (issue #59, docs/friction.md), every number from the match's resolved
+## knobs (observe().friction). Empty when friction is off. Kept short: the native-tools prompt has a 2,500-token budget.
+static func friction_lines(fr: Dictionary) -> PackedStringArray:
+	var L := PackedStringArray()
+	if fr.is_empty() or String(fr.get("level", "off")) == "off":
+		return L
+	var la: Dictionary = fr.get("order_latency", {})
+	var pv: Dictionary = fr.get("production_variance", {})
+	var pf: Dictionary = fr.get("production_failure", {})
+	var bw: Dictionary = fr.get("building_wear", {})
+	L.append("")
+	L.append("FRICTION (%s)" % String(fr.get("level", "")))
+	if int(la.get("chance_pct", 0)) > 0 and int(la.get("max_ticks", 0)) > 0:
+		L.append("- %d%% of commands arrive %s-%s s late (checked on arrival)." % [int(la.chance_pct),
+			_Rules._secs(float(la.get("min_ticks", 0))), _Rules._secs(float(la.max_ticks))])
+	if int(pv.get("pct", 0)) > 0:
+		L.append("- Train and build times vary up to %d%%." % int(pv.pct))
+	var fu := int(pf.get("unit_pct", 0))
+	var fb := int(pf.get("building_pct", 0))
+	if fu > 0 or fb > 0:
+		var what := "%d%% of units and %d%% of buildings" % [fu, fb] if fu > 0 and fb > 0 else (
+			"%d%% of units" % fu if fu > 0 else "%d%% of buildings" % fb)
+		L.append("- %s fail on completion: lost, %d%% refunded." % [what, int(pf.get("refund_pct", 0))])
+	if int(bw.get("chance_pct", 0)) > 0 and int(bw.get("damage_pct", 0)) > 0:
+		L.append("- Every %s s each building may lose %d%% max hp (%d%% chance, floor %d%%)." % [
+			_Rules._secs(float(bw.get("interval_ticks", 100))), int(bw.damage_pct), int(bw.chance_pct), int(bw.get("floor_pct", 0))])
+	L.append("- Events report each one.")
+	return L
 
 
 static func _pt(x: Variant, y: Variant) -> String:

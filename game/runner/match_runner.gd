@@ -22,6 +22,10 @@ extends RefCounted
 # "omniscient": true gets sim.observe_full(p) instead of observe(p) (§10; never training data); its
 # decisions carry "omniscient": true and match_start lists the flags.
 #
+# Friction (docs/friction.md, #59): config "friction" (v2 only) goes to the Sim too. When it is on, match_start
+# carries "friction" (the resolved knobs with their level), and match_end, the summary and the replay carry the
+# level; with it off nothing is added, so records keep their exact shape.
+#
 # Player orders (docs/orders.md, #51): a controller with "mode": "coached" takes live orders through
 # submit_order(p, text) (the UI) or its config "orders": [{tick, text}] (headless). An order goes to the controller
 # (set_order) and wakes the seat: a seat in wait() decides on the next tick; a seat whose call is in flight
@@ -67,6 +71,7 @@ var finished: bool = false
 var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
+var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
 var _pending: Array = []         # [{apply_tick, seq, player, cmds:[{idx, cmd}], rec}]
 var _seq: int = 0
@@ -87,6 +92,9 @@ func setup(cfg: Dictionary) -> String:
 	ruleset = U.ruleset_of(config)
 	if not ruleset in U.RULESETS:
 		return "bad ruleset '%s' (v1 or v2)" % ruleset
+	var fr_err := U.friction_error(config)
+	if fr_err != "":
+		return fr_err
 	speed = float(config.get("speed", 1.0))
 	max_ticks = int(config.get("max_ticks", 72000))
 	fixed_latency_ticks = int(config.get("fixed_latency_ticks", 0))
@@ -126,6 +134,10 @@ func setup(cfg: Dictionary) -> String:
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
+	if sim.has_method("friction_level"):
+		friction = str(sim.friction_level())
+	if friction != "off":   # friction off: match records keep their exact shape
+		start_extra["friction"] = sim.friction_info()
 	if omni_flags.has(true):
 		start_extra["omniscient"] = omni_flags
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
@@ -571,10 +583,15 @@ func finish() -> Dictionary:
 	var end_extra := {"final_hash": h, "final_hash_hex": U.hex64(h), "players": per_player, "value_lost": _value_lost}
 	if reason != null:
 		end_extra["end_reason"] = reason
+	if friction != "off":
+		end_extra["friction"] = friction
 	trace.write_end(w, ticks, U.normalize(st) if st is Dictionary else {"raw": st}, wall,
 		[_snapshot(0), _snapshot(1)], end_extra)
 	trace.close()
-	replay.finish(config, h, ticks, w, {"map_name": map_name})
+	var rep_extra := {"map_name": map_name}
+	if friction != "off":
+		rep_extra["friction"] = friction
+	replay.finish(config, h, ticks, w, rep_extra)
 	summary = {
 		"winner": w, "ticks": ticks, "wall_ms": wall, "trace": trace_path, "replay": replay_path,
 		"match_id": match_id, "final_hash_hex": U.hex64(h), "returns": trace.returns,
@@ -583,6 +600,8 @@ func finish() -> Dictionary:
 	}
 	if reason != null:
 		summary["end_reason"] = reason
+	if friction != "off":
+		summary["friction"] = friction
 	match_finished.emit(summary)
 	return summary
 

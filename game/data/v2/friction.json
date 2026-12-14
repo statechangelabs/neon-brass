@@ -1,0 +1,35 @@
+{
+  "_doc": "Friction presets (issue #59, docs/friction.md). Match config \"friction\": \"off\" | \"low\" | \"medium\" | \"high\", or {\"level\": <preset>, <effect>: {<knob>: value}} to override knobs one level deep. Ruleset v2 only; off (the default) changes nothing. Every draw comes from the sim's seeded rng inside step(). Percent knobs are integer percents; ticks are sim ticks (20 per second).",
+  "_knobs": {
+    "order_latency": "chance_pct: share of commands that arrive late; min_ticks..max_ticks: the delay, uniform. A late command is checked again when it arrives.",
+    "production_variance": "pct: train and build times are scaled by a uniform factor in 100-pct .. 100+pct percent, drawn when the unit starts training or the site is placed.",
+    "production_failure": "unit_pct / building_pct: chance that a unit or a construction site fails as it completes. The unit or site is lost and refund_pct of its cost is refunded.",
+    "building_wear": "every interval_ticks, each finished building has chance_pct to lose damage_pct of its max hp. Wear never takes a building below floor_pct of its max hp."
+  },
+  "levels": {
+    "off": {
+      "order_latency": {"chance_pct": 0, "min_ticks": 0, "max_ticks": 0},
+      "production_variance": {"pct": 0},
+      "production_failure": {"unit_pct": 0, "building_pct": 0, "refund_pct": 50},
+      "building_wear": {"interval_ticks": 100, "chance_pct": 0, "damage_pct": 0, "floor_pct": 50}
+    },
+    "low": {
+      "order_latency": {"chance_pct": 15, "min_ticks": 10, "max_ticks": 30},
+      "production_variance": {"pct": 10},
+      "production_failure": {"unit_pct": 2, "building_pct": 2, "refund_pct": 50},
+      "building_wear": {"interval_ticks": 100, "chance_pct": 2, "damage_pct": 3, "floor_pct": 50}
+    },
+    "medium": {
+      "order_latency": {"chance_pct": 30, "min_ticks": 10, "max_ticks": 60},
+      "production_variance": {"pct": 20},
+      "production_failure": {"unit_pct": 5, "building_pct": 5, "refund_pct": 50},
+      "building_wear": {"interval_ticks": 100, "chance_pct": 4, "damage_pct": 4, "floor_pct": 50}
+    },
+    "high": {
+      "order_latency": {"chance_pct": 50, "min_ticks": 20, "max_ticks": 100},
+      "production_variance": {"pct": 35},
+      "production_failure": {"unit_pct": 10, "building_pct": 8, "refund_pct": 25},
+      "building_wear": {"interval_ticks": 100, "chance_pct": 6, "damage_pct": 6, "floor_pct": 40}
+    }
+  }
+}

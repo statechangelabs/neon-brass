@@ -1,0 +1,25 @@
+{
+ "batch_id": "friction_v2",
+ "_doc": "Free, local (issue #59, docs/friction.md): scripted hard vs normal on ruleset v2 at each friction level, both faction orders, to see how the bots hold up as randomness rises. stats.json by_friction has the win rates per level. Run: python3 harness/run_batch.py harness/batches/friction_v2.json --verify",
+ "base_config": {
+  "ruleset": "v2",
+  "max_ticks": 36000,
+  "time_mode": "fast"
+ },
+ "friction_levels": ["off", "low", "medium", "high"],
+ "seeds": {
+  "start": 5900,
+  "count": 5
+ },
+ "factions": [
+  ["hackers", "suits"],
+  ["suits", "hackers"]
+ ],
+ "pairings": [
+  {
+   "name": "hard_vs_normal",
+   "p0": {"type": "scripted", "level": "hard"},
+   "p1": {"type": "scripted", "level": "normal"}
+  }
+ ]
+}

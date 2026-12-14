@@ -14,6 +14,7 @@ extends RefCounted
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
+#   --friction=off|low|medium|high   (v2 only, docs/friction.md; off removes the key)
 
 const U := preload("res://runner/rutil.gd")
 
@@ -113,6 +114,13 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("ruleset")
 		else:
 			cfg["ruleset"] = rs
+	if opts.has("friction"):
+		# docs/friction.md: off removes the key, since a config without friction has none.
+		var fr := str(opts["friction"])
+		if fr == "off" or fr == "" or fr == "true":
+			cfg.erase("friction")
+		else:
+			cfg["friction"] = fr
 	if opts.has("dev"):
 		cfg["dev_fakes"] = true
 	if opts.has("allow-fake-llm"):

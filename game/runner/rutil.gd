@@ -16,6 +16,36 @@ static func ruleset_of(config: Dictionary) -> String:
 	return str(config.get("ruleset", "v1"))
 
 
+## Friction levels a match config may name (docs/friction.md, issue #59). A config without "friction" has none.
+const FRICTION_LEVELS := ["off", "low", "medium", "high"]
+
+
+## The configured friction level: config "friction" as a level name or {"level": ...}; "off" when missing.
+static func friction_of(config: Dictionary) -> String:
+	var f: Variant = config.get("friction", null)
+	if f == null:
+		return "off"
+	if f is Dictionary:
+		return str(f.get("level", "off"))
+	return str(f) if str(f) != "" else "off"
+
+
+## "" when config "friction" is valid, else why not: an unknown level, or friction asked of a v1 match.
+static func friction_error(config: Dictionary) -> String:
+	var f: Variant = config.get("friction", null)
+	if f == null:
+		return ""
+	if not (f is String or f is Dictionary):
+		return "bad friction: a level name or {\"level\": ..., <effect>: {...}}"
+	var lv := friction_of(config)
+	if not lv in FRICTION_LEVELS:
+		return "bad friction level '%s' (%s)" % [lv, ", ".join(FRICTION_LEVELS)]
+	var on: bool = lv != "off" or (f is Dictionary and f.size() > (1 if f.has("level") else 0))
+	if on and ruleset_of(config) != "v2":
+		return "friction needs ruleset v2 (docs/friction.md)"
+	return ""
+
+
 ## Name of the map the sim actually loaded (spec-v2 §1: a v2 config may leave the map to the sim, or say
 ## "pool"). Prefers a sim accessor, then the sim's `map_name` property, then observe(0).map.name.
 static func sim_map_name(sim: Variant) -> String:

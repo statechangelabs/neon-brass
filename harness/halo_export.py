@@ -23,6 +23,11 @@ in the summary ("orders_decisions_skipped", by mode). That is an LLM seat in str
 prompt_meta.orders_mode) or a scripted teacher whose recorded prompt was given a block (prompt_meta.prompt_opts.orders,
 mode "record_prompt"). Benchmark decisions, every scripted teacher by default, export exactly as before.
 --include-orders keeps them; their rows then carry metadata.orders_mode.
+
+Friction (docs/friction.md, #59): a match played with friction (match_start "friction", else the config's) has rows
+tagged metadata.friction = its level; rows without friction stay as they were. One export never mixes friction levels
+unknowingly: finding two is an error unless --friction LEVEL keeps one level's matches (off = no friction) or
+--friction any keeps them all, each row tagged.
 """
 from __future__ import annotations
 
@@ -75,6 +80,20 @@ def load_match(path: Path) -> dict | None:
 ORDERS_MODES = ("strategy", "coached")   # game/ai/orders.gd MODES other than the default, benchmark
 
 
+FRICTION_CHOICES = ("off", "low", "medium", "high", "custom", "any")
+
+
+def trace_friction(start: dict) -> str:
+    """Friction level of a traced match: match_start's "friction" (the runner's resolved knobs and level), else the
+    config's "friction" (a level or {"level": ...}); missing = "off"."""
+    f = start.get("friction")
+    if f is None:
+        f = (start.get("config") or {}).get("friction")
+    if isinstance(f, dict):
+        return str(f.get("level") or "off")
+    return str(f or "off")
+
+
 def orders_mode(d: dict) -> str:
     """The player-orders mode a decision was made under: "benchmark" (no ORDERS block), "strategy" or "coached"
     (prompt_meta.orders_mode: the LLM controller records it on every decision of a non-benchmark seat, and only
@@ -103,6 +122,7 @@ def returns_to_go(decisions: list[dict], gamma: float) -> list[float]:
 def build_records(match: dict, args, tools: list[dict], system_default: str) -> list[dict]:
     start, end = match["start"], match["end"]
     ruleset = trace_ruleset(start)
+    friction = trace_friction(start)
     winner = int(end.get("winner", 2))
     factions = start.get("factions", ["?", "?"])
     ctls = start.get("controllers", [{}, {}])
@@ -157,6 +177,8 @@ def build_records(match: dict, args, tools: list[dict], system_default: str) -> 
             })
             if ruleset != "v1":   # v1 rows stay as they were; training sets never mix rulesets
                 recs[-1]["metadata"].update(ruleset=ruleset, map=str(start.get("map_name") or start.get("map", "")))
+            if friction != "off":   # rows without friction stay as they were
+                recs[-1]["metadata"]["friction"] = friction
             om = orders_mode(d)
             if om != "benchmark":   # benchmark rows stay as they were; export() skips these unless --include-orders
                 recs[-1]["metadata"]["orders_mode"] = om
@@ -191,6 +213,8 @@ def export(paths, args) -> dict:
     if getattr(args, "plan_placement", "content") == "split" and args.format in ("kto", "grpo"):
         raise ValueError("--plan-placement split is for sft/neutral rows (kto/grpo take the last message as the completion)")
     want = getattr(args, "ruleset", None)
+    want_fr = getattr(args, "friction", None)
+    other_fr, seen_fr = 0, set()
     tools_by_rs = {}
     system_default = default_system_prompt(args.system_prompt)
     recs, n_matches, skipped, held_out = [], 0, 0, 0
@@ -212,6 +236,14 @@ def export(paths, args) -> dict:
         if len(seen_rs) > 1:
             raise SystemExit(f"halo_export: the traces mix rulesets {sorted(seen_rs)} ({f}); a training set never "
                              f"mixes them: pass --ruleset v1 or --ruleset v2")
+        fr = trace_friction(m["start"])
+        if want_fr and want_fr != "any" and fr != want_fr:
+            other_fr += 1
+            continue
+        seen_fr.add(fr)
+        if len(seen_fr) > 1 and not want_fr:
+            raise SystemExit(f"halo_export: the traces mix friction levels {sorted(seen_fr)} ({f}); pass --friction "
+                             f"LEVEL to keep one level, or --friction any to keep them all (rows carry metadata.friction)")
         if has_omniscient_seat(m["start"]):
             omni += 1       # spec-v2 §10: unfogged seats measure the value of information, never training data
             continue
@@ -246,6 +278,10 @@ def export(paths, args) -> dict:
         info["ruleset"] = next(iter(seen_rs))
     if other_rs:
         info["other_ruleset_matches"] = other_rs
+    if seen_fr - {"off"}:
+        info["friction"] = sorted(seen_fr)
+    if other_fr:
+        info["other_friction_matches"] = other_fr
     if omni:
         info["omniscient_matches"] = omni
     if orders_skipped:
@@ -294,6 +330,9 @@ def make_parser() -> argparse.ArgumentParser:
                                                   "else the spec mirror)")
     ap.add_argument("--ruleset", choices=("v1", "v2"), default=None,
                     help="export only this ruleset's matches (default: all, which must share one ruleset)")
+    ap.add_argument("--friction", choices=FRICTION_CHOICES, default=None,
+                    help="export only matches at this friction level (off = none), or any to allow mixing (default: all, "
+                         "which must share one level; docs/friction.md)")
     ap.add_argument("--include-orders", action="store_true",
                     help="also export decisions made with player orders in the prompt (strategy or coached LLM seats, "
                          "teachers given record_prompt.orders; skipped and counted by default; docs/orders.md)")

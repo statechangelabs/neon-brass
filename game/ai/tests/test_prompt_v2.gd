@@ -145,4 +145,53 @@ func run(t) -> bool:
 	# v1 table: no research tool, no depot; use_ability keeps a free-form ability name (the sim answers no_ability).
 	t.check(cr1.batch.rejected.size() == 2 and cr1.batch.commands.size() == 1 and cr1.batch.commands[0].tool == "use_ability",
 		"same reply on a v1 observation is validated by the v1 table: %s" % [cr1.batch])
+	_friction(t, rs, full, obs, ctx, Ctl)
 	return true
+
+
+## Friction (#59, docs/friction.md): the rules prompt states it only when the match has it (observe().friction), the
+## prompt without it is byte-identical, and the native-tools prompt stays within the token budget at every level.
+func _friction(t, rs: String, full: String, obs: Dictionary, ctx: Dictionary, Ctl) -> void:
+	var levels: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/friction.json"))["levels"]
+	t.eq(Prompt.system_prompt_rules(true, false, 12, true, "v2", false, {}), rs, "friction {}: rules prompt unchanged")
+	t.eq(Prompt.system_prompt_rules(true, false, 12, true, "v2", false, {"level": "off"}), rs, "friction off: rules prompt unchanged")
+	t.eq(Prompt.system_prompt("suits", true, false, "v2", {}), full, "friction {}: v2 full prompt unchanged")
+	t.check(not rs.contains("FRICTION"), "no FRICTION section without friction")
+	var med := {}
+	for lv in ["low", "medium", "high"]:
+		var fr := {"level": lv}
+		for eff in levels[lv]:
+			var sub := {}
+			for kn in levels[lv][eff]:
+				sub[kn] = int(levels[lv][eff][kn])
+			fr[eff] = sub
+		if lv == "medium":
+			med = fr
+		var fs := Prompt.system_prompt_rules(true, false, 12, true, "v2", false, fr)
+		var fl := "\n".join(Prompt.friction_lines(fr))
+		t.check(fs.contains("\nFRICTION (%s)\n" % lv) and fs.contains("- Events report each one.\n\nEACH TURN"), "%s: FRICTION section before EACH TURN" % lv)
+		t.eq(fs.replace("\n" + fl, ""), rs, "%s: removing the section gives the prompt without friction" % lv)
+		var la: Dictionary = fr["order_latency"]
+		var pf: Dictionary = fr["production_failure"]
+		var bw: Dictionary = fr["building_wear"]
+		for want in ["- %d%% of commands arrive " % la["chance_pct"], "vary up to %d%%." % fr["production_variance"]["pct"],
+				"- %d%% of units and %d%% of buildings fail on completion: lost, %d%% refunded." % [pf["unit_pct"], pf["building_pct"], pf["refund_pct"]],
+				"may lose %d%% max hp (%d%% chance, floor %d%%)." % [bw["damage_pct"], bw["chance_pct"], bw["floor_pct"]]]:
+			t.check(fs.contains(want), "%s friction prompt states: %s" % [lv, want])
+		var tok := fs.length() / 4
+		t.check(tok <= TOKEN_BUDGET, "%s friction: v2 system prompt within %d tokens (%d)" % [lv, TOKEN_BUDGET, tok])
+		t.check(Prompt.system_prompt("hackers", true, false, "v2", fr).contains("FRICTION (%s)" % lv), "%s: v2 full prompt has the section" % lv)
+	t.check(Prompt.system_prompt_rules(true, false, 12, true, "v2", false, med).contains("- 30% of commands arrive 0.5-3 s late (checked on arrival)."),
+		"latency in seconds from ticks")
+	var one := {"level": "custom", "order_latency": {"chance_pct": 0, "min_ticks": 0, "max_ticks": 0}, "production_variance": {"pct": 0},
+		"production_failure": {"unit_pct": 5, "building_pct": 0, "refund_pct": 50},
+		"building_wear": {"interval_ticks": 100, "chance_pct": 0, "damage_pct": 0, "floor_pct": 50}}
+	t.eq(Array(Prompt.friction_lines(one)), ["", "FRICTION (custom)", "- 5% of units fail on completion: lost, 50% refunded.", "- Events report each one."],
+		"only the effects that are on are stated")
+	# The seat reads friction from its observation: lite_messages (LLM seats and scripted teachers) and the JSON prompt.
+	var fobs: Dictionary = obs.duplicate(true)
+	fobs["friction"] = med
+	var lm: Dictionary = Ctl.lite_messages(fobs, ctx, "hackers", [], {"max_commands": 12})
+	t.eq(lm.system, Prompt.system_prompt_rules(true, false, 12, true, "v2", false, med), "lite_messages: obs.friction -> FRICTION section")
+	t.eq(Ctl.lite_messages(obs, ctx, "hackers", [], {"max_commands": 12}).system, rs, "lite_messages without obs.friction: unchanged")
+	t.eq(Ctl._friction_of({"friction": "bad"}), {}, "a malformed obs.friction is ignored")
