@@ -168,13 +168,15 @@ Screens: `docs/screens/remote_providers/` (#75) has the provider menu, a Gemini 
 key pasted under OpenAI, and a spectated match where the Gemini seat plays through a mock while the OpenRouter seat's
 key is rejected (`remote_seats_in_match.jpg`). `docs/screens/model_picker/` (#77) has each provider's model list
 (`model_list_<provider>.png`, from a mock of its list call; `model_list_anthropic_builtin.png` before a key),
-OpenRouter's list searched for "kimi", a custom model id, the seat after Anthropic's list loaded, and the line a
-failed list call leaves.
+OpenRouter's list searched for "kimi", a custom model id, the seat after Anthropic's list loaded, the line a
+failed list call leaves, and the same picker on the Play Online seat page (`online_seat_model_list.png`).
 
 In Match Setup, a Remote API slot takes either a pasted key or an env var name. A pasted key is put into a process-local env var (`NEON_BRASS_API_KEY_P<n>`), and only that name goes into the config, trace and replay. The slot says where its key comes from, and START is blocked while no key is found. Apps launched from Finder or the dock do not see shell exports, so the env var route needs the game started from a shell. Its provider menu sets the key variable and the model list, with the provider's default model picked; a model id the
 player types under "Custom model id…" is kept, and a pasted key that clearly belongs to another provider (an `sk-ant-`
-key under OpenAI, say) turns the key line amber. `ui/dev/remote_seat_check.gd` drives all of this through the real
-controls, with a mock of the four list-models endpoints. When a call fails (no key, 401, 402, 404,
+key under OpenAI, say) turns the key line amber. The Play Online seat pages (create, join, quick match;
+[online.md](online.md)) are this screen with one seat, so their Remote API seat has the same picker and list.
+`ui/dev/remote_seat_check.gd` drives all of this through the real controls, the online seat pages included, with a
+mock of the four list-models endpoints. When a call fails (no key, 401, 402, 404,
 429, refusal), the thinking panel shows the reason in red and the controller backs off with a `wait`: 200 ticks for config or auth errors, 60 for transient ones. The error is also kept in the trace as `raw.error`.
 
 **Local GGUF files (no download).** Any `*.gguf` file, or a symlink to one, in `user://models/local/` (on macOS `~/Library/Application Support/Godot/app_userdata/Neon Brass/models/local/`) shows up in the picker as "<file> · llama-server (local file)". START launches llama-server with it, so models already on disk elsewhere work without copying. Example: `ln -s /path/to/gemma-4-E2B_q4_0-it.gguf ".../Neon Brass/models/local/"`. Gemma 4 E2B (q4_0) checked this way: native tools via `--jinja`, 1.6–4.2 s per lite decision, 4 valid commands per call.

@@ -12,6 +12,8 @@ extends SceneTree
 ##   5. a pasted key reaches the config only as the env var NEON_BRASS_API_KEY_P<n>; a key that clearly belongs to
 ##      another provider turns the key line amber and says so
 ##   6. no key or no model blocks START, with the reason in the warning line; a remote bot profile hides the pickers
+##   7. the online seat pages (create, join, quick match) show the same picker for their one seat: a model is picked
+##      without typing, and the provider's own list loads there too
 ## The four provider key variables are cleared for this process first, so no real key's tail is ever shown or saved,
 ## and no request leaves this machine.
 ## Prints {"remote_seat_check": "pass"|"fail", ...}; --out=<dir> saves screenshots (a rendered run only):
@@ -342,8 +344,51 @@ func _run() -> void:
 		and not s.remote_pick_row.visible and not s.remote_model_row.visible and not s.model_find_row.visible \
 		and not s.model_info.visible and _ms.remote_provider(s) == "anthropic"
 	_ms.queue_free()
+	await _frames(1)
+
+	# 7. the online seat pages (Play Online: create, join, quick match; docs/online.md) are this screen with one seat:
+	#    the same picker, the same list from the provider, a model picked without typing
+	_serve_lists()   # section 4 left OpenAI's list failing
+	var online_ok := {}
+	for mode in ["create", "join", "quick"]:
+		_ms = MatchSetup.new()
+		_ms.online = mode
+		_ms.profile_dirs = [AiBotProfiles.DIR]
+		_ms.list_base_override = {"anthropic": _mock.url(), "openai": _mock.url() + "/v1",
+			"gemini": _mock.url() + "/v1beta/openai", "openrouter": _mock.url() + "/api/v1"}
+		var emitted: Array = []
+		_ms.start.connect(func(cfg: Dictionary): emitted.append(cfg))
+		root.add_child(_ms)
+		await _frames(2)
+		_ms.select_controller(0, "Remote API model")
+		await _frames(1)
+		var o: Dictionary = _ms._slots[0]
+		var ok: bool = not (_ms._slots[1].ctrl as Control).is_visible_in_tree() and (o.remote_pick as Control).is_visible_in_tree() \
+			and o.provider_row.visible and o.remote_pick_row.visible and o.model_info.visible and not o.remote_model_row.visible \
+			and o.remote_model.text == "claude-sonnet-5-5" and _selected_id(o) == "claude-sonnet-5-5"
+		ok = ok and _pick(o, "claude-haiku-5-5") and str(_ms.build_config().players[0].controller.model) == "claude-haiku-5-5"
+		if mode == "create":
+			_provider(o, "openai")
+			_type(o.key_value, FAKE)
+			var loaded: bool = await _until(func(): return str(_ms._slot_list(o).status) == "ok", 8000)
+			await _frames(1)
+			ok = ok and loaded and _items(o) == _expected("openai").map(func(e): return str(e.id)) \
+				and o.remote_model.text == "gpt-6.2-sol" and _pick(o, "gpt-6.2-astra") and not o.remote_model_row.visible
+			await _shot_list(o, "online_seat_model_list")
+			_ms._start()
+			await _frames(1)
+			var oc: Dictionary = emitted[0].players[0].controller if emitted.size() == 1 else {}
+			ok = ok and str(oc.get("provider", "")) == "openai" and str(oc.get("model", "")) == "gpt-6.2-astra" \
+				and str(oc.get("api_key_env", "")) == "NEON_BRASS_API_KEY_P1" and not JSON.stringify(oc).contains(FAKE)
+			notes["online_create_config"] = oc
+		online_ok[mode] = ok
+		_ms.queue_free()
+		await _frames(1)
+	checks["online_seat_pages_pick"] = online_ok.values().all(func(v): return v) and online_ok.size() == 3
+	notes["online_seat_pages_pick"] = online_ok
 	_mock.stop()
 	OS.unset_environment("NEON_BRASS_API_KEY_P2")
+	OS.unset_environment("NEON_BRASS_API_KEY_P1")
 	var ok := true
 	for k in checks:
 		ok = ok and bool(checks[k])
