@@ -1,0 +1,4 @@
+{
+  "server": "",
+  "about": "The online match server (docs/online.md). $NB_ONLINE_SERVER overrides it; the Online menu can change it for one session."
+}

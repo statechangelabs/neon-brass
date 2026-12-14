@@ -1,0 +1,11 @@
+{
+  "name": "neon-brass-online",
+  "private": true,
+  "type": "module",
+  "description": "Match server for Neon Brass online matches (docs/online.md)",
+  "scripts": {
+    "test": "node --test 'test/*.test.js'",
+    "dev": "npx --yes wrangler@4 dev",
+    "deploy": "npx --yes wrangler@4 deploy"
+  }
+}

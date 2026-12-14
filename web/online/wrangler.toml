@@ -1,0 +1,20 @@
+# The online match server (docs/online.md, #74): a Worker with two Durable Object classes, Room (one per match
+# code) and Lobby (the quick-match queue). Deployed by .github/workflows/online.yml, or by hand with
+# `npx wrangler@4 deploy` from this folder. Locally: `npx wrangler@4 dev` (scripts/online_server.sh).
+name = "neon-brass-online"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+# SQLite-backed Durable Objects are the kind the Workers free plan includes.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Lobby"]
