@@ -18,6 +18,8 @@ The system prompt never carries player text. There are three reasons:
 
 Because the block sits before the tick line, it is part of the prefix that repeats every turn, so llama-server's prompt cache and Anthropic caching still cover it.
 
+Bot profiles ([profiles.md](profiles.md)) are strategy-mode seats written as files: a profile's prompt is its strategy, sent in the same ORDERS block under the same 600-character cap.
+
 ## Modes
 
 The modes are set by the controller config key `mode`.

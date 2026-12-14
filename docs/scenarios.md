@@ -195,8 +195,9 @@ python3 harness/scenarios.py --p0 '{"type":"llm","backend":"llama_server","model
 python3 harness/scenarios.py --compare traces/scenarios/scenario-naive/results.json traces/scenarios/scripted-hard/results.json
 ```
 
-- `--p0`: the bot under test, as a CLI shorthand (`scripted[:level]`, `scenario:<policy>`, `llm:<backend>:<model>`)
-  or a JSON controller. `--p1` replaces the scenario's opponent.
+- `--p0`: the bot under test, as a CLI shorthand (`scripted[:level]`, `scenario:<policy>`, `llm:<backend>:<model>`,
+  `profile:<name>` for a bot profile, [profiles.md](profiles.md)) or a JSON controller. `--p1` replaces the
+  scenario's opponent. A profile's strategy prompt reaches the model as its ORDERS block, after the SCENARIO block.
 - Output in `traces/scenarios/<label>/` (or `--out`): a trace and a replay per run, a log per run, `results.json`
   (per scenario: every run, win/lose/timeout counts, mean score, mean ticks, win rate; plus the mean over scenarios)
   and a table on stdout. `--compare` puts several `results.json` side by side.
@@ -216,8 +217,8 @@ scenario inlined in `match_start.config` and its result in `match_end.scenario`.
 
 ### In the game
 
-`scripts/play.sh --spectate --scenario=<name>` watches the naive baseline play the drill; `--play --scenario=<name>`
-puts you in seat 0. The camera frames the whole map, a card shows the brief, goal and fail conditions (F1 shows it
+`scripts/play.sh --spectate --scenario=<name>` watches the naive baseline play the drill (`--p0=<shorthand>`, e.g.
+`--p0=profile:<name>`, seats another bot); `--play --scenario=<name>` puts you in seat 0. The camera frames the whole map, a card shows the brief, goal and fail conditions (F1 shows it
 again), the strip at the top left shows the clock and progress, zones are drawn as rings on the ground (red for
 zones to keep enemies out of) and protected units are marked. The end panel shows the result, the reason and the
 score.

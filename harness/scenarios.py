@@ -8,7 +8,7 @@
     python3 harness/scenarios.py --compare traces/scenarios/naive/results.json traces/scenarios/llm/results.json
 
 Seat 0 is the bot under test (--p0: a controller shorthand as in runner/cli.gd, e.g. scripted:hard, scenario:naive,
-scenario:idle, llm:ollama:qwen2.5:7b-instruct, or a JSON object). Seat 1 plays the scenario's own opponent script
+scenario:idle, llm:ollama:qwen2.5:7b-instruct, profile:<name> (a bot profile, docs/profiles.md), or a JSON object). Seat 1 plays the scenario's own opponent script
 unless --p1 is given. Each run is one `cli_main.gd -- --scenario=<name> --seed=<n>` process; its summary line carries
 "scenario": {result: win | lose | timeout, reason, score 0-100, ticks, progress, preserved}.
 
@@ -228,7 +228,8 @@ def main(argv: list[str] | None = None) -> int:
     label = label_of(a.p0)
     out = Path(a.out) if a.out else TRACES_DIR / "scenarios" / label
     (out / "replays").mkdir(parents=True, exist_ok=True)
-    is_llm = ctl is not None and str(ctl.get("type", "")) in LLM_TYPES or a.p0.startswith(("llm", "remote"))
+    # a bot profile always names a model, so it is a model seat too
+    is_llm = ctl is not None and str(ctl.get("type", "")) in LLM_TYPES or a.p0.startswith(("llm", "remote", "profile"))
     par = a.parallel or (1 if is_llm else max(1, (os.cpu_count() or 2) // 2))
     extra: list[str] = []
     if a.time_mode:

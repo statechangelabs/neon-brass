@@ -5,6 +5,9 @@ extends Control
 ## Player orders (docs/orders.md): an LLM slot picks a mode (benchmark / strategy / coached) and, unless benchmark,
 ## a strategy from a preset, the form fields and free notes. The preview shows the exact text the model gets each
 ## turn. Benchmark slots add nothing to the config.
+## Bot profiles (docs/profiles.md, #57): the "Bot profile" controller lists every profile file in res://ai/profiles and
+## user://profiles (read each time this screen opens; bad files are skipped and named in the warning line). A profile
+## brings its own model and strategy prompt, so its slot hides the model picker and the orders form.
 
 signal start(config: Dictionary)
 signal back
@@ -16,6 +19,7 @@ const CONTROLLERS := [
 	["Scripted · hard", {"type": "scripted", "level": "hard"}],
 	["Local LLM", {"type": "llm"}],
 	["Remote API model", {"type": "remote_api"}],
+	["Bot profile", {"type": "profile"}],
 ]
 
 var spectate_preset := false
@@ -32,6 +36,11 @@ var _maps: Array = []          # config "map" values of the _map items (v1: path
 var _ruleset: OptionButton     # 0 = v1 (default: the Halo training work depends on it), 1 = v2
 var _speed: OptionButton
 var _warn: Label
+## Bot profiles (AiBotProfiles.load_all): the list every profile slot picks from, and the files skipped.
+var _profiles: Array = []
+var _profile_errors: Array = []
+## Test hook (ui/dev/profiles_check.gd): read profiles from these folders instead of the defaults.
+var profile_dirs: Array = []
 
 # --- "Get model" (#29): AiModelDownloader.ensure() per slot, with progress and the free-space guard
 ## Installed state per catalog choice index: {status: checking|ready|missing|unavailable|
@@ -107,6 +116,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_catalog = SimFactory.model_choices()
+	_load_profiles()
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -261,6 +271,26 @@ func _slot_card(i: int) -> Control:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)
 	v.add_child(ch)
+	var pb := VBoxContainer.new()
+	pb.add_theme_constant_override("separation", 6)
+	var ph := HBoxContainer.new()
+	ph.add_child(_lbl("Profile"))
+	var prof := OptionButton.new()
+	for pr in _profiles:
+		prof.add_item(AiBotProfiles.label(pr))
+	if _profiles.is_empty():
+		prof.add_item("No bot profiles found")
+		prof.set_item_disabled(0, true)
+	prof.fit_to_longest_item = false
+	prof.clip_text = true
+	prof.custom_minimum_size = Vector2(200, 0)
+	prof.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ph.add_child(prof)
+	pb.add_child(ph)
+	var pn := UiTheme.label("", 12, Art.TEXT_DIM)
+	pn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pb.add_child(pn)
+	v.add_child(pb)
 	var mb := HBoxContainer.new()
 	mb.add_child(_lbl("Model"))
 	var model := OptionButton.new()
@@ -327,10 +357,16 @@ func _slot_card(i: int) -> Control:
 	v.add_child(rb)
 	slot = {"faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
-		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false}
+		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
+		"remote_model_row": r1, "profile_box": pb, "profile": prof, "profile_note": pn}
 	v.add_child(_orders_section(slot))
 	fac.item_selected.connect(func(_i): _fill_orders(slot); _refresh())
-	ctrl.item_selected.connect(func(_i): _refresh())
+	ctrl.item_selected.connect(func(_i):
+		_apply_profile(slot)
+		_refresh())
+	prof.item_selected.connect(func(_i):
+		_apply_profile(slot)
+		_refresh())
 	model.item_selected.connect(func(_i):
 		slot.model_touched = true
 		_refresh())
@@ -484,6 +520,96 @@ func _refresh_orders(slot: Dictionary, is_llm: bool) -> void:
 	else:
 		prev.text = "Sent at the top of every turn (~%d tokens): %s" % [AiOrders.approx_tokens(txt), txt]
 
+# ------------------------------------------------------------------ bot profiles (docs/profiles.md)
+## Read every profile file (res://ai/profiles, user://profiles); a bad file is skipped and named in the warning line.
+func _load_profiles() -> void:
+	var r: Dictionary = AiBotProfiles.load_all(profile_dirs if not profile_dirs.is_empty() else [AiBotProfiles.DIR, AiBotProfiles.USER_DIR])
+	_profiles = r.profiles
+	_profile_errors = r.errors
+	for e in _profile_errors:
+		push_warning("bot profile skipped: %s: %s" % [e.file, e.error])
+
+func is_profile_slot(s: Dictionary) -> bool:
+	return str(CONTROLLERS[s.ctrl.selected][1].type) == "profile"
+
+## The profile a slot plays ({} when it is not a profile slot or there are no profiles).
+func slot_profile(s: Dictionary) -> Dictionary:
+	if not is_profile_slot(s) or _profiles.is_empty():
+		return {}
+	var i: int = s.profile.selected
+	return _profiles[i] if i >= 0 and i < _profiles.size() else {}
+
+## What a slot plays as: human, scripted, llm or remote_api (a profile slot: its model's type; "profile" when none).
+func slot_type(s: Dictionary) -> String:
+	if is_profile_slot(s):
+		var p := slot_profile(s)
+		return str(p.controller.type) if not p.is_empty() else "profile"
+	return str(CONTROLLERS[s.ctrl.selected][1].type)
+
+## A slot's orders mode: the profile's for a profile slot, else the orders form's.
+func slot_mode(s: Dictionary) -> String:
+	return str(slot_profile(s).get("mode", "benchmark")) if is_profile_slot(s) else order_mode(s)
+
+## The model-picker choice (_catalog index) behind a slot, so its install state and Get model row apply: a Local LLM
+## slot's pick, or a profile's model when it is a catalog id, a local GGUF or an Ollama tag on the default server.
+func slot_model_idx(s: Dictionary) -> int:
+	if is_profile_slot(s):
+		return profile_choice(slot_profile(s))
+	if str(CONTROLLERS[s.ctrl.selected][1].type) != "llm" or s.model.selected >= _catalog.size():
+		return -1
+	return s.model.selected
+
+func profile_choice(p: Dictionary) -> int:
+	if p.is_empty() or str(p.controller.type) != "llm" or p.get("custom_url", false):
+		return -1
+	for i in _catalog.size():
+		var ch: Dictionary = _catalog[i]
+		var e: Dictionary = ch.get("entry", {})
+		if p.has("catalog_id") or str(p.model).begins_with("local:"):
+			if str(e.get("id", "")) == str(p.get("catalog_id", p.model)) and str(ch.backend) == str(p.backend):
+				return i
+		elif p.has("ollama") and str(ch.backend) == "ollama" and str(e.get("ollama", "")) == str(p.ollama):
+			return i
+	return -1
+
+## Picking a remote profile fills the slot's key fields with the env var it names; the key itself comes from that
+## env var or the paste box, never from the file.
+func _apply_profile(s: Dictionary) -> void:
+	var p := slot_profile(s)
+	if p.is_empty() or str(p.controller.type) != "remote_api":
+		return
+	s.remote_model.text = str(p.controller.model)
+	s.key_env.text = str(p.controller.get("api_key_env", ""))
+
+## What the profile slot shows under its picker: description, model, mode, and the exact prompt the model gets.
+func _profile_note(p: Dictionary) -> String:
+	if p.is_empty():
+		return "No bot profiles found: add one to game/ai/profiles (docs/profiles.md)." if _profiles.is_empty() else ""
+	var lines := PackedStringArray()
+	if str(p.description) != "":
+		lines.append(str(p.description))
+	lines.append("Model %s · %s · %s%s · mode %s" % [p.model, str(p.backend).replace("_", "-"), p.kind, " (paid per decision)" if p.paid else "", p.mode])
+	if str(p.prompt) != "":
+		lines.append("Prompt, at the top of every turn (~%d tokens): %s" % [int(p.prompt_tokens), p.prompt])
+	else:
+		lines.append("No prompt: the model gets the rules and the game state, nothing else.")
+	lines.append(str(p.file))
+	return "\n".join(lines)
+
+## The controller config of a profile slot: the profile's, plus a llama-server this screen started for its model and
+## the key handling of a Remote API slot.
+func _profile_config(s: Dictionary, si: int) -> Dictionary:
+	var p := slot_profile(s)
+	if p.is_empty():
+		return {"type": "invalid", "error": "no bot profile picked"}
+	var c: Dictionary = (p.controller as Dictionary).duplicate(true)
+	var idx := slot_model_idx(s)
+	if idx >= 0 and _overrides.has(idx):
+		c.merge(_overrides[idx], true)
+	if str(c.type) == "remote_api":
+		c["api_key_env"] = _api_key_env(s, si)
+	return c
+
 func _lbl(t: String) -> Label:
 	var l := UiTheme.label(t, 14, Art.TEXT_DIM)
 	l.custom_minimum_size = Vector2(110, 0)
@@ -492,19 +618,25 @@ func _lbl(t: String) -> Label:
 func _refresh() -> void:
 	var humans := 0
 	for s in _slots:
-		var c: Dictionary = CONTROLLERS[s.ctrl.selected][1]
-		_refresh_orders(s, c.type in ["llm", "remote_api"])
-		s.model_box.visible = c.type == "llm"
-		s.model_hint.visible = c.type == "llm"
-		s.remote_box.visible = c.type == "remote_api"
-		s.get_row.visible = c.type == "llm" and s.model.selected >= 0 and s.model.selected < _catalog.size()
+		var t := slot_type(s)
+		var prof := is_profile_slot(s)
+		var idx := slot_model_idx(s)
+		_refresh_orders(s, t in ["llm", "remote_api"] and not prof)
+		s.profile_box.visible = prof
+		s.profile_note.text = _profile_note(slot_profile(s)) if prof else ""
+		s.model_box.visible = t == "llm" and not prof
+		s.model_hint.visible = t == "llm" and not prof
+		s.remote_box.visible = t == "remote_api"
+		s.remote_model_row.visible = not prof
+		s.get_row.visible = t == "llm" and idx >= 0 and idx < _catalog.size()
 		s.note.text = ""
-		if c.type == "llm" and s.model.selected >= 0 and s.model.selected < _catalog.size():
-			s.note.text = str(_catalog[s.model.selected].note)
-			_show_model_state(s, s.model.selected)
-		if c.type == "human":
+		if t == "llm" and idx >= 0 and idx < _catalog.size():
+			if not prof:
+				s.note.text = str(_catalog[idx].note)
+			_show_model_state(s, idx)
+		if t == "human":
 			humans += 1
-		if c.type == "remote_api":
+		if t == "remote_api":
 			var k := remote_key(s)
 			s.key_status.text = str(k.msg)
 			s.key_status.add_theme_color_override("font_color", Art.LIME if k.key != "" else Color(1, 0.45, 0.45))
@@ -514,20 +646,26 @@ func _refresh() -> void:
 	if humans == 0:
 		w.append("No human: spectate mode (free camera, both thinking panels, F2 cycles vision).")
 	for s in _slots:
-		var c: Dictionary = CONTROLLERS[s.ctrl.selected][1]
-		if c.type == "llm" and s.model.selected >= 0 and str(model_state(s.model.selected).status) in ["missing", "error"] \
-				and not model_state(s.model.selected).get("downloaded", false):
+		var idx := slot_model_idx(s)
+		if slot_type(s) == "llm" and idx >= 0 and str(model_state(idx).status) in ["missing", "error"] \
+				and not model_state(idx).get("downloaded", false):
 			w.append("A Local LLM slot's model is not installed yet: press Get model (or ollama pull <tag> yourself).")
 			break
 	if not _downloads.is_empty():
 		w.append("Downloading a model: START waits until it finishes or you cancel it.")
 	for s in _slots:
-		if CONTROLLERS[s.ctrl.selected][1].type == "remote_api" and remote_key(s).key == "":
+		if slot_type(s) == "remote_api" and remote_key(s).key == "":
 			w.append("A Remote API slot has no key: paste one (or set its env var and relaunch). START is blocked until then.")
 			break
+	if _slots.any(func(s): return is_profile_slot(s)):
+		if _profiles.is_empty():
+			w.append("No bot profiles to pick: add a .md file to game/ai/profiles (docs/profiles.md). START is blocked until then.")
+		if not _profile_errors.is_empty():
+			w.append("Skipped %d bad bot profile file%s: %s." % [_profile_errors.size(), "" if _profile_errors.size() == 1 else "s",
+				"; ".join(_profile_errors.map(func(e): return "%s (%s)" % [str(e.file).get_file(), AiOrders.clean(e.error, 90)]))])
 	var n_coached := 0
 	for s in _slots:
-		if CONTROLLERS[s.ctrl.selected][1].type in ["llm", "remote_api"] and order_mode(s) == "coached":
+		if slot_type(s) in ["llm", "remote_api"] and slot_mode(s) == "coached":
 			n_coached += 1
 	if n_coached > 0 and humans > 0:
 		w.append("Coaching works when you spectate (no human player): set both Controllers to AI to coach.")
@@ -560,6 +698,16 @@ func remote_key(s: Dictionary) -> Dictionary:
 static func _looks_like_key(t: String) -> bool:
 	return t.begins_with("sk-") or (t.length() >= 32 and not t.contains(" ") and t != t.to_upper())
 
+## The env var name a remote slot's config carries. A pasted key is handed to the client through a process-local
+## env var, so the config (and every trace/replay written from it) holds only the name.
+func _api_key_env(s: Dictionary, si: int) -> String:
+	var k := remote_key(s)
+	if k.key != "" and k.env == "":
+		var name := "NEON_BRASS_API_KEY_P%d" % (si + 1)
+		OS.set_environment(name, str(k.key))
+		return name
+	return str(k.env) if str(k.env) != "" else s.key_env.text.strip_edges()
+
 func build_config() -> Dictionary:
 	var f: Array = []
 	var c: Array = []
@@ -576,18 +724,13 @@ func build_config() -> Dictionary:
 				base["max_think_ms"] = 20000
 			"remote_api":
 				base["model"] = s.remote_model.text.strip_edges()
-				var k := remote_key(s)
-				if k.key != "" and k.env == "":
-					# Pasted key: hand it to the client through a process-local env var, so the
-					# config (and every trace/replay written from it) holds only the name.
-					var name := "NEON_BRASS_API_KEY_P%d" % (si + 1)
-					OS.set_environment(name, str(k.key))
-					base["api_key_env"] = name
-				else:
-					base["api_key_env"] = str(k.env) if str(k.env) != "" else s.key_env.text.strip_edges()
+				base["api_key_env"] = _api_key_env(s, si)
 				base["provider"] = "anthropic" if base.model.begins_with("claude") else "openai_compat"
 				base["max_think_ms"] = 30000
-		if str(base.type) in ["llm", "remote_api"] and order_mode(s) != "benchmark":
+			"profile":
+				# The profile's own config: model, rules-only seat, mode and strategy (docs/profiles.md).
+				base = _profile_config(s, si)
+		if str(base.type) in ["llm", "remote_api"] and not is_profile_slot(s) and order_mode(s) != "benchmark":
 			# Benchmark slots add nothing, so their configs stay as before (docs/orders.md).
 			base["mode"] = order_mode(s)
 			base["strategy"] = {"fields": order_fields(s), "notes": AiOrders.clean(s.order_notes.text, AiOrders.NOTES_MAX_CHARS)}
@@ -605,13 +748,13 @@ func _start() -> void:
 		_refresh()
 		return
 	for s in _slots:
-		if CONTROLLERS[s.ctrl.selected][1].type == "remote_api" and remote_key(s).key == "":
+		if (slot_type(s) == "remote_api" and remote_key(s).key == "") or slot_type(s) == "profile":
 			_refresh()
 			return
 	# llama-server models already on disk but not served yet: launch them before the match.
 	for s in _slots:
-		var idx: int = s.model.selected
-		if CONTROLLERS[s.ctrl.selected][1].type != "llm" or idx < 0 or idx >= _catalog.size():
+		var idx := slot_model_idx(s)
+		if slot_type(s) != "llm" or idx < 0 or idx >= _catalog.size():
 			continue
 		if str(_catalog[idx].backend) == "llama_server" and not _overrides.has(idx) and model_state(idx).get("downloaded", false):
 			await _get_model(idx)

@@ -12,6 +12,7 @@ const Runner = preload("res://runner/match_runner.gd")
 const Scn = preload("res://sim/scenario.gd")
 const SimScript = preload("res://sim/sim.gd")
 const Fixtures = preload("res://ai/dev/fixtures.gd")
+const Orders = preload("res://ai/orders.gd")
 
 
 class StubClient extends RefCounted:
@@ -104,6 +105,12 @@ func run(t) -> bool:
 	t.check(String(m[1].content).contains(blk), "the scenario block is in the user message")
 	t.check(String(m[1].content).find("SCENARIO:") < String(m[1].content).find("\nTick "), "before the tick line")
 	t.check(not String(m[0].content).contains("SCENARIO"), "the system prompt is untouched")
+	# a strategy (a bot profile's prompt, docs/profiles.md) keeps its ORDERS block, right after the SCENARIO block
+	var sctl = Ctl.new(0, {"type": "llm", "backend": "ollama", "model": "stub", "prompt": "rules", "mode": "strategy",
+		"strategy": "Rush them."}, "hackers", StubClient.new())
+	var su := String(sctl.build_messages(o0, ctx)[1].content)
+	t.check(su.find("SCENARIO:") >= 0 and su.find(Orders.HEADER) > su.find("SCENARIO:") and su.contains("- Strategy: Rush them."),
+		"a strategy's ORDERS block follows the SCENARIO block")
 	var plain_obs: Dictionary = o0.duplicate(true)
 	plain_obs.erase("scenario")
 	var pm: Array = ctl.build_messages(plain_obs, ctx)

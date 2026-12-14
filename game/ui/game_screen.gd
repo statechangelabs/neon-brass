@@ -148,6 +148,8 @@ func _begin() -> void:
 				sub += " · " + str(cc.model)
 			elif cc.has("level"):
 				sub += " · " + str(cc.level)
+			if cc.has("profile"):   # a bot profile (docs/profiles.md) names itself first
+				sub = str(cc.profile) + " · " + sub
 			var om := driver.orders_mode(p)
 			if driver.replay_mode:
 				om = AiOrders.mode_of(cc)

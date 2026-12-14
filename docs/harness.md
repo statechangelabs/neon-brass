@@ -41,7 +41,7 @@ With `main.gd` wired up (UI lane, see "Interface for main.gd"), the spec §7 for
 | `--scenario=<name\|path>` | Run one microscenario headless ([scenarios.md](scenarios.md)): `--p0` defaults to `scenario:naive`, seat 1 is the scenario's opponent unless `--p1` is given; the summary line adds `"scenario"`. |
 | `--verify-replay=<replay.json>` | Headless determinism check. `--replay=X` together with `--headless` does the same. |
 | `--seed=N --speed=F --time-mode=realtime\|fast\|fixed --max-ticks=N --fixed-latency=N` | config overrides (§7) |
-| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `scenario[:policy]`, `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
+| `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `profile:<name>` (a bot profile, [profiles.md](profiles.md)), `scenario[:policy]`, `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
 | `--f0=hackers\|suits --f1=…` | factions |
 | `--trace=<path> --replay-out=<path> --match-id=<id> --map=<res://…>` | outputs and map |
 | `--ruleset=v1\|v2` | Ruleset override (docs/spec-v2.md §1). `v1` removes the key, since a v1 config carries none. See [Ruleset v2](#ruleset-v2). |
@@ -108,6 +108,8 @@ python3 harness/scenarios.py --p0 scenario:naive --seeds 1-10 --verify
 ```
 
 ## Batches (`harness/run_batch.py`)
+
+To play bot profiles against each other by name, `harness/profiles.py match|league <name> ...` writes and runs a batch for you (round robin, both faction orders, a llama-server per local profile, paid seats only with `--allow-paid`); see [profiles.md](profiles.md).
 
 Batch file (JSON):
 ```json

@@ -82,6 +82,7 @@ change the other in the same pull request.
 | `game/sim/` | the simulation (`sim.gd`), pathfinding, self-tests |
 | `game/data/` | unit, building and rule numbers, maps; `v2/` for ruleset v2 |
 | `game/ai/` | controllers: scripted bots, model clients (Ollama, OpenAI-compatible, Anthropic), prompts, model catalog and downloader |
+| `game/ai/profiles/` | bot profiles: one text file per bot, its model plus its strategy prompt ([docs/profiles.md](docs/profiles.md)); the `define-bot` skill in `.claude/skills/` tells an agent how to write and run one |
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
