@@ -84,12 +84,18 @@ FALLBACK_TOOLS_V2 = _v2_tools()
 # the Halo submission folder, where game/ does not exist).
 DEFAULT_TOOL_FILES = (GAME_DIR / "ai" / "tools.json", Path(__file__).resolve().parent / "halo_task" / "tools.json")
 DEFAULT_TOOL_FILES_V2 = (GAME_DIR / "ai" / "tools_v2.json",)
+# The v2 mechs prototype (docs/mechs.md, match config "mechs": true): train also takes unit "mech" and a loadout.
+DEFAULT_TOOL_FILES_V2_MECHS = (GAME_DIR / "ai" / "tools_v2_mechs.json",)
 
 
-def load_tools(path: str | Path | None = None, ruleset: str = "v1") -> list[dict]:
+def load_tools(path: str | Path | None = None, ruleset: str = "v1", mechs: bool = False) -> list[dict]:
+    """`mechs` (v2 only): the schema of a match with the mechs setting on; without its export, plain v2."""
     if ruleset not in ("v1", "v2"):
         raise ValueError(f"unknown ruleset {ruleset!r}")
-    for p in ([Path(path)] if path else DEFAULT_TOOL_FILES if ruleset == "v1" else DEFAULT_TOOL_FILES_V2):
+    files = DEFAULT_TOOL_FILES if ruleset == "v1" else DEFAULT_TOOL_FILES_V2
+    if ruleset == "v2" and mechs:
+        files = DEFAULT_TOOL_FILES_V2_MECHS + DEFAULT_TOOL_FILES_V2
+    for p in ([Path(path)] if path else files):
         if p.exists():
             try:
                 tools = json.loads(p.read_text())
@@ -104,10 +110,10 @@ def tool_names(ruleset: str = "v1", path: str | Path | None = None) -> set[str]:
     return {t["function"]["name"] for t in load_tools(path, ruleset)}
 
 
-def tool_enums(ruleset: str = "v1", path: str | Path | None = None) -> dict[str, set]:
+def tool_enums(ruleset: str = "v1", path: str | Path | None = None, mechs: bool = False) -> dict[str, set]:
     """{"tool.arg": allowed values} for every string-enum argument of the ruleset's tool schema."""
     out = {}
-    for t in load_tools(path, ruleset):
+    for t in load_tools(path, ruleset, mechs):
         fn = t.get("function", {})
         for arg, spec in ((fn.get("parameters") or {}).get("properties") or {}).items():
             if isinstance(spec, dict) and isinstance(spec.get("enum"), list):

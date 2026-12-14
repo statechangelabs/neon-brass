@@ -18,6 +18,7 @@ const _Tools = preload("res://ai/tools.gd")
 const _LlmPrompt = preload("res://ai/llm_controller.gd")
 const _PromptLib = preload("res://ai/prompt.gd")
 const _V1 = preload("res://ai/scripted_bot.gd")
+const _Mechs = preload("res://sim/mechs.gd")
 
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone"]
@@ -152,6 +153,13 @@ var _doctrine := ""            # the doctrine this bot will research ("" = none)
 
 var _teacher: Dictionary = {}
 var _teacher_notes = _PromptLib.Notes.new()
+# Mechs (docs/mechs.md): config "mech_loadout" (or tune.mech_loadout) lists the loadouts this bot trains, in turn, in
+# place of tanks when the match has the v2 mechs setting. Unset (the default) or a match without the setting: the bot
+# never trains a mech and plays exactly as before. With the setting on it treats every mech, its own and the enemy's,
+# as a tank in its army bookkeeping.
+var _mech_designs: Array = []
+var _mech_next := 0
+var _mech_on := false
 
 # --- per decision -----------------------------------------------------------
 var _o: Dictionary = {}
@@ -263,6 +271,7 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "")
 	if not LEVELS.has(level):
 		level = "normal"
 	_cfg = p_config
+	_mech_designs = mech_designs(p_config)
 	P = config_for(level, p_config, faction)
 	preset = String(P.get("_preset", ""))
 	P.erase("_preset")
@@ -350,6 +359,43 @@ static func flat_units(obs: Dictionary) -> Array:
 
 static func own_buildings(obs: Dictionary) -> Array:
 	return _V1.own_buildings(obs)
+
+
+## The loadouts of config "mech_loadout" (or "mech_loadout" inside "tune"): one loadout as a list of part ids or a
+## "lance+plating" string, or a list of such loadouts. Each is put in catalogue order; invalid ones are left out.
+static func mech_designs(cfg: Dictionary) -> Array:
+	var v: Variant = cfg.get("mech_loadout", null)
+	if v == null and typeof(cfg.get("tune")) == TYPE_DICTIONARY:
+		v = cfg.tune.get("mech_loadout", null)
+	var raw: Array = []
+	if typeof(v) == TYPE_STRING:
+		raw = [v]
+	elif typeof(v) == TYPE_ARRAY and not v.is_empty():
+		var nested: bool = v.any(func(x): return typeof(x) == TYPE_ARRAY or (typeof(x) == TYPE_STRING and String(x).contains("+")))
+		raw = v if nested else [v]
+	var out: Array = []
+	for d in raw:
+		var lo: Array = []
+		if typeof(d) == TYPE_STRING:
+			for p in String(d).split("+", false):
+				lo.append(p.strip_edges().to_lower())
+		elif typeof(d) == TYPE_ARRAY:
+			for p in d:
+				lo.append(String(p).strip_edges().to_lower())
+		var ch: Array = _Mechs.chassis_ids()
+		if not ch.is_empty() and _Mechs.loadout_error(String(ch[0]), lo) == "":
+			out.append(_Mechs.canon(lo))
+	return out
+
+
+## A mech row as the bot's army bookkeeping sees it: a tank (the mech's own type stays in "mech").
+static func _as_tank(u: Dictionary) -> Dictionary:
+	if not _Mechs.is_chassis(String(u.get("type", ""))):
+		return u
+	var d := u.duplicate()
+	d["mech"] = String(u.type)
+	d["type"] = "tank"
+	return d
 
 
 ## str() that reads null (JSON null, e.g. a mast nobody is capturing) as "".
@@ -619,6 +665,9 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_claimed = {}
 	_defending = false
 	_units = flat_units(obs)
+	_mech_on = _Rules.mechs_of(obs)
+	if _mech_on:
+		_units = _units.map(_as_tank)
 	_grouped = _units.any(func(u): return u.has("grouped"))
 	_bld = own_buildings(obs)
 	_hq = {}
@@ -628,6 +677,8 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_workers = _units.filter(func(u): return String(u.type) == "worker")
 	_army_all = _units.filter(func(u): return ARMY.has(String(u.type)))
 	_enemies = obs.get("visible_enemies", [])
+	if _mech_on:
+		_enemies = _enemies.map(_as_tank)
 	_nodes = obs.get("visible_resources", []).filter(func(r): return int(r.get("amount", 1)) > 0)
 	_center = Vector2(_mw / 2.0, _mh / 2.0)
 	var ys: Variant = map.get("your_start", null)
@@ -2838,6 +2889,19 @@ func _comp_weights() -> Dictionary:
 	return w
 
 
+## Mechs: the train command for a mech in place of a tank at building b (the next of the configured loadouts), or
+## {} when the bot trains no mechs, the match has no mechs or b cannot train one.
+func _mech_for(b: Dictionary, unit: String, avail_train: Variant) -> Dictionary:
+	if unit != "tank" or not _mech_on or _mech_designs.is_empty():
+		return {}
+	for cid in _Mechs.chassis_ids():
+		var can: Array = Array(avail_train.get(str(int(b.id)), [])) if typeof(avail_train) == TYPE_DICTIONARY else []
+		if can.has(cid):
+			return {"tool": "train", "building": int(b.id), "unit": String(cid), "count": 1,
+				"loadout": _mech_designs[_mech_next % _mech_designs.size()].duplicate()}
+	return {}
+
+
 func _produce() -> void:
 	var w := _comp_weights()
 	var have := {}
@@ -2848,6 +2912,8 @@ func _produce() -> void:
 	for b in _bld:
 		for q in b.get("queue", []):
 			var qt: String = q if typeof(q) == TYPE_STRING else String(q.get("unit", ""))
+			if _mech_on and _Mechs.is_chassis(qt):
+				qt = "tank"
 			if ARMY.has(qt):
 				have[qt] = float(have[qt]) + _cost(qt)
 	var total := 0.0
@@ -2889,14 +2955,21 @@ func _produce() -> void:
 		var b: Dictionary = open[bi][0]
 		open.remove_at(bi)
 		var c := _cost(best)
+		var cmd := {"tool": "train", "building": int(b.id), "unit": best, "count": 1}
+		var mech := _mech_for(b, best, avail_train)
+		if not mech.is_empty():
+			cmd = mech
+			c = _Mechs.cost(String(mech.unit), faction, mech.loadout)
 		if _brass - _reserve < c:
 			if not saving:
 				saving = true
 				_reserve += c
 			continue
-		_add(PR_TRAIN, {"tool": "train", "building": int(b.id), "unit": best, "count": 1})
+		_add(PR_TRAIN, cmd)
+		if not mech.is_empty():
+			_mech_next += 1
 		_brass -= c
-		_pop += _upop(best)
+		_pop += _upop(best) if mech.is_empty() else _Rules.pop(String(mech.unit), faction, RS)
 		have[best] = float(have[best]) + c
 		total += c
 
@@ -2924,7 +2997,7 @@ func _finish(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 			var bt := String(c.building)
 			_pending = _pending.filter(func(p): return not (String(p.type) == bt and p.tl == tl))
 	raw.append({"tool": "wait", "ticks": int(P.every)})
-	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS)
+	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS, _mech_on)
 	var out: Array = batch.commands
 	var base_n := 0
 	for B in _bases:
@@ -3030,7 +3103,7 @@ static func plan_text(why: Array, cmds: Array) -> String:
 				eco.append(text)
 			break
 	for c in cmds:
-		if String(c.get("tool", "")) == "train" and ARMY.has(String(c.get("unit", ""))):
+		if String(c.get("tool", "")) == "train" and (ARMY.has(String(c.get("unit", ""))) or _Mechs.is_chassis(String(c.get("unit", "")))):
 			eco.append("keep production running")
 			break
 	var ranked := PackedStringArray()

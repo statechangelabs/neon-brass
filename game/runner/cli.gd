@@ -15,6 +15,7 @@ extends RefCounted
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
+#   --mechs           the mechs prototype on top of ruleset v2 (docs/mechs.md): config "mechs": true
 
 const U := preload("res://runner/rutil.gd")
 const PROFILES_PATH := "res://ai/bot_profiles.gd"
@@ -128,6 +129,12 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("ruleset")
 		else:
 			cfg["ruleset"] = rs
+	if opts.has("mechs"):
+		# MatchRunner.setup rejects it without ruleset v2. Off is the default, so "--mechs=false" removes the key.
+		if str(opts["mechs"]) in ["false", "0", "off"]:
+			cfg.erase("mechs")
+		else:
+			cfg["mechs"] = true
 	if opts.has("dev"):
 		cfg["dev_fakes"] = true
 	if opts.has("allow-fake-llm"):

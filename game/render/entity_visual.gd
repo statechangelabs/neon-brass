@@ -62,6 +62,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 	match kind:
 		"unit":
 			if type in V2_UNITS:
+				if type == "mech":
+					data = e   # the model is drawn from the mech's loadout
 				_build_v2_unit()
 			elif not _build_unit_model():
 				if not (Art.use_unit_sprites and _build_unit_sprite()):
@@ -1012,7 +1014,7 @@ func set_ring_color(c: Color) -> void:
 ## Types only ruleset v2 fields (docs/spec-v2.md §2). v1 entities never reach these builders,
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
-const V2_UNITS := ["antiarmor", "siege", "drone"]
+const V2_UNITS := ["antiarmor", "siege", "drone", "mech"]
 const V2_BUILDINGS := ["depot", "turret", "lab", "sensor"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
@@ -1091,6 +1093,93 @@ func _build_v2_unit() -> void:
 			_build_siege()
 		"drone":
 			_build_drone()
+		"mech":
+			_build_mech(Array(data.get("loadout", [])) if data.get("loadout") is Array else [])
+
+## Mech (the v2 mechs prototype, docs/mechs.md): a two-legged walker drawn from its loadout. Hackers get a brass
+## boiler cab, Suits a steel one, both with a team visor. The weapon rides a turret that turns to the target: the
+## gatling is a rotary cluster of barrels, the lance a long spear with the hot orange charge at its point. Plating
+## hangs armour slabs on the cab and shins (two platings: heavier slabs and pauldrons); servos add glowing pistons on
+## the legs and a back exhaust. The legs swing in code (_walk_legs) at the real speed.
+func _build_mech(lo: Array) -> void:
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	var hack := faction == "hackers"
+	var plates := lo.count("plating")
+	var servos := lo.count("servos")
+	var shell := Mats.metal(Art.BRASS, 0.35, 0.9) if hack else Mats.metal(Color(0.5, 0.52, 0.6), 0.35, 0.75)
+	var dark := Mats.metal(Color(0.18, 0.19, 0.23), 0.5, 0.6)
+	var armour := Mats.metal(Color(0.3, 0.31, 0.35), 0.55, 0.7)
+	var team_glow := Mats.glow(_team, 2.6)
+	var hip_y := 0.78
+	# legs: a hip pivot each, thigh and shin struts, a flat foot; swung about the hip (rotation.z)
+	for side in [-1, 1]:
+		var leg := Node3D.new()
+		leg.position = Vector3(0, hip_y, side * 0.27)
+		_body.add_child(leg)
+		var knee := Vector3(0.12, -0.4, side * 0.06)
+		var ankle := Vector3(-0.02, -hip_y + 0.08, side * 0.08)
+		_strut(leg, Vector3.ZERO, knee, 0.07, dark, 0.06, 8)
+		_strut(leg, knee, ankle, 0.06, shell, 0.05, 8)
+		_sphere(leg, 0.075, dark, knee)
+		_box(leg, Vector3(0.32, 0.06, 0.16), dark, ankle + Vector3(0.05, -0.04, 0))
+		if plates > 0:
+			_box(leg, Vector3(0.07, 0.3, 0.15 + 0.03 * plates), armour, (knee + ankle) * 0.5 + Vector3(0.07, 0, 0))
+		for k in servos:
+			var off := Vector3(-0.08, 0, side * (0.05 + 0.04 * k))
+			_strut(leg, Vector3(-0.05, -0.08, 0) + off, knee + Vector3(-0.08, -0.1, 0) + off, 0.022, Mats.glow(Art.CYAN, 2.2), -1.0, 6)
+		_legs.append(leg)
+	_leg_spec = {"stride": 0.8, "swing": 26.0 if servos == 0 else 32.0, "max_rate": 2.8}
+	# hips and cab
+	_box(_body, Vector3(0.26, 0.14, 0.62), dark, Vector3(0, hip_y + 0.02, 0))                    # hip bar
+	var cab_y := hip_y + 0.32
+	_box(_body, Vector3(0.52, 0.4, 0.42), shell, Vector3(-0.02, cab_y, 0))
+	_box(_body, Vector3(0.05, 0.09, 0.32), team_glow, Vector3(0.25, cab_y + 0.08, 0), true)       # visor
+	_box(_body, Vector3(0.5, 0.04, 0.44), team_glow, Vector3(-0.02, cab_y - 0.18, 0), true)       # waist band
+	if hack:
+		_cyl(_body, 0.06, 0.08, 0.34, dark, Vector3(-0.22, cab_y + 0.36, 0.14), Vector3.ZERO, 8)  # boiler stack
+	else:
+		_box(_body, Vector3(0.18, 0.06, 0.4), dark, Vector3(-0.1, cab_y + 0.26, 0))               # sensor ridge
+	if plates > 0:
+		for side in [-1, 1]:
+			_box(_body, Vector3(0.44, 0.32, 0.05 + 0.03 * plates), armour, Vector3(-0.02, cab_y, side * (0.23 + 0.015 * plates)))
+		if plates > 1:
+			for side in [-1, 1]:
+				var pd := _sphere(_body, 0.14, armour, Vector3(-0.02, cab_y + 0.2, side * 0.24))
+				pd.scale = Vector3(1.2, 0.7, 1.0)
+	if servos > 0:
+		for k in servos:
+			_cyl(_body, 0.045, 0.06, 0.18, dark, Vector3(-0.3, cab_y + 0.05 - 0.12 * k, 0.1 - 0.2 * k), Vector3(0, 0, PI / 2), 8)
+			_sphere(_body, 0.04, Mats.glow(Art.CYAN, 2.4), Vector3(-0.4, cab_y + 0.05 - 0.12 * k, 0.1 - 0.2 * k), true)
+	# weapon on a turret that aims at the target
+	_turret = Node3D.new()
+	_turret.position = Vector3(0.0, cab_y + 0.08, 0)
+	_body.add_child(_turret)
+	var arm_z := -0.33
+	_box(_turret, Vector3(0.18, 0.16, 0.12), dark, Vector3(0.02, 0, arm_z + 0.06))                # shoulder mount
+	_tip = Node3D.new()
+	if lo.has("lance"):
+		var charge := Mats.glow(CHARGE_COL, 2.8)
+		_strut(_turret, Vector3(-0.2, 0, arm_z), Vector3(0.78, 0, arm_z), 0.05, shell, 0.025, 8)
+		for i in 3:
+			_torus(_turret, 0.05, 0.085, Mats.glow(_team, 2.0), Vector3(0.1 + 0.18 * i, 0, arm_z), Vector3(0, 0, PI / 2))
+		_sphere(_turret, 0.07, charge, Vector3(0.82, 0, arm_z), true)
+		_tip.position = Vector3(0.86, 0, arm_z)
+	else:
+		_cyl(_turret, 0.1, 0.1, 0.2, dark, Vector3(0.05, 0, arm_z), Vector3(0, 0, PI / 2), 10)  # drum
+		for i in 4:
+			var a := i * PI * 0.5
+			var o := Vector3(0, cos(a) * 0.045, sin(a) * 0.045 + arm_z)
+			_strut(_turret, Vector3(0.12, 0, 0) + o, Vector3(0.6, 0, 0) + o, 0.018, shell, -1.0, 6)
+		_torus(_turret, 0.05, 0.075, Mats.glow(_team, 2.0), Vector3(0.56, 0, arm_z), Vector3(0, 0, PI / 2))
+		_tip.position = Vector3(0.64, 0, arm_z)
+	_turret.add_child(_tip)
+	height = _turret.position.y + 0.3
+	footprint = 1.25
+	_body.scale = Vector3.ONE * (1.0 + 0.04 * plates)
+	height *= _body.scale.y
+	_no_shadows(_turret)
+	_team_base(footprint)
 
 ## Spanner / Liquidator: the faction's rifleman a size up, with a charge launcher over the left
 ## shoulder (brass tube, the hot orange charge in its mouth) and a charge pack on the back.

@@ -9,6 +9,7 @@ extends RefCounted
 ##  * no Node / SceneTree dependencies.
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
+const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
 
 const TICK_MS := 50
 const TICKS_PER_SEC := 20
@@ -44,7 +45,7 @@ const G_TO_NODE := 0
 const G_MINING := 1
 const G_TO_DROP := 2
 
-const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6,
+const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7,
 	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16,
 	"brass_node": 20, "mast": 21}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
@@ -175,6 +176,10 @@ class Ent:
 	var stealth := 0           # sensor: enemies see it only from within this centre distance
 	var det := 0               # sensor: bit p set = currently detected by player p (fog cadence)
 	var nopath_until := 0      # unit: no new A* search before this tick (the last one found no step)
+	# --- mechs (docs/mechs.md; only in a v2 match with config "mechs": true)
+	var parts: Array = []      # mech: its loadout (canonical part ids)
+	var base := {}             # mech: its stats from chassis + parts, the base research effects apply to
+	var qparts: Array = []     # building: the loadout of each queue entry ([] for other units), parallel to queue
 
 
 class Mast:
@@ -291,6 +296,8 @@ var sites: Array = []             # map sites [{x, y, kind}]
 var _win_reason := ""
 var _omni_p := -1                 # observe_full: the player whose observation ignores fog
 var obs_group_over := 30          # observe(): above this many own units, own.units become per-type groups (v2: pop_max)
+# mechs prototype (docs/mechs.md): on only in a v2 match whose config has "mechs": true; v1 and plain v2 never touch it
+var mechs := false
 
 static var _json_cache := {}
 
@@ -307,7 +314,11 @@ func _init(cfg: Dictionary = {}) -> void:
 		push_warning("Sim: unknown ruleset '%s', using v1" % str(rs))
 	if v2:
 		_init_v2_data(cfg)
-	else:
+		if bool(cfg.get("mechs", false)):
+			_init_mechs()
+	elif bool(cfg.get("mechs", false)):
+		push_warning("Sim: \"mechs\" needs ruleset v2; ignored")
+	if not v2:
 		rules = _load_json(DATA_DIR + "rules.json")
 		if cfg.get("rules") is Dictionary:
 			# per-match overrides (tests / experiments), e.g. {"damage_jitter_pct": 0}
@@ -489,6 +500,8 @@ func state_hash() -> int:
 			hsh = _mix(hsh, e.amount)
 		if v2:
 			hsh = _hash_ent_v2(hsh, e)
+		if mechs:
+			hsh = _hash_ent_mech(hsh, e)
 	for p: Player in players:
 		hsh = _mix(hsh, p.brass)
 		hsh = _mix(hsh, p.resources_gathered)
@@ -545,6 +558,22 @@ func _hash_ent_v2(hsh: int, e: Ent) -> int:
 		hsh = _mix(hsh, e.miners.size())
 		for id in e.miners:
 			hsh = _mix(hsh, int(id))
+	return hsh
+
+
+## Mechs: a mech's loadout and every queued loadout (part catalogue indices; stats are hashed by _hash_ent_v2).
+func _hash_ent_mech(hsh: int, e: Ent) -> int:
+	var ids := Mechs.part_ids()
+	if e.kind == K_UNIT:
+		hsh = _mix(hsh, e.parts.size())
+		for v in e.parts:
+			hsh = _mix(hsh, ids.find(v) + 1)
+	elif e.kind == K_BUILDING:
+		hsh = _mix(hsh, e.qparts.size())
+		for lo in e.qparts:
+			hsh = _mix(hsh, lo.size())
+			for v in lo:
+				hsh = _mix(hsh, ids.find(v) + 1)
 	return hsh
 
 
@@ -634,8 +663,8 @@ func display_name(faction: String, type: String) -> String:
 	return type
 
 
-## TEST ONLY: spawn an entity outside the command path (breaks replay equivalence).
-func debug_spawn(owner: int, type: String, tile_x: float, tile_y: float) -> int:
+## TEST ONLY: spawn an entity outside the command path (breaks replay equivalence). `parts`: a mech's loadout.
+func debug_spawn(owner: int, type: String, tile_x: float, tile_y: float, parts: Array = []) -> int:
 	if bdata.has(type):
 		var b := _spawn_building(owner, type, int(tile_x), int(tile_y), true)
 		_update_fog()
@@ -646,7 +675,7 @@ func debug_spawn(owner: int, type: String, tile_x: float, tile_y: float) -> int:
 		var np := _nearest_open(px / MT, py / MT)
 		px = np.x * MT + MT / 2
 		py = np.y * MT + MT / 2
-	var u := _spawn_unit(owner, type, px, py)
+	var u := _spawn_unit(owner, type, px, py, "", Mechs.canon(parts) if mechs else [])
 	_update_fog()
 	return u.id
 
@@ -719,6 +748,24 @@ func _init_v2_data(cfg: Dictionary) -> void:
 	node_miners = int(rules.get("node_miners", 0))
 	# per-unit own.units up to the population ceiling: every unit a player can have fits (#50)
 	obs_group_over = maxi(30, int(rules.get("pop_max", 60)))
+
+
+## Mechs prototype (docs/mechs.md): every chassis of data/v2/mechs.json becomes a unit type (its udata entry is the
+## chassis alone: name, pop and the base cost and train time), trainable at its `built_at` building with a loadout.
+## udata is copied first (the v2 table is a shared cache); a chassis counts as an army type for "army" effects.
+func _init_mechs() -> void:
+	var ids := Mechs.chassis_ids()
+	if ids.is_empty():
+		push_warning("Sim: \"mechs\" is on but %s has no chassis; ignored" % Mechs.PATH)
+		return
+	mechs = true
+	udata = udata.duplicate()
+	unit_types = unit_types.duplicate()
+	for id in ids:
+		var ch := Mechs.chassis(id)
+		udata[id] = ch
+		unit_types.append(id)
+		army_types.append(id)
 
 
 ## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)].
@@ -846,9 +893,12 @@ func _stats_for(owner: int, type: String) -> Dictionary:
 	return bdata[type][f]
 
 
-func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "") -> Ent:
+func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "", parts: Array = []) -> Ent:
 	var f := faction if faction != "" else String(players[owner].faction)
 	var st: Dictionary = udata[type][f]
+	var mech := mechs and Mechs.is_chassis(type)
+	if mech:
+		st = Mechs.stats(type, f, parts)   # docs/mechs.md: chassis + parts
 	var u := Ent.new()
 	u.id = next_id
 	next_id += 1
@@ -887,8 +937,11 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "")
 	# face toward map centre initially
 	u.fx = W * MT / 2 - x
 	u.fy = H * MT / 2 - y
+	if mech:
+		u.parts = parts.duplicate()
+		u.base = st
 	if v2:
-		u.acls = int(ARMOR_CODES.get(String(udata[type].get("armor_class", "light")), 0))
+		u.acls = int(ARMOR_CODES.get(String(st.get("armor_class", udata[type].get("armor_class", "light"))), 0))
 		u.wpn = String(st.get("weapon", ""))
 		u.min_rng = int(st.get("min_range", 0))
 		u.flying = bool(st.get("flying", false))
@@ -957,6 +1010,11 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 	b.acls = int(ARMOR_CODES.get(String(bt.get("armor_class", "structure")), 2))
 	b.wpn = String(st.get("weapon", ""))
 	b.trains = st.get("trains", bt.get("trains", []))
+	if mechs:
+		b.trains = b.trains.duplicate()
+		for id in Mechs.chassis_ids():
+			if Mechs.built_at(id) == b.type and not b.trains.has(id):
+				b.trains.append(id)
 	b.researches = st.get("researches", [])
 	b.dropoff = bool(bt.get("dropoff", false))
 	b.pop_prov = int(bt.get("pop_provided", 0))
@@ -1251,6 +1309,17 @@ func _normalize(tool: String, c: Dictionary) -> Variant:
 			if cnt == null or cnt < 1 or cnt > 5:
 				return "count must be 1..5"
 			n["count"] = int(cnt)
+			if mechs and Mechs.is_chassis(ut):
+				# docs/mechs.md: the loadout, canonical (catalogue order); checked against the slots in _check_train_v2
+				var lo = c.get("loadout", c.get("parts", null))
+				if lo is String:
+					lo = Array(String(lo).split(",", false)).map(func(v): return String(v).strip_edges())
+				if not (lo is Array) or lo.is_empty():
+					return "%s needs loadout: a list of part ids (%s)" % [ut, ", ".join(PackedStringArray(Mechs.part_ids()))]
+				for v in lo:
+					if not (v is String):
+						return "loadout must list part ids (%s)" % ", ".join(PackedStringArray(Mechs.part_ids()))
+				n["loadout"] = Mechs.canon(lo)
 		"cancel":
 			var bi := _idv(c.get("building"))
 			if bi < 0:
@@ -1617,6 +1686,9 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			if ex:
 				var ut: String = b.queue[ix]
 				var refund := int(udata[ut][b.faction]["cost"])
+				if mechs:
+					refund = _queued_cost(b, ix)
+					b.qparts.remove_at(ix)
 				pl.brass += refund
 				pl.brass_spent -= refund
 				b.queue.remove_at(ix)
@@ -1708,6 +1780,8 @@ func _pending(p: int) -> Dictionary:
 		var c: Dictionary = it[3]
 		if c["tool"] == "train":
 			var st: Dictionary = udata[c["unit"]][fac]
+			if mechs and c.has("loadout"):
+				st = Mechs.stats(c["unit"], fac, c["loadout"])
 			cost += int(st["cost"]) * int(c["count"])
 			pop += int(st["pop"]) * int(c["count"])
 			q[c["building"]] = int(q.get(c["building"], 0)) + int(c["count"])
@@ -1897,6 +1971,12 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	if not b.trains.has(ut):
 		return _err("bad_args", "%s cannot train %s (trains %s)" % [b.type, ut, b.trains])
 	var st: Dictionary = udata[ut][b.faction]
+	var lo: Array = c.get("loadout", [])
+	if mechs and Mechs.is_chassis(ut):
+		var le := Mechs.loadout_error(ut, lo)
+		if le != "":
+			return _err("bad_args", le)
+		st = Mechs.stats(ut, b.faction, lo)
 	var rt := String(st.get("requires_tech", ""))
 	if rt != "" and not _tech_done(p, rt):
 		return _err("requires_tech", "%s needs %s: research %s at your lab first" % [ut, rt, rt])
@@ -1920,6 +2000,8 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		pl.brass_spent += cost
 		for i in cnt:
 			b.queue.append(ut)
+			if mechs:
+				b.qparts.append(lo.duplicate())
 	return r
 
 
@@ -2845,7 +2927,7 @@ func _check_elimination() -> void:
 					for ut in e.trains:
 						if v2 and not _tech_ok(p, String(udata[ut][e.faction].get("requires_tech", ""))):
 							continue
-						cheapest = mini(cheapest, int(udata[ut][e.faction]["cost"]))
+						cheapest = mini(cheapest, Mechs.min_cost(ut, e.faction) if mechs and Mechs.is_chassis(ut) else int(udata[ut][e.faction]["cost"]))
 			if players[p].brass >= cheapest:
 				stuck[p] = false
 	if stuck[0] and stuck[1]:
@@ -3305,18 +3387,22 @@ func _update_building(b: Ent) -> void:
 	b.state = S_TRAINING
 	b.qprog += 1
 	var ut: String = b.queue[0]
-	if b.qprog < _train_ticks(b.owner, b.faction, ut):
+	var lo: Array = b.qparts[0] if mechs else []
+	if b.qprog < _train_ticks(b.owner, b.faction, ut, lo):
 		return
 	b.queue.remove_at(0)
+	if mechs:
+		b.qparts.remove_at(0)
 	b.qprog = 0
 	var tx := b.rally_x if b.rally_set else W * MT / 2
 	var ty := b.rally_y if b.rally_set else H * MT / 2
 	var pt := _spawn_point(b, tx, ty, 0)
-	var u := _spawn_unit(b.owner, ut, pt.x, pt.y, b.faction)
+	var u := _spawn_unit(b.owner, ut, pt.x, pt.y, b.faction, lo)
 	var pl: Player = players[b.owner]
 	pl.units_built += 1
-	_event("train_done", u.x, u.y, {"from": b.id, "to": u.id, "unit_type": ut, "owner": b.owner})
-	_note(b.owner, "%s %d ready at %s %d" % [ut, u.id, b.type, b.id])
+	_event("train_done", u.x, u.y, {"from": b.id, "to": u.id, "unit_type": ut, "owner": b.owner} if lo.is_empty() else
+		{"from": b.id, "to": u.id, "unit_type": ut, "owner": b.owner, "loadout": lo.duplicate()})
+	_note(b.owner, ("%s %d ready at %s %d" % [ut, u.id, b.type, b.id]) if lo.is_empty() else ("%s %d (%s) ready at %s %d" % [ut, u.id, Mechs.label(lo), b.type, b.id]))
 	if b.rally_set:
 		if b.rally_node != -1 and u.carry_cap > 0 and ents.has(b.rally_node) and ents[b.rally_node].alive:
 			_start_gather(u, b.rally_node)
@@ -3326,13 +3412,21 @@ func _update_building(b: Ent) -> void:
 
 
 ## Train time of unit type ut for this owner (v2: minus the owner's train_pct effects).
-func _train_ticks(owner: int, faction: String, ut: String) -> int:
-	var tt := int(udata[ut][faction]["train_ticks"])
+func _train_ticks(owner: int, faction: String, ut: String, parts: Array = []) -> int:
+	var tt := int(udata[ut][faction]["train_ticks"]) if parts.is_empty() else Mechs.train_ticks(ut, faction, parts)
 	if v2 and owner >= 0:
 		var pct := int(players[owner].fx.get(ut, {}).get("train_pct", 0))
 		if pct != 0:
 			tt = maxi(1, _pct_of(tt, 100 - pct))
 	return tt
+
+
+## Mechs: brass paid for queue entry i of building b (a mech's loadout included; the cancel refund).
+func _queued_cost(b: Ent, i: int) -> int:
+	var ut: String = b.queue[i]
+	if mechs and i < b.qparts.size() and not (b.qparts[i] as Array).is_empty():
+		return Mechs.cost(ut, b.faction, b.qparts[i])
+	return int(udata[ut][b.faction]["cost"])
 
 
 ## v * pct / 100 rounded to nearest (half up), integer-only. Percent effects round so small values
@@ -3378,7 +3472,7 @@ func _rebuild_fx(pl: Player) -> void:
 ## v2: recompute an entity's tech-affected stats from its data base values plus the owner's done
 ## effects (never compounded). raise_hp: current hp rises by the max-hp increase (hp_pct).
 func _recompute(e: Ent, raise_hp: bool) -> void:
-	var st: Dictionary = udata[e.type][e.faction] if e.kind == K_UNIT else bdata[e.type][e.faction]
+	var st: Dictionary = (e.base if not e.base.is_empty() else udata[e.type][e.faction]) if e.kind == K_UNIT else bdata[e.type][e.faction]
 	var fx: Dictionary = players[e.owner].fx.get(e.type, {})
 	e.dmg = _pct_of(int(st.get("dmg", 0)), 100 + int(fx.get("dmg_pct", 0)))
 	e.armor = int(st.get("armor", 0)) + int(fx.get("armor_add", 0))
@@ -3651,7 +3745,9 @@ func _ent_dict(e: Ent) -> Dictionary:
 		d["w"] = e.w
 		d["h"] = e.h
 		d["queue"] = e.queue.duplicate()
-		d["train_progress"] = float(e.qprog) / float(_train_ticks(e.owner, e.faction, e.queue[0])) if not e.queue.is_empty() else 0.0
+		d["train_progress"] = float(e.qprog) / float(_train_ticks(e.owner, e.faction, e.queue[0], e.qparts[0] if mechs else [])) if not e.queue.is_empty() else 0.0
+		if mechs:
+			d["queue_loadouts"] = e.qparts.duplicate(true)
 		d["state"] = STATE_NAMES[S_CONSTRUCTING] if not e.done else (STATE_NAMES[S_TRAINING] if not e.queue.is_empty() else "idle")
 		if v2:
 			if e.rtech != "":
@@ -3681,6 +3777,8 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["flying"] = true
 			if e.waiting:
 				d["waiting"] = true
+		if not e.parts.is_empty():
+			d["loadout"] = e.parts.duplicate()
 	return d
 
 
@@ -3742,8 +3840,10 @@ func _bld_obs(b: Ent) -> Dictionary:
 	var q: Array = []
 	for i in b.queue.size():
 		var ut: String = b.queue[i]
-		var tt := _train_ticks(b.owner, b.faction, ut)
-		q.append({"unit": ut, "left_ticks": tt - b.qprog if i == 0 else tt})
+		var lo: Array = b.qparts[i] if mechs else []
+		var tt := _train_ticks(b.owner, b.faction, ut, lo)
+		q.append({"unit": ut, "left_ticks": tt - b.qprog if i == 0 else tt} if lo.is_empty() else
+			{"unit": ut, "loadout": lo.duplicate(), "left_ticks": tt - b.qprog if i == 0 else tt})
 	var d := {"id": b.id, "type": b.type, "x": _f1(b.x), "y": _f1(b.y), "tile": [b.tx, b.ty], "hp": b.hp, "max_hp": b.max_hp, "done": b.done, "queue": q}
 	if not b.done:
 		d["progress"] = b.bprog * 100 / b.btotal
@@ -3789,6 +3889,8 @@ func _unit_obs(u: Ent) -> Dictionary:
 			d["waiting"] = true
 		if u.flying:
 			d["flying"] = true
+	if not u.parts.is_empty():
+		d["loadout"] = u.parts.duplicate()
 	return d
 
 
@@ -3861,6 +3963,8 @@ func _observe(p: int) -> Dictionary:
 					d["jammed"] = true
 				if e.flying:
 					d["flying"] = true
+			if not e.parts.is_empty():
+				d["loadout"] = e.parts.duplicate()   # a seen mech shows its loadout (docs/mechs.md)
 			enemies.append(d)
 			if hq_ent != null and e.kind == K_UNIT and e.dmg > 0 and _dist_to(e, hq_ent) <= 12 * MT:
 				threats += 1
@@ -3878,11 +3982,20 @@ func _observe(p: int) -> Dictionary:
 			g["max_hp"] += e.max_hp
 			var sn: String = STATE_NAMES[e.state]
 			g["states"][sn] = g["states"].get(sn, 0) + 1
+			if not e.parts.is_empty():
+				# docs/mechs.md: a grouped mech row tallies its loadouts ("lance+plating": 3)
+				if not g.has("loadouts"):
+					g["loadouts"] = {}
+				var lb := Mechs.label(e.parts)
+				g["loadouts"][lb] = g["loadouts"].get(lb, 0) + 1
 		for k in groups:
 			var g: Dictionary = groups[k]
-			units.append({"type": g["type"], "count": g["count"], "ids": g["ids"],
+			var row := {"type": g["type"], "count": g["count"], "ids": g["ids"],
 				"center": [_f1(g["sx"] / g["count"]), _f1(g["sy"] / g["count"])],
-				"hp_pct": g["hp"] * 100 / maxi(1, g["max_hp"]), "states": g["states"]})
+				"hp_pct": g["hp"] * 100 / maxi(1, g["max_hp"]), "states": g["states"]}
+			if g.has("loadouts"):
+				row["loadouts"] = g["loadouts"]
+			units.append(row)
 	else:
 		for e: Ent in unit_ents:
 			units.append(_unit_obs(e))
@@ -3960,7 +4073,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 	for m: Mast in masts:
 		ms.append({"id": m.id, "x": _f1(m.x), "y": _f1(m.y), "owner": _rel(m.owner, p), "progress": m.progress * 100 / ct,
 			"capturing": null if m.capturer < 0 else _rel(m.capturer, p), "contested": m.contested})
-	return {
+	var out := {
 		"tick": o["tick"], "clock": o["clock"], "ruleset": "v2", "you": o["you"], "faction": o["faction"], "map": o["map"],
 		"resources": o["resources"],
 		"last_decision": o["last_decision"],
@@ -3977,6 +4090,15 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		"available": o["available"],
 		"events": o["events"],
 	}
+	if not mechs:
+		return out
+	# docs/mechs.md: "mechs" (the parts a loadout can use now) right after "ruleset"; plain v2 has no such key
+	var om := {}
+	for k in out:
+		om[k] = out[k]
+		if k == "ruleset":
+			om["mechs"] = {"parts": Mechs.part_ids()}
+	return om
 
 
 func _rel(owner: int, p: int) -> String:

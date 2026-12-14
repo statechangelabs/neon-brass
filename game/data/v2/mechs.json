@@ -1,0 +1,73 @@
+{
+ "_doc": "Mechs prototype (docs/mechs.md, issue #60): opt-in on top of ruleset v2 with match config \"mechs\": true. A chassis is a unit type with no weapon of its own; a loadout fills its slots with parts. Chassis fields are unit fields (units.json units: speed in milli-tiles per tick; range/vision/radius in milli-tiles; *_ticks in ticks). A weapon part carries the weapon fields of an armed unit (weapon is a rules.damage_table row). A system part carries effects in the tech effect vocabulary (tech.json: dmg_pct, armor_add, speed_pct, hp_pct, range_add) and may set armor_class. Every part adds its cost (and its train_ticks, if it has any; none do in the prototype, to keep the rules prompt within budget) to the chassis. Loadout: at least 1 weapon, at most slots[kind] parts of each kind, repeats allowed; the sim keeps it in parts order.",
+ "chassis": {
+  "mech": {
+   "role": "walker built from parts: a weapon and up to two systems",
+   "armor_class": "light",
+   "built_at": "factory",
+   "slots": {"weapon": 1, "system": 2},
+   "hackers": {
+    "name": "Scrap Walker",
+    "hp": 200,
+    "armor": 0,
+    "speed": 125,
+    "vision": 7500,
+    "radius": 500,
+    "pop": 3,
+    "cost": 90,
+    "train_ticks": 320
+   },
+   "suits": {
+    "name": "Exec Walker",
+    "hp": 200,
+    "armor": 0,
+    "speed": 125,
+    "vision": 7500,
+    "radius": 500,
+    "pop": 3,
+    "cost": 90,
+    "train_ticks": 320
+   }
+  }
+ },
+ "parts": {
+  "gatling": {
+   "name": "Rivet Gatling",
+   "slot": "weapon",
+   "cost": 40,
+   "weapon": "rifle",
+   "dmg": 7,
+   "cooldown": 12,
+   "range": 5000,
+   "projectile_ticks": 0
+  },
+  "lance": {
+   "name": "Arc Lance",
+   "slot": "weapon",
+   "cost": 60,
+   "weapon": "charge",
+   "dmg": 32,
+   "cooldown": 50,
+   "range": 4500,
+   "projectile_ticks": 4
+  },
+  "plating": {
+   "name": "Boiler Plate",
+   "slot": "system",
+   "cost": 45,
+   "armor_class": "armoured",
+   "effects": [
+    {"key": "armor_add", "value": 1},
+    {"key": "speed_pct", "value": -20}
+   ]
+  },
+  "servos": {
+   "name": "Spring Servos",
+   "slot": "system",
+   "cost": 30,
+   "effects": [
+    {"key": "speed_pct", "value": 40}
+   ]
+  }
+ }
+}
