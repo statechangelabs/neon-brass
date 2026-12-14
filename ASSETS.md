@@ -226,3 +226,15 @@ Made for this project by generator scripts: geometry is built from primitives in
 | `game/assets/models/neon_brass/worker_suits.glb` (revised) | Blender 5.3 bpy script, `game/assets/tools/blender/nb_characters.py` | 2026-12-08 | `work` clip redone: toolbox held low, free hand tapping at waist height. Same geometry, name and loop | Claude (Fable 5.2) for Akshay Rakheja |
 | `game/assets/models/neon_brass/infantry_hackers.glb` (revised) | Blender 5.3 bpy script, `game/assets/tools/blender/nb_characters.py` | 2026-12-08 | Hood and cape vertex colours shifted from olive to sand / khaki (`#ecb66a`, `#b5874e`). Same geometry and clips | Claude (Fable 5.2) for Akshay Rakheja |
 | `docs/screens/models/motion_clerk_work_cutout_hood.mp4` | Godot `--write-movie` of `nb_motion.gd`, cut with ffmpeg | 2026-12-08 | In-engine capture: Clerk-Unit gathering; Cutouts walking from a lit street into shadow | Claude (Fable 5.2) for Akshay Rakheja |
+
+## Website (`web/site/`)
+
+The landing page at neonbrass.rakheja.xyz (#66) uses only the game's own art: in-engine captures and the game's fonts. Nothing on it is AI-generated or taken from elsewhere. [docs/web.md](docs/web.md) says how the captures were made.
+
+| Path | Tool | Date | Notes | Made by |
+|---|---|---|---|---|
+| `web/site/img/{city,hackers,suits,mine,build,army,hero}-{1600,960}.webp`, `web/site/video/fight-{1280,768}.mp4`, `web/site/video/fight-poster-{1280,768}.webp`, `web/site/og.jpg` | `scripts/make_video.sh` (Godot Movie Maker, `--hud=none`) replaying a scripted match (seed 7, `district_one`, ruleset v1); stills cropped and encoded with cwebp, the clip with ffmpeg (H.264, no audio) | 2026-12-13 | In-engine captures; no generated or retouched pixels | Claude (Opus 5.5) for Akshay Rakheja |
+| `web/site/img/think-{1600,960}.webp` | `scripts/make_video.sh --hud=cinematic` replaying the recorded match Claude Sonnet 5.5 vs DeepSeek V4 Pro (batch `openrouter_vs_deepseek`, seed 6, 2026-12-08); cwebp | 2026-12-13 | In-engine capture with the thinking panels; the panel text is the models' own output | Claude (Opus 5.5) for Akshay Rakheja |
+| `web/site/fonts/Audiowide-Regular.ttf` | Copy of `game/assets/fonts/audiowide/Audiowide-Regular.ttf` | 2026-12-13 | SIL OFL 1.1 (see the Audiowide row in the asset log). Byte-for-byte the original, not converted or subset, because "Audiowide" is a Reserved Font Name and a modified version may not carry it. Licence: `web/site/fonts/OFL-audiowide.txt` | Claude (Opus 5.5) for Akshay Rakheja |
+| `web/site/fonts/chakrapetch-{medium,semibold}.woff2`, `web/site/fonts/jetbrainsmono.woff2` | fontTools (pyftsubset, WOFF2), from `game/assets/fonts/chakrapetch/` and `jetbrainsmono/` | 2026-12-13 | SIL OFL 1.1, no Reserved Font Names; subset to Basic Latin, Latin-1, punctuation and a few arrows and symbols, for size. Licences: `web/site/fonts/OFL-chakrapetch.txt`, `OFL-jetbrainsmono.txt` | Claude (Opus 5.5) for Akshay Rakheja |
+| `web/site/favicon.svg` | Hand-written SVG | 2026-12-13 | A brass diamond in the game's palette | Claude (Opus 5.5) for Akshay Rakheja |

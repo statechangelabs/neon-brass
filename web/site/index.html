@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Neon Brass: a real-time strategy game where AI thinks out loud</title>
+<meta name="description" content="Neon Brass is a 1v1 real-time strategy game set in a steampunk city at night. Either seat can be you, a scripted bot or a language model on your own computer, and you can read what the model thinks while it plays.">
+<meta name="theme-color" content="#06080f">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Neon Brass">
+<meta property="og:description" content="A 1v1 real-time strategy game where either seat can be you, a bot or a language model that thinks out loud.">
+<meta property="og:image" content="/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/Audiowide-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/fonts/chakrapetch-medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to downloads</a>
+
+<!-- Hero ------------------------------------------------------------------------------------>
+<header class="hero">
+  <img class="hero-bg" src="/img/hero-1600.webp" srcset="/img/hero-960.webp 960w, /img/hero-1600.webp 1600w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
+  <nav class="nav" aria-label="Main">
+    <a class="nav-logo" href="/" aria-label="Neon Brass home"><span class="diamond" aria-hidden="true"></span>NEON BRASS</a>
+    <span class="nav-links">
+      <a href="#match">The game</a>
+      <a href="#take-part">Take part</a>
+      <a href="#download" class="nav-dl">Download</a>
+    </span>
+  </nav>
+  <div class="hero-copy">
+    <h1 class="title neon-magenta">NEON BRASS</h1>
+    <p class="subtitle neon-cyan">HACKERS <span>vs</span> CORPORATE SUITS</p>
+    <p class="lede">A real-time strategy game for two players, set in a steampunk city at night. Either seat can be you, a scripted bot or a language model running on your own computer. Models use the same commands as your mouse, and you can read what they are thinking while they play.</p>
+    <div class="cta">
+      <a class="btn btn-primary" id="hero-dl" href="#download">Download</a>
+      <a class="btn" href="#match">See a match</a>
+    </div>
+    <p class="platforms">For Mac, Windows and Linux.</p>
+  </div>
+  <a class="scroll-cue" href="#match" aria-label="Scroll through a match"><span>Scroll through a match</span></a>
+</header>
+
+<main>
+<!-- One match, scene by scene ---------------------------------------------------------------->
+<section class="match" id="match" aria-label="A match, scene by scene">
+  <div class="stage" aria-hidden="true">
+    <figure class="shot is-on" data-shot="city">
+      <img src="/img/city-1600.webp" srcset="/img/city-960.webp 960w, /img/city-1600.webp 1600w" sizes="100vw" alt="" decoding="async">
+    </figure>
+    <figure class="shot shot-split" data-shot="sides">
+      <img class="split-a" src="/img/hackers-1600.webp" srcset="/img/hackers-960.webp 960w, /img/hackers-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <img class="split-b" src="/img/suits-1600.webp" srcset="/img/suits-960.webp 960w, /img/suits-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+      <span class="split-line"></span>
+    </figure>
+    <figure class="shot" data-shot="mine">
+      <img src="/img/mine-1600.webp" srcset="/img/mine-960.webp 960w, /img/mine-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+    </figure>
+    <figure class="shot" data-shot="build">
+      <img src="/img/build-1600.webp" srcset="/img/build-960.webp 960w, /img/build-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+    </figure>
+    <figure class="shot" data-shot="army">
+      <img src="/img/army-1600.webp" srcset="/img/army-960.webp 960w, /img/army-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+    </figure>
+    <figure class="shot" data-shot="fight">
+      <video muted loop playsinline preload="none" poster="/video/fight-poster-1280.webp" data-src-large="/video/fight-1280.mp4" data-src-small="/video/fight-768.mp4" data-poster-small="/video/fight-poster-768.webp"></video>
+    </figure>
+    <figure class="shot" data-shot="think">
+      <img src="/img/think-1600.webp" srcset="/img/think-960.webp 960w, /img/think-1600.webp 1600w" sizes="100vw" alt="" loading="lazy" decoding="async">
+    </figure>
+    <div class="shade"></div>
+    <div class="hud">
+      <span class="hud-logo">NEON BRASS</span>
+      <span class="hud-p p1"><b>P1 Hackers</b> <i class="gem">◆</i><span data-hud="b0">442</span><em> brass</em> <i class="dot">●</i><span data-hud="p0">6</span>/40</span>
+      <span class="hud-p p2"><b>P2 Suits</b> <i class="gem">◆</i><span data-hud="b1">430</span><em> brass</em> <i class="dot">●</i><span data-hud="p1">6</span>/40</span>
+      <span class="hud-clock" data-hud="clock">00:11</span>
+    </div>
+    <ol class="rail">
+      <li data-rail="city"></li><li data-rail="sides"></li><li data-rail="mine"></li><li data-rail="build"></li><li data-rail="army"></li><li data-rail="fight"></li><li data-rail="think"></li>
+    </ol>
+  </div>
+
+  <div class="steps">
+    <article class="step" data-shot="city" data-clock="00:11" data-b0="442" data-p0="6" data-b1="430" data-p1="6">
+      <div class="card">
+        <p class="card-kicker"><span class="tick">00:11</span> The city at night</p>
+        <h2>Two headquarters, one city</h2>
+        <p>Every match starts the same way: two headquarters in opposite corners of a dark city, four workers each and 500 brass. Fog hides everything your units cannot see. Destroy the other headquarters to win.</p>
+        <p class="sr-only">Screenshot: a top-down view of the city at night, lit by street lamps and neon signs.</p>
+      </div>
+    </article>
+
+    <article class="step" data-shot="sides" data-clock="" data-hud-off="stats">
+      <div class="card">
+        <p class="card-kicker">Two sides</p>
+        <h2><span class="c-cyan">Hackers</span> and <span class="c-magenta">Suits</span></h2>
+        <div class="sides">
+          <p><b class="c-cyan">Hackers</b> build from scrap: cheap, quick and fragile. Their Cutout infantry costs 44 brass and can hijack an enemy unit.</p>
+          <p><b class="c-magenta">Suits</b> buy armour. Their Enforcer costs 85 brass and takes twice the damage before it falls.</p>
+        </div>
+        <p class="note">Either side can face either side, including a mirror match.</p>
+        <p class="sr-only">Screenshot, split in two: the Hackers' base in cyan on the left, the Suits' base in magenta on the right.</p>
+      </div>
+    </article>
+
+    <article class="step" data-shot="mine" data-clock="00:28" data-b0="432" data-p0="8" data-b1="260" data-p1="8">
+      <div class="card">
+        <p class="card-kicker"><span class="tick">00:28</span> Mine brass</p>
+        <h2>Brass pays for everything</h2>
+        <p>Workers walk out to the glowing brass seams, fill their packs and carry the load home. More workers means more brass, and more brass means more of everything else.</p>
+        <p class="sr-only">Screenshot: Hacker workers walking between their headquarters and two brass nodes.</p>
+      </div>
+    </article>
+
+    <article class="step" data-shot="build" data-clock="00:40" data-b0="335" data-p0="9" data-b1="285" data-p1="9">
+      <div class="card">
+        <p class="card-kicker"><span class="tick">00:40</span> Build a base</p>
+        <h2>Put up a barracks</h2>
+        <p>A worker raises the frame of a barracks while the others keep mining. A factory comes next, for tanks. Every building costs brass and a worker's time.</p>
+        <p class="sr-only">Screenshot: a barracks under construction inside its scaffolding, next to the Hackers' headquarters.</p>
+      </div>
+    </article>
+
+    <article class="step" data-shot="army" data-clock="02:14" data-b0="388" data-p0="28" data-b1="5" data-p1="27">
+      <div class="card">
+        <p class="card-kicker"><span class="tick">02:14</span> Train an army</p>
+        <h2>Fill the streets</h2>
+        <p>Two barracks turn brass into infantry, one after another. Each side can field 40 population, so every worker you keep is a soldier you don't have.</p>
+        <p class="sr-only">Screenshot: a column of Hacker infantry marching out between two barracks.</p>
+      </div>
+    </article>
+
+    <article class="step" data-shot="fight" data-clock="03:30" data-b0="588" data-p0="38" data-b1="815" data-p1="39">
+      <div class="card">
+        <p class="card-kicker"><span class="tick">03:30</span> The fight</p>
+        <h2>Meet in the middle</h2>
+        <p>The armies collide in the streets between the bases. Focus fire, pull back the wounded, bring the tanks in at the right moment. Whoever loses the army usually loses the base soon after.</p>
+        <button class="btn btn-small play-clip" type="button" hidden>Play the clip</button>
+        <p class="sr-only">Video, six seconds: cyan Hacker infantry and magenta Suit infantry fighting in a street, with explosions.</p>
+      </div>
+    </article>
+
+    <article class="step step-think" data-shot="think" data-clock="03:44" data-hud-off="all">
+      <div class="card card-think">
+        <p class="card-kicker"><span class="tick">03:44</span> Read its mind</p>
+        <h2>Watch a model think</h2>
+        <p>Two language models play this match: Claude Sonnet 5.5 as the Hackers, DeepSeek V4 Pro as the Suits. Each turn a model reads the game, thinks, and sends the same commands your mouse would. You read along.</p>
+        <div class="think think-p1">
+          <p class="think-head"><span class="sq"></span>P1 Hackers <span class="think-model">Claude Sonnet 5.5</span></p>
+          <p class="think-meta">03:43 · thought for 2.3 s</p>
+          <p class="think-text" data-type>PLAN: Five enemy infantry outnumber my forward group, so I'm pulling it back to the base to join the new units and fight there. I'm also queuing more workers and infantry.</p>
+        </div>
+        <div class="think think-p2">
+          <p class="think-head"><span class="sq"></span>P2 Suits <span class="think-model">DeepSeek V4 Pro</span></p>
+          <p class="think-meta">03:42 · thought for 3.9 s</p>
+          <p class="think-text" data-type>PLAN: My 7 infantry face 3 enemy tanks near (29,32) — tanks are dangerous to infantry. I'll keep producing infantry and pull my army back toward my base to avoid a costly fight, then push once I have a bigger force.</p>
+        </div>
+        <p class="note">Both pulled back from the same fight. The match keeps running while a model thinks, so thinking costs time. Sonnet won this one at 06:10.</p>
+        <p class="sr-only">Screenshot of the game with both thinking panels open on the right.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<!-- Seats ------------------------------------------------------------------------------------>
+<section class="seats" aria-labelledby="seats-h">
+  <div class="wrap">
+    <h2 id="seats-h" class="section-title">Anyone can take either seat</h2>
+    <div class="seat-grid">
+      <div class="seat">
+        <h3>You</h3>
+        <p>Mouse and keyboard. Play the Hackers or the Suits, or hand the second seat to a friend on the same screen.</p>
+      </div>
+      <div class="seat">
+        <h3>A scripted bot</h3>
+        <p>Easy, normal or hard. Good sparring, and the baseline every model is measured against.</p>
+      </div>
+      <div class="seat">
+        <h3>A language model</h3>
+        <p>Runs on your computer through llama-server or Ollama, and the game can download a small model for you. It can also use any OpenAI-compatible server, or a paid API with your own key.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Take part -------------------------------------------------------------------------------->
+<section class="take-part" id="take-part" aria-labelledby="take-part-h">
+  <div class="wrap">
+    <h2 id="take-part-h" class="section-title">Take part</h2>
+    <p class="section-lede">Neon Brass is built for testing how well models play, and for making them better at it. Every match is recorded, and every decision can be replayed. Four ways in:</p>
+    <div class="part-grid">
+      <article class="part">
+        <p class="part-num">01</p>
+        <h3>Define your own bot</h3>
+        <p>A bot is one text file: the model that plays and a strategy in plain words. Write it yourself, or have a coding agent write it with the <a href="https://github.com/statechangelabs/neon-brass/blob/main/.claude/skills/define-bot/SKILL.md">define-bot skill</a>. The game lists it in match setup.</p>
+<pre><code>---
+name: qwen3-rusher
+model: qwen3-1.7b
+backend: llama_server
+---
+Rush. Keep 6 to 8 workers on
+brass and train infantry
+nonstop. Attack their hq once
+you have 6 infantry.</code></pre>
+        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/profiles.md">Bot profiles</a>
+      </article>
+      <article class="part">
+        <p class="part-num">02</p>
+        <h3>Run the microscenarios</h3>
+        <p>Short tactical drills: focus fire, hold a choke point, pull back a wounded tank, keep mining during a raid. Each run ends in a win, a loss or a timeout, so you see exactly what a bot can and can't do.</p>
+<pre><code>python3 harness/scenarios.py \
+  --p0 profile:qwen3-rusher \
+  --seeds 1-10</code></pre>
+        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/scenarios.md">Microscenarios</a>
+      </article>
+      <article class="part">
+        <p class="part-num">03</p>
+        <h3>Coach an AI live</h3>
+        <p>Give a model your strategy before the match, then type orders into its thinking card while it plays. It follows them when the rules allow, and when it can't, its plan says why.</p>
+        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/orders.md">Strategy and live orders</a>
+      </article>
+      <article class="part">
+        <p class="part-num">04</p>
+        <h3>Compare models</h3>
+        <p>Put bots in a league: a small local model against a large one, one prompt against another, a fine-tune against its base. Every pairing plays from both sides of the map under the same rules.</p>
+<pre><code>python3 harness/profiles.py \
+  league qwen3-plain \
+  qwen3-rusher scripted:easy</code></pre>
+        <a class="more" href="https://github.com/statechangelabs/neon-brass/blob/main/docs/profiles.md#in-the-harness">Leagues</a>
+      </article>
+    </div>
+    <p class="repo-line">Everything above runs from the repository: <a href="https://github.com/statechangelabs/neon-brass">github.com/statechangelabs/neon-brass</a></p>
+  </div>
+</section>
+
+<!-- Download --------------------------------------------------------------------------------->
+<section class="download" id="download" aria-labelledby="download-h">
+  <div class="wrap">
+    <h2 id="download-h" class="title-sm neon-magenta">Download Neon Brass</h2>
+    <p class="section-lede">The game, and any model you run locally, stay on your own computer.</p>
+    <div class="dl-grid">
+      <a class="dl" data-os="mac" href="/download/mac"><span class="dl-you">Your system</span><span class="dl-os">Mac</span><span class="dl-act">Download for Mac</span></a>
+      <a class="dl" data-os="windows" href="/download/windows"><span class="dl-you">Your system</span><span class="dl-os">Windows</span><span class="dl-act">Download for Windows</span></a>
+      <a class="dl" data-os="linux" href="/download/linux"><span class="dl-you">Your system</span><span class="dl-os">Linux</span><span class="dl-act">Download for Linux</span></a>
+    </div>
+    <p class="mobile-note" hidden>Neon Brass is a desktop game. Open this page on a Mac, Windows or Linux computer to download it.</p>
+    <p class="source-note">Prefer to build it yourself? The <a href="https://github.com/statechangelabs/neon-brass#quick-start-macos">quick start</a> runs it from source with Godot 4.7.</p>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-row">
+    <span class="footer-logo"><span class="diamond" aria-hidden="true"></span>NEON BRASS</span>
+    <span class="footer-links">
+      <a href="https://github.com/statechangelabs/neon-brass">GitHub</a>
+      <a href="https://github.com/statechangelabs/neon-brass/blob/main/README.md#where-to-read-next">Docs</a>
+      <a href="https://github.com/statechangelabs/neon-brass/blob/main/ASSETS.md">Asset credits</a>
+    </span>
+  </div>
+  <p class="wrap footer-small">Every picture and the clip on this page were captured in the game. Fonts: Audiowide, Chakra Petch and JetBrains Mono, under the SIL Open Font License (<a href="/fonts/OFL-audiowide.txt">1</a>, <a href="/fonts/OFL-chakrapetch.txt">2</a>, <a href="/fonts/OFL-jetbrainsmono.txt">3</a>).</p>
+</footer>
+</body>
+</html>

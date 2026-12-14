@@ -3,7 +3,8 @@
 #   web/dist/               the static site for Pages (everything but the two big files)
 #   web/r2/<key>            index.wasm (gzipped) and index.pck, named by content hash, for R2
 #   web/generated/build.js  the R2 keys this deployment's function serves
-# --export runs the Godot export first. docs/web.md explains the layout.
+# --export runs the Godot export first. docs/web.md explains the layout. Production serves the
+# landing page instead (#66); scripts/web_deploy.sh --game deploys this bundle.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,7 +27,7 @@ for f in "$src"/*; do
 		*) cp "$f" web/dist/ ;;
 	esac
 done
-cp web/static/_routes.json web/dist/
+cp web/game/_routes.json web/dist/
 
 hash() { shasum -a 256 "$1" | cut -c1-16; }
 wasm_key="wasm/$(hash "$src/index.wasm").wasm.gz"

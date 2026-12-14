@@ -1,10 +1,12 @@
-# Cloudflare Pages project for the browser build (#8). docs/web.md explains the layout.
+# Cloudflare Pages project for neonbrass.rakheja.xyz. docs/web.md explains the layout.
+# scripts/web_deploy.sh stages web/site/ (the landing page, #66) as dist/ next to a copy of
+# this file and deploys from there.
 name = "neon-brass"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 
-# index.wasm and index.pck are over Pages' 25 MiB per-file limit; functions/[[path]].js
-# streams them from this bucket.
+# R2 holds files over Pages' 25 MiB per-file limit: the browser build's index.wasm and
+# index.pck (web/game/, deployed only with web_deploy.sh --game) and, from #67, the installers.
 [[r2_buckets]]
 binding = "BUILDS"
 bucket_name = "neon-brass-builds"

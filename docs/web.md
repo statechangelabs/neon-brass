@@ -1,70 +1,104 @@
-# Browser build
+# Website
 
-The game exports to the web (#8) and is served from Cloudflare: Pages for the page, R2 for
-the two big files. A push to `main` updates production; every pull request that touches the
-game gets its own preview URL in a comment. People can play against the scripted bots or
-watch two bots fight in a browser. Model seats are not offered there: a browser tab cannot
-start llama-server, a page on another site cannot reach Ollama on localhost without
-`OLLAMA_ORIGINS`, and there are no environment variables to hold API keys.
+<https://neonbrass.rakheja.xyz> is a landing page (#66): one scroll through a match (the city
+at night, the two sides, mining, building, the army, the fight, a model thinking), a "take
+part" section and the Download buttons. It is served by Cloudflare Pages. A push to `main`
+updates production, and every pull request that touches `web/` gets its own preview URL in a
+comment.
+
+The browser build of the game (#8) used to be served at the site root. It came off the site in
+#66: a browser tab cannot reach local model servers or the localhost API, so the desktop game
+is the one to download. Its export and deploy code stay in the repo (see [The browser build](#the-browser-build)).
 
 ## Quick start
 
 ```sh
-scripts/web_bundle.sh --export          # Godot web export, then split it for Pages and R2
-python3 -m http.server 8060 --directory export/web   # plain local test: http://127.0.0.1:8060/
+scripts/web_deploy.sh --dry-run                 # stage web/.deploy/ (no build step)
+cd web/.deploy && npx wrangler@4 pages dev --port 8788    # http://127.0.0.1:8788/, functions included
 ```
 
-To test the Cloudflare setup itself (the function that streams the big files from R2):
-
-```sh
-cd web
-for k in $(cd r2 && find wasm pck -type f); do
-  npx wrangler@4 r2 object put "neon-brass-builds/$k" --file "r2/$k" --local --persist-to .wrangler/state
-done
-npx wrangler@4 pages dev --port 8788 --persist-to .wrangler/state   # http://127.0.0.1:8788/
-```
+`pages dev` does not answer HTTP Range requests, and Safari will not play a video without
+them, so the fight clip plays there only in Chrome. Pages itself answers them. For a Safari
+check of the clip, serve `web/.deploy/dist` with a server that supports ranges (for example
+`npx http-server -p 8790`) or use the pull request's preview.
 
 To deploy from your own machine instead of GitHub Actions (after the one-time setup below,
 with `npx wrangler@4 login` or the two `CLOUDFLARE_*` variables set):
 
 ```sh
-scripts/web_bundle.sh --export && scripts/web_deploy.sh      # current branch: a preview
-scripts/web_deploy.sh --branch=main                          # production
+scripts/web_deploy.sh                    # current branch: a preview
+scripts/web_deploy.sh --branch=main      # production
 ```
-
-The export needs Godot's web template: `web_nothreads_release.zip` from
-`Godot_v4.7.2-stable_export_templates.tpz`, in
-`~/Library/Application Support/Godot/export_templates/4.7.2.stable/` on macOS.
 
 ## How it fits together
 
 | Piece | What |
 |---|---|
-| `game/export_presets.cfg`, preset "Web" | single-threaded and without GDExtension, so the page needs no cross-origin-isolation headers |
+| `web/site/` | the landing page, as served: `index.html`, `style.css`, `main.js`, `img/`, `video/`, `fonts/`, `_headers`, `_routes.json`, `404.html` |
+| `web/functions/download/[platform].js` | answers `/download/mac`, `/download/windows` and `/download/linux` with a "coming soon" page (status 404, not cached). #67 replaces it with one that serves the installers from R2 |
+| `web/site/_routes.json` | sends only `/download/*` to functions; Pages serves the rest as static files |
+| `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`), for #67's installers and the browser build |
+| `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |
+| `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `web/` or the deploy script: stage, deploy, and post the preview URL on the pull request |
+
+The page needs no build: edit the files in `web/site/` and deploy. The script `main.js`
+switches the screenshot behind the text as each step crosses the middle of the screen, counts
+the HUD clock and resources to the values of that frame, plays the fight clip while its step
+is on screen, types the two thinking panels once, and highlights the visitor's platform among
+the Download buttons (iPhones, iPads and Android phones get a note instead). With
+`prefers-reduced-motion` the pictures switch without fading, the clip waits for its Play
+button, and the text appears whole. Without JavaScript the first picture stays up and
+everything else still reads.
+
+### Pictures and the clip
+
+Every picture is a frame of the game, captured with `scripts/make_video.sh --hud=none` (no
+HUD) or `--hud=cinematic` (the thinking panels) from two replays on 2026-12-13:
+
+- a scripted match, normal Hackers vs hard Suits, seed 7 on `district_one`, played headless
+  by `make_video.sh` (the city, both bases, mining, building, the army and the fight);
+- a recorded match between Claude Sonnet 5.5 (Hackers) and DeepSeek V4 Pro (Suits), seed 6,
+  from the `openrouter_vs_deepseek` batch of 2026-12-08 (the thinking scene and the panel
+  text, quoted as the models wrote it).
+
+The HUD numbers in each step are that frame's brass and population from the match trace.
+Frames are WebP at 1600 and 960 px wide (35-125 KB each). The fight clip is 6 s of H.264 with
+no audio: 1280x720 (2.0 MB) and 768x432 (0.8 MB) for phones or Save-Data; it loads only when
+its step is close. Fonts are the game's own: Audiowide is its TTF file unchanged (the name is
+reserved under its licence, so a converted or subset copy could not be called Audiowide), and
+Chakra Petch and JetBrains Mono are subset to Latin as WOFF2. Their licences sit next to them.
+A visit that scrolls to the end loads about 1 MB of page, fonts and pictures, plus the clip; a
+small low-density screen gets the 960 px pictures, about half that.
+[ASSETS.md](../ASSETS.md) lists the files.
+
+## The browser build
+
+The Godot web export still works (`game/export_presets.cfg`, preset "Web", single-threaded and
+without GDExtension), and in-game code still checks `OS.has_feature("web")`
+(`MatchSetup.web_build()`): the window is not resized, the Quit button is hidden, "exit"
+returns to the menu, and match setup offers Human and Scripted seats only. To put it back on a
+Pages deployment:
+
+```sh
+scripts/web_bundle.sh --export                    # Godot web export, split for Pages and R2
+python3 -m http.server 8060 --directory export/web   # plain local test: http://127.0.0.1:8060/
+scripts/web_deploy.sh --game                      # a preview of the game instead of the landing page
+```
+
+| Piece | What |
+|---|---|
 | `scripts/web_bundle.sh` | copies the export into `web/dist/` minus `index.wasm` and `index.pck`, writes those two to `web/r2/` under content-hash keys (the engine gzipped), and writes `web/generated/build.js` with the keys |
-| `web/functions/[[path]].js` | Pages Function that streams `/index.wasm` and `/index.pck` from the R2 bucket, with the content hash as ETag so a repeat visit costs a 304 |
-| `web/static/_routes.json` | sends only those two paths to the function; Pages serves the rest directly |
-| `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`) |
-| `scripts/web_deploy.sh` | creates the bucket and project on first use, uploads the R2 objects, runs `wrangler pages deploy`, prints the URL |
-| `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `game/` or `web/`: export, bundle, deploy, and post the preview URL on the pull request |
+| `web/game/functions/[[path]].js` | streams `/index.wasm` and `/index.pck` from the R2 bucket, with the content hash as ETag so a repeat visit costs a 304 |
+| `web/game/_routes.json` | sends those two paths and `/download/*` to functions |
+| `scripts/web_deploy.sh --game` | stages `web/dist/`, `web/generated/` and both function folders, uploads the R2 objects, deploys |
 
-Why R2: a Pages file may be at most 25 MiB, and `index.wasm` is 39.5 MB and `index.pck`
-62.3 MB. Keys are content hashes, so the engine (identical for every build on the same Godot
-version) is stored once, and each deployment, preview or production, serves exactly the
-files it was built with.
-
-In-game code checks `OS.has_feature("web")` (`MatchSetup.web_build()`): the window is not
-resized (the page owns the canvas), the Quit button is hidden, "exit" returns to the menu,
-and the setup screen lists Human and Scripted seats only and does not probe for model servers.
-Traces and replays are written to the page's in-memory filesystem and are lost on reload.
-
-## Size and speed
-
-Measured on 2026-12-13 (M4, headless Chrome with ANGLE Metal): about 60 fps on the menu and during a
-scripted match, which played to the end at 8x. A first visit downloads about 70 MB: the
-engine is 10 MB gzipped and the game data 62 MB, of which roughly 29 MB is the seven music
-tracks. Streaming the music separately or re-encoding it at a lower bitrate for the web would
-cut that roughly in half. Safari and phones are untested.
+The export needs Godot's web template: `web_nothreads_release.zip` from
+`Godot_v4.7.2-stable_export_templates.tpz`, in
+`~/Library/Application Support/Godot/export_templates/4.7.2.stable/` on macOS. Why R2: a
+Pages file may be at most 25 MiB, and `index.wasm` is 39.5 MB and `index.pck` 62.3 MB. A first
+visit downloads about 70 MB, of which roughly 29 MB is music. Measured on 2026-12-13 (M4,
+headless Chrome with ANGLE Metal): about 60 fps on the menu and in a scripted match. Safari
+and phones were never tested with it.
 
 ## One-time Cloudflare setup
 
@@ -88,11 +122,9 @@ cut that roughly in half. Safari and phones are untested.
 
 ## Costs
 
-All within free tiers at current use: Pages allows 500 deployments a month; the function
-counts against the Workers free plan's 100,000 requests a day (two per visit, fewer when the
-browser revalidates); R2 gives 10 GB-month of storage, 1 million writes and 10 million reads
-a month, and egress is free. Each changed build adds about 62 MB to R2, so storage passes
-10 GB after about 150 builds; beyond that it costs $0.015 per GB-month, and old `pck/`
-objects can be deleted (only the ones the live deployments name are needed). GitHub Actions
-on a private repository of a free organisation gets 2,000 minutes a month; one run takes
-several minutes, longer the first time, when it downloads Godot and imports every asset.
+All within free tiers at current use: Pages allows 500 deployments a month and serves static
+files for free; the download function counts against the Workers free plan's 100,000 requests
+a day (one per click on a Download button). One workflow run takes under a minute of GitHub
+Actions time, since nothing is built. R2 holds the browser builds already uploaded (about
+62 MB per changed build; 10 GB-month is free, then $0.015 per GB-month) and, from #67, the
+installers.

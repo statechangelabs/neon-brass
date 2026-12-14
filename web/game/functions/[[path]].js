@@ -2,7 +2,9 @@
 // file): the engine (index.wasm) and the game data (index.pck). They live in R2 under keys
 // named by their content hash; scripts/web_bundle.sh writes generated/build.js with the keys
 // of this deployment, so every deployment (production or preview) serves its own build.
-// web/static/_routes.json sends only these two paths here; Pages serves everything else.
+// web/game/_routes.json sends these two paths here; Pages serves everything else.
+// Not deployed since the landing page replaced the browser game at the site root (#66):
+// scripts/web_deploy.sh --game puts it back (docs/web.md).
 import { BUILD } from "../generated/build.js";
 
 export const onRequestGet = (context) => serve(context, false);

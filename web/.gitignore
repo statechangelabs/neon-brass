@@ -5,3 +5,5 @@ generated/
 # wrangler's local state
 .wrangler/
 node_modules/
+# Staging folder scripts/web_deploy.sh deploys from
+.deploy/
