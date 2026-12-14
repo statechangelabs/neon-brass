@@ -130,7 +130,7 @@ Each player slot is set to one of these controllers:
 - **Local LLM:**
   - It runs through Ollama, llama.cpp `llama-server`, or an MLX server (all three are available on the dev Mac), or through any OpenAI-compatible endpoint.
   - Pick a model from a list in the game. The game downloads the matching fine-tuned model (GGUF from Hugging Face) the first time it's used.
-- **Remote API model:** optional, for example Claude Sonnet as a strong rival or a teacher.
+- **Remote API model:** optional, with your own key from Anthropic, OpenAI, Google Gemini or OpenRouter, for example Claude Sonnet as a strong rival or a teacher ([docs/ai.md](docs/ai.md), Remote providers).
 
 ### Contract for AI players
 - **Observation:** each decision gets a compact JSON snapshot of what that player can see through fog of war:

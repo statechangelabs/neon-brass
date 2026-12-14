@@ -150,6 +150,8 @@ func _begin() -> void:
 		if driver.replay_mode or not driver.is_human(p):
 			var cc: Dictionary = players[p].get("controller", {}) if p < players.size() else {}
 			var sub := str(cc.get("type", "scripted"))
+			if str(cc.get("provider", "")) != "":   # a Remote API seat's provider (#75): anthropic, openai, gemini, openrouter
+				sub += " · " + str(cc.provider)
 			if cc.has("model"):
 				sub += " · " + str(cc.model)
 			elif cc.has("level"):

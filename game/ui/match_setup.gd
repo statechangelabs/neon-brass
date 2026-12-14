@@ -12,6 +12,9 @@ extends Control
 signal start(config: Dictionary)
 signal back
 
+## Remote API providers (#75): Anthropic, OpenAI, Google Gemini, OpenRouter, with their key env vars and suggested models.
+const _Providers = preload("res://ai/llm/providers.gd")
+
 const CONTROLLERS := [
 	["Human", {"type": "human"}],
 	["Scripted · easy", {"type": "scripted", "level": "easy"}],
@@ -28,7 +31,7 @@ const ORDER_MODES := [
 	["Strategy: my plan, fixed", "strategy", "Your strategy is added to every turn's message; it is fixed for the match."],
 	["Coached: plan + live orders", "coached", "Your strategy plus live orders from the thinking panel during the match (unrated). Your view is locked to this side's fog."],
 ]
-var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, remote_model:LineEdit, key_env:LineEdit}]
+var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 var _catalog: Array = []
 var _seed: SpinBox
 var _map: OptionButton
@@ -338,10 +341,29 @@ func _slot_card(i: int) -> Control:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	var rb := VBoxContainer.new()
+	var r0 := HBoxContainer.new()
+	r0.add_child(_lbl("Provider"))
+	var prov_btn := OptionButton.new()
+	for pid in _Providers.ORDER:
+		prov_btn.add_item(_Providers.label(pid))
+	prov_btn.select(0)
+	prov_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r0.add_child(prov_btn)
+	rb.add_child(r0)
+	var rp := HBoxContainer.new()
+	rp.add_child(_lbl("Model"))
+	var pick := OptionButton.new()
+	pick.fit_to_longest_item = false
+	pick.clip_text = true
+	pick.custom_minimum_size = Vector2(200, 0)
+	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rp.add_child(pick)
+	rb.add_child(rp)
 	var r1 := HBoxContainer.new()
 	r1.add_child(_lbl("Model id"))
 	var rm := LineEdit.new()
-	rm.text = "claude-sonnet-5-5"
+	rm.text = _Providers.default_model(_Providers.ORDER[0])
+	rm.placeholder_text = "any model id this provider serves"
 	rm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r1.add_child(rm)
 	rb.add_child(r1)
@@ -368,7 +390,9 @@ func _slot_card(i: int) -> Control:
 	slot = {"faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
-		"remote_model_row": r1, "profile_box": pb, "profile": prof, "profile_note": pn}
+		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
+		"profile_box": pb, "profile": prof, "profile_note": pn}
+	_fill_remote_models(slot)
 	v.add_child(_orders_section(slot))
 	fac.item_selected.connect(func(_i): _fill_orders(slot); _refresh())
 	ctrl.item_selected.connect(func(_i):
@@ -382,10 +406,16 @@ func _slot_card(i: int) -> Control:
 		_refresh())
 	kv.text_changed.connect(func(_t): _refresh())
 	ke.text_changed.connect(func(_t): _refresh())
-	rm.text_changed.connect(func(t: String) -> void:
-		# Follow the provider's usual env var until the user types their own.
-		if ke.text in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]:
-			ke.text = "ANTHROPIC_API_KEY" if t.strip_edges().begins_with("claude") else "OPENAI_API_KEY"
+	prov_btn.item_selected.connect(func(_i): set_remote_provider(slot, remote_provider(slot)))
+	pick.item_selected.connect(func(i: int) -> void:
+		var ids := _Providers.model_ids(remote_provider(slot))
+		if i < ids.size():
+			rm.text = str(ids[i])
+		else:
+			rm.grab_focus()   # "Other model id": type it in the field below
+		_refresh())
+	rm.text_changed.connect(func(_t: String) -> void:
+		_sync_remote_pick(slot)
 		_refresh())
 	_slots.append(slot)
 	return pc
@@ -588,6 +618,10 @@ func _apply_profile(s: Dictionary) -> void:
 	var p := slot_profile(s)
 	if p.is_empty() or str(p.controller.type) != "remote_api":
 		return
+	var pid := _Providers.resolve(p.controller)
+	if pid != "":
+		s.provider.select(_Providers.ORDER.find(pid))
+		_fill_remote_models(s)
 	s.remote_model.text = str(p.controller.model)
 	s.key_env.text = str(p.controller.get("api_key_env", ""))
 
@@ -638,6 +672,8 @@ func _refresh() -> void:
 		s.model_hint.visible = t == "llm" and not prof
 		s.remote_box.visible = t == "remote_api"
 		s.remote_model_row.visible = not prof
+		s.provider_row.visible = not prof
+		s.remote_pick_row.visible = not prof
 		s.get_row.visible = t == "llm" and idx >= 0 and idx < _catalog.size()
 		s.note.text = ""
 		if t == "llm" and idx >= 0 and idx < _catalog.size():
@@ -649,7 +685,10 @@ func _refresh() -> void:
 		if t == "remote_api":
 			var k := remote_key(s)
 			s.key_status.text = str(k.msg)
-			s.key_status.add_theme_color_override("font_color", Art.LIME if k.key != "" else Color(1, 0.45, 0.45))
+			var col := Art.LIME if k.key != "" else Color(1, 0.45, 0.45)
+			if k.key != "" and str(k.get("warn", "")) != "":
+				col = Color(1, 0.8, 0.3)
+			s.key_status.add_theme_color_override("font_color", col)
 	var w: PackedStringArray = []
 	if humans == 2:
 		w.append("Hotseat: both players share this screen. F4 passes the seat (the match pauses and the screen is hidden while you swap).")
@@ -666,6 +705,10 @@ func _refresh() -> void:
 	for s in _slots:
 		if slot_type(s) == "remote_api" and remote_key(s).key == "":
 			w.append("A Remote API slot has no key: paste one (or set its env var and relaunch). START is blocked until then.")
+			break
+	for s in _slots:
+		if slot_type(s) == "remote_api" and not is_profile_slot(s) and s.remote_model.text.strip_edges() == "":
+			w.append("A Remote API slot has no model id: pick one or type one. START is blocked until then.")
 			break
 	if _slots.any(func(s): return is_profile_slot(s)):
 		if _profiles.is_empty():
@@ -688,22 +731,76 @@ func _refresh() -> void:
 		w.append(vw if vw != "" else "Ruleset v2: depots, turrets, research, siege, drones, sensors and Neon Masts (hold most of them long enough to win).")
 	_warn.text = "  ".join(w)
 
-## Where a Remote API slot's key comes from: {key, env, msg}. A key pasted into either field
-## wins; otherwise the env var named in "or env var" is read from this process's environment.
+## Where a Remote API slot's key comes from: {key, env, msg, warn}. A key pasted into either field
+## wins; otherwise the env var named in "or env var" is read from this process's environment. "warn" is set when the
+## key clearly belongs to another provider (sk-ant- under OpenAI, say): START still works, the line turns amber.
 func remote_key(s: Dictionary) -> Dictionary:
 	var pasted := str(s.key_value.text).strip_edges()
 	var env := str(s.key_env.text).strip_edges()
 	if pasted == "" and _looks_like_key(env):
 		pasted = env   # a key pasted into the env var field by mistake
 		env = ""
+	var pid := _slot_provider(s)
 	if pasted != "":
-		return {"key": pasted, "env": "", "msg": "✓ Using the pasted key (…%s)." % pasted.right(4)}
+		var warn := _Providers.key_mismatch(pid, pasted)
+		return {"key": pasted, "env": "", "warn": warn, "msg": ("✓ Using the pasted key (…%s)." % pasted.right(4)) \
+			+ (" ⚠ %s: the API will refuse it." % warn if warn != "" else "")}
 	if env == "":
 		return {"key": "", "env": "", "msg": "✗ No key: paste one above, or name the env var that holds it."}
 	var v := OS.get_environment(env)
 	if v != "":
-		return {"key": v, "env": env, "msg": "✓ Found $%s in the environment (…%s)." % [env, v.right(4)]}
+		var warn := _Providers.key_mismatch(pid, v)
+		return {"key": v, "env": env, "warn": warn, "msg": ("✓ Found $%s in the environment (…%s)." % [env, v.right(4)]) \
+			+ (" ⚠ %s: the API will refuse it." % warn if warn != "" else "")}
 	return {"key": "", "env": env, "msg": "✗ $%s is not set in this game's environment (apps opened from Finder or the dock don't see shell exports). Paste the key above, or launch from a shell where it is set." % env}
+
+## The provider a Remote API slot picked (a profile slot: its profile's provider; "" for one the table does not know).
+func remote_provider(s: Dictionary) -> String:
+	var i: int = s.provider.selected
+	return str(_Providers.ORDER[i]) if i >= 0 and i < _Providers.ORDER.size() else str(_Providers.ORDER[0])
+
+func _slot_provider(s: Dictionary) -> String:
+	if is_profile_slot(s):
+		var p := slot_profile(s)
+		return _Providers.resolve(p.controller) if not p.is_empty() else ""
+	return remote_provider(s)
+
+## Switch a Remote API slot to provider `pid`: its suggested models, and its usual key env var and default model unless
+## the player typed their own (another provider's env var or suggested model counts as not typed).
+func set_remote_provider(s: Dictionary, pid: String) -> void:
+	var i := _Providers.ORDER.find(pid)
+	if i < 0:
+		return
+	if s.provider.selected != i:
+		s.provider.select(i)
+	var env := str(s.key_env.text).strip_edges()
+	if env == "" or env in _Providers.key_envs():
+		s.key_env.text = str(_Providers.info(pid).api_key_env)
+	var m := str(s.remote_model.text).strip_edges()
+	var suggested := false
+	for p in _Providers.ORDER:
+		if m in _Providers.model_ids(p):
+			suggested = true
+	if m == "" or suggested:
+		s.remote_model.text = _Providers.default_model(pid)
+	_fill_remote_models(s)
+	_refresh()
+
+## The slot's model picker: the provider's suggested models, then "Other model id…".
+func _fill_remote_models(s: Dictionary) -> void:
+	var pid := remote_provider(s)
+	var pick: OptionButton = s.remote_pick
+	pick.clear()
+	for m in _Providers.info(pid).get("models", []):
+		pick.add_item("%s  ·  %s" % [m[0], m[1]])
+	pick.add_item("Other model id (type it below)")
+	_sync_remote_pick(s)
+
+## Select the suggestion that matches the typed model id, or "Other model id…".
+func _sync_remote_pick(s: Dictionary) -> void:
+	var ids := _Providers.model_ids(remote_provider(s))
+	var i := ids.find(str(s.remote_model.text).strip_edges())
+	s.remote_pick.select(i if i >= 0 else ids.size())
 
 static func _looks_like_key(t: String) -> bool:
 	return t.begins_with("sk-") or (t.length() >= 32 and not t.contains(" ") and t != t.to_upper())
@@ -733,9 +830,9 @@ func build_config() -> Dictionary:
 						base.merge(_overrides[s.model.selected], true)
 				base["max_think_ms"] = 20000
 			"remote_api":
+				base["provider"] = remote_provider(s)
 				base["model"] = s.remote_model.text.strip_edges()
 				base["api_key_env"] = _api_key_env(s, si)
-				base["provider"] = "anthropic" if base.model.begins_with("claude") else "openai_compat"
 				base["max_think_ms"] = 30000
 			"profile":
 				# The profile's own config: model, rules-only seat, mode and strategy (docs/profiles.md).
@@ -758,7 +855,8 @@ func _start() -> void:
 		_refresh()
 		return
 	for s in _slots:
-		if (slot_type(s) == "remote_api" and remote_key(s).key == "") or slot_type(s) == "profile":
+		if (slot_type(s) == "remote_api" and remote_key(s).key == "") or slot_type(s) == "profile" \
+				or (slot_type(s) == "remote_api" and not is_profile_slot(s) and s.remote_model.text.strip_edges() == ""):
 			_refresh()
 			return
 	# llama-server models already on disk but not served yet: launch them before the match.

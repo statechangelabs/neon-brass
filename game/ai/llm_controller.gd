@@ -349,10 +349,11 @@ static func commands_from_reply(thinking_field: String, content: String, native_
 	return {"ex": ex, "used": used, "repairs": repairs, "batch": batch}
 
 
-## Wait after a failed call: 200 ticks (10 s game time) for config/auth errors, 60 for transient ones.
+## Wait after a failed call: 200 ticks (10 s game time) for config, auth and billing errors, 60 for transient ones.
 static func backoff_ticks(err: String) -> int:
 	var e := err.to_lower()
-	for k in ["missing_api_key", "http_401", "http_403", "http_404", "http_400", "authentication", "permission", "not_found"]:
+	for k in ["missing_api_key", "http_401", "http_402", "http_403", "http_404", "http_400", "authentication", "permission",
+			"not_found", "api key not valid", "insufficient", "credit", "quota", "spend_limit"]:
 		if e.contains(k):
 			return 200
 	return 60

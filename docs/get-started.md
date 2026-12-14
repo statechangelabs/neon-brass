@@ -60,14 +60,22 @@ from Hugging Face the first time, starts llama-server on a free port, and stops 
 match. A `.gguf` you already have, or a link to one, works too: put it in the `models/local`
 folder of the game's data folder (below) and it appears in the list.
 
-**An API key** (paid per decision): choose Remote API model, type the model id
-(`claude-…` goes to Anthropic, anything else to OpenAI), and paste the key into the seat or
-type the name of an environment variable that holds it (`ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`). A pasted key stays in this run's memory only; traces and replays record
-the variable's name, never the key. OpenRouter and other OpenAI-compatible servers work
-through a bot profile (step 3). A game opened from the Finder, the Dock or Explorer does not
-see variables you exported in a shell, so either paste the key or start the game from that
-terminal:
+**An API key** (paid per decision): choose Remote API model, then the provider your key is
+from. Pick one of its suggested models or type any model id it serves, and paste the key into
+the seat or type the name of the environment variable that holds it.
+
+| Provider | Key variable | Example model |
+|---|---|---|
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-6.2-sol` |
+| Google Gemini | `GEMINI_API_KEY` | `gemini-4-hydrogen` |
+| OpenRouter | `OPENROUTER_API_KEY` | `anthropic/claude-sonnet-5.5` |
+
+A pasted key stays in this run's memory only; traces and replays record the variable's
+name, never the key. If the key is rejected, the model id is unknown, you run out of credit
+or you hit a rate limit, the seat's thinking panel says so in red. A game opened from the
+Finder, the Dock or Explorer does not see variables you exported in a shell, so either
+paste the key or start the game from that terminal:
 
 ```sh
 "/Applications/Neon Brass.app/Contents/MacOS/Neon Brass"     # macOS
@@ -95,8 +103,8 @@ game's data folder, and match setup lists it under **Bot profile**. The prompt i
 characters and reaches the model as a player's orders; the rules prompt is the same for every
 bot, so bots stay comparable. The model is a catalog id such as `qwen3-1.7b` or
 `gemma4-e2b`, or `ollama:<tag>`, `local:<file.gguf>`, `openai_compat:<model>` with a
-`base_url`, or `remote:anthropic:<model>` with `api_key_env`. [profiles.md](profiles.md) has
-every setting.
+`base_url`, or `remote:<provider>:<model>` for a model behind an API key, such as
+`remote:gemini:gemini-4-hydrogen`. [profiles.md](profiles.md) has every setting.
 
 With a coding agent such as Claude Code, the **define-bot** skill in this repository
 (`.claude/skills/define-bot/SKILL.md`) writes, validates and plays a bot for you: clone the

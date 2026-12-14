@@ -21,6 +21,7 @@ extends RefCounted
 const _Catalog = preload("res://ai/model_catalog.gd")
 const _Factory = preload("res://ai/controller_factory.gd")
 const _Orders = preload("res://ai/orders.gd")
+const _Providers = preload("res://ai/llm/providers.gd")
 
 const DIR := "res://ai/profiles"
 const USER_DIR := "user://profiles"
@@ -34,12 +35,9 @@ const KEYS := ["name", "model", "backend", "base_url", "api_key_env", "mode", "d
 const SEAT := {"prompt": "rules", "plan": true, "max_commands": 12, "advisor": false, "advisor_pick": false}
 ## Model references besides catalog ids (AiFactory.parse_shorthand reads them).
 const MODEL_HEADS := ["ollama", "llama_server", "mlx", "openai_compat", "remote"]
-## Remote providers the profile format knows: default key env var and base URL.
-const PROVIDERS := {
-	"anthropic": {"api_key_env": "ANTHROPIC_API_KEY", "base_url": ""},
-	"openai": {"api_key_env": "OPENAI_API_KEY", "base_url": "https://api.openai.com/v1"},
-	"openrouter": {"api_key_env": "OPENROUTER_API_KEY", "base_url": "https://openrouter.ai/api/v1"},
-}
+## Remote providers the profile format knows, with their key env var and base URL ("" = the client's default):
+## anthropic, openai, gemini, openrouter (ai/llm/providers.gd, the table match setup and the CLI use too).
+const PROVIDERS := _Providers.TABLE
 const NAME_MAX := 48
 const DESCRIPTION_MAX := 160
 const MAX_THINK_RANGE := [1000, 120000]
@@ -262,7 +260,7 @@ static func _model(f: Dictionary, cat: RefCounted) -> Dictionary:
 	if head == "remote":
 		var provider := String(cfg.get("provider", ""))
 		if provider == "" or String(cfg.get("model", "")) == "":
-			return _err("model '%s': write remote:<provider>:<model>, e.g. remote:anthropic:claude-sonnet-5-5" % model)
+			return _err("model '%s': write remote:<provider>:<model>, e.g. remote:anthropic:claude-sonnet-5-5 or remote:gemini:gemini-4-hydrogen" % model)
 		var known: Dictionary = PROVIDERS.get(provider, {})
 		if known.is_empty() and (base_url == "" or key_env == ""):
 			return _err("provider '%s' is not one of %s: give its base_url and api_key_env" % [provider, ", ".join(PROVIDERS.keys())])

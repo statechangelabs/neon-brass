@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot --headless --path game -s res://ai/dev/llm_smoke.gd -- --backend=ollama --model=qwen2.5:7b-instruct
 ## Options:
 ##   --backend=ollama|llama_server|mlx|openai_compat|remote_api   --model=NAME   --base_url=URL
-##   --provider=anthropic|openai (remote_api)   --api_key_env=VAR
+##   --provider=anthropic|openai|gemini|openrouter (remote_api; paid: a real call)   --api_key_env=VAR   --api=responses|chat
 ##   --fixture=early_game|mid_game|under_attack (default mid_game)   --faction=hackers|suits
 ##   --runs=N (default 1; later runs include rolling notes)   --max_think_ms=N (default 60000)
 ##   --think=true|false (ollama)   --native_tools=true|false (force)   --json (print the decision JSON)
@@ -129,7 +129,7 @@ func _smoke(a: Dictionary, _extra: Dictionary) -> int:
 	var cfg := {"type": "remote_api" if backend == "remote_api" else "llm", "backend": backend,
 		"model": String(a.get("model", "qwen2.5:7b-instruct" if backend == "ollama" else "")),
 		"max_think_ms": int(a.get("max_think_ms", "60000"))}
-	for k in ["base_url", "provider", "api_key_env", "effort"]:
+	for k in ["base_url", "provider", "api_key_env", "effort", "api", "reasoning_effort"]:
 		if a.has(k):
 			cfg[k] = a[k]
 	if a.has("think"):

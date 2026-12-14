@@ -64,7 +64,8 @@ reacts later; that is the design ([spec.md](spec.md) §8).
 
 Other backends, all through the same controller: llama.cpp `llama-server`, an MLX server,
 or any OpenAI-compatible endpoint (`{"type":"llm","backend":"llama_server"|"mlx"|"openai_compat","base_url":...}`),
-and remote APIs (`remote_api`, key read from the environment variable you name). Details
+and remote APIs (`remote_api` on Anthropic, OpenAI, Google Gemini or OpenRouter, key read from the environment
+variable you name). Details
 and measured results are in [ai.md](ai.md). MLX has only been tested against a mock server.
 
 Two things that look like bugs and are not:

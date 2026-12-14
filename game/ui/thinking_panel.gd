@@ -417,24 +417,45 @@ class Card extends PanelContainer:
 		_shown = float(_text.get_total_character_count())
 		_text.visible_characters = -1
 
-	## Short, actionable text for an LLM client error (raw.error from LlmController).
+	## Short, actionable text for an LLM client error (raw.error from LlmController). The four remote providers
+	## (ai/llm/providers.gd) word the same failures differently: Gemini answers a bad key with 400 "API key not valid",
+	## OpenRouter an unknown model with 400 "not a valid model ID", OpenAI an empty balance with 429.
 	static func explain_error(err: String) -> String:
 		var e := err.to_lower()
+		var said := _api_words(err)
 		if e.begins_with("missing_api_key"):
 			return "no API key. Paste one in Match Setup, or set the key's env var before launching the game."
-		if e.contains("http_401") or e.contains("authentication_error") or e.contains("invalid x-api-key"):
-			return "API key rejected (401). Check the key in Match Setup."
-		if e.contains("http_403") or e.contains("permission_error"):
-			return "API key lacks access to this model (403)."
-		if e.contains("http_404") or e.contains("not_found_error"):
-			return "model not found (404). Check the model id."
-		if e.contains("http_429") or e.contains("rate_limit"):
-			return "rate limited (429); the next decision retries."
-		if e.contains("http_529") or e.contains("overloaded"):
-			return "API overloaded (529); the next decision retries."
+		if e.contains("http_401") or e.contains("authentication_error") or e.contains("invalid x-api-key") \
+				or e.contains("api key not valid") or e.contains("api_key_invalid") or e.contains("incorrect api key") \
+				or e.contains("invalid api key") or e.contains("no auth credentials"):
+			return "API key rejected. Check the key and the provider in Match Setup." + said
+		if e.contains("http_402") or e.contains("insufficient_quota") or e.contains("credit_balance") \
+				or e.contains("insufficient credits") or e.contains("spend_limit") or e.contains("quota_exceeded"):
+			return "out of credits or over a spending limit with this provider; add credit, then restart the match." + said
+		if e.contains("http_403") or e.contains("permission_error") or e.contains("permission_denied"):
+			return "this key may not use this model (403)." + said
+		if e.contains("http_404") or e.contains("not_found") or e.contains("model_not_found") \
+				or e.contains("not a valid model") or e.contains("does not exist"):
+			return "model not found. Check the model id for this provider." + said
+		if e.contains("http_429") or e.contains("rate_limit") or e.contains("resource_exhausted") or e.contains("too_many_requests"):
+			return "rate limited (429); the next decision retries." + said
+		if e.contains("http_529") or e.contains("http_503") or e.contains("overloaded") or e.contains("unavailable"):
+			return "the API is overloaded or down; the next decision retries." + said
 		if e == "refusal":
 			return "the model declined this turn."
+		if e.begins_with("incomplete"):
+			return "the model ran out of output tokens before answering (%s)." % err
+		if e.begins_with("http_400"):
+			return "the API refused the request (400)." + said
 		return err.substr(0, 220)
+
+	## The API's own words after "http_NNN: ", as a short suffix ("" when there are none).
+	static func _api_words(err: String) -> String:
+		var i := err.find(": ")
+		if not err.begins_with("http_") or i < 0:
+			return ""
+		var w := err.substr(i + 2).strip_edges()
+		return "" if w == "" else " (%s)" % (w.substr(0, 140) + ("…" if w.length() > 140 else ""))
 
 	func _args(c: Dictionary) -> String:
 		var parts: PackedStringArray = []

@@ -50,7 +50,7 @@ Taken from the lane docs; each names its own proof command.
 | No in-game how-to-play screen beyond F1. | #31 |
 | Thinking panel and match setup use hard-coded small font sizes. | #37 |
 | Movie Maker always captures at 1600x900 and scales. | #21 |
-| MLX backend and the remote API clients were only tested against a mock server; the Anthropic client does not stream its thinking. | [ai.md](ai.md) "Stubbed or untested" |
+| MLX backend and the remote API clients (Anthropic, OpenAI, Gemini, OpenRouter) were only tested against mock servers; no real match has been played through OpenAI's Responses API or Gemini yet (OpenRouter's path is the one the Sonnet data was played on). The Anthropic and OpenAI clients do not stream their thinking. | [ai.md](ai.md) "Stubbed or untested" |
 | Sim: units do not block each other's paths; in v1 only the HQ accepts brass; fog updates every 0.5 s. v2: sensor positions leak through placement errors. | [sim.md](sim.md) "Known limitations" |
 | The website (neonbrass.rakheja.xyz) is a landing page; its Download buttons lead to the desktop downloads (#67), and `/get-started` is built from [get-started.md](get-started.md). The browser build of the game is off the site since #66; its export and deploy code stay (`scripts/web_deploy.sh --game`). | [web.md](web.md), #66, #67 |
 | `README.md` said the repo is public; it is private. It is written to go public for the Halo submission, so the no-secrets rule stands. | |

@@ -10,7 +10,10 @@ extends RefCounted
 #   --p0=<controller> --p1=<controller>   JSON object, or shorthand:
 #        scripted[:easy|normal|hard] | human | dev_bot | dev_llm[:latency_ms]
 #        llm:<backend>:<model...>       e.g. llm:ollama:qwen2.5:7b-instruct
-#        remote_api:<model>
+#        remote_api:<model>             claude-* plays on Anthropic, anything else on OpenAI
+#        remote:<provider>:<model>      provider anthropic | openai | gemini | openrouter (ai/llm/providers.gd); also
+#                                       llm:remote:<provider>:<model> and remote_api:<provider>:<model>,
+#                                       e.g. llm:remote:openrouter:anthropic/claude-sonnet-5.5
 #        profile:<name>                 a bot profile (game/ai/profiles/<name>.md, docs/profiles.md)
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
@@ -24,6 +27,7 @@ extends RefCounted
 const U := preload("res://runner/rutil.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 const PROFILES_PATH := "res://ai/bot_profiles.gd"
+const PROVIDERS_PATH := "res://ai/llm/providers.gd"
 
 
 static func parse(args: PackedStringArray) -> Dictionary:
@@ -71,16 +75,26 @@ static func controller_from_shorthand(s: String) -> Dictionary:
 		"dev_llm":
 			return {"type": "dev_llm", "latency_ms": int(parts[1]) if parts.size() > 1 else 300}
 		"llm":
+			if parts.size() > 1 and parts[1] in ["remote", "remote_api"]:
+				return remote_controller(":".join(parts.slice(2)))
 			var backend := parts[1] if parts.size() > 1 else "ollama"
 			var model := ":".join(parts.slice(2)) if parts.size() > 2 else "qwen2.5:7b-instruct"
 			return {"type": "llm", "backend": backend, "model": model}
-		"remote_api":
-			return {"type": "remote_api", "model": ":".join(parts.slice(1))}
+		"remote_api", "remote":
+			return remote_controller(":".join(parts.slice(1)))
 		"scenario":
 			return {"type": "scenario", "policy": parts[1] if parts.size() > 1 else "naive"}
 		"profile":
 			return profile_controller(":".join(parts.slice(1)))
 	return {"type": type}
+
+
+## A Remote API seat from "<provider>:<model>" or "<model>" (#75, docs/ai.md). A first part that names no provider is
+## part of the model id, so remote_api:<model> gives the same config it always has.
+static func remote_controller(rest: String) -> Dictionary:
+	if ResourceLoader.exists(PROVIDERS_PATH):
+		return load(PROVIDERS_PATH).shorthand(rest)
+	return {"type": "remote_api", "model": rest}
 
 
 ## The controller config of bot profile `name` (docs/profiles.md). An unknown or invalid profile gives

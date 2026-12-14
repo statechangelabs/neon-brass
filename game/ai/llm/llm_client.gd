@@ -63,6 +63,70 @@ static func estimate_tokens(text: String) -> int:
 	return int(ceil(text.length() / 4.0))
 
 
+## A failed HTTP call as one line for the trace and the thinking panel: "http_401: <the API's own words>". Timeouts,
+## aborts and empty bodies keep the transport error alone.
+static func http_error(r: Dictionary) -> String:
+	var e := String(r.get("error", ""))
+	var body := String(r.get("body", ""))
+	if body == "" or bool(r.get("timed_out", false)) or bool(r.get("aborted", false)):
+		return e
+	return "%s: %s" % [e, error_message(body)]
+
+
+## The message in an API's JSON error body, tagged with its type / code / status words, e.g.
+## "invalid_request_error model_not_found: The model `x` does not exist". The error shapes: OpenAI and OpenRouter
+## {"error": {...}}, Gemini [{"error": {...}}], Anthropic {"type": "error", "error": {...}}. Else the body's start.
+static func error_message(body: String) -> String:
+	var j: Variant = _Http.parse_json(body)
+	if typeof(j) == TYPE_ARRAY and not (j as Array).is_empty():
+		j = j[0]
+	if typeof(j) == TYPE_DICTIONARY and typeof(j.get("error")) == TYPE_DICTIONARY:
+		return stream_error(j.error, false)
+	return redact(body.strip_edges().substr(0, 300))
+
+
+## Key-like strings (sk-..., AIza...) in an API's error text, masked before it reaches a trace or the screen: OpenAI
+## quotes part of a rejected key back ("Incorrect API key provided: sk-proj-...").
+static func redact(text: String) -> String:
+	return RegEx.create_from_string("(sk-[A-Za-z0-9_\\-\\*\\.]{4,}|AIza[0-9A-Za-z_\\-]{8,})").sub(text, "[key]", true)
+
+
+## An error object ({"code", "message", "type", "status", "metadata"}) as one line. with_http: a numeric code becomes
+## "http_<code>" (an error sent inside a stream that began with HTTP 200 still says what status it stands for).
+static func stream_error(e: Dictionary, with_http: bool = true) -> String:
+	var tags := PackedStringArray()
+	for k in ["type", "code", "status"]:
+		var v: Variant = e.get(k)
+		if v == null or str(v) == "":
+			continue
+		if typeof(v) in [TYPE_INT, TYPE_FLOAT]:
+			if with_http:
+				tags.append("http_%d" % int(v))
+			continue
+		if not tags.has(str(v)):
+			tags.append(str(v))
+	var md: Variant = e.get("metadata")
+	if typeof(md) == TYPE_DICTIONARY and md.get("error_type") != null and not tags.has(str(md.error_type)):
+		tags.append(str(md.error_type))
+	var msg := redact(String(e.get("message", "")).strip_edges().substr(0, 300))
+	if tags.is_empty():
+		return msg if msg != "" else "error"
+	return "%s: %s" % [" ".join(tags), msg]
+
+
+## Reasoning text from OpenRouter's reasoning_details items (reasoning.text / reasoning.summary; encrypted ones carry
+## none).
+static func details_text(details: Array) -> String:
+	var out := ""
+	for d in details:
+		if typeof(d) != TYPE_DICTIONARY:
+			continue
+		for k in ["text", "summary"]:
+			if typeof(d.get(k)) == TYPE_STRING:
+				out += String(d[k])
+	return out
+
+
 static func parse_args(a: Variant) -> Dictionary:
 	if typeof(a) == TYPE_DICTIONARY:
 		return a

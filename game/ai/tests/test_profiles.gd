@@ -131,7 +131,14 @@ func run(t) -> bool:
 	t.eq([an.type, an.provider, an.model, an.api_key_env, an.max_think_ms, an.has("base_url")], ["remote_api", "anthropic", "claude-sonnet-5-5", "ANTHROPIC_API_KEY", 30000, false], "remote anthropic")
 	var orr: Dictionary = _p("name: x\nmodel: remote:openrouter:anthropic/claude-sonnet-5.5").profile.controller
 	t.eq([orr.provider, orr.model, orr.api_key_env, orr.base_url], ["openrouter", "anthropic/claude-sonnet-5.5", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1"], "remote openrouter")
+	var gem: Dictionary = _p("name: x\nmodel: remote:gemini:gemini-4-hydrogen").profile
+	t.eq([gem.controller.provider, gem.controller.model, gem.controller.api_key_env, gem.controller.base_url, gem.kind, gem.paid],
+		["gemini", "gemini-4-hydrogen", "GEMINI_API_KEY", "https://generativelanguage.googleapis.com/v1beta/openai", "network", true], "remote gemini (#75)")
+	var oai: Dictionary = _p("name: x\nmodel: remote:openai:gpt-6.2-sol").profile.controller
+	t.eq([oai.provider, oai.model, oai.api_key_env, oai.base_url], ["openai", "gpt-6.2-sol", "OPENAI_API_KEY", "https://api.openai.com/v1"], "remote openai")
+	t.eq(_p("name: x\nmodel: remote:gemini:gemini-3.5-flash-lite\napi_key_env: MY_GEMINI_KEY").profile.controller.api_key_env, "MY_GEMINI_KEY", "a profile may name its own key env var")
 	t.check(_p("name: x\nmodel: remote:acme:big-1\nbase_url: https://api.acme.test/v1\napi_key_env: ACME_KEY").ok, "an unknown provider with its endpoint and key env")
+	t.check(String(_p("name: x\nmodel: remote:acme:big-1").error).contains("anthropic, openai, gemini, openrouter"), "the error names all four providers")
 	t.check(not JSON.stringify(by["sonnet-rusher"].controller).contains("sk-"), "a profile config carries a key's env var name, never a key")
 
 	# --- folders: bad files are skipped and reported ---------------------------------------------------------------------
