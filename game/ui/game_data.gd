@@ -40,6 +40,9 @@ static var _loaded := false
 static var ruleset := "v1"
 static var _tech: Dictionary = {}
 static var _rules: Dictionary = {}
+## The v2 mechs prototype (docs/mechs.md): set by set_mechs; chassis join the unit table and their building's trains.
+static var mechs := false
+const _Mechs = preload("res://sim/mechs.gd")
 
 static func set_ruleset(r: String) -> void:
 	var want := "v2" if r == "v2" else "v1"
@@ -55,6 +58,21 @@ static func set_ruleset(r: String) -> void:
 static func is_v2() -> bool:
 	return ruleset == "v2"
 
+## Mechs on/off (v2 only; call after set_ruleset). Off leaves every lookup as plain v2.
+static func set_mechs(on: bool) -> void:
+	var want := on and ruleset == "v2"
+	if want == mechs:
+		return
+	mechs = want
+	_loaded = false
+
+static func is_mech(type: String) -> bool:
+	return mechs and _Mechs.is_chassis(type)
+
+## A mech's brass with its loadout (the chassis alone for anything else).
+static func mech_cost(type: String, faction: String, loadout: Array) -> int:
+	return _Mechs.cost(type, faction, loadout) if is_mech(type) else cost(type, faction)
+
 static func _load() -> void:
 	if _loaded:
 		return
@@ -64,6 +82,14 @@ static func _load() -> void:
 		_buildings = _read("res://data/v2/buildings.json")
 		_tech = _read("res://data/v2/tech.json")
 		_rules = _read("res://data/v2/rules.json")
+		if mechs:
+			_units = _units.duplicate(true)
+			_buildings = _buildings.duplicate(true)
+			for cid in _Mechs.chassis_ids():
+				_units[cid] = _Mechs.chassis(cid).duplicate(true)
+				var at := _Mechs.built_at(cid)
+				if _buildings.get(at) is Dictionary:
+					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
 		return
 	_units = _read("res://data/units.json")
 	_buildings = _read("res://data/buildings.json")
@@ -165,6 +191,8 @@ static func requires(btype: String) -> String:
 	return str(FALLBACK_BUILDINGS.get(btype, {}).get("requires", ""))
 
 static func blurb(type: String) -> String:
+	if is_mech(type):
+		return "Walker built from parts: 1 weapon (gatling or lance) and up to 2 systems (plating, servos). Pick the parts below."
 	if ruleset == "v2":
 		return BLURB_V2.get(type, BLURB.get(type, ""))
 	return BLURB.get(type, "")

@@ -33,6 +33,9 @@ Taken from the lane docs; each names its own proof command.
 - Friction (#59): seeded late orders, production variance, production failures and building wear on ruleset v2,
   levels off/low/medium/high, `--friction=` in the CLI and the game, `friction_levels` in batches
   ([friction.md](friction.md)). Measured with scripted bots only; no LLM has played under friction yet.
+- Voice orders (#61): speak live orders in a coached match. Local Whisper `small.en` through whisper-server (an
+  optional 190 MB download), macOS Dictation as the fallback, microphone input opt-in ([voice.md](voice.md)).
+  Checked with synthetic audio and WAV files; no one has spoken into a real microphone with it yet.
 
 ## Unfinished or known wrong
 
@@ -42,15 +45,16 @@ Taken from the lane docs; each names its own proof command.
 | Halo competition: submitted on 2026-12-13 (SFT v2g c610). Results are announced on Dec 21. Until then, push nothing to the public fork `akshay-rakheja/halo` or to the Hugging Face repos of the entry. | #39–#48, [halo_submission/](halo_submission/) |
 | Ruleset v2 is still being tuned against a depth scorecard; doctrine presets are reported as worth ≤ 0. | #50, [depth.md](depth.md) |
 | Player orders (your strategy and live coaching for a model seat): built; adherence not measured, replays do not show orders, the fine-tuned model has never seen an ORDERS block. | #51, [orders.md](orders.md) "Not done yet" |
+| Mechs built from parts: a prototype behind `--mechs` on v2 (one frame, four parts). It has no toggle in the match setup menu, no depth measurement yet, and no prompt room left for more parts. | #60, [mechs.md](mechs.md) |
 | Look-dev pass in progress. | #49 |
 | No in-game how-to-play screen beyond F1. | #31 |
 | Thinking panel and match setup use hard-coded small font sizes. | #37 |
 | Movie Maker always captures at 1600x900 and scales. | #21 |
 | MLX backend and the remote API clients were only tested against a mock server; the Anthropic client does not stream its thinking. | [ai.md](ai.md) "Stubbed or untested" |
 | Sim: units do not block each other's paths; in v1 only the HQ accepts brass; fog updates every 0.5 s. v2: sensor positions leak through placement errors. | [sim.md](sim.md) "Known limitations" |
-| The website (neonbrass.rakheja.xyz) is a landing page; its Download buttons answer "coming soon" until the installers exist. The browser build of the game is off the site since #66; its export and deploy code stay (`scripts/web_deploy.sh --game`). | [web.md](web.md), #66, #67 |
+| The website (neonbrass.rakheja.xyz) is a landing page; its Download buttons lead to the desktop downloads (#67), and `/get-started` is built from [get-started.md](get-started.md). The browser build of the game is off the site since #66; its export and deploy code stay (`scripts/web_deploy.sh --game`). | [web.md](web.md), #66, #67 |
 | `README.md` said the repo is public; it is private. It is written to go public for the Halo submission, so the no-secrets rule stands. | |
-| Where the exported app writes traces when launched from Finder is unchecked. | [setup.md](setup.md) |
+| Desktop downloads (macOS universal, Windows and Linux x86_64) are built and published by a workflow on a tag or by hand, and served at `/download/*`. They are not signed: the first launch warns about an unknown publisher until the project has an Apple Developer ID (and notarization) and a Windows code-signing certificate. The macOS build was checked by hand on one Mac; Windows and Linux are checked headless in CI, never on a desktop with a display. | [downloads.md](downloads.md), #67 |
 
 ## Found while setting up
 

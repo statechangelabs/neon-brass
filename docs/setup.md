@@ -11,6 +11,7 @@ command from the repo root.
 | Python | 3.14; the harness uses the standard library only | `brew install python` | `harness/` |
 | Ollama | 0.40 | [ollama.com](https://ollama.com), then leave the app running | local model players |
 | ffmpeg | any recent | `brew install ffmpeg` | `scripts/make_video.sh` only |
+| whisper.cpp | 1.9.5 | `brew install whisper-cpp`, then the speech model from Settings › Voice (190 MB) | voice orders only ([voice.md](voice.md)) |
 | `uv` + `huggingface_hub`, Modal | | see [harness.md](harness.md) "Cloud runs" | cloud batches only |
 
 None of this needs an admin password. There is nothing to compile: the game is GDScript.
@@ -126,8 +127,13 @@ Double-clicking opens the main menu. The app takes the same flags as `scripts/pl
   setting is on.
 - The app is not notarized. It opens on the Mac that built it; a copy sent to another Mac
   is blocked until `xattr -dr com.apple.quarantine "Neon Brass.app"`.
-- Where the app writes traces and replays when started from Finder has not been checked.
-  The harness and batch tools run from a checkout, not from the app.
+- A packaged app writes traces and replays to its user data folder
+  (`~/Library/Application Support/Godot/app_userdata/Neon Brass/traces/` and `recordings/`),
+  since it has no repo root; `NB_OUT_ROOT` overrides that. The harness and batch tools run
+  from a checkout, not from the app.
+- The macOS, Windows and Linux builds that people download from the site are built by a
+  GitHub Actions workflow, not this script: [downloads.md](downloads.md), and for players
+  [get-started.md](get-started.md).
 
 ## When something goes wrong
 

@@ -50,6 +50,7 @@ var max_commands := 6
 var plan := true
 var _advice: Dictionary = {}
 var _ruleset := "v1"
+var _mechs := false   # the match has the v2 mechs setting on (docs/mechs.md): read from obs.mechs each turn
 ## Player orders (AiOrders): the mode, the configured strategy and the current live order (coached only).
 var orders_mode := _Orders.DEFAULT_MODE
 var _strategy_cfg: Variant = ""
@@ -90,6 +91,8 @@ func prompt_meta() -> Dictionary:
 		pm["ruleset"] = "v2"
 		pm["prompt_style"] = "full" if not lite else "rules"
 		pm["advisor"] = false
+	if _mechs:   # only with the setting on, so v2 prompt_meta stays as it was
+		pm["mechs"] = true
 	if orders_mode != _Orders.DEFAULT_MODE:   # benchmark prompt_meta stays as it was
 		pm["orders_mode"] = orders_mode
 		pm["orders_block"] = _orders_block
@@ -147,6 +150,7 @@ func abort() -> void:
 func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 	var f := faction if faction != "" else String(obs.get("faction", "hackers"))
 	_ruleset = ruleset_for(obs, ctx)
+	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
 	_orders_block = orders_block(obs, ctx)
 	# A microscenario's SCENARIO block (docs/scenarios.md) goes first, then the ORDERS block; both "" in a normal
 	# benchmark match, so its prompts are unchanged.
@@ -168,7 +172,7 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 		sys = lm.system
 		user = lm.user
 	elif _ruleset == "v2":
-		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs))
+		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs)
 		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	else:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
@@ -181,7 +185,8 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 ## record_prompt mode, so a scripted teacher's trace rows carry exactly the student's input.
 ## opts: native_tools (true), hybrid_prompt (false), max_commands (6), advisor (true),
 ## advisor_pick (true), plan (true), rules (false: the rules-only prompt, no advisor),
-## ruleset (default obs.ruleset, else v1). v2 is always the rules-only prompt with no advisor (spec-v2 rules-only principle).
+## ruleset (default obs.ruleset, else v1). v2 is always the rules-only prompt with no advisor (spec-v2 rules-only principle);
+## a v2 observation with "mechs" (docs/mechs.md) adds the MECHS section and the train tool's loadout.
 ## orders ("": AiOrders.block, docs/orders.md): the player's ORDERS block; it goes in the user message, never the system.
 static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list: Array, opts: Dictionary) -> Dictionary:
 	var ob := String(opts.get("orders", ""))
@@ -192,7 +197,7 @@ static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list
 	var pl: bool = bool(opts.get("plan", true))
 	var mc: int = clampi(int(opts.get("max_commands", 6)), 1, _Tools.MAX_COMMANDS)
 	if _Rules.ruleset_of(obs, String(opts.get("ruleset", "v1"))) == "v2":
-		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs)),
+		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs)),
 			"user": _Prompt.user_message_rules(obs, ctx, note_list, f, pl, ob), "advice": {}}
 	if bool(opts.get("rules", false)):
 		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl),
@@ -225,7 +230,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_abort_requested = false
 	var t0 := Time.get_ticks_msec()
 	_ruleset = ruleset_for(obs, ctx)
-	var tools: Array = _Tools.openai_tools(PackedStringArray(), _ruleset)
+	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
+	var tools: Array = _Tools.openai_tools(PackedStringArray(), _ruleset, _mechs)
 	var attempts := 0
 	var res: Dictionary = {}
 	var messages: Array = []
@@ -314,7 +320,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 ## advisor `USE n` picks (when `pick_advice` is the advisor dict; {} = off), observation-aware
 ## repair, then §5 validate_batch. Shared with the GRPO branch server (runner/branch_server.gd), so a
 ## scored reply is turned into exactly the commands the game would submit.
-## `ruleset` "" = obs.ruleset (v1 when absent); v2 validates against the v2 tool table.
+## `ruleset` "" = obs.ruleset (v1 when absent); v2 validates against the v2 tool table, with mech training when the
+## observation has "mechs" (docs/mechs.md).
 ## Returns {"ex": extract() dict, "used": [advisor picks], "repairs": [String], "batch": validate_batch() dict}.
 static func commands_from_reply(thinking_field: String, content: String, native_calls: Array, obs: Dictionary,
 		pick_advice: Dictionary, do_repair: bool, max_cmds: int, ruleset: String = "") -> Dictionary:
@@ -337,7 +344,8 @@ static func commands_from_reply(thinking_field: String, content: String, native_
 			fixed.append(rp.call)
 			repairs.append_array(rp.repairs)
 		calls = fixed
-	var batch := _Tools.validate_batch(calls, int(map.get("w", 64)), int(map.get("h", 64)), max_cmds, rs)
+	var batch := _Tools.validate_batch(calls, int(map.get("w", 64)), int(map.get("h", 64)), max_cmds, rs,
+		rs == "v2" and _Rules.mechs_of(obs))
 	return {"ex": ex, "used": used, "repairs": repairs, "batch": batch}
 
 

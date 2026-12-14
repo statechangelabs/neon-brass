@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Check a desktop download (#67): fetch it from the site the way a player does (or take a
+local package), check its size and SHA-256 against the manifest, unpack it, and launch it:
+
+  1. a headless match from the packaged game, which must print the same final hash as the
+     reference (--expect-hash, e.g. from the Godot editor on the same commit), so the export
+     carries the whole game and the simulation stays deterministic on that platform; its
+     trace must land at an absolute path (the user data folder) and record the built commit;
+  2. the main menu, headless, for a few hundred frames, which must log no script errors;
+  3. with --screenshot=<png> (needs a display), the rendered main menu saved to that file.
+
+  python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --channel=latest --platform=mac
+  python3 scripts/desktop_check.py --package=export/desktop/neon-brass-<v>-linux-x86_64.tar.gz --platform=linux
+
+Exit 0 when every step passed. Standard library only, so it runs on any runner. docs/downloads.md.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import urllib.request
+import zipfile
+
+MATCH_ARGS = ["--match=default", "--seed=7", "--max-ticks=3000"]
+ERROR_RE = re.compile(r"SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Can't open|FATAL|Segmentation")
+EXECUTABLES = {
+    "mac": os.path.join("Neon Brass.app", "Contents", "MacOS", "Neon Brass"),
+    # The console twin prints to the terminal; the plain .exe is a GUI program and does not.
+    "windows": os.path.join("Neon Brass", "Neon Brass.console.exe"),
+    "linux": os.path.join("neon-brass", "neon-brass.x86_64"),
+}
+
+
+def log(msg):
+    print("desktop_check: " + msg, flush=True)
+
+
+def fetch(url, dest=None):
+    req = urllib.request.Request(url, headers={"User-Agent": "neon-brass-desktop-check"})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        if dest is None:
+            return r.geturl(), r.read()
+        with open(dest, "wb") as f:
+            shutil.copyfileobj(r, f, 1 << 20)
+        return r.geturl(), None
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def unpack(package, dest):
+    if package.endswith(".tar.gz"):
+        with tarfile.open(package) as t:
+            if hasattr(tarfile, "data_filter"):
+                t.extractall(dest, filter="data")
+            else:
+                t.extractall(dest)
+    elif sys.platform == "darwin" and shutil.which("ditto"):
+        # What Archive Utility does: keeps permissions and the app's signature intact.
+        subprocess.run(["ditto", "-x", "-k", package, dest], check=True)
+    else:
+        with zipfile.ZipFile(package) as z:
+            for info in z.infolist():
+                path = z.extract(info, dest)
+                mode = (info.external_attr >> 16) & 0o777
+                if mode:
+                    os.chmod(path, mode)
+
+
+def run(cmd, timeout, env=None, cwd=None):
+    """(returncode or None on timeout, combined output)."""
+    start = time.time()
+    with tempfile.TemporaryFile() as out:
+        p = subprocess.Popen(cmd, stdout=out, stderr=subprocess.STDOUT, env=env, cwd=cwd)
+        try:
+            code = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            code = None
+        out.seek(0)
+        text = out.read().decode("utf-8", "replace")
+    log("ran %s in %.1f s, exit %s" % (os.path.basename(cmd[0]), time.time() - start, code))
+    return code, text
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--platform", required=True, choices=sorted(EXECUTABLES))
+    ap.add_argument("--site", help="download from this site, e.g. https://neon-brass.pages.dev")
+    ap.add_argument("--channel", default="latest", choices=["latest", "preview"])
+    ap.add_argument("--package", help="check this local package instead of downloading one")
+    ap.add_argument("--manifest", help="with --package: the manifest.json to check it against")
+    ap.add_argument("--expect-hash", default="", help="final_hash_hex the headless match must print")
+    ap.add_argument("--expect-commit", default="", help="commit the match's trace must record (default: the manifest's)")
+    ap.add_argument("--screenshot", help="also save the rendered main menu to this PNG (needs a display)")
+    ap.add_argument("--workdir", help="where to download and unpack (default: a new temporary folder)")
+    ap.add_argument("--json-out", help="write the results to this JSON file")
+    a = ap.parse_args()
+    if bool(a.site) == bool(a.package):
+        ap.error("give exactly one of --site and --package")
+
+    work = os.path.abspath(a.workdir or tempfile.mkdtemp(prefix="nb-desktop-check-"))
+    os.makedirs(work, exist_ok=True)
+    results = {"platform": a.platform, "ok": False}
+    failures = []
+
+    if a.site:
+        site = a.site.rstrip("/")
+        prefix = "/download/" if a.channel == "latest" else "/download/%s/" % a.channel
+        manifest_url = site + "/download/%s.json" % a.channel
+        manifest = json.loads(fetch(manifest_url)[1])
+        entry = manifest["files"][a.platform]
+        package = os.path.join(work, entry["name"])
+        final_url, _ = fetch(site + prefix + a.platform, package)
+        log("downloaded %s%s%s -> %s" % (site, prefix, a.platform, final_url))
+        results.update(version=manifest["version"], download=site + prefix + a.platform, file_url=final_url)
+    else:
+        package = os.path.abspath(a.package)
+        entry = manifest = None
+        if a.manifest:
+            manifest = json.load(open(a.manifest))
+            entry = manifest["files"][a.platform]
+            results["version"] = manifest["version"]
+
+    if not a.expect_commit and manifest is not None:
+        a.expect_commit = manifest.get("commit", "")
+    size, digest = os.path.getsize(package), sha256(package)
+    results.update(file=os.path.basename(package), size=size, sha256=digest)
+    if entry is not None:
+        if size != entry["size"] or digest != entry["sha256"]:
+            failures.append("size/SHA-256 differ from the manifest (%d %s, manifest %d %s)"
+                            % (size, digest, entry["size"], entry["sha256"]))
+        else:
+            log("size %d and SHA-256 %s match the manifest" % (size, digest))
+
+    unpacked = os.path.join(work, "unpacked")
+    shutil.rmtree(unpacked, ignore_errors=True)
+    unpack(package, unpacked)
+    exe = os.path.join(unpacked, EXECUTABLES[a.platform])
+    if not os.path.isfile(exe):
+        failures.append("no %s in the package" % EXECUTABLES[a.platform])
+    else:
+        # As a player's game runs: no NB_OUT_ROOT, so traces go to the user data folder (RunnerUtil.repo_root).
+        env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA")}
+        # 1. A headless match from the packaged game, started from another folder.
+        code, text = run([exe, "--headless", "--"] + MATCH_ARGS, 300, env, cwd=work)
+        line = next((l for l in reversed(text.splitlines()) if l.startswith("{") and "final_hash_hex" in l), None)
+        summary = json.loads(line) if line else {}
+        got = summary.get("final_hash_hex", "")
+        results["match"] = {k: summary.get(k) for k in ("winner", "ticks", "final_hash_hex", "trace", "replay")}
+        if code != 0 or not got:
+            failures.append("headless match: exit %s, no summary line\n%s" % (code, text[-3000:]))
+        elif a.expect_hash and got != a.expect_hash:
+            failures.append("headless match hash %s, expected %s" % (got, a.expect_hash))
+        else:
+            log("headless match: %s ticks, hash %s%s" % (summary.get("ticks"), got,
+                                                          " (as expected)" if a.expect_hash else ""))
+        for k in ("trace", "replay"):
+            p = summary.get(k) or ""
+            if not os.path.isabs(p) or not os.path.isfile(p):
+                failures.append("headless match: its %s '%s' is not a file at an absolute path" % (k, p))
+        if summary.get("trace") and os.path.isfile(summary["trace"]):
+            with open(summary["trace"], encoding="utf-8") as f:
+                sha = json.loads(f.readline()).get("git_sha", "")
+            results["match"]["git_sha"] = sha
+            if a.expect_commit and sha != a.expect_commit:
+                failures.append("headless match: trace records commit '%s', expected %s" % (sha, a.expect_commit))
+            else:
+                log("trace written to %s, commit %s" % (summary["trace"], sha))
+        # 2. The main menu, headless.
+        code, text = run([exe, "--headless", "--quit-after", "600"], 180, env, cwd=work)
+        errors = [l for l in text.splitlines() if ERROR_RE.search(l)]
+        results["menu"] = {"exit": code, "errors": errors[:20]}
+        if code not in (0, None) or errors:
+            failures.append("main menu: exit %s, %d error lines\n%s" % (code, len(errors), text[-3000:]))
+        else:
+            log("main menu ran 600 frames headless with no script errors")
+        # 3. The rendered menu.
+        if a.screenshot:
+            shot = os.path.abspath(a.screenshot)
+            if os.path.exists(shot):
+                os.remove(shot)
+            code, text = run([exe, "--", "--screenshot=" + shot, "--shot-after=6"], 120, env, cwd=work)
+            results["screenshot"] = shot if os.path.isfile(shot) else None
+            if not os.path.isfile(shot):
+                failures.append("rendered menu: no screenshot (exit %s)\n%s" % (code, text[-3000:]))
+            else:
+                log("rendered main menu saved to " + shot)
+
+    results["ok"] = not failures
+    results["failures"] = failures
+    if a.json_out:
+        with open(a.json_out, "w") as f:
+            json.dump(results, f, indent=2)
+    for f in failures:
+        log("FAIL " + f)
+    log("%s: %s" % (a.platform, "all checks passed" if not failures else "%d check(s) failed" % len(failures)))
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -189,8 +189,12 @@ func value(p: int) -> Dictionary:
 			if e.type == "hq":
 				hq_hp = e.hp
 				hq_max = maxi(1, e.max_hp)
-			for ut in e.queue:
-				queued += int(sim.udata[ut][e.faction].get("cost", 0))
+			if sim.get("mechs") == true:   # docs/mechs.md: a queued mech is worth its loadout too
+				for i in e.queue.size():
+					queued += sim._queued_cost(e, i)
+			else:
+				for ut in e.queue:
+					queued += int(sim.udata[ut][e.faction].get("cost", 0))
 			if v2 and e.rtech != "":
 				tech += int(sim.tdata[e.rtech].get("cost", 0))
 	var out := {"brass": int(pl.brass), "units": units, "buildings": blds, "queued": queued,

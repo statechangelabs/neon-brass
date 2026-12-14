@@ -177,6 +177,27 @@ The v2 system prompt is generated from `game/data/v2` (units, buildings, damage 
 | system, text tool protocol (tool list inlined) | 2,875 tokens |
 | user state text, mid-game fixture `v2_mid_game` | 711 tokens (budget about 1,500) |
 
+### Mechs (opt-in, `docs/mechs.md`)
+
+Everything here is keyed on `obs.mechs`, which only a v2 match with `"mechs": true` has. Without it, every path below is plain v2, byte for byte (`tests/test_mechs.gd`).
+
+- **Tools:**
+  - `tools.gd` takes a trailing `mechs` flag on `table`/`spec_for`/`openai_tools`/`anthropic_tools`/`tool_list_text`/`validate`/`validate_batch`.
+  - It adds the chassis to `train.unit`, the loadout rule to the train description, and a `loadout` enums argument (at most 3).
+  - Loadouts are lower-cased, and the validator accepts a comma string, a JSON string, plurals and aliases.
+  - `dev/export_tools.gd` also writes `tools_v2_mechs.json`.
+- **Prompt:**
+  - `system_prompt_rules(..., mechs)` adds one MECHS section after the rules (`AiGameRules.mechs_reference()`, generated from the data, facts only).
+  - The rules prompt goes from 2,420 to 2,496 tokens, within the 2,500 budget (`docs/mechs.md` §7).
+  - `state_text_v2` lists loadouts on own and enemy mech lines.
+- **Controller:**
+  - `llm_controller.gd` passes the flag to the prompt, tools and validation.
+  - It records `prompt_meta.mechs: true` only when the flag is on.
+- **Scripted bot:**
+  - The v2 bot ignores mechs by default.
+  - Knob `mech_loadout` takes `"lance+plating"`, `["lance","plating"]` or a list of loadouts used in turn. With it, the bot trains mechs in place of tanks when the match has the setting.
+  - With the setting on, the bot books every mech as a tank. Without the setting the knob does nothing.
+
 ### Scripted bot v2 (`scripted_bot_v2.gd`)
 
 `ScriptedBot.decide()` hands every v2 observation to `scripted_bot_v2.gd`, created on the first one with the same controller config and loaded at run time so the v1 path never parses it. Same contract as v1: fog-filtered observation plus public rules and the public map file only, deterministic, ordinary commands, at most 11 commands plus a `wait` (a priority order drops squads and rallies first, never defence).

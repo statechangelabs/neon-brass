@@ -10,7 +10,8 @@ extends Node
 ## outside them with the reason and places one inside; lab card research start, cancel from the
 ## queue, doctrine lock, research_done toast; V trains the second unit; pop-cap reason names the
 ## depot; Hackers: N places a sensor, Overclock unlocks J = jam on the enemy HQ; Suits: X + click
-## sweeps, Drone Wing unlocks the drone; a mast is captured (alert) and its selection panel shows.
+## sweeps, Drone Wing unlocks the drone; a mast is captured (alert) and its selection panel shows. With --mechs
+## (docs/mechs.md): the factory card's Mech, Weapon and Systems buttons train a mech with the chosen loadout.
 ## Prints {"v2_ui_check": "pass"|"fail", "faction": ..., "checks": {...}, "commands": [...]}, quits.
 
 var out_dir := ""
@@ -377,6 +378,23 @@ func _run() -> void:
 		checks["drone_unlocked"] = bool(dr2.get("enabled", false))
 		await _key(KEY_Q)
 		checks["train_drone_ok"] = _ok("train", {"building": lab, "unit": "drone"})
+
+	# --- mechs (only with --mechs, docs/mechs.md): the factory card's Mech button trains the design the Weapon and
+	# Systems buttons set (default lance+plating; one press each gives gatling+servos), with its loadout
+	if GameData.mechs:
+		_brass()
+		await _select(fct)
+		var mb := _cmd("train", "mech")
+		checks["mech_on_card"] = not mb.is_empty() and bool(mb.get("enabled", false))
+		notes["mech_button"] = str(mb.get("label", ""))
+		await _press("mech_weapon")
+		await _press("mech_systems")
+		checks["mech_design_cycled"] = g._mech_design == ["gatling", "servos"]
+		await _press("train", "mech")
+		checks["train_mech_ok"] = _ok("train", {"building": fct, "unit": "mech", "loadout": ["gatling", "servos"]})
+		checks["mech_queued_with_loadout"] = await _until(func(): return g.sim.debug_ent(fct).qparts.has(["gatling", "servos"]) \
+			or _obs().get("own", {}).get("units", []).any(func(u): return u.get("loadout", []) == ["gatling", "servos"]), 2.0)
+		await _shot("mech_card")
 
 	# --- Suits: X = sweep, click the map
 	if fac == "suits":

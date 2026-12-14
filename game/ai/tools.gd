@@ -12,6 +12,8 @@ extends RefCounted
 ## Game-state checks (ownership, visibility, cost...) belong to Sim.submit.
 ## Error codes are the stable §5 codes: bad_tool, bad_args.
 
+const _Mechs = preload("res://sim/mechs.gd")
+
 const MAX_COMMANDS := 12
 const MAP_MAX := 63.0
 const NOTE_MAX_CHARS := 200
@@ -23,6 +25,7 @@ const NOTE_MAX_CHARS := 200
 ##   tile : int tile coordinate
 ##   int  : integer (with min/max clamp)
 ##   enum : string from "values"
+##   enums: array of strings from "values" (with "max_items"); mechs only (a loadout)
 ##   str  : free string (with "max_len")
 const TOOL_TABLE: Array = [
 	{"name": "move", "sim": true,
@@ -173,15 +176,26 @@ const ENUM_ALIASES_V2 := {"armour": "armor", "anti_armor": "antiarmor", "anti_ar
 	"dronewing": "drone_wing", "artillery": "siege", "mortar": "siege", "emp": "jam", "scan": "sweep",
 	"supply": "depot", "supply_depot": "depot", "expansion": "depot"}
 
+## Mechs prototype (docs/mechs.md): a v2 match with config "mechs": true uses the v2 table with `train` widened: unit
+## gains the chassis ids and an optional `loadout` (part ids). Exported as tools_v2_mechs.json; tools.json and
+## tools_v2.json never change with it. Part ids and slots come from data/v2/mechs.json.
+const MECH_PART_ALIASES := {"plate": "plating", "armor": "plating", "armour": "plating", "armor_plate": "plating",
+	"servo": "servos", "legs": "servos", "gun": "gatling", "minigun": "gatling", "machine_gun": "gatling", "rotary": "gatling",
+	"spear": "lance", "charge_lance": "lance", "arc_lance": "lance"}
+
 static var _by_name: Dictionary = {}
 static var _v2_table: Array = []
 static var _by_name_v2: Dictionary = {}
+static var _mech_table: Array = []
+static var _by_name_mech: Dictionary = {}
 
 
-## The tool table of a ruleset ("v1": TOOL_TABLE itself).
-static func table(ruleset: String = "v1") -> Array:
+## The tool table of a ruleset ("v1": TOOL_TABLE itself). `mechs`: the v2 table with mech training (v2 only).
+static func table(ruleset: String = "v1", mechs: bool = false) -> Array:
 	if ruleset != "v2":
 		return TOOL_TABLE
+	if mechs:
+		return _mech_tools()
 	if _v2_table.is_empty():
 		for t0 in TOOL_TABLE:
 			var t: Dictionary = t0.duplicate(true)
@@ -201,7 +215,36 @@ static func table(ruleset: String = "v1") -> Array:
 	return _v2_table
 
 
-static func spec_for(tool_name: String, ruleset: String = "v1") -> Dictionary:
+## The v2 table with `train` taking mechs (docs/mechs.md): unit enum + chassis ids, optional loadout.
+static func _mech_tools() -> Array:
+	if not _mech_table.is_empty():
+		return _mech_table
+	var ch := _Mechs.chassis_ids()
+	var weapons := PackedStringArray(_Mechs.parts_of("weapon"))
+	var systems := PackedStringArray(_Mechs.parts_of("system"))
+	var sl: Dictionary = _Mechs.slots(String(ch[0])) if not ch.is_empty() else {}
+	for t0 in table("v2"):
+		var t: Dictionary = t0.duplicate(true)
+		if t.name == "train":
+			t["desc"] = String(t.desc).replace("factory: tank, siege;", "factory: tank, siege, %s;" % ", ".join(PackedStringArray(ch))) \
+				+ " A %s needs loadout: %d weapon (%s) and up to %d systems (%s), repeats allowed." % [
+					"/".join(PackedStringArray(ch)), int(sl.get("weapon", 1)), " or ".join(weapons), int(sl.get("system", 0)), ", ".join(systems)]
+			for a in t.args:
+				if a.name == "unit":
+					a["values"] = Array(a.values) + ch
+			t.args.append({"name": "loadout", "type": "enums", "values": _Mechs.part_ids(), "max_items": int(sl.get("weapon", 1)) + int(sl.get("system", 0)),
+				"required": false, "desc": "Mech parts, e.g. [\"%s\", \"%s\"]; only for unit %s." % [weapons[weapons.size() - 1] if not weapons.is_empty() else "",
+					systems[0] if not systems.is_empty() else "", " or ".join(PackedStringArray(ch))]})
+		_mech_table.append(t)
+	return _mech_table
+
+
+static func spec_for(tool_name: String, ruleset: String = "v1", mechs: bool = false) -> Dictionary:
+	if ruleset == "v2" and mechs:
+		if _by_name_mech.is_empty():
+			for t in table("v2", true):
+				_by_name_mech[t.name] = t
+		return _by_name_mech.get(tool_name, {})
 	if ruleset == "v2":
 		if _by_name_v2.is_empty():
 			for t in table("v2"):
@@ -213,9 +256,9 @@ static func spec_for(tool_name: String, ruleset: String = "v1") -> Dictionary:
 	return _by_name.get(tool_name, {})
 
 
-static func tool_names(include_llm_only: bool = true, ruleset: String = "v1") -> PackedStringArray:
+static func tool_names(include_llm_only: bool = true, ruleset: String = "v1", mechs: bool = false) -> PackedStringArray:
 	var out := PackedStringArray()
-	for t in table(ruleset):
+	for t in table(ruleset, mechs):
 		if include_llm_only or not t.get("llm_only", false):
 			out.append(t.name)
 	return out
@@ -225,8 +268,10 @@ static func is_sim_tool(tool_name: String, ruleset: String = "v1") -> bool:
 	return bool(spec_for(tool_name, ruleset).get("sim", false))
 
 
-## res://ai/tools.json (v1) or res://ai/tools_v2.json.
-static func tools_path(ruleset: String = "v1") -> String:
+## res://ai/tools.json (v1), res://ai/tools_v2.json, or res://ai/tools_v2_mechs.json (v2 with mechs).
+static func tools_path(ruleset: String = "v1", mechs: bool = false) -> String:
+	if ruleset == "v2" and mechs:
+		return "res://ai/tools_v2_mechs.json"
 	return "res://ai/tools_v2.json" if ruleset == "v2" else "res://ai/tools.json"
 
 
@@ -249,6 +294,9 @@ static func _arg_schema(a: Dictionary) -> Dictionary:
 			if a.has("max"): s["maximum"] = a.max
 		"enum":
 			s = {"type": "string", "enum": a.values}
+		"enums":
+			s = {"type": "array", "items": {"type": "string", "enum": a.values}}
+			if a.has("max_items"): s["maxItems"] = a.max_items
 		"str":
 			s = {"type": "string"}
 			if a.has("max_len"): s["maxLength"] = a.max_len
@@ -257,9 +305,9 @@ static func _arg_schema(a: Dictionary) -> Dictionary:
 
 
 ## OpenAI-style function tools. `include` limits to a subset of names (empty = all).
-static func openai_tools(include: PackedStringArray = PackedStringArray(), ruleset: String = "v1") -> Array:
+static func openai_tools(include: PackedStringArray = PackedStringArray(), ruleset: String = "v1", mechs: bool = false) -> Array:
 	var out: Array = []
-	for t in table(ruleset):
+	for t in table(ruleset, mechs):
 		if not include.is_empty() and not include.has(t.name):
 			continue
 		var props := {}
@@ -275,28 +323,30 @@ static func openai_tools(include: PackedStringArray = PackedStringArray(), rules
 
 
 ## Canonical JSON text of openai_tools() (written to res://ai/tools.json, v2: tools_v2.json, for the harness).
-static func tools_json(ruleset: String = "v1") -> String:
-	return JSON.stringify(openai_tools(PackedStringArray(), ruleset), "  ", false) + "\n"
+static func tools_json(ruleset: String = "v1", mechs: bool = false) -> String:
+	return JSON.stringify(openai_tools(PackedStringArray(), ruleset, mechs), "  ", false) + "\n"
 
 
 ## Anthropic Messages API tool format.
-static func anthropic_tools(ruleset: String = "v1") -> Array:
+static func anthropic_tools(ruleset: String = "v1", mechs: bool = false) -> Array:
 	var out: Array = []
-	for f in openai_tools(PackedStringArray(), ruleset):
+	for f in openai_tools(PackedStringArray(), ruleset, mechs):
 		out.append({"name": f.function.name, "description": f.function.description,
 			"input_schema": f.function.parameters})
 	return out
 
 
 ## One line per tool, for prompts of models without native tool calling.
-static func tool_list_text(ruleset: String = "v1") -> String:
+static func tool_list_text(ruleset: String = "v1", mechs: bool = false) -> String:
 	var lines := PackedStringArray()
-	for t in table(ruleset):
+	for t in table(ruleset, mechs):
 		var parts := PackedStringArray()
 		for a in t.args:
 			var ty: String = a.type
 			if ty == "enum":
 				ty = "|".join(PackedStringArray(a.values))
+			elif ty == "enums":
+				ty = "[%s]" % "|".join(PackedStringArray(a.values))
 			elif ty == "ids":
 				ty = "[id]"
 			parts.append("%s%s:%s" % [a.name, "" if a.required else "?", ty])
@@ -368,6 +418,34 @@ static func _to_ids(v: Variant) -> Variant:
 	return [one]
 
 
+## Mechs loadout: a list (or a JSON list / comma string) of part ids; case, spaces, plurals and MECH_PART_ALIASES
+## normalised. null if empty, too long or any entry is not a part.
+static func _to_enums(v: Variant, values: Array) -> Variant:
+	if typeof(v) == TYPE_STRING:
+		var s: String = v.strip_edges()
+		if s.begins_with("["):
+			var parsed: Variant = _parse_json(s)
+			v = parsed if typeof(parsed) == TYPE_ARRAY else null
+		else:
+			v = Array(s.split(",", false)) if s.contains(",") else ([s] if s != "" else [])
+	if typeof(v) != TYPE_ARRAY or (v as Array).is_empty() or (v as Array).size() > 8:
+		return null
+	var out: Array = []
+	for e in v:
+		if typeof(e) != TYPE_STRING:
+			return null
+		var k: String = e.strip_edges().to_lower().replace(" ", "_").replace("-", "_")
+		k = MECH_PART_ALIASES.get(k, k)
+		if not values.has(k) and k.ends_with("s") and values.has(k.trim_suffix("s")):
+			k = k.trim_suffix("s")
+		if not values.has(k) and values.has(k + "s"):
+			k = k + "s"
+		if not values.has(k):
+			return null
+		out.append(k)
+	return out
+
+
 static func _parse_json(s: String) -> Variant:
 	var j := JSON.new()
 	return j.data if j.parse(s) == OK else null
@@ -403,7 +481,7 @@ static func _enum_v2(s: String, values: Array) -> Variant:
 ##   {"name": "move", "units": [1], "x": 3, "y": 4}  (flat: no arguments wrapper)
 ## Returns {"ok": true, "cmd": {normalised}} or {"ok": false, "error": code, "detail": String}.
 ## `ruleset` "v2" validates against the v2 table (spec-v2 §8); v1 behaviour is unchanged.
-static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: String = "v1") -> Dictionary:
+static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: String = "v1", mechs: bool = false) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return _err("bad_args", "command is not an object")
 	var d: Dictionary = raw
@@ -440,7 +518,7 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 		args = a
 	else:
 		return _err("bad_tool", "missing tool name")
-	var spec := spec_for(tool_name, ruleset)
+	var spec := spec_for(tool_name, ruleset, mechs)
 	if spec.is_empty():
 		return _err("bad_tool", "unknown tool '%s'" % str(tool_name), {"tool": tool_name})
 
@@ -514,6 +592,10 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 					var s2 := str(v).strip_edges()
 					if s2 != "":
 						nv = s2.substr(0, int(a.get("max_len", 200)))
+			"enums":
+				nv = _to_enums(v, a.values)
+				if nv != null and (nv as Array).size() > int(a.get("max_items", 8)):
+					nv = null
 		if nv == null:
 			return _err("bad_args", "bad value for '%s': %s" % [nm, str(v).substr(0, 40)], cmd)
 		cmd[nm] = nv
@@ -522,6 +604,13 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 		return _err("bad_args", "group set needs units", cmd)
 	if tool_name == "use_ability" and cmd.has("x") != cmd.has("y"):
 		return _err("bad_args", "use_ability needs both x and y", cmd)
+	if mechs and tool_name == "train":
+		if _Mechs.is_chassis(String(cmd.unit)) and not cmd.has("loadout"):
+			return _err("bad_args", "%s needs loadout: 1 weapon (%s) and up to %d systems (%s)" % [cmd.unit,
+				" or ".join(PackedStringArray(_Mechs.parts_of("weapon"))), int(_Mechs.slots(String(cmd.unit)).get("system", 0)),
+				", ".join(PackedStringArray(_Mechs.parts_of("system")))], cmd)
+		if not _Mechs.is_chassis(String(cmd.unit)):
+			cmd.erase("loadout")
 	if ruleset == "v2" and tool_name == "use_ability":
 		if cmd.ability == "sweep" and not cmd.has("x"):
 			return _err("bad_args", "sweep needs x and y (any tile on the map)", cmd)
@@ -536,14 +625,15 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 ## for the merged `wait` and one for the last `note`, extras are dropped and reported.
 ## Returns {"commands": [note?, sim cmds..., wait?], "rejected": [{"raw","error","detail"}],
 ##          "dropped": int, "notes": [String]}
-static func validate_batch(raws: Array, map_w: int = 64, map_h: int = 64, max_commands: int = MAX_COMMANDS, ruleset: String = "v1") -> Dictionary:
+static func validate_batch(raws: Array, map_w: int = 64, map_h: int = 64, max_commands: int = MAX_COMMANDS, ruleset: String = "v1",
+		mechs: bool = false) -> Dictionary:
 	var cmds: Array = []
 	var rejected: Array = []
 	var notes: Array = []
 	var dropped := 0
 	var wait_ticks := 0
 	for r in raws:
-		var v := validate(r, map_w, map_h, ruleset)
+		var v := validate(r, map_w, map_h, ruleset, mechs)
 		if not v.ok:
 			rejected.append({"raw": r, "error": v.error, "detail": v.detail})
 			continue

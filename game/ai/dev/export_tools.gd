@@ -1,16 +1,16 @@
 extends SceneTree
-## Regenerates res://ai/tools.json (spec §15) and res://ai/tools_v2.json (docs/spec-v2.md §8) from the single table
-## in ai/tools.gd.
+## Regenerates res://ai/tools.json (spec §15), res://ai/tools_v2.json (docs/spec-v2.md §8) and
+## res://ai/tools_v2_mechs.json (v2 with the mechs setting, docs/mechs.md) from the single table in ai/tools.gd.
 ##   godot --headless --path game -s res://ai/dev/export_tools.gd
-## ai/tests/test_tools.gd fails if a checked-in file drifts from the table.
+## ai/tests/test_tools.gd, test_tools_v2.gd and test_mechs.gd fail if a checked-in file drifts from the table.
 
 const Tools = preload("res://ai/tools.gd")
 
 
 func _initialize() -> void:
-	for rs in ["v1", "v2"]:
-		var f := FileAccess.open(Tools.tools_path(rs), FileAccess.WRITE)
-		f.store_string(Tools.tools_json(rs))
+	for v in [["v1", false], ["v2", false], ["v2", true]]:
+		var f := FileAccess.open(Tools.tools_path(v[0], v[1]), FileAccess.WRITE)
+		f.store_string(Tools.tools_json(v[0], v[1]))
 		f.close()
-		print("wrote %s (%d tools)" % [Tools.tools_path(rs), Tools.table(rs).size()])
+		print("wrote %s (%d tools)" % [Tools.tools_path(v[0], v[1]), Tools.table(v[0], v[1]).size()])
 	quit(0)

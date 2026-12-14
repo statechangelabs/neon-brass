@@ -35,7 +35,7 @@ scripts/web_deploy.sh --branch=main      # production
 | Piece | What |
 |---|---|
 | `web/site/` | the landing page, as served: `index.html`, `style.css`, `main.js`, `img/`, `video/`, `fonts/`, `_headers`, `_routes.json`, `404.html` |
-| `web/functions/download/[platform].js` | answers `/download/mac`, `/download/windows` and `/download/linux` with a "coming soon" page (status 404, not cached). #67 replaces it with one that serves the installers from R2 |
+| `web/functions/download/[[path]].js` | the desktop downloads (#67): `/download/mac`, `/download/windows`, `/download/linux` and `/download/latest.json`, served from R2 ([downloads.md](downloads.md)) |
 | `web/site/_routes.json` | sends only `/download/*` to functions; Pages serves the rest as static files |
 | `web/wrangler.toml` | the Pages project (`neon-brass`) and its R2 binding (`BUILDS` → `neon-brass-builds`), for #67's installers and the browser build |
 | `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |

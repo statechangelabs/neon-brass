@@ -13,3 +13,5 @@ __pycache__/
 *.pyc
 .venv/
 game/.godot/
+# written by scripts/desktop_bundle.sh during an export (#67)
+game/build_info.json

@@ -27,18 +27,20 @@ TOOLS = {"move", "attack", "attack_move", "stop", "gather", "build", "train", "c
          "use_ability", "group", "wait", "note"}
 TOOLS_BY_RULESET = {"v1": TOOLS, "v2": TOOLS | {"research"}}
 END_REASONS = {"hq", "elimination", "mast", "tick_cap", "scenario", ""}   # "scenario": a microscenario (docs/scenarios.md)
-_ENUMS: dict[str, dict] = {}
+_ENUMS: dict[tuple, dict] = {}
 
 
-def ruleset_enums(ruleset: str) -> dict:
+def ruleset_enums(ruleset: str, mechs: bool = False) -> dict:
     """{"tool.arg": allowed values} of the ruleset's tool schema; checked for v2 traces only (v1 output unchanged).
-    An unknown ruleset has none (validate_trace reports the ruleset itself as an error)."""
+    An unknown ruleset has none (validate_trace reports the ruleset itself as an error). `mechs`: the match had the
+    v2 mechs setting (match_start "mechs", docs/mechs.md), so train also takes unit "mech"."""
     if ruleset not in RULESETS:
         return {}
-    if ruleset not in _ENUMS:
+    key = (ruleset, bool(mechs) and ruleset == "v2")
+    if key not in _ENUMS:
         from tool_schema import tool_enums
-        _ENUMS[ruleset] = tool_enums(ruleset)
-    return _ENUMS[ruleset]
+        _ENUMS[key] = tool_enums(ruleset, mechs=key[1])
+    return _ENUMS[key]
 
 # field -> allowed python types (required fields)
 MATCH_START = {"config": dict, "seed": int, "factions": list, "controllers": list, "git_sha": str, "map": str}
@@ -63,11 +65,12 @@ def _check_fields(obj: dict, spec: dict, where: str, errs: list) -> None:
 
 
 def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks: int | None = None,
-                      ruleset: str = "v1", lean: bool = False) -> None:
+                      ruleset: str = "v1", lean: bool = False, mechs: bool = False) -> None:
     """lean: the match ran with config "trace_lean", so a decision that recorded no prompt (no
-    prompt_meta.system_prompt) is written without its observation (game/runner/trace_writer.gd)."""
+    prompt_meta.system_prompt) is written without its observation (game/runner/trace_writer.gd).
+    mechs: the match had the v2 mechs setting (docs/mechs.md)."""
     tools = TOOLS_BY_RULESET.get(ruleset, TOOLS)
-    enums = ruleset_enums(ruleset) if ruleset != "v1" else {}
+    enums = ruleset_enums(ruleset, mechs) if ruleset != "v1" else {}
     pm = d.get("prompt_meta")
     obs_dropped = lean and "obs" not in d and not (isinstance(pm, dict) and "system_prompt" in pm)
     spec = {k: t for k, t in DECISION.items() if k != "obs"} if obs_dropped else DECISION
@@ -149,6 +152,7 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
     first = rows[0][1] if isinstance(rows[0][1], dict) else {}
     ruleset = trace_ruleset(first) if first.get("type") == "match_start" else "v1"
     lean = first.get("type") == "match_start" and bool((first.get("config") or {}).get("trace_lean"))
+    mechs = first.get("type") == "match_start" and bool(first.get("mechs"))
     if ruleset not in RULESETS:
         errs.append(f"{path}:{rows[0][0]}: unknown ruleset {ruleset!r}")
     mid = None
@@ -182,7 +186,7 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
                 errs.append(f"{where}: controllers must have 2 entries")
         elif t == "decision":
             info["decisions"] += 1
-            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean)
+            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs)
             if d.get("player") in (0, 1):
                 decisions_per_player[d["player"]] += 1
                 if isinstance(d.get("reward"), dict) and _isnum(d["reward"].get("step")):

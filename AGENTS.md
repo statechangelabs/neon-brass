@@ -28,9 +28,10 @@ A script error such as "identifier not declared" right after you add or rename a
 ## Check your change
 
 There is no CI, so these local suites are the only check, and a pull request shows their
-output. (The one workflow, `.github/workflows/web.yml`, only deploys the website, the
-landing page at neonbrass.rakheja.xyz; see [docs/web.md](docs/web.md).) Each takes under a
-minute.
+output. (The two workflows check nothing: `.github/workflows/web.yml` deploys the website,
+the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), and `desktop.yml`
+builds the desktop downloads on a tag or by hand ([docs/downloads.md](docs/downloads.md)).)
+Each takes under a minute.
 
 | Suite | Command |
 |---|---|

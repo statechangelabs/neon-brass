@@ -15,6 +15,7 @@ extends RefCounted
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
+#   --mechs           the mechs prototype on top of ruleset v2 (docs/mechs.md): config "mechs": true
 #   --friction=off|low|medium|high   (v2 only, docs/friction.md; off removes the key)
 #   --scenario=<name | path>   a microscenario (docs/scenarios.md): its map, units, ruleset, factions and tick
 #        limit replace the match's; seat 1 plays the scenario's opponent unless --p1 is given, seat 0 defaults to
@@ -155,6 +156,12 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("ruleset")
 		else:
 			cfg["ruleset"] = rs
+	if opts.has("mechs"):
+		# MatchRunner.setup rejects it without ruleset v2. Off is the default, so "--mechs=false" removes the key.
+		if str(opts["mechs"]) in ["false", "0", "off"]:
+			cfg.erase("mechs")
+		else:
+			cfg["mechs"] = true
 	if opts.has("friction"):
 		# docs/friction.md: off removes the key, since a config without friction has none.
 		var fr := str(opts["friction"])

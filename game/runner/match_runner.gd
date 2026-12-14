@@ -50,6 +50,7 @@ const Factory := preload("res://runner/factory.gd")
 const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
+const Mechs := preload("res://sim/mechs.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 
 const MAX_COMMANDS := 12
@@ -76,6 +77,7 @@ var replay_path: String = ""
 var finished: bool = false
 var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
+var mechs := false                # config "mechs": the v2 mechs prototype (docs/mechs.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
 var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
@@ -104,6 +106,9 @@ func setup(cfg: Dictionary) -> String:
 	ruleset = U.ruleset_of(config)
 	if not ruleset in U.RULESETS:
 		return "bad ruleset '%s' (v1 or v2)" % ruleset
+	mechs = bool(config.get("mechs", false))
+	if mechs and ruleset != "v2":
+		return "\"mechs\" needs ruleset v2 (docs/mechs.md)"
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err
@@ -146,6 +151,8 @@ func setup(cfg: Dictionary) -> String:
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
+	if mechs:
+		start_extra["mechs"] = true
 	if sim.has_method("friction_level"):
 		friction = str(sim.friction_level())
 	if friction != "off":   # friction off: match records keep their exact shape
@@ -192,6 +199,10 @@ func _load_values() -> void:
 					var c2 := _extract_cost(e)
 					if c2 > 0:
 						_values[str(e["id"])] = c2
+	if mechs:
+		# Fallback only (the sim's own value_lost counts each mech's loadout): a chassis is worth its cheapest mech.
+		for cid in Mechs.chassis_ids():
+			_values[cid] = Mechs.min_cost(cid, "hackers")
 
 
 static func _extract_cost(e: Variant) -> int:
@@ -613,6 +624,8 @@ func finish() -> Dictionary:
 		"time_mode": time_mode, "players": per_player, "fake_sim": Factory.uses_fake_sim(config),
 		"ruleset": ruleset, "map": map_name,
 	}
+	if mechs:
+		summary["mechs"] = true
 	if reason != null:
 		summary["end_reason"] = reason
 	if friction != "off":

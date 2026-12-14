@@ -17,8 +17,14 @@ const DEFAULT_FOOTPRINT := {"hq": Vector2i(3, 3), "barracks": Vector2i(3, 3), "f
 const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 
 const RULESETS := ["v1", "v2"]
+const _Mechs = preload("res://sim/mechs.gd")
 
 static var _cache: Dictionary = {}
+
+
+## True when an observation comes from a v2 match with the mechs setting on (docs/mechs.md): it has a "mechs" key.
+static func mechs_of(obs: Variant) -> bool:
+	return typeof(obs) == TYPE_DICTIONARY and obs.has("mechs") and ruleset_of(obs) == "v2"
 
 
 ## The ruleset of an observation (spec-v2 §1: v1 observations have no "ruleset" key), else `fallback`.
@@ -529,4 +535,71 @@ static func _reference_v2() -> PackedStringArray:
 	L.append("- A unit can fire at any enemy you can see, including enemies only your other units, buildings or masts see.")
 	L.append("- Siege cannot fire at a target nearer than its minimum range (edge to edge); ordered to attack one, it holds position without firing.")
 	L.append("- Flying units move straight over terrain and units, and every weapon can hit them.")
+	return L
+
+
+# ---------------------------------------------------------------------------
+# Mechs prototype (docs/mechs.md): the MECHS section of the v2 rules prompt, only with the mechs setting on. Generated
+# from data/v2/mechs.json; facts only. The whole prompt must stay within the 2,500-token budget (docs/depth.md P5),
+# which leaves about 320 characters, so the section is stats only: the loadout rule (slots, repeats) is in the train
+# tool's description, which the model sees in both tool modes. Units as in UNITS (tiles, tiles/s, s).
+# ---------------------------------------------------------------------------
+
+## "gatling: rifle 7 every 0.6 s, range 5 (+40)" / "plating: armoured, +1 armour, -20% speed (+45)": the part's
+## weapon or effects, then the brass it adds (and its seconds, if it adds train time).
+static func _mech_part_text(id: String) -> String:
+	var p := _Mechs.part(id)
+	var fx := PackedStringArray()
+	if String(p.get("slot", "")) == "weapon":
+		fx.append(_weapon_text(p))
+	else:
+		if p.has("armor_class"):
+			fx.append(String(p.armor_class))
+		for ef in p.get("effects", []):
+			var v := int(ef.get("value", 0))
+			var sign := "+" if v >= 0 else "-"
+			match String(ef.get("key", "")):
+				"armor_add": fx.append("%s%d armour" % [sign, absi(v)])
+				"hp_pct": fx.append("%s%d%% hp" % [sign, absi(v)])
+				"speed_pct": fx.append("%s%d%% speed" % [sign, absi(v)])
+				"dmg_pct": fx.append("%s%d%% damage" % [sign, absi(v)])
+				"range_add": fx.append("%s%s range" % [sign, _tiles(float(absi(v)))])
+	var add := "+%d" % int(p.get("cost", 0))
+	if int(p.get("train_ticks", 0)) > 0:
+		add += ", +%s s" % _secs(float(p.train_ticks))
+	return "%s: %s (%s)" % [id, ", ".join(fx), add]
+
+
+## The MECHS section (no leading blank line): where the chassis trains and its frame stats (on one line when both
+## factions share them, as in the prototype), then one line of weapon parts and one of system parts.
+static func mechs_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var timed := false
+	for id in _Mechs.part_ids():
+		timed = timed or int(_Mechs.part(String(id)).get("train_ticks", 0)) > 0
+	var adds := "adding their cost%s" % (" and time" if timed else "")
+	for cid in _Mechs.chassis_ids():
+		var ch := _Mechs.chassis(cid)
+		var fr := {}
+		for f in ["hackers", "suits"]:
+			var e: Dictionary = ch.get(f, {})
+			var t := "hp %d" % int(e.get("hp", 0))
+			if int(e.get("armor", 0)) != 0:
+				t += ", armour %d" % int(e.armor)
+			t += ", speed %s, vision %s, pop %d, cost %d, train %s s" % [_tiles(float(e.get("speed", 0)) * 20.0),
+				_tiles(float(e.get("vision", 0))), int(e.get("pop", 1)), int(e.get("cost", 0)), _secs(float(e.get("train_ticks", 0)))]
+			fr[f] = t
+		var head := "MECHS: %s trains %s, a %s frame" % [_Mechs.built_at(cid), cid, String(ch.get("armor_class", "light"))]
+		if fr.hackers == fr.suits:
+			L.append("%s (%s) plus parts %s:" % [head, fr.hackers, adds])
+		else:
+			L.append("%s plus parts %s:" % [head, adds])
+			for f in ["hackers", "suits"]:
+				L.append("- %s frame: %s." % [f.capitalize(), fr[f]])
+	for slot in _Mechs.SLOTS:
+		var ps := PackedStringArray()
+		for id in _Mechs.parts_of(slot):
+			ps.append(_mech_part_text(String(id)))
+		if not ps.is_empty():
+			L.append("- %s." % "; ".join(ps))
 	return L

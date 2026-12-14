@@ -1,0 +1,209 @@
+# Builds the desktop downloads (#67) for macOS, Windows and Linux, publishes them to R2, and
+# checks each one downloads from the site and launches. The site serves them at
+# /download/mac, /download/windows and /download/linux (web/functions/download/[[path]].js).
+# docs/downloads.md explains the layout; it uses the same two repository secrets as web.yml.
+#
+# It runs only when asked, to keep Actions minutes down:
+#   - a version tag (git tag v0.2.0 && git push origin v0.2.0) builds and publishes a release
+#     to the latest channel, the one the site links;
+#   - Actions > Desktop build > Run workflow builds any branch, to the preview channel
+#     (/download/preview/<platform>) unless you pick latest.
+name: Desktop build
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "preview: /download/preview/<platform>, for checking a build. latest: /download/<platform>, what the site links."
+        type: choice
+        options: [preview, latest]
+        default: preview
+      version:
+        description: "Version label (default: the date and commit, e.g. 2026.12.13-0752df8)"
+        type: string
+        required: false
+      site:
+        description: "Site to check the downloads on once they are published"
+        type: string
+        default: "https://neon-brass.pages.dev"
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      site: ${{ steps.meta.outputs.site }}
+      hash: ${{ steps.reference.outputs.hash }}
+      published: ${{ steps.deploy.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and channel
+        id: meta
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SITE: ${{ inputs.site }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            channel=latest
+            version="${GITHUB_REF_NAME#v}"
+          else
+            channel="${INPUT_CHANNEL:-preview}"
+            version="${INPUT_VERSION:-$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}}"
+          fi
+          # What the site links is built from main: the commit must be on it.
+          if [[ "$channel" == latest ]]; then
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+            if [[ "$status" != identical && "$status" != behind ]]; then
+              echo "::error::${GITHUB_SHA:0:7} is not on main ($status); the latest channel only takes commits on main. Merge first, or publish to preview."
+              exit 1
+            fi
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "site=${INPUT_SITE:-https://neon-brass.pages.dev}" >> "$GITHUB_OUTPUT"
+          echo "Desktop build $version for the $channel channel" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cache Godot and the desktop export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-desktop-v1
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          # The template archive holds every platform (about 1.3 GB); keep the release
+          # templates of the three desktop presets.
+          curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -j /tmp/templates.tpz templates/version.txt templates/macos.zip \
+            templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe \
+            templates/linux_release.x86_64 -d "$dest"
+          rm /tmp/godot.zip /tmp/templates.tpz
+          ls -la "$dest"
+
+      - name: Put Godot on PATH
+        run: echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Cache imported assets
+        uses: actions/cache@v4
+        with:
+          path: game/.godot
+          key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**/*.import') }}
+          restore-keys: godot-import-${{ env.GODOT_VERSION }}-
+
+      - name: Stamp a release version into the app
+        if: steps.meta.outputs.channel == 'latest'
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          # Only a plain x.y.z fits the version fields of macOS and Windows apps.
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            sed -i -E "s/^application\/(short_version|version|file_version|product_version)=.*/application\/\1=\"$VERSION\"/" game/export_presets.cfg
+            grep -n '^application/.*version' game/export_presets.cfg
+          fi
+
+      - name: Export and package
+        run: scripts/desktop_bundle.sh --version="${{ steps.meta.outputs.version }}"
+
+      - name: Reference match (Godot editor, same commit)
+        id: reference
+        run: |
+          line=$(godot --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000 | grep final_hash_hex | tail -1)
+          hash=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["final_hash_hex"])' "$line")
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "Reference match hash: $hash" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Launch check, Linux package (before publishing)
+        run: |
+          python3 scripts/desktop_check.py --platform=linux --manifest=export/desktop/manifest.json \
+            --package=export/desktop/$(python3 -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["linux"]["name"])') \
+            --expect-hash="${{ steps.reference.outputs.hash }}" --workdir=/tmp/nb-check
+
+      - name: Check for Cloudflare credentials
+        id: creds
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -n "$TOKEN" && -n "$ACCOUNT" ]]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set: built, not published (docs/web.md, one-time setup)."
+          fi
+
+      - name: Publish to R2
+        id: deploy
+        if: steps.creds.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          scripts/desktop_deploy.sh --channel="${{ steps.meta.outputs.channel }}"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          {
+            echo '```json'
+            cat export/desktop/published.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Download each package from the site the way a player does, check it against the manifest,
+  # and launch it. macOS is checked by hand (a macOS runner costs ten times the minutes).
+  check:
+    needs: build
+    if: needs.build.outputs.published == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Download from the site and launch
+        env:
+          SITE: ${{ needs.build.outputs.site }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          HASH: ${{ needs.build.outputs.hash }}
+        run: |
+          python scripts/desktop_check.py --platform=${{ matrix.platform }} --site="$SITE" \
+            --channel="$CHANNEL" --expect-hash="$HASH" --json-out=check.json
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat check.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"

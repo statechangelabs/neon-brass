@@ -409,6 +409,28 @@ For the sim:
 - `run_actions` / `replay_hash` re-enqueue a logged command straight into the queue at its tick when latency is on, so
   it is checked and draws exactly as in the original step.
 
+### Mechs (opt-in, `docs/mechs.md`)
+
+- **Turning it on:** `"mechs": true` in a v2 config calls `_init_mechs()`.
+  - Each chassis in `data/v2/mechs.json` becomes a `udata` entry, which is its frame. A frame has no weapon until a loadout gives it one.
+  - The chassis is added to the `trains` of its building, and to `unit_types`.
+  - `game/sim/mechs.gd` is preloaded and has no `class_name`. It holds the catalogue, `loadout_error`, `stats`, `cost`, `train_ticks`, `min_cost` and `label`.
+  - Without the flag, `mechs` stays false and none of these paths run. v1 ignores the flag with a warning.
+- **Per entity:**
+  - `Ent.parts` is a unit's loadout, in catalogue order.
+  - `Ent.base` holds the stats built from it. `_recompute` starts from `base` instead of `udata`, so research applies on top.
+  - `Ent.qparts` is a building's loadout per queue entry, parallel to `queue`.
+- **Brass:**
+  - `_queued_cost(b, i)` prices queue entry `i`. The cancel refund uses it, and so does the branch runner's material value.
+  - `_pending` reserves the full mech cost.
+- **Other effects:**
+  - Elimination counts the cheapest whole mech (`Mechs.min_cost`).
+  - `debug_spawn(..., parts)` spawns a mech with a loadout for tests.
+- **Determinism:**
+  - Loadouts are part catalogue indices in `state_hash`.
+  - A mechs match replays to the same hash (`--verify-replay`).
+  - Its self-test covers determinism, JSON replay and `state_clone`.
+
 ### Known limitations (v2)
 
 - Sensor information can still leak through side channels: a `build` on a hidden sensor tile is rejected (`bad_placement`), and ground paths route around its tile.
