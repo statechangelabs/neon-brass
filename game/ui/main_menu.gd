@@ -96,7 +96,7 @@ func _build_main() -> void:
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Quick Battle", func(): start.emit(MatchSetup.quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
-		["Settings", func(): _open_settings(), "Audio volumes, unit visuals"],
+		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
 		["Credits", func(): _open_credits(), "Third-party assets and licences"],
 		["Quit", func(): quit.emit(), ""],
 	]:
@@ -199,4 +199,5 @@ func _open_settings() -> void:
 		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
 		v.add_child(look)
 	v.add_child(Settings.render_scale_row())
+	v.add_child(VoiceSettings.new())
 	v.add_child(_back_button())

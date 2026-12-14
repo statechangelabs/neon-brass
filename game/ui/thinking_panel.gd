@@ -7,8 +7,12 @@ extends VBoxContainer
 ## or get_tree().call_group("thinking_panel", "push", player, data).
 ## Player orders (docs/orders.md): add_player(..., orders) with {"mode", "strategy", "ruleset"} shows the seat's
 ## strategy; a "coached" seat also gets an order box (quick orders + free text) that emits `order`.
+## Voice orders (docs/voice.md): a coached card also has a MIC button (emits `voice`), a voice status line and the live
+## transcript (HEARD); VoiceCoach drives them through voice_state() and voice_heard().
 
 signal order(player: int, text: String)
+signal voice(player: int)
+signal voice_action(player: int, action: String)
 
 const _Orders = preload("res://ai/orders.gd")
 
@@ -34,11 +38,26 @@ func add_player(player: int, title: String, subtitle: String, orders: Dictionary
 	add_child(c)
 	if str(orders.get("mode", "benchmark")) != "benchmark":
 		c.setup_orders(orders, func(text: String) -> void: order.emit(player, text))
+		if c.coached:
+			c.setup_voice(func() -> void: voice.emit(player), func(action: String) -> void: voice_action.emit(player, action))
 
 ## Result of an order sent from a card (MatchDriver.submit_order): show it, or why it failed.
 func order_result(player: int, text: String, result: Dictionary) -> void:
 	if cards.has(player):
 		cards[player].order_result(text, result)
+
+## Voice orders: VoiceCoach state ({on, kind, text, action, action_label}) and the live transcript.
+func voice_state(player: int, st: Dictionary) -> void:
+	if cards.has(player):
+		cards[player].voice_state(st)
+
+func voice_heard(player: int, text: String, final: bool) -> void:
+	if cards.has(player):
+		cards[player].voice_heard(text, final)
+
+## The order box of a coached card (macOS Dictation types into it), or null.
+func order_edit(player: int) -> LineEdit:
+	return cards[player]._order_edit if cards.has(player) else null
 
 ## Focus the order box of the next coached card (Enter in spectate). Returns false when there is none.
 func focus_order() -> bool:
@@ -103,6 +122,13 @@ class Card extends PanelContainer:
 	var _order_tick := -1      # tick of the current order, -1 = none
 	var _order_ack := false    # the first decision after it has been shown
 	var _last_tick := 0
+	# voice orders (docs/voice.md)
+	var _voice_btn: Button
+	var _voice_status: Label
+	var _voice_act: Button
+	var _voice_action := ""
+	var _heard_lbl: RichTextLabel
+	var voice_on := false
 
 	func _init(p: int, title: String, subtitle: String) -> void:
 		player = p
@@ -218,6 +244,70 @@ class Card extends PanelContainer:
 	func _submit(text: String) -> void:
 		if _send_order.is_valid():
 			_send_order.call(text)
+
+	## MIC toggle, status line, an action button (get the model / turn on mic input) and the live transcript.
+	func setup_voice(toggle: Callable, act: Callable) -> void:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		_voice_btn = UiTheme.button("MIC OFF", func(): toggle.call(), "Voice orders: speak and pause to send. M toggles, hold V to talk (spectate). Speech is transcribed on this machine; no audio is sent anywhere.")
+		_voice_btn.add_theme_font_size_override("font_size", 12)
+		_voice_btn.custom_minimum_size = Vector2(78, 0)
+		row.add_child(_voice_btn)
+		_voice_status = UiTheme.label("voice: checking…", 11, Art.TEXT_DIM)
+		_voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_voice_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_voice_status.custom_minimum_size = Vector2(200, 0)
+		_voice_status.mouse_filter = Control.MOUSE_FILTER_PASS   # long messages are cut; the tooltip has all of it
+		row.add_child(_voice_status)
+		_orders_box.add_child(row)
+		_orders_box.move_child(row, _order_lbl.get_index() + 1)
+		_voice_act = UiTheme.button("", func(): act.call(_voice_action), "Downloads the speech model once into the game's data folder (Settings › Voice can delete it), or turns on microphone input from the next start.")
+		_voice_act.add_theme_font_size_override("font_size", 11)
+		_voice_act.visible = false
+		_orders_box.add_child(_voice_act)
+		_orders_box.move_child(_voice_act, row.get_index() + 1)
+		_heard_lbl = RichTextLabel.new()
+		_heard_lbl.bbcode_enabled = true
+		_heard_lbl.fit_content = true
+		_heard_lbl.add_theme_font_size_override("normal_font_size", 12)
+		_heard_lbl.visible = false
+		_orders_box.add_child(_heard_lbl)
+		_orders_box.move_child(_heard_lbl, _voice_act.get_index() + 1)
+
+	func voice_state(st: Dictionary) -> void:
+		if _voice_btn == null:
+			return
+		voice_on = bool(st.get("on", false))
+		var kind := str(st.get("kind", "off"))
+		_voice_btn.text = "MIC ON" if voice_on else "MIC OFF"
+		var col: Color = Art.CYAN if voice_on else Art.TEXT_DIM
+		if kind == "error":
+			col = Color("#f77")
+		elif kind in ["hearing", "transcribing"]:
+			col = Color("#5f5")
+		elif kind in ["starting", "downloading", "dictation"]:
+			col = Art.AMBER
+		_voice_btn.add_theme_color_override("font_color", col)
+		var full := str(st.get("text", ""))
+		_voice_status.text = full if full.length() <= 120 else full.substr(0, full.rfind(" ", 117)) + " …"
+		_voice_status.tooltip_text = full
+		_voice_status.add_theme_color_override("font_color", col if kind != "off" else Art.TEXT_DIM)
+		_voice_action = str(st.get("action", ""))
+		_voice_act.visible = _voice_action != ""
+		_voice_act.text = str(st.get("action_label", ""))
+
+	## Live transcript: grey while the coach is still speaking, then the text that went out.
+	func voice_heard(text: String, final: bool) -> void:
+		if _heard_lbl == null:
+			return
+		_heard_lbl.visible = true
+		var t := text.replace("[", "[lb]")
+		if final and text == "":
+			_heard_lbl.text = "[color=#8892b0]HEARD  (nothing clear; say it again)[/color]"
+		elif final:
+			_heard_lbl.text = "[color=#5ff]HEARD[/color]  [color=#e8ecf8]%s[/color]  [color=#5f5]→ sent[/color]" % t
+		else:
+			_heard_lbl.text = "[color=#5ff]HEARD[/color]  [color=#8892b0]%s[/color]" % t
 
 	func focus_order() -> void:
 		if _order_edit:

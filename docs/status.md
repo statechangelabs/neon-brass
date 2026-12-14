@@ -33,6 +33,9 @@ Taken from the lane docs; each names its own proof command.
 - Friction (#59): seeded late orders, production variance, production failures and building wear on ruleset v2,
   levels off/low/medium/high, `--friction=` in the CLI and the game, `friction_levels` in batches
   ([friction.md](friction.md)). Measured with scripted bots only; no LLM has played under friction yet.
+- Voice orders (#61): speak live orders in a coached match. Local Whisper `small.en` through whisper-server (an
+  optional 190 MB download), macOS Dictation as the fallback, microphone input opt-in ([voice.md](voice.md)).
+  Checked with synthetic audio and WAV files; no one has spoken into a real microphone with it yet.
 
 ## Unfinished or known wrong
 

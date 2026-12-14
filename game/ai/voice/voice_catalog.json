@@ -1,0 +1,39 @@
+{
+  "_doc": "Speech-to-text models for voice orders (docs/voice.md). Downloaded on request into user://voice/ from a pinned Hugging Face revision and checked against sha256; never committed. Measured on an Apple M4 (16 GB) through whisper-server: WER on 80 spoken orders (20 phrases x 4 macOS voices), clean and with noise at 10 dB SNR plus the vocabulary prompt; latency per 2-3 s utterance.",
+  "default": "whisper-small.en-q5_1",
+  "runtime": {
+    "name": "whisper.cpp",
+    "binary": "whisper-server",
+    "install": "brew install whisper-cpp",
+    "licence": "MIT",
+    "url": "https://github.com/ggml-org/whisper.cpp"
+  },
+  "source": {
+    "host": "https://huggingface.co",
+    "repo": "ggerganov/whisper.cpp",
+    "revision": "5359861c739e955e79d9a303bcbc70fb988958b1"
+  },
+  "prompt": "Orders in a real-time strategy game: attack, defend, expand, scout, retreat, hold, masts, turrets, antiarmor, drones, siege, tanks, infantry, workers, brass, barracks, factory, lab, depot, sensor, overclock, fortress, swarm, drone wing, sweep, jam, hijack.",
+  "models": [
+    {
+      "id": "whisper-small.en-q5_1",
+      "display_name": "Whisper small.en (recommended)",
+      "file": "ggml-small.en-q5_1.bin",
+      "size_bytes": 190098681,
+      "sha256": "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30",
+      "licence": "MIT",
+      "language": "en",
+      "measured": {"wer_clean": 3.6, "wer_noisy_prompt": 8.3, "latency_ms": 220, "ram_mb": 490}
+    },
+    {
+      "id": "whisper-base.en-q5_1",
+      "display_name": "Whisper base.en (smaller, less accurate)",
+      "file": "ggml-base.en-q5_1.bin",
+      "size_bytes": 59721011,
+      "sha256": "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+      "licence": "MIT",
+      "language": "en",
+      "measured": {"wer_clean": 5.6, "wer_noisy_prompt": 13.5, "latency_ms": 70, "ram_mb": 257}
+    }
+  ]
+}
