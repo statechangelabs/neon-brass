@@ -31,6 +31,10 @@ var _think_scroll: ScrollContainer
 var _cmd_panel: PanelContainer
 var _top_buttons: Array = []
 var cinematic := false
+## Online (docs/online.md): no Rematch on the end screen (the other player went back to their menu).
+var allow_rematch := true
+var _speed_btns: Array = []
+var _net: Label
 
 const HELP_ROWS := [
 	["L-click", "select", "drag", "box select (Shift adds)"],
@@ -102,6 +106,7 @@ func _build_top(spectate: bool) -> void:
 	h.add_child(_clock)
 	var b0 := UiTheme.button("–", func(): action.emit("speed_down", null), "Slower (-)")
 	_top_buttons.append(b0)
+	_speed_btns.append(b0)
 	h.add_child(b0)
 	_speed = UiTheme.label("1x", UiTheme.FS_SPEED, Art.CYAN)
 	_speed.custom_minimum_size = Vector2(56, 0)
@@ -109,6 +114,7 @@ func _build_top(spectate: bool) -> void:
 	h.add_child(_speed)
 	var b1 := UiTheme.button("+", func(): action.emit("speed_up", null), "Faster (+)")
 	_top_buttons.append(b1)
+	_speed_btns.append(b1)
 	h.add_child(b1)
 	_pause_btn = UiTheme.button("❚❚", func(): action.emit("pause", null), "Pause (P)")
 	h.add_child(_pause_btn)
@@ -196,6 +202,32 @@ func hide_end() -> void:
 
 func set_engine_note(t: String) -> void:
 	_engine_note.text = t
+
+## Online (docs/online.md): both players run one clock, so no speed or pause controls, and no rematch.
+func set_online() -> void:
+	allow_rematch = false
+	for b in _speed_btns + [_pause_btn, _speed]:
+		b.visible = false
+
+## Online: a line under the top bar while the match waits on the network ("" hides it).
+func set_net_status(t: String, color: Color = Art.AMBER) -> void:
+	if _net == null:
+		_net = UiTheme.label("", UiTheme.FS_BODY, color)
+		_net.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		_net.offset_left = -440
+		_net.offset_right = 440
+		_net.offset_top = 96   # under the top bar and the goal strip
+		_net.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.02, 0.02, 0.06, 0.82)
+		sb.set_corner_radius_all(4)
+		sb.set_content_margin_all(8)
+		_net.add_theme_stylebox_override("normal", sb)
+		_net.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(_net)
+	_net.text = t
+	_net.add_theme_color_override("font_color", color)
+	_net.visible = t != ""
 
 var _debug: Label
 func toggle_debug() -> void:
@@ -473,7 +505,8 @@ func show_end(title: String, color: Color, lines: Array) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
 	hb.add_child(UiTheme.button("Keep watching", func(): _end_panel.visible = false))
-	hb.add_child(UiTheme.button("Rematch", func(): action.emit("rematch", null)))
+	if allow_rematch:
+		hb.add_child(UiTheme.button("Rematch", func(): action.emit("rematch", null)))
 	hb.add_child(UiTheme.button("Main menu", func(): action.emit("quit_to_menu", null)))
 	v.add_child(hb)
 	_end_panel.visible = true

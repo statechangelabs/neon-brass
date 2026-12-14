@@ -36,6 +36,10 @@ Taken from the lane docs; each names its own proof command.
 - Voice orders (#61): speak live orders in a coached match. Local Whisper `small.en` through whisper-server (an
   optional 190 MB download), macOS Dictation as the fallback, microphone input opt-in ([voice.md](voice.md)).
   Checked with synthetic audio and WAV files; no one has spoken into a real microphone with it yet.
+- Online matches (#74): Play Online in the menu, by match code or quick match, through a small Cloudflare match server
+  (`web/online/`) and deterministic lockstep ([online.md](online.md)). Checked end to end with two headless games
+  through a local copy of the server and through the deployed one (`online.neonbrass.rakheja.xyz`), and through
+  the real menus. Two people on two real computers have not played each other yet.
 
 ## Unfinished or known wrong
 

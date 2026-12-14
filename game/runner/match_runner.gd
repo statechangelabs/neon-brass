@@ -36,6 +36,15 @@ extends RefCounted
 # seat 1 = the scenario's opponent unless the config names a controller for it). The summary and match_end carry
 # "scenario": sim.scenario_result() (result win | lose | timeout, reason, score 0-100), and end_reason "scenario".
 #
+# Online matches (docs/online.md, #74): `lockstep` (runner/online_lockstep.gd) is set before the first tick. Then a tick
+# is stepped only once the other client's commands for it are in; this seat's commands (model decisions and human
+# clicks alike) apply no earlier than lockstep.next_free_tick() and are sent to the other client as they are made;
+# commands due at a tick are submitted seat 0's first, then seat 1's, each in the order its owner made them, so both
+# clients' sims stay identical. The other seat is a {"type": "online"} controller (no controller here): its commands
+# are traced like a human's, with controller "online". A human command's result arrives when it applies
+# (human_applied). An online match that ends off the board (a forfeit, a disconnect) records `forced_end`.
+# With lockstep null nothing here changes.
+#
 # Headless:   `await runner.run_headless()` loops as fast as possible (no frame limit; it only
 #             yields to the engine while an async controller call is in flight).
 # Rendered:   UI calls `await runner.advance_realtime(delta)` from _process (realtime mode) or
@@ -44,6 +53,7 @@ extends RefCounted
 signal decision_started(player: int, tick: int)
 signal decision_made(player: int, info: Dictionary)   # info: thinking, commands, results(pending), cost_ticks, latency_ms, tick, apply_tick
 signal match_finished(summary: Dictionary)
+signal human_applied(player: int, cmd: Dictionary, result: Dictionary)   # online only: a queued human command applied
 
 const U := preload("res://runner/rutil.gd")
 const Factory := preload("res://runner/factory.gd")
@@ -89,6 +99,10 @@ var _values: Dictionary = {}
 var _wall0: int = 0
 var _rt_accum: float = 0.0
 var _stepping: bool = false
+## Online matches (docs/online.md): an OnlineLockstep, or null for a local match (then nothing below changes).
+var lockstep: Object = null
+## Online: {"winner": int, "reason": String} when the match ended off the board (forfeit, disconnect, desync).
+var forced_end: Dictionary = {}
 
 
 ## Returns "" on success or an error message.
@@ -262,9 +276,13 @@ func run_headless() -> Dictionary:
 func tick_once() -> void:
 	if is_over() or _stepping:
 		return
+	if lockstep != null and not lockstep.can_step(int(sim.tick)):
+		lockstep.idle()
+		return   # online: wait for the other seat's orders for this tick
 	_stepping = true
 	var x: int = sim.tick
-	_flush_pending()
+	if lockstep == null:
+		_flush_pending()
 	_scheduled_orders(x)
 	for a in agents:
 		if a["is_ai"] and not a["in_flight"] and a["ready_tick"] <= x:
@@ -272,10 +290,16 @@ func tick_once() -> void:
 				_decide(a, x)   # not awaited: game keeps ticking while the model thinks
 			else:
 				await _decide(a, x)
-	_flush_pending()
+	if lockstep != null:
+		lockstep.commit(x)
+		_flush_lockstep(x)
+	else:
+		_flush_pending()
 	sim.step()
 	_collect_events()
 	replay.checkpoint(sim.tick, sim.state_hash() if sim.tick % ReplayIOScript.CHECKPOINT_EVERY == 0 else 0)
+	if lockstep != null and lockstep.wants_hash(int(sim.tick)):
+		lockstep.record_hash(int(sim.tick), U.hex64(sim.state_hash()))
 	_stepping = false
 
 
@@ -284,6 +308,12 @@ func advance_realtime(delta_sec: float) -> void:
 	_rt_accum += delta_sec * speed * 1000.0
 	var budget := 200  # avoid spiral of death after a long hitch
 	while _rt_accum >= U.TICK_MS and budget > 0 and not is_over():
+		if lockstep != null and not lockstep.can_step(int(sim.tick)):
+			# Online: the other seat's orders for this tick are not here yet. Wait without banking the time, so
+			# the match does not race ahead once they arrive.
+			_rt_accum = minf(_rt_accum, U.TICK_MS * 2.0)
+			lockstep.idle()
+			break
 		_rt_accum -= U.TICK_MS
 		budget -= 1
 		await tick_once()
@@ -360,6 +390,8 @@ func _decide(a: Dictionary, t: int) -> void:
 	var apply_tick := t + cost
 	if time_mode == "realtime":
 		apply_tick = maxi(apply_tick, int(sim.tick))
+	if lockstep != null:
+		apply_tick = maxi(apply_tick, int(lockstep.next_free_tick()))   # online: past what the other seat was promised
 	# --- split commands
 	var raw_cmds: Array = [] if timed_out else result.get("commands", [])
 	if not (raw_cmds is Array):
@@ -433,6 +465,8 @@ func _decide(a: Dictionary, t: int) -> void:
 	replay.record_thinking(t, apply_tick, p, thinking)
 	_pending.append({"apply_tick": apply_tick, "seq": _seq, "player": p, "cmds": sim_cmds, "rec": rec})
 	_seq += 1
+	if lockstep != null and not sim_cmds.is_empty():
+		lockstep.queue(apply_tick, sim_cmds.map(func(sc): return sc["cmd"]))
 	a["in_flight"] = false
 	# LLM failures (missing key, HTTP 4xx/5xx, refusals) live in raw.error; pass them on so the
 	# thinking panel can say why a controller produced no commands instead of looking idle.
@@ -492,6 +526,47 @@ func _flush_pending() -> void:
 		e["rec"]["applied_tick"] = x
 
 
+## Online (lockstep): submit everything due at tick `x`, seat 0 first, then seat 1; this seat's commands in the order
+## they were made (and sent), the other seat's in the order they arrived. Both clients do exactly the same.
+func _flush_lockstep(x: int) -> void:
+	for p in 2:
+		if p != int(lockstep.seat):
+			var cmds: Array = lockstep.take(x)
+			if not cmds.is_empty():
+				_apply_online(p, x, cmds)
+			continue
+		var due: Array = []
+		var rest: Array = []
+		for e in _pending:
+			if e["apply_tick"] <= x:
+				due.append(e)
+			else:
+				rest.append(e)
+		if due.is_empty():
+			continue
+		_pending = rest
+		due.sort_custom(func(l, r): return l["seq"] < r["seq"])
+		for e in due:
+			for sc in e["cmds"]:
+				e["rec"]["results"][sc["idx"]] = _submit(p, sc["cmd"])
+			e["rec"]["applied_tick"] = x
+			if e.get("human", false):
+				trace.write_human(e["rec"])
+				human_applied.emit(p, e["rec"]["commands"][0], e["rec"]["results"][0])
+
+
+## The other seat's commands for tick `x`: submitted, recorded in the replay and traced like a human's.
+func _apply_online(p: int, x: int, cmds: Array) -> void:
+	var results: Array = []
+	for c in cmds:
+		results.append(_submit(p, c))
+	var peer: Dictionary = agents[p]["cfg"].get("seat", {})
+	trace.write_human({"type": "decision", "player": p, "tick": x, "apply_tick": x, "obs": {},
+		"prompt_meta": {"model": str(peer.get("model", "")) if str(peer.get("model", "")) != "" else str(peer.get("type", "online")),
+			"backend": "online", "system_hash": ""}, "thinking": "", "commands": cmds, "results": results,
+		"latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "online"})
+
+
 ## ctx.last_results: [{"cmd", "result"}] for the controller's previous decision (results are
 ## filled in place when its commands are applied; "pending" if not applied yet).
 func _last_results(a: Dictionary) -> Array:
@@ -546,11 +621,30 @@ func _scheduled_orders(x: int) -> void:
 ## UI path for human players: submit now (applied next step) and trace it.
 func submit_human(p: int, cmd: Dictionary) -> Dictionary:
 	var c := U.canon_cmd(cmd)
+	if lockstep != null:
+		return _queue_human(p, c)
 	var r := _submit(p, c)
 	trace.write_human({"type": "decision", "player": p, "tick": int(sim.tick), "apply_tick": int(sim.tick),
 		"obs": {}, "prompt_meta": {"model": "human", "backend": "human", "system_hash": ""}, "thinking": "",
 		"commands": [c], "results": [r], "latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "human"})
 	return r
+
+
+## Online: a human command applies at the next free tick on both clients; its result comes with human_applied.
+func _queue_human(p: int, c: Dictionary) -> Dictionary:
+	if p != int(lockstep.seat):
+		return {"ok": false, "error": "not_owner"}
+	if finished:
+		return {"ok": false, "error": "match_over"}
+	var at: int = lockstep.next_free_tick()
+	var rec := {"type": "decision", "player": p, "tick": int(sim.tick), "apply_tick": at,
+		"obs": {}, "prompt_meta": {"model": "human", "backend": "human", "system_hash": ""}, "thinking": "",
+		"commands": [c], "results": [{"ok": false, "error": "pending"}], "latency_ms": 0, "cost_ticks": 0, "tokens": {},
+		"controller": "human"}
+	_pending.append({"apply_tick": at, "seq": _seq, "player": p, "cmds": [{"idx": 0, "cmd": c}], "rec": rec, "human": true})
+	_seq += 1
+	lockstep.queue(at, [c])
+	return {"ok": true, "queued": true, "apply_tick": at}
 
 
 func _collect_events() -> void:
@@ -586,6 +680,9 @@ func finish() -> Dictionary:
 	if w == -1:
 		w = 2  # stopped at max_ticks without the sim deciding: draw
 	var reason: Variant = _end_reason(w_sim)
+	if w_sim == -1 and not forced_end.is_empty():   # online: ended off the board (docs/online.md)
+		w = int(forced_end.get("winner", 2))
+		reason = str(forced_end.get("reason", ""))
 	var ticks: int = sim.tick
 	var wall := Time.get_ticks_msec() - _wall0
 	var h: int = sim.state_hash()

@@ -72,6 +72,37 @@ func start(p_config: Dictionary, run_args: PackedStringArray = PackedStringArray
 		return
 	_begin()
 
+## Online (docs/online.md, #74): this player's seat of a match the server just started. An AI seat plays while you
+## watch, with the fog of your own side; the other seat is the other player's and shows no thinking card.
+func start_online(client: OnlineClient, me: Dictionary) -> void:
+	driver = MatchDriver.new()
+	add_child(driver)
+	if not driver.start_online(client, me):
+		_fail(driver.error)
+		return
+	_begin()
+	hud.set_online()
+	var om: RefCounted = driver.online
+	var peer: Dictionary = om.peer_seat
+	var vs := str(peer.get("label", "")) if str(peer.get("label", "")) != "" else str(peer.get("type", "player"))
+	if str(peer.get("model", "")) != "":
+		vs += " · " + str(peer.model)
+	hud.set_engine_note("ONLINE · %s · you are P%d · vs %s" % [str(client.code), int(om.seat) + 1, vs])
+	if spectate:
+		_set_vision(int(om.seat))   # your seat is an AI: watch it through its own fog
+		set_auto_cam(false, false)  # the follow camera reacts to every event, the other side's fogged ones too
+		for id in world.visuals:     # start on your own base (spectate framing starts on seat 0's)
+			var v: EntityVisual = world.visuals[id]
+			if v.type == "hq" and v.owner_id == int(om.seat):
+				look_at_tile(Vector2(v.position.x, v.position.z), false)
+				break
+
+## The seats whose economy the top bar and goal strip show: both when spectating, only your own online.
+func seats_shown() -> Array:
+	if driver != null and driver.online:
+		return [int(driver.online.seat)]
+	return [0, 1] if spectate else [local_player]
+
 ## Rendered replay playback (spec §13): spectate UI, thinking from the sidecar.
 func start_replay(path: String) -> void:
 	driver = MatchDriver.new()
@@ -148,6 +179,8 @@ func _begin() -> void:
 	coached = []
 	for p in 2:
 		if driver.replay_mode or not driver.is_human(p):
+			if driver.is_online_seat(p):
+				continue   # the other player's seat: what it thinks stays on their machine
 			var cc: Dictionary = players[p].get("controller", {}) if p < players.size() else {}
 			var sub := str(cc.get("type", "scripted"))
 			if str(cc.get("provider", "")) != "":   # a Remote API seat's provider (#75): anthropic, openai, gemini, openrouter
@@ -285,6 +318,8 @@ func _process(delta: float) -> void:
 		_hud_t = 0.0
 		_update_resources()
 		_update_selection_hud()
+		if driver.online:
+			_net_status()
 	_update_hover()
 	Perf.add("hud_input", ph)
 	if hud.debug_visible():
@@ -293,6 +328,20 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	UiTheme.set_cursor("ui.cursor.default")
+
+## Online: say when the match is waiting on the network, and for how long the other player can still come back.
+func _net_status() -> void:
+	var om: RefCounted = driver.online
+	if om.is_over():
+		hud.set_net_status("")
+	elif om.reconnecting:
+		hud.set_net_status("Connection lost: reconnecting… (%d s)" % int(ceilf(om.client.reconnect_secs_left())), Color(1, 0.45, 0.45))
+	elif om.peer_away:
+		hud.set_net_status("The other player lost their connection: %d s for them to come back, then you win" % int(ceilf(om.peer_secs_left())))
+	elif om.waiting_secs() > 0.6:
+		hud.set_net_status("Waiting for the other player's game… %d s" % int(om.waiting_secs()), Art.TEXT_DIM)
+	else:
+		hud.set_net_status("")
 
 func _refresh_view() -> void:
 	_view_tick = int(sim.tick)
@@ -395,7 +444,18 @@ func _on_game_over(w: int) -> void:
 			lines.append(why[wr])
 	var title := "DRAW"
 	var col := Art.AMBER
-	if w == 0 or w == 1:
+	var me := local_player
+	var res: Dictionary = driver.online_result
+	if driver.online:
+		me = int(driver.online.seat)
+		if bool(res.get("off_board", false)):
+			lines = [str(res.get("message", ""))] + lines
+			if w != 0 and w != 1:
+				title = "NO RESULT"
+	if driver.online and (w == 0 or w == 1):
+		title = "VICTORY" if w == me else "DEFEAT"
+		col = Art.LIME if w == me else Color(1, 0.25, 0.3)
+	elif w == 0 or w == 1:
 		if spectate or hotseat:
 			title = "P%d %s WINS" % [w + 1, factions[w].to_upper()]
 			col = Art.team_color(w)
@@ -405,10 +465,10 @@ func _on_game_over(w: int) -> void:
 		else:
 			title = "DEFEAT"
 			col = Color(1, 0.25, 0.3)
-	AudioManager.music("victory" if (w == local_player or spectate or hotseat) else "defeat")
+	AudioManager.music("victory" if (w == me or (spectate and not driver.online) or hotseat) else "defeat")
 	AudioManager.duck(10.0, 3.0)
-	if not spectate and not hotseat:
-		AudioManager.sfx("announce.victory" if w == local_player else ("announce.draw" if w != 0 and w != 1 else "announce.defeat"), 0.0, 0.0)
+	if (not spectate or driver.online) and not hotseat:
+		AudioManager.sfx("announce.victory" if w == me else ("announce.draw" if w != 0 and w != 1 else "announce.defeat"), 0.0, 0.0)
 	hud.show_end(title, col, lines)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
@@ -434,7 +494,7 @@ func _clock(t: int) -> String:
 # ------------------------------------------------------------------ HUD text
 func _update_resources() -> void:
 	var parts: PackedStringArray = []
-	var who: Array = [local_player] if not spectate else [0, 1]
+	var who: Array = seats_shown()
 	for p in who:
 		var o: Dictionary = driver.obs_cache[p]
 		var r: Dictionary = o.get("resources", {})
@@ -445,7 +505,9 @@ func _update_resources() -> void:
 		parts.append(line)
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
-	if spectate:
+	if spectate and driver.online:
+		hud.set_vision_text("vision: your side (P%d)" % (vision + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
+	elif spectate:
 		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() == 2 else " [F2]"))
 
 ## Spectate vision: -1 = all, 0 / 1 = that player's fog.
@@ -537,7 +599,8 @@ func _update_selection_hud() -> void:
 	if info.is_empty() and spectate:
 		info = {"title": "Spectating", "subtitle": "nothing selected", "color": Art.TEXT_DIM, "lines": [
 			"Click any unit or building to see what it is doing.",
-			{"text": "C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works", "color": Art.TEXT_DIM}]}
+			{"text": ("Online: you see your side   Tab: AI thinking   F1: how it works" if driver.online else
+				"C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works"), "color": Art.TEXT_DIM}]}
 	hud.set_selection(info)
 	_update_command_card()
 
@@ -727,7 +790,9 @@ func _key(k: InputEventKey) -> void:
 		KEY_F3: hud.toggle_debug()
 		KEY_F4: pass_seat()
 		KEY_F2:
-			if spectate and coached.size() == 1:
+			if driver.online:
+				hud.alert("Online: you see what your side sees", Art.AMBER, 1.6)
+			elif spectate and coached.size() == 1:
 				hud.alert("Vision is locked to the coached side (P%d)" % (coached[0] + 1), Art.AMBER, 1.6)
 			elif spectate and coached.size() == 2:
 				_set_vision(1 - maxi(vision, 0))
@@ -738,7 +803,7 @@ func _key(k: InputEventKey) -> void:
 				hud.thinking.focus_order()
 		KEY_TAB: hud.toggle_thinking()
 		KEY_C:
-			if director:
+			if director and not driver.online:   # online: no follow camera (it would show fogged fights)
 				set_auto_cam(not auto_cam)
 		KEY_P, KEY_PAUSE: _toggle_pause()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _speed_step(1)
@@ -769,9 +834,14 @@ func _key(k: InputEventKey) -> void:
 				_enter_mode("rally")
 
 func _toggle_pause() -> void:
+	if driver.online:
+		hud.alert("Online matches can't be paused", Art.AMBER, 1.4)
+		return
 	driver.toggle_pause()
 
 func _speed_step(dir: int) -> void:
+	if driver.online:
+		return
 	var i := SPEEDS.find(driver.speed)
 	if i == -1:
 		i = 2

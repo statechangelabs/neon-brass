@@ -7,6 +7,9 @@ extends Node
 ##  * Replay (spec §13): rebuild Sim(config) via runner/factory.gd, re-submit recorded
 ##    actions at their tick, and re-emit the sidecar thinking (+ the commands that decision
 ##    produced) so the thinking panels play back too.
+##  * Online (docs/online.md, #74): start_online() plays one seat of a match through the match server; the runner
+##    steps a tick only once the other seat's orders for it are in (runner/online_lockstep.gd), and an
+##    OnlineMatch ends it off the board when a player leaves, drops for good or the two games diverge.
 ## GameScreen only listens to the signals below.
 
 signal ticked(tick: int)
@@ -23,6 +26,7 @@ const MAX_STEPS_PER_FRAME := 200
 const RUNNER_PATH := "res://runner/runner.gd"
 const U := preload("res://runner/rutil.gd")
 const Factory := preload("res://runner/factory.gd")
+const OnlineMatchScript := preload("res://runner/online_match.gd")
 
 var sim: Object
 var runner: Object = null           # MatchRunner (live matches)
@@ -33,6 +37,9 @@ var alpha := 0.0                    # interpolation fraction for rendering
 var obs_cache: Array = [{}, {}]
 var finished := false
 var error := ""
+## Online: the OnlineMatch (null otherwise) and, once over, its result {winner, reason, message, off_board}.
+var online: RefCounted = null
+var online_result: Dictionary = {}
 
 var _last_event_tick := 0
 var _last_obs_tick := -1
@@ -75,6 +82,30 @@ func start(p_config: Dictionary, args: PackedStringArray = PackedStringArray(["-
 	_last_event_tick = int(sim.tick)
 	_refresh_obs()
 	return true
+
+## Online (#74): `client` has just started (its start message holds the rules and both seats); `me` is this
+## player's {faction, controller}. The config's Sim fields come from the server, so both players' games match.
+func start_online(client: Node, me: Dictionary) -> bool:
+	if client.get_parent() == null:
+		add_child(client)
+	var tag := "online_%s_p%d_%s" % [str(client.code), int(client.seat) + 1, Time.get_datetime_string_from_system().replace(":", "").replace("-", "")]
+	var base := {"trace_path": "traces/online/%s.jsonl" % tag, "replay_path": "recordings/online/%s.replay.json" % tag, "headless": false}
+	if not start(OnlineMatchScript.match_config(client.start_msg, me, base)):
+		client.leave()
+		return false
+	online = OnlineMatchScript.new()
+	online.attach(runner, client)
+	online.over.connect(_on_online_over)
+	# Own commands are checked when their tick comes (both games apply them at the same tick): report that result.
+	runner.human_applied.connect(func(_p: int, cmd: Dictionary, r: Dictionary) -> void: human_result.emit(cmd, r))
+	return true
+
+func _on_online_over(winner: int, _reason: String, info: Dictionary) -> void:
+	online_result = info
+	if not finished:
+		finished = true
+		_after_steps()
+		game_over.emit(winner)
 
 ## Rendered replay (spec §13). Returns false when the file can't be read.
 func start_replay(path: String) -> bool:
@@ -216,14 +247,22 @@ func using_runner() -> bool:
 func is_human(p: int) -> bool:
 	if p < 0 or p > 1 or replay_mode or runner == null:
 		return false
-	return not bool(runner.agents[p].get("is_ai", true))
+	return not bool(runner.agents[p].get("is_ai", true)) and str(runner.agents[p].get("type", "")) != "online"
+
+## Online: the other player's seat (played on their machine).
+func is_online_seat(p: int) -> bool:
+	return online != null and p >= 0 and p <= 1 and str(runner.agents[p].get("type", "")) == "online"
 
 func set_speed(s: float) -> void:
+	if online:   # both players run the same clock
+		return
 	speed = clampf(s, 0.25, 16.0)
 	if runner:
 		runner.speed = speed
 
 func toggle_pause() -> void:
+	if online:
+		return
 	paused = not paused
 
 ## Human UI action -> MatchRunner.submit_human (same §5 tool schema as AIs; traced).
@@ -231,7 +270,8 @@ func submit_human(player: int, cmd: Dictionary) -> Dictionary:
 	if finished or runner == null:
 		return {"ok": false, "error": "match_over"}
 	var r: Dictionary = runner.submit_human(player, cmd)
-	human_result.emit(cmd, r)
+	if not bool(r.get("queued", false)):   # online: reported when it applies (human_applied)
+		human_result.emit(cmd, r)
 	return r
 
 ## Player orders (docs/orders.md): a live order to a coached LLM seat ("" clears it) -> MatchRunner.submit_order.
@@ -246,8 +286,10 @@ func orders_mode(p: int) -> String:
 		return "benchmark"
 	return str(runner.agents[p].get("orders_mode", "benchmark"))
 
-## Stop the match early (quit/surrender): writes trace end + replay.
+## Stop the match early (quit/surrender): writes trace end + replay. Online, this is a forfeit.
 func end_match() -> void:
+	if online and not online.is_over():
+		online.leave()
 	if runner and not runner.finished:
 		runner.finish()
 	finished = true
@@ -274,6 +316,11 @@ func _process(delta: float) -> void:
 	alpha = clampf(float(runner._rt_accum) / TICK_MS, 0.0, 1.0)
 	if int(sim.tick) != t0:
 		_after_steps()
+	if online:
+		online.poll()
+		if runner.is_over() and not runner.finished:
+			runner.finish()   # OnlineMatch reports the end to the server and fires `over`
+		return
 	if runner.is_over() and not finished:
 		finished = true
 		runner.finish()

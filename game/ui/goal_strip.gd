@@ -41,7 +41,7 @@ func refresh(gs: GameScreen) -> void:
 	if not sc.is_empty():
 		_scenario_chip(gs, sc)
 		return
-	var who: Array = [0, 1] if gs.spectate else [gs.local_player]
+	var who: Array = gs.seats_shown()
 	# v2 maps with masts: one more chip, the mast race (owners + both hold timers)
 	var mast_row := GameData.is_v2() and not (gs.driver.obs_cache[who[0]].get("masts", []) as Array).is_empty()
 	var rows := who.size() + (1 if mast_row else 0)

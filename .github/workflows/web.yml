@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "web/**"
+      - "!web/online/**"   # the match server: online.yml
       - "docs/get-started.md"
       - "scripts/web_deploy.sh"
       - "scripts/web_pages.py"
@@ -19,6 +20,7 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "!web/online/**"   # the match server: online.yml
       - "docs/get-started.md"
       - "scripts/web_deploy.sh"
       - "scripts/web_pages.py"

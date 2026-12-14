@@ -28,9 +28,11 @@ A script error such as "identifier not declared" right after you add or rename a
 ## Check your change
 
 There is no CI, so these local suites are the only check, and a pull request shows their
-output. (The two workflows check nothing: `.github/workflows/web.yml` deploys the website,
-the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), and `desktop.yml`
-builds the desktop downloads on a tag or by hand ([docs/downloads.md](docs/downloads.md)).)
+output. (The workflows check nothing else: `.github/workflows/web.yml` deploys the website,
+the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), `desktop.yml`
+builds the desktop downloads on a tag or by hand ([docs/downloads.md](docs/downloads.md)),
+and `online.yml` deploys the online match server from `main` after its unit tests
+([docs/online.md](docs/online.md)).)
 Each takes under a minute.
 
 | Suite | Command |
@@ -42,6 +44,7 @@ Each takes under a minute.
 | v1 unchanged | `python3 harness/v1_lock.py check` |
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
 | UI through real input (opens a window) | `godot --path game -- --play --ui-selftest --ui-e2e` |
+| Online match server (Node 20+) | `cd web/online && npm test`; the Harness suite also plays two games through a local copy of it (`test_online.py`, needs `npx`) |
 
 For anything you can see, look at it: `scripts/play.sh --spectate --screenshot=/abs/out.png --shot-after=20`
 saves a frame and quits.
@@ -83,6 +86,7 @@ change the other in the same pull request.
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
+| `web/online/` | the online match server, a Cloudflare Worker ([docs/online.md](docs/online.md)); `game/runner/online_*.gd` is the game's side |
 | `scripts/` | `play.sh`, `make_video.sh`, `export_mac.sh` |
 
 Each area has its own doc: [sim](docs/sim.md), [ai](docs/ai.md),

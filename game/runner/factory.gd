@@ -40,6 +40,8 @@ static func make_controller(ccfg: Dictionary, player: int, config: Dictionary) -
 	var type := str(ccfg.get("type", "scripted"))
 	if type == "human":
 		return {"controller": null, "impl": "human", "error": ""}
+	if type == "online":   # the other player of an online match: its commands come over the network (docs/online.md)
+		return {"controller": null, "impl": "online", "error": ""}
 	if type == "invalid" and ccfg.has("error"):   # e.g. --p0=profile:<name> naming no valid profile (runner/cli.gd)
 		return {"controller": null, "impl": "", "error": str(ccfg["error"])}
 	if type.begins_with("dev_") or bool(config.get("dev_fakes", false)):

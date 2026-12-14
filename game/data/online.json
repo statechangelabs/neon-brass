@@ -1,0 +1,4 @@
+{
+  "server": "wss://online.neonbrass.rakheja.xyz",
+  "about": "The online match server (docs/online.md), the game's one setting for its address. $NB_ONLINE_SERVER overrides it; the Server field on the Play Online page changes it for one session."
+}

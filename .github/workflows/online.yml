@@ -1,0 +1,77 @@
+# Deploys the online match server (web/online/, docs/online.md, #74) to Cloudflare Workers: a Worker with two
+# Durable Object classes on the free plan. A push to main that touches web/online/ deploys it; so does running the
+# workflow by hand. The unit tests run first, so a broken server is not deployed. Credentials are the same two repo
+# secrets as web.yml: CLOUDFLARE_API_TOKEN (Account > Workers Scripts > Edit; changing the custom domain in
+# wrangler.toml also needs Zone > Workers Routes > Edit on rakheja.xyz) and CLOUDFLARE_ACCOUNT_ID. Afterwards it
+# checks the address the game uses, from game/data/online.json.
+name: Match server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/online/**"
+      - ".github/workflows/online.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: online-server
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/online
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Unit tests
+        run: node --test 'test/*.test.js'
+
+      - name: Check for Cloudflare credentials
+        id: creds
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -n "$TOKEN" && -n "$ACCOUNT" ]]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is not set: tested, not deployed (docs/online.md)."
+          fi
+
+      - name: Deploy
+        id: deploy
+        if: steps.creds.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4 deploy < /dev/null 2>&1 | tee /tmp/deploy.log
+          url=$(grep -o 'https://[A-Za-z0-9.-]*\.workers\.dev' /tmp/deploy.log | head -1)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed: ${url:-no workers.dev URL found}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the deployed server
+        if: steps.deploy.outcome == 'success'
+        run: |
+          # the game's address (wss://...) as https://...
+          url=$(jq -r .server ../../game/data/online.json | sed -e 's#^wss://#https://#' -e 's#^ws://#http://#')
+          echo "Checking $url"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS "$url/v1/status"; then echo; exit 0; fi
+            sleep 5
+          done
+          exit 1

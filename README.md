@@ -47,6 +47,7 @@ python3 -m unittest discover -s harness/tests -t harness/tests
 | the simulation and its rules | [docs/sim.md](docs/sim.md), [docs/maps.md](docs/maps.md), [docs/depth.md](docs/depth.md), [docs/friction.md](docs/friction.md) (seeded late orders, failures and wear) |
 | bots, model players, prompts, the model catalog | [docs/ai.md](docs/ai.md), [docs/orders.md](docs/orders.md), [docs/profiles.md](docs/profiles.md) (bot profiles: a bot as a text file), [docs/voice.md](docs/voice.md) (speak live orders in a coached match) |
 | small tactical drills to test and train bots | [docs/scenarios.md](docs/scenarios.md) |
+| play someone on another computer, the match server | [docs/online.md](docs/online.md) |
 | batches, traces, replays, training data | [docs/harness.md](docs/harness.md), [docs/halo.md](docs/halo.md), [docs/data-v2.md](docs/data-v2.md), [docs/grpo_env.md](docs/grpo_env.md) |
 | rendering, art, video export | [docs/rendering.md](docs/rendering.md), [docs/art-direction.md](docs/art-direction.md), [docs/video.md](docs/video.md) |
 | asset credits and licences | [ASSETS.md](ASSETS.md), [docs/assets.md](docs/assets.md) |
@@ -62,6 +63,7 @@ game/            Godot project
   render/ ui/    3D view, effects, HUD, menus, thinking panels
   assets/        third-party art and audio, each logged in ASSETS.md
 harness/         Python: batches, trace validation, Halo export, evals, cloud runs
+web/             the website (site/, functions/) and the online match server (online/)
 scripts/         play.sh, make_video.sh, export_mac.sh
 docs/            specs and one doc per area
 ```
