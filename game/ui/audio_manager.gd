@@ -259,7 +259,14 @@ func _play_list(name: String) -> void:
 		_music_a.stop()
 		return
 	if name != "victory" and name != "defeat":
-		_playlist.shuffle()
+		# "first_fixed": the manifest's first track always opens the playlist (the match music, #88); the rest shuffle.
+		if bool(Art.entry("music." + name).get("first_fixed", false)) and _playlist.size() > 1:
+			var head = _playlist[0]
+			var tail := _playlist.slice(1)
+			tail.shuffle()
+			_playlist = [head] + tail
+		else:
+			_playlist.shuffle()
 	_start_track()
 
 func _start_track() -> void:

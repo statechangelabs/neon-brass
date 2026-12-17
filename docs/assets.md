@@ -2,7 +2,7 @@
 
 ## What's where
 
-- `game/assets/` holds third-party files only, plus Godot `.import` files and the validator `game/assets/tools/check_manifest.gd`. Every pack folder keeps its licence file (`License.txt`, `OFL.txt`) or a `SOURCE.txt` (single OpenGameArt downloads).
+- `game/assets/` holds third-party files only (plus Ray Deck's three tracks in `audio/music/ray_deck/`, logged under "AI-generated"), plus Godot `.import` files and the validator `game/assets/tools/check_manifest.gd`. Every pack folder keeps its licence file (`License.txt`, `OFL.txt`) or a `SOURCE.txt` (single OpenGameArt downloads).
 - `ASSETS.md` (repo root) is the licence log, one row per pack folder. The fenced block between `<!-- CREDITS-BEGIN -->` and `<!-- CREDITS-END -->` is the exact text for the credits screen. The UI lane can read it at runtime or copy it in. It **must** be shown, because four items are CC-BY (Zhelanov, Baxter-Webb, Valda, kuraiwolf).
 - `game/ui/art_manifest.json` maps logical ids to `res://` paths. All 200 ids resolve, none are null.
 
