@@ -137,10 +137,12 @@ Placeholders with distinct silhouettes, built in `EntityVisual` (`_build_v2_unit
 | Type | Look |
 |---|---|
 | antiarmor (Spanner / Liquidator) | the faction rifleman a size up (x1.12), a brass launcher tube over the left shoulder with a hot orange charge in its mouth, a charge pack on the back |
+| raider (Skimmer / Repo Rider) | the faction rifleman a size down (x0.92) on a hover board: dark deck, team-lit underside, a brass tail fin and jet collar |
 | siege (Pipe Mortar / Auditor) | low cargo crawler with a stubby mortar at 50 degrees on a turntable that turns to the target |
 | drone (Gyro Drone, Suits) | gyro hull with four rotors and a team band, flying at `FLY_ALT` (1.7 tiles) with a bob, plus a ground shadow; `flying` from the view |
 | depot (Relay Shack / Branch Office) | silo with an amber hopper ring beside a faction shack / office; an amber dot on the minimap |
 | turret (Spark Coil / Sentry Post) | 2x2 Hackers spark coil / Suits twin-gun sentry; aims and fires like the HQ gun |
+| bastion (Slag Spitter / Rail Nest) | 2x2 armoured emplacement in faction plate: an octagonal base, a shield plate each side with an orange charge strip, a turntable with a long brass barrel and a glowing charge at its muzzle; aims like the turret |
 | lab (Back Room / R&D Floor) | violet glass dome with an orrery and a dish; a violet research bar on its label while it researches (own or spectating) |
 | sensor (Wiretap, Hackers) | 1x1 listening post with a blinking orb and a lime ping ring, drawn see-through for its owner and spectators so they know it is hidden |
 | Neon Mast | lattice pylon: pale violet-white neon (`MAST_NEUTRAL`) when neutral, the owner's colour when held; a capture ring that fills in the capturer's colour (`progress` 0..1, `capturer`), dashed while neutral; overlay bar + "CONTESTED"; a diamond on the minimap |
@@ -154,6 +156,7 @@ Masts have `hp` / `max_hp` 0. They never get an hp bar, can't be attacked, doubl
 | `shot` from siege | a glowing shell lobbed in a high arc (`travel_ticks`) with a smoke trail, blast in team colour | `sfx.cannon_heavy` |
 | `shot` from antiarmor | orange charge bolt | `sfx.bang` |
 | `shot` from turret | as the HQ gun | as the HQ gun |
+| `shot` from bastion | orange charge bolt, a heavier muzzle flash and a small camera shake | `sfx.bang` |
 | `jam` | lightning arc tank -> building; the building's neon stutters with static sparks and a "JAMMED" tag until `until` (or while the view's `jammed` is set) | `sfx.emp` |
 | `sweep` | radar disc at `x, y` with radius `radius` until `until`: rim, range rings, a wave front and a rotating beam | `sfx.alert` (enemy sweeps are silent for a player) |
 | `mast_capture` | flash on the mast; alert + minimap ping | `sfx.steam_whistle`, heard map-wide |
@@ -165,7 +168,7 @@ The director weights jam 2.5, sweep 1.5 and mast captures 4.
 ### HUD
 
 - Pop shows `pop/cap (max 60)`. The goal strip adds a masts row (a diamond per mast in its owner's colour with capture %, both hold timers against the victory time, "hold N of M to win"), and a depot goal when the cap is reached.
-- Command card from `GameData` + `observe()`. Worker: depot (E), turret (T), lab (L), sensor (N, Hackers). Buildings: second unit (V) next to Q. Lab: research buttons, a doctrine locks the other one. Suits HQ: sweep (X, then click the map or the minimap). Hackers tank: jam (J, then click an enemy turret or HQ; locked until Overclock). Disabled entries say why (requires, limit, queue full, pop cap and which depot to build, brass, cooldown, doctrine taken, lab busy). Past 6 commands the card switches to 112x44 two-line buttons, so up to 12 fit.
+- Command card from `GameData` + `observe()`. Worker: depot (E), turret (T), lab (L), bastion (G), sensor (N, Hackers). Buildings: second unit (V) next to Q, third unit (C). Lab: research buttons, a doctrine locks the other one. Suits HQ: sweep (X, then click the map or the minimap). Hackers tank: jam (J, then click an enemy turret or HQ; locked until Overclock). Disabled entries say why (requires, limit, queue full, pop cap and which depot to build, brass, cooldown, doctrine taken, lab busy). Past 6 commands the card switches to 112x44 two-line buttons, so up to 12 fit.
 - Turret placement shows the HQ / depot anchor rings (lime when the ghost is inside). A spot outside them says so.
 - The queue shows research first. Cancel index 0 stops research (spec-v2 §8), so while a lab researches, its first training slot can't be cancelled from here.
 - Every action goes through `GameScreen._submit` -> `Sim.submit`. Sim errors show their detail.

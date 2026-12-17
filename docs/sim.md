@@ -239,9 +239,9 @@ Besides the v1 lock, the v1 outputs were compared byte for byte against the pre-
 
 - `"ruleset": "v2"` loads `res://data/v2/{rules,units,buildings,tech}.json`. Anything else (missing, `"v1"`, `""`) is v1; an unknown value warns and runs v1.
 - Per-match `rules` overrides merge **one level deep** in v2, so `{"mast": {"victory_ticks": 0}}` keeps the other mast keys. v1 keeps its flat merge.
-- Map: no `map` (or `""`) gives `rules.default_map`; `"pool"` gives `rules.map_pool[posmod(seed, len)]`; a bare name such as `"canal_cross"` resolves like v1 names do. `observe().map.name` is the map used.
+- Map: no `map` (or `""`) gives `rules.default_map`; `"pool"` gives `rules.map_pool[posmod(seed, len)]`; a bare name such as `"canal_cross"` or `"frontier"` resolves like v1 names do (`rules.extra_maps` only decides what match setup lists). `observe().map.name` is the map used.
 - Masts are `Mast` objects in `sim.masts` (ascending id), kept out of `ents`/`_order`, so unit, combat and economy code never see them. Their ids come from `next_id` after the resources. Each blocks its tile with block code 4. Sites are kept as `sim.sites` (`[{x, y, kind}]`).
-- New `TYPE_CODES`: antiarmor 4, siege 5, drone 6, depot 13, turret 14, lab 15, sensor 16, mast 21. Validation uses `unit_types`, `build_types` and `tools`, which hold the v2 lists in v2; the v1 constants are unchanged.
+- New `TYPE_CODES`: antiarmor 4, siege 5, drone 6, raider 8, depot 13, turret 14, lab 15, sensor 16, bastion 17, mast 21. Validation uses `unit_types`, `build_types` and `tools`, which hold the v2 lists in v2; the v1 constants are unchanged.
 
 ### Economy (spec-v2 §3)
 

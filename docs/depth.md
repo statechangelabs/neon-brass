@@ -284,3 +284,47 @@ Held-out counter-pick: pick the equilibrium and each opponent's best counter on 
   - Mast holds end only 6% of games (31% in the earlier diagnostic league, with the 3-minute hold and the pre-fix bot). The masts preset still wins 60% and has 12% equilibrium weight, so masts matter mainly as map control.
 
 Reproduce: `python3 harness/depth_report.py harness/batches/league_v2r_g1.json traces/league_v2r_g1 --matrix` and `python3 harness/depth_report.py harness/batches/presets_v2r_g1.json traces/presets_v2r_g1 harness/batches/presets_v2r_g2.json traces/presets_v2r_g2 --min-games 18 --matrix`. Traces are kept as `.jsonl.gz`; every harness reader accepts them.
+
+## 11. Beyond the tank rush (#89, 2026-12-17)
+
+Ray's ask: a bigger map, remote resource sites, more units and buildings, so a tank rush is
+one strategy among several. Built on v2; v1 untouched (`v1_lock.py check` 36/36).
+
+**Baseline (clean `main`, e9c691e).** 912 games, hard presets round robin, three old maps,
+two seeds (`harness/batches/rr_before.json`). Already covered: remote sites (depots, thirds,
+a rich centre), antiarmor/siege/drone/turret/lab/sensor, v2 and its maps in match setup.
+Missing: a large map, truly remote rich sites, a new unit and a new building, bots using them.
+Vs the field: overclock (the tank archetype) 68%, swarm 67%, harass 65%, adaptive 60%,
+drone_wing 58%, mast 56%, fortress 47%, timing 40%, rush 39%, boom 34%, turtle 17%.
+Overclock lost only to rush (17%) and swarm (33%).
+
+**Built.**
+1. `frontier`, 112x112, selectable as "Frontier (large)" (`rules.extra_maps`, so the
+   `map_pool` seed mapping is unchanged). Two remote depot sites per side, 3 nodes of 3000 at
+   150%, rush path 130 tiles.
+2. Raider (Skimmer / Repo Rider): fast barracks unit for hitting remote depots.
+3. Bastion (Slag Spitter / Rail Nest): anti-armour static defence, needs a lab, anchored to
+   an hq or depot, max 4.
+4. Bots: `remote_at` knob, bastion knobs, presets `outpost`, `raiders`, `bulwark`; `boom`
+   takes remotes.
+
+**After, frontier** (`rr_after_frontier.json`, 272 games, 14 presets): swarm 89%, overclock
+77%, outpost 73%, boom 64% (takes remotes), adaptive 60%, harass 58%, fortress/drone_wing 54%,
+raiders 48%, timing 42%, mast 31%, turtle 25%, bulwark 17%, rush 10%. Rush dies on the long
+path. Overclock now loses to outpost, bulwark and swarm. Equilibrium support: swarm 0.34,
+overclock 0.32, boom 0.32.
+
+**After, old maps** (`rr_after_new.json`, 360 games, new presets vs the old 11): overclock 83%
+(n=18), swarm 78%, outpost 65%, harass 64%, raiders 64%, others 19-56%. Raiders beat overclock
+67%, outpost beats the cheap archetypes.
+
+**Tried for the tank answer.** First bastion (380/480 hp, 26/34 dmg, 130/160 cost) did not
+help against overclock (outpost 12%). Raising hp alone and making the lab/bastion essential
+fixed bulwark never building one, but not the result. Final 520/640 hp, 32/42 dmg, 90/110
+cost: outpost vs overclock 12% -> 50%, bulwark 6% -> 31% (96-game dev batch).
+
+**Verdict.** Tank still wins most often; on frontier it is no longer the single best reply
+(swarm, outpost, boom share the equilibrium) and rush is dead there. Pure static defence
+(bulwark) is weak. Cell samples are small (2-4 games). Next: a second building (refinery or
+outpost), bulwark/turtle polish, Hackers vs Suits doctrine gap (Suits won 47% of decisive
+frontier games). Rules prompt is 2,572 tokens (was 2,420; soft budget 2,500, hard 3,000).

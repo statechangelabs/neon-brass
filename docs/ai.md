@@ -270,7 +270,7 @@ The v2 system prompt is generated from `game/data/v2` (units, buildings, damage 
 
 | Prompt | Size |
 |---|---|
-| system, native tools (the training setup) | 2,420 tokens (budget 3,000) |
+| system, native tools (the training setup) | 2,572 tokens (budget 3,000; was 2,420 before the raider and bastion, #89) |
 | system, text tool protocol (tool list inlined; not budgeted) | 3,042 tokens |
 | user state text, mid-game fixture `v2_mid_game` | 718 tokens (budget about 1,500) |
 
@@ -345,9 +345,10 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `safe_expand` | a base beyond the second waits until the army is worth the enemy army we know of (new in round 2) | false |
 | `barracks_at` | workers before the first barracks (or tick 2400) | 7 |
 | `max_barracks`, `factory_at` (-1 never), `max_factory` | production buildings | 2, 3600, 1 |
-| `comp` | army value weights `{infantry, antiarmor, tank, siege, drone}` | 3, 1, 2, 0.5, 0 |
+| `comp` | army value weights `{infantry, antiarmor, tank, siege, drone, raider}` | 3, 1, 2, 0.5, 0, 0 |
 | `counter` | 0..1 blend of `comp` toward counters of the enemy seen (true = 0.5) | 0.3 |
 | `turrets`, `turret_at` | turrets per base, from tick | 1, 4800 |
+| `bastions`, `bastion_at`, `bastion_counter` | bastions per base (needs the lab), from tick; `bastion_counter` adds one (two against a tank army) per base once the enemy has shown tanks worth 3+ tanks and 30%+ of what it showed | 0, 4800, false |
 | `defend_radius` | tiles around hq/depots (×0.75 around other buildings) | 14 |
 | `home_guard` | rifle infantry kept with the home workers | 0 |
 | `hold_home` | meet an attack worth more than the army beside the hq instead of in the open (new in round 2) | true |
@@ -355,6 +356,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `doctrine`, `doctrine_at` | a doctrine id, `auto` or `none`; a wrong-faction id maps swarm↔drone_wing, overclock↔fortress | auto, 6000 |
 | `jam` | Hackers tanks jam turrets and the hq in a fight | true |
 | `mast_squad`, `mast_at` | units in the mast squad, from tick | 2, 4800 |
+| `remote_at` | from this tick the remote outpost sites of a large map (`frontier`) count as expansion sites after the natural, thirds and centre; -1 never | -1 |
 | `scout_at` (-1 never), `rescout` | first scout, rescout interval | 2400, 4800 |
 | `sweeps` | Suits hq sweeps | true |
 | `sensors` | Hackers sensors to keep (max 4) | 1 |
@@ -393,6 +395,11 @@ Presets (overlays on any level):
 | `mast` | mast squad of 6 from 1800, waves go for masts |
 | `harass` | raid squad of 6 from 2400, waves go for their economy |
 | `adaptive` | `adaptive`, counter 0.7, early scouting and rescouting, sweeps, 2 sensors |
+| `outpost` | (issue #89) expands from 1500 to 4 bases and takes the remote outposts from 2400, a turret and a bastion per base, home guard of 2, lab at 3000, raiders and antiarmor in the mix; attacks from 9000 |
+| `raiders` | (issue #89) a raid squad of 6 from 2400 made of raiders, going for their economy; no turrets, rifle infantry and a few tanks |
+| `bulwark` | (issue #89) lab at 2000, 2 bastions per base from 2400 (more against tanks), a turret, antiarmor and siege; second base at 3600; attacks from 9000 |
+
+`boom` also takes the remote outposts from 4200 (only maps that have them).
 
 A doctrine preset played by the other faction takes the same-style doctrine of its own faction (`swarm` as Suits plays Drone Wing).
 

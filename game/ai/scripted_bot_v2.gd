@@ -21,12 +21,12 @@ const _V1 = preload("res://ai/scripted_bot.gd")
 const _Mechs = preload("res://sim/mechs.gd")
 
 const RS := "v2"
-const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone"]
-const PROD := {"barracks": ["infantry", "antiarmor"], "factory": ["tank", "siege"], "lab": ["drone"]}
+const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
+const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
 const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
-const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "home": 3}
+const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
 const BUILD_TIMEOUT := 200   # ticks for a build order to show its construction site
 const STALL_TICKS := 900     # an unfinished site whose progress has not moved for this long is abandoned
 const LOST_TICKS := 40       # ... or this long with nobody building it: resumed by a free worker, or written off
@@ -68,12 +68,14 @@ const DEFAULTS := {
 	"barracks_at": 7, "max_barracks": 2, "factory_at": 3600, "max_factory": 1,
 	"comp": {"infantry": 3, "antiarmor": 1, "tank": 2, "siege": 0.5, "drone": 0},
 	"counter": 0.3,
-	# defence
+	# defence (bastions: the anti-armour static defence, per base, needs the lab; bastion_counter builds some once the
+	# enemy has shown tanks)
 	"turrets": 1, "turret_at": 4800, "defend_radius": 14.0, "home_guard": 0, "hold_home": true,
+	"bastions": 0, "bastion_at": 4800, "bastion_counter": false,
 	# tech
 	"lab_at": 4800, "upgrades": ["weapons", "armor"], "doctrine": "auto", "doctrine_at": 6000, "jam": true,
-	# map
-	"mast_squad": 2, "mast_at": 4800,
+	# map (remote_at: from this tick the remote outpost sites of a large map count as expansion sites; -1 never)
+	"mast_squad": 2, "mast_at": 4800, "remote_at": -1,
 	# information
 	"scout_at": 2400, "rescout": 4800, "sweeps": true, "sensors": 1,
 	"adaptive": false,
@@ -117,7 +119,7 @@ const PRESETS := {
 		"upgrades": ["weapons", "armor"], "doctrine_at": 3600, "turrets": 0, "mast_squad": 0,
 		"comp": {"infantry": 2, "antiarmor": 1, "tank": 3, "siege": 1, "drone": 0},
 		"first_wave": 16, "attack_after": 6000, "wave_growth": 4, "advantage": 0.0},
-	"boom": {"workers": 44, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4, "depot_slack": 6, "turrets": 1,
+	"boom": {"remote_at": 4200, "workers": 44, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4, "depot_slack": 6, "turrets": 1,
 		"turret_at": 2400, "home_guard": 2, "upgrades": ["logistics", "weapons", "armor", "mobility"], "lab_at": 3600,
 		"max_barracks": 3, "max_factory": 2, "factory_at": 3600, "attack_after": 9000, "first_wave": 22, "advantage": 1.3},
 	"turtle": {"turrets": 3, "turret_at": 2000, "expand_at": 3600, "max_bases": 2, "doctrine": "fortress",
@@ -140,6 +142,17 @@ const PRESETS := {
 		"comp": {"infantry": 4, "antiarmor": 1, "tank": 1, "siege": 0, "drone": 1}, "attack_after": 9000},
 	"harass": {"harass": 6, "harass_at": 2400, "target": "economy", "upgrades": ["mobility", "weapons"],
 		"comp": {"infantry": 4, "antiarmor": 1, "tank": 1, "siege": 0, "drone": 2}},
+	"outpost": {"remote_at": 2400, "expand_at": 1500, "expand_sat": 0.7, "max_bases": 4, "depot_slack": 5, "turrets": 1,
+		"turret_at": 2400, "home_guard": 2, "lab_at": 2400, "bastions": 1, "bastion_at": 3000, "bastion_counter": true,
+		"upgrades": ["logistics", "weapons", "armor"], "max_barracks": 3, "max_factory": 2, "factory_at": 3600,
+		"comp": {"infantry": 3, "antiarmor": 1, "tank": 2, "siege": 0.5, "drone": 0, "raider": 1}, "attack_after": 9000,
+		"first_wave": 22, "advantage": 1.2},
+	"raiders": {"harass": 6, "harass_at": 2400, "target": "economy", "upgrades": ["mobility", "weapons"], "turrets": 0,
+		"comp": {"infantry": 2, "antiarmor": 0, "tank": 1, "siege": 0, "drone": 0, "raider": 4}, "first_wave": 12},
+	"bulwark": {"lab_at": 2000, "bastions": 3, "bastion_at": 2400, "bastion_counter": true, "turrets": 1, "turret_at": 2000,
+		"expand_at": 3600, "max_bases": 2, "upgrades": ["armor", "weapons"], "doctrine": "none", "defend_radius": 18.0,
+		"barracks_at": 5, "hold_home": false, "mast_squad": 0, "attack_after": 9000, "first_wave": 20, "advantage": 1.3,
+		"comp": {"infantry": 3, "antiarmor": 2, "tank": 1, "siege": 1, "drone": 0, "raider": 1}},
 	"adaptive": {"adaptive": true, "counter": 0.7, "scout_at": 1200, "rescout": 1800, "sweeps": true, "sensors": 2},
 }
 
@@ -911,6 +924,23 @@ func _update_intel() -> void:
 			_e_first["rush"] = _t
 
 
+## Bastions per base: the knob, or one (two against a tank army) once the enemy has shown tanks and `bastion_counter` is on.
+func _bastions_wanted() -> int:
+	var n := int(P.bastions)
+	if _bastion_counter_on():
+		var s := _enemy_shares()
+		n = maxi(n, 2 if float(s.tank) >= 0.5 else 1)
+	return n
+
+
+## `bastion_counter` is on and the enemy has shown tanks worth 3+ tanks and 30%+ of what it showed.
+func _bastion_counter_on() -> bool:
+	if not _knob_bool("bastion_counter"):
+		return false
+	var s := _enemy_shares()
+	return float(s.tank) >= 0.3 and float(s._value) >= 3.0 * _ecost("tank")
+
+
 ## Value share of each army type the enemy has shown in the last 2400 ticks.
 func _enemy_shares() -> Dictionary:
 	var s := {}
@@ -1397,7 +1427,7 @@ func _mast_squad() -> void:
 
 
 static func _speed_rank(u: Dictionary) -> int:
-	return {"drone": 0, "infantry": 1, "antiarmor": 2, "tank": 3, "siege": 4}.get(String(u.type), 5)
+	return {"drone": 0, "raider": 0, "infantry": 1, "antiarmor": 2, "tank": 3, "siege": 4}.get(String(u.type), 5)
 
 
 ## The mast to go for: one of ours the enemy is capturing, else the nearest one we do not own on our
@@ -1445,7 +1475,7 @@ func _harass() -> void:
 		return
 	var army := _main_army()
 	if _harass_ids.size() < maxi(1, hz / 2) and army.size() >= hz + 2 and _t >= _harass_refill and not _defending:
-		var pool: Array = army.filter(func(u): return String(u.type) == "drone")
+		var pool: Array = army.filter(func(u): return String(u.type) in ["drone", "raider"])
 		pool.append_array(army.filter(func(u): return String(u.type) == "infantry"))
 		if pool.size() < hz:
 			pool = army
@@ -2260,6 +2290,8 @@ func _pick_site() -> Dictionary:
 		var kind := String(c.kind)
 		if kind == "home" or not SITE_ORDER.has(kind):
 			continue
+		if kind == "remote" and (int(P.remote_at) < 0 or _t < int(P.remote_at)):
+			continue
 		var cp := Vector2(c.x + 1.5, c.y + 1.5)
 		var slack := 1.0 if kind == "centre" else -1.0
 		if cp.distance_to(_home) > cp.distance_to(_estart) + slack:
@@ -2379,7 +2411,7 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 		plan.append(["factory", "home", true, {}, true])
 	var lat := int(P.lab_at)
 	if lat >= 0 and int(cnt.get("lab", 0)) == 0 and _t >= lat:
-		var lab_ess := _doctrine != "" or Array(P.upgrades).has("logistics")
+		var lab_ess := _doctrine != "" or Array(P.upgrades).has("logistics") or int(P.bastions) > 0   # the bastion needs the lab
 		plan.append(["lab", "home", lab_ess, {}, lab_ess])
 	if int(P.turrets) > 0 and _t >= int(P.turret_at) and not _pending.any(func(p): return String(p.type) == "turret"):
 		# a turtle plan, or an enemy that has already come at us, makes turrets essential
@@ -2393,6 +2425,22 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 					have += 1
 			if have < int(P.turrets):
 				plan.append(["turret", "turret", tur_ess, B, tur_ess])
+				break
+	var nbast := _bastions_wanted()
+	if nbast > 0 and _t >= int(P.bastion_at) and int(done.get("lab", 0)) > 0 \
+			and not _pending.any(func(p): return String(p.type) == "bastion"):
+		for B in _bases:
+			if B.type != "hq" and B.nodes.size() < 2:
+				continue
+			var haveb := 0
+			for b in _bld:
+				if String(b.type) == "bastion" and not _abandoned.has(int(b.id)) and _v(b).distance_to(B.pos) <= 8.5:
+					haveb += 1
+			if haveb < nbast:
+				# essential (brass is saved for it before army and turrets) for a plan built on bastions or once the
+				# enemy has shown tanks; otherwise a leftover purchase
+				var bess := int(P.bastions) >= 2 or _bastion_counter_on() or _defending or _e_first.has("rush")
+				plan.append(["bastion", "turret", bess, B, bess])
 				break
 	# extra production when brass has been left over after the army for FLOAT_TICKS while every production
 	# building is busy (a duration, not one decision, so the decision rate does not change how much is built)
@@ -2870,6 +2918,7 @@ func _comp_weights() -> Dictionary:
 		"tank": 1.5 * s.infantry + 0.3 * s.drone,
 		"siege": 0.6 * s.infantry + tur,
 		"drone": 0.0,
+		"raider": 1.2 * s.siege + 0.8 * s.antiarmor + 0.4 * s.drone,
 	}
 	var ct := 0.0
 	for t in ARMY:
