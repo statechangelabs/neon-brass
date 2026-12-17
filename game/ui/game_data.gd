@@ -204,19 +204,21 @@ const BLURB_V2 := {
 	"antiarmor": "Anti-armour infantry: strong against tanks and buildings, weak against light units.",
 	"tank": "Heavy steam-armour with splash damage. Overclocked Hacker tanks can JAM turrets.",
 	"siege": "Long-range artillery: outranges turrets, fragile, can't hit targets up close. Needs spotters.",
+	"raider": "Fast light skirmisher: runs down workers, artillery and remote depots. Loses to massed infantry, tanks and turrets.",
 	"drone": "Fast flying scout and raider. Flies over walls; every weapon can hit it.",
 	"hq": "Command hub. Trains workers, accepts brass, +15 population. Lose it, lose the match.",
-	"barracks": "Trains infantry and anti-armour.",
+	"barracks": "Trains infantry, anti-armour and raiders.",
 	"factory": "Trains tanks and siege. Requires a barracks.",
 	"depot": "Accepts brass (expansion) and adds +10 population (max 60).",
 	"turret": "Static defence. Must stand within 8 tiles of your HQ or a depot. Requires a barracks.",
+	"bastion": "Anti-armour static defence: charge rounds hit tanks and buildings twice as hard. Within 8 tiles of your HQ or a depot. Requires a lab; max 4.",
 	"lab": "Researches upgrades and one doctrine per game. Requires a barracks.",
 	"sensor": "Hidden listening post: vision; enemies only see it up close. Max 4.",
 	"mast": "Neon Mast: army units beside it capture it (workers don't count). Hold most masts to win.",
 	"brass_node": "Brass deposit. Right-click with workers to gather.",
 }
 ## Build menu order (v2): the worker's buildable types, filtered per faction.
-const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor"]
+const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
 
 static func _entry(type: String) -> Dictionary:
 	_load()
@@ -335,6 +337,14 @@ static func v2_map_pool() -> Array:
 	if d is Dictionary and d.get("map_pool") is Array:
 		return d.map_pool
 	return ["district_two", "canal_cross", "long_haul"]
+
+## Maps that match setup lists next to the pool but that "pool" never picks (so seed-to-map
+## choices of existing batches stay put): the big frontier map (issue #89).
+static func v2_extra_maps() -> Array:
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json")) if FileAccess.file_exists("res://data/v2/rules.json") else null
+	if d is Dictionary and d.get("extra_maps") is Array:
+		return d.extra_maps
+	return []
 
 static func v2_default_map() -> String:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json")) if FileAccess.file_exists("res://data/v2/rules.json") else null

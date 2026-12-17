@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the Neon Brass map JSON files: district_one.json and test_small.json (ruleset v1),
-district_two.json, canal_cross.json and long_haul.json (ruleset v2, docs/maps.md).
+district_two.json, canal_cross.json, long_haul.json and frontier.json (ruleset v2, docs/maps.md).
 
 Maps are point-symmetric: tile (x, y) mirrors to (W-1-x, H-1-y), so both
 starts are exactly equivalent. Run from anywhere, then validate:
@@ -95,6 +95,7 @@ V2_NODES = {          # kind -> (amount, yield_pct)
     "natural": (1500, 100),
     "third": (1500, 100),
     "centre": (2000, 150),
+    "remote": (3000, 200),     # far outposts (frontier): richer than anything near home
 }
 
 
@@ -261,8 +262,45 @@ def long_haul():
     return build_v2("long_haul", 80, 80, (10, 10), terrain, decor, bases, masts)
 
 
+def frontier():
+    """112x112 for issue #89: the home, natural, two thirds and centre of long_haul on a map a
+    third wider, plus two remote outposts per side (3 x 3,000 at 200 % yield) out on the top and
+    left edges, 50+ tiles from home and nearer the enemy's side of the map than the first
+    expansions. They are only worth it with a depot there and a guard; a tank rush that goes
+    for the outpost leaves the base alone. Home and natural share a plateau as in long_haul."""
+    terrain = [
+        ("#", (22, 0, 23, 21)),     # main, east wall
+        (".", (22, 7, 23, 10)),     # main ramp (4)
+        ("#", (18, 20, 23, 21)),    # plateau corner
+        ("#", (18, 20, 19, 37)),    # natural, east wall
+        ("#", (0, 36, 19, 37)),     # natural, south wall
+        (".", (14, 36, 17, 37)),    # natural choke (4)
+        ("#", (54, 54, 57, 57)),    # centre tower (self-mirrored)
+        ("#", (46, 18, 50, 22)),    # top-lane block
+        ("#", (76, 24, 81, 29)),    # north-east block
+        ("#", (24, 76, 29, 81)),    # south-west block
+        ("#", (40, 44, 44, 48)),    # front block
+        ("#", (86, 6, 90, 10)),     # far corner block
+        ("#", (60, 12, 61, 18)),    # outpost screen (top)
+        ("#", (12, 60, 18, 61)),    # outpost screen (left)
+    ]
+    decor = [(27, 14), (14, 27), (30, 30), (52, 10), (10, 52), (70, 40), (40, 70), (35, 56), (56, 35),
+             (80, 14), (14, 80)]
+    bases = [
+        ("home", (16, 10), [(5, 12), (5, 9), (7, 7), (9, 5), (12, 5)]),
+        ("natural", (9, 26), [(8, 22), (6, 24), (5, 27), (6, 31)]),
+        ("third", (40, 8), [(38, 5), (41, 4), (44, 4), (46, 7)]),
+        ("third", (32, 22), [(30, 19), (33, 18), (36, 20), (37, 24)]),
+        ("centre", (45, 57), [(52, 59)]),
+        ("remote", (66, 6), [(64, 3), (69, 2), (71, 6)]),
+        ("remote", (6, 66), [(3, 64), (2, 69), (6, 71)]),
+    ]
+    masts = [(30, 48), (70, 30), (56, 24)]
+    return build_v2("frontier", 112, 112, (12, 12), terrain, decor, bases, masts)
+
+
 def main():
-    for m in (district_one(), test_small(), district_two(), canal_cross(), long_haul()):
+    for m in (district_one(), test_small(), district_two(), canal_cross(), long_haul(), frontier()):
         path = os.path.join(HERE, m["name"] + ".json")
         with open(path, "w") as f:
             json.dump(m, f, indent=1)

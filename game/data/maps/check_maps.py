@@ -41,6 +41,8 @@ HOME_NODES = (5, 1000, 100)
 NATURAL_NODES = (4, 1500, 100)
 THIRD_NODES = (4, 1500, 100)
 CENTRE_NODES = (1, 2000, 150)
+REMOTE_NODES = (3, 3000, 200)   # frontier only: far outposts, richer than any site near home
+REMOTE_DIST = (45.0, 75.0)      # HQ centre to the outpost depot centre
 HOME_NODE_DIST = (5.0, 7.0)
 NATURAL_DIST = (14.0, 18.0)
 THIRD_DIST = (24.0, 32.0)
@@ -55,8 +57,9 @@ PER_MAP = {
     "district_two": {"size": (72, 72), "thirds": (2, 2)},
     "canal_cross": {"size": (64, 64), "thirds": (2, 2), "crossings": (9, 12)},
     "long_haul": {"size": (80, 80), "thirds": (2, 3), "min_rush": 70.0},
+    "frontier": {"size": (112, 112), "thirds": (2, 2), "remotes": (2, 2), "min_rush": 120.0},
 }
-SITE_KINDS = ("home", "natural", "third", "centre")
+SITE_KINDS = ("home", "natural", "third", "centre", "remote")
 
 DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0), (1, -1), (1, 1), (-1, 1), (-1, -1)]   # pathfinder.gd order
 COSTS = [10, 10, 10, 10, 14, 14, 14, 14]
@@ -524,6 +527,8 @@ def check_v2_layout(m, rep, out):
         rep.check(kinds.count("natural") == 1, "side %d needs exactly 1 natural site" % side)
         rep.check(lo <= kinds.count("third") <= hi, "side %d needs %d-%d third sites, has %d" % (side, lo, hi, kinds.count("third")))
         rep.check(kinds.count("centre") == 1, "side %d needs exactly 1 centre site" % side)
+        rlo, rhi = cfg.get("remotes", (0, 0))
+        rep.check(rlo <= kinds.count("remote") <= rhi, "side %d needs %d-%d remote sites, has %d" % (side, rlo, rhi, kinds.count("remote")))
     # --- masts
     rep.check(len(m.masts) in (4, 6), "%d masts (need 4 or 6)" % len(m.masts))
     for (x, y) in m.masts:
@@ -557,7 +562,7 @@ def check_v2_layout(m, rep, out):
                 rep.err("sites %d and %d overlap (footprint + ring)" % (ka, kb))
     # --- node groups: counts, amounts, yields, distances, base radius
     groups = classify_nodes(m, rep)
-    spec = {"home": HOME_NODES, "natural": NATURAL_NODES, "third": THIRD_NODES, "centre": CENTRE_NODES}
+    spec = {"home": HOME_NODES, "natural": NATURAL_NODES, "third": THIRD_NODES, "centre": CENTRE_NODES, "remote": REMOTE_NODES}
     totals = {0: 0, 1: 0}
     for k, (x, y, kind) in enumerate(m.sites):
         side = k % 2
@@ -593,6 +598,8 @@ def check_v2_layout(m, rep, out):
             rep.check(NATURAL_DIST[0] <= dist_hq <= NATURAL_DIST[1], "natural site %d is %.1f tiles from HQ %d (want %.0f-%.0f)" % (k, dist_hq, side, NATURAL_DIST[0], NATURAL_DIST[1]))
         if kind == "third":
             rep.check(THIRD_DIST[0] <= dist_hq <= THIRD_DIST[1], "third site %d is %.1f tiles from HQ %d (want %.0f-%.0f)" % (k, dist_hq, side, THIRD_DIST[0], THIRD_DIST[1]))
+        if kind == "remote":
+            rep.check(REMOTE_DIST[0] <= dist_hq <= REMOTE_DIST[1], "remote site %d is %.1f tiles from HQ %d (want %.0f-%.0f)" % (k, dist_hq, side, REMOTE_DIST[0], REMOTE_DIST[1]))
         if kind == "centre":
             for i in g:
                 dm = euclid(node_centre(m.nodes[i]), (W / 2.0, H / 2.0))

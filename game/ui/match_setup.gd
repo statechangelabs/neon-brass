@@ -126,6 +126,8 @@ static func v2_map_choices() -> Array:
 	var out: Array = []
 	for m in GameData.v2_map_pool():
 		out.append([str(m).replace("_", " ").capitalize(), str(m)])
+	for m in GameData.v2_extra_maps():
+		out.append([str(m).replace("_", " ").capitalize() + " (large)", str(m)])
 	out.append(["Pool by seed", "pool"])
 	return out
 
