@@ -271,5 +271,37 @@
    "projectile_ticks": 0,
    "weapon": "charge"
   }
+ },
+ "refinery": {
+  "role": "brass refinery: +50% on brass delivered to a depot within 6 tiles; only within 6 tiles of your depot (requires barracks, max 3)",
+  "armor_class": "structure",
+  "w": 2,
+  "h": 2,
+  "trains": [],
+  "requires": "barracks",
+  "buildable": true,
+  "anchor_radius": 6000,
+  "anchor_types": [
+   "depot"
+  ],
+  "max_count": 3,
+  "refine_pct": 50,
+  "refine_radius": 6000,
+  "hackers": {
+   "name": "Slag Still",
+   "hp": 380,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 100,
+   "build_ticks": 360
+  },
+  "suits": {
+   "name": "Brass Exchange",
+   "hp": 480,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 125,
+   "build_ticks": 400
+  }
  }
 }

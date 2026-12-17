@@ -72,6 +72,8 @@ const DEFAULTS := {
 	# enemy has shown tanks)
 	"turrets": 1, "turret_at": 4800, "defend_radius": 14.0, "home_guard": 0, "hold_home": true,
 	"bastions": 0, "bastion_at": 4800, "bastion_counter": false,
+	# refinery: one per finished depot that has brass nodes (>= 1 depot away from the hq), from refinery_at, `refineries` per depot
+	"refineries": 0, "refinery_at": 2400,
 	# tech
 	"lab_at": 4800, "upgrades": ["weapons", "armor"], "doctrine": "auto", "doctrine_at": 6000, "jam": true,
 	# map (remote_at: from this tick the remote outpost sites of a large map count as expansion sites; -1 never)
@@ -119,7 +121,7 @@ const PRESETS := {
 		"upgrades": ["weapons", "armor"], "doctrine_at": 3600, "turrets": 0, "mast_squad": 0,
 		"comp": {"infantry": 2, "antiarmor": 1, "tank": 3, "siege": 1, "drone": 0},
 		"first_wave": 16, "attack_after": 6000, "wave_growth": 4, "advantage": 0.0},
-	"boom": {"remote_at": 4200, "workers": 44, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4, "depot_slack": 6, "turrets": 1,
+	"boom": {"remote_at": 4200, "refineries": 1, "refinery_at": 2400, "workers": 44, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4, "depot_slack": 6, "turrets": 1,
 		"turret_at": 2400, "home_guard": 2, "upgrades": ["logistics", "weapons", "armor", "mobility"], "lab_at": 3600,
 		"max_barracks": 3, "max_factory": 2, "factory_at": 3600, "attack_after": 9000, "first_wave": 22, "advantage": 1.3},
 	"turtle": {"turrets": 3, "turret_at": 2000, "expand_at": 3600, "max_bases": 2, "doctrine": "fortress",
@@ -142,11 +144,15 @@ const PRESETS := {
 		"comp": {"infantry": 4, "antiarmor": 1, "tank": 1, "siege": 0, "drone": 1}, "attack_after": 9000},
 	"harass": {"harass": 6, "harass_at": 2400, "target": "economy", "upgrades": ["mobility", "weapons"],
 		"comp": {"infantry": 4, "antiarmor": 1, "tank": 1, "siege": 0, "drone": 2}},
-	"outpost": {"remote_at": 2400, "expand_at": 1500, "expand_sat": 0.7, "max_bases": 4, "depot_slack": 5, "turrets": 1,
+	"outpost": {"remote_at": 2400, "refineries": 1, "refinery_at": 2400, "expand_at": 1500, "expand_sat": 0.7, "max_bases": 4, "depot_slack": 5, "turrets": 1,
 		"turret_at": 2400, "home_guard": 2, "lab_at": 2400, "bastions": 1, "bastion_at": 3000, "bastion_counter": true,
 		"upgrades": ["logistics", "weapons", "armor"], "max_barracks": 3, "max_factory": 2, "factory_at": 3600,
 		"comp": {"infantry": 3, "antiarmor": 1, "tank": 2, "siege": 0.5, "drone": 0, "raider": 1}, "attack_after": 9000,
 		"first_wave": 22, "advantage": 1.2},
+	"tycoon": {"remote_at": 3000, "refineries": 1, "refinery_at": 1800, "workers": 48, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4,
+		"depot_slack": 6, "turrets": 1, "turret_at": 3000, "home_guard": 2, "lab_at": 3000, "upgrades": ["logistics", "weapons", "armor"],
+		"max_barracks": 3, "max_factory": 2, "factory_at": 3000, "attack_after": 10800, "first_wave": 24, "advantage": 1.3,
+		"comp": {"infantry": 3, "antiarmor": 1, "tank": 2, "siege": 1, "drone": 0, "raider": 0}},
 	"raiders": {"harass": 6, "harass_at": 2400, "target": "economy", "upgrades": ["mobility", "weapons"], "turrets": 0,
 		"comp": {"infantry": 2, "antiarmor": 0, "tank": 1, "siege": 0, "drone": 0, "raider": 4}, "first_wave": 12},
 	"bulwark": {"lab_at": 2000, "bastions": 3, "bastion_at": 2400, "bastion_counter": true, "turrets": 1, "turret_at": 2000,
@@ -2426,6 +2432,19 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 			if have < int(P.turrets):
 				plan.append(["turret", "turret", tur_ess, B, tur_ess])
 				break
+	if int(P.refineries) > 0 and _t >= int(P.refinery_at) and int(done.get("barracks", 0)) > 0 \
+			and int(cnt.get("refinery", 0)) < int(_Rules.stat("refinery", faction, "max_count", 3, RS)) \
+			and not _pending.any(func(p): return String(p.type) == "refinery"):
+		for B in _bases:
+			if B.type != "depot" or B.nodes.is_empty():
+				continue
+			var haver := 0
+			for b in _bld:
+				if String(b.type) == "refinery" and not _abandoned.has(int(b.id)) and _v(b).distance_to(B.pos) <= 6.0:
+					haver += 1
+			if haver < int(P.refineries):
+				plan.append(["refinery", "refinery", not _defending, B, not _defending])
+				break
 	var nbast := _bastions_wanted()
 	if nbast > 0 and _t >= int(P.bastion_at) and int(done.get("lab", 0)) > 0 \
 			and not _pending.any(func(p): return String(p.type) == "bastion"):
@@ -2590,6 +2609,8 @@ func _place(bt: String, where: String, extra: Variant) -> bool:
 	match where:
 		"turret":
 			tl = _turret_spot(extra)
+		"refinery":
+			tl = _turret_spot(extra, "refinery")
 		"sensor":
 			tl = _sensor_spot()
 		_:
@@ -2781,12 +2802,12 @@ func _seen_tile(x: int, y: int, eyes: Array) -> bool:
 
 
 ## A turret spot within the anchor radius of base B, toward the enemy.
-func _turret_spot(B: Variant) -> Vector2i:
+func _turret_spot(B: Variant, bt: String = "turret") -> Vector2i:
 	if typeof(B) != TYPE_DICTIONARY or B.is_empty():
 		return Vector2i(-1, -1)
-	var fp := _fp("turret")
+	var fp := _fp(bt)
 	var bp: Vector2 = B.pos
-	var anchor := _Rules.stat("turret", faction, "anchor_radius", 8000.0, RS) / 1000.0
+	var anchor := _Rules.stat(bt, faction, "anchor_radius", 8000.0, RS) / 1000.0
 	var d := _estart - bp
 	var base_ang := d.angle() if d.length() > 0.5 else 0.785
 	for r in [4.0, 5.0, 6.0, 7.0]:
@@ -2794,7 +2815,7 @@ func _turret_spot(B: Variant) -> Vector2i:
 			var p: Vector2 = bp + Vector2.from_angle(base_ang + float(a)) * float(r)
 			var tl := Vector2i(roundi(p.x - fp.x / 2.0), roundi(p.y - fp.y / 2.0))
 			var c := Vector2(tl.x + fp.x / 2.0, tl.y + fp.y / 2.0)
-			if c.distance_to(bp) > anchor - 0.5 or _bad_spots.has(_spot_key("turret", tl)):
+			if c.distance_to(bp) > anchor - 0.5 or _bad_spots.has(_spot_key(bt, tl)):
 				continue
 			if _spot_ok(tl, fp, 1.5, true):
 				return tl
@@ -2805,7 +2826,7 @@ func _turret_spot(B: Variant) -> Vector2i:
 				continue
 			var tl2 := Vector2i(int(s[0]), int(s[1]))
 			var c2 := Vector2(tl2.x + fp.x / 2.0, tl2.y + fp.y / 2.0)
-			if c2.distance_to(bp) <= anchor - 0.5 and not _bad_spots.has(_spot_key("turret", tl2)) and _spot_ok(tl2, fp, 1.5, false):
+			if c2.distance_to(bp) <= anchor - 0.5 and not _bad_spots.has(_spot_key(bt, tl2)) and _spot_ok(tl2, fp, 1.5, false):
 				return tl2
 	# a crowded base: a narrower gap, any direction, rather than no turret
 	for r in [4.0, 5.0, 6.0, 7.0]:
@@ -2813,7 +2834,7 @@ func _turret_spot(B: Variant) -> Vector2i:
 			var p3: Vector2 = bp + Vector2.from_angle(base_ang + float(a)) * float(r)
 			var tl3 := Vector2i(roundi(p3.x - fp.x / 2.0), roundi(p3.y - fp.y / 2.0))
 			var c3 := Vector2(tl3.x + fp.x / 2.0, tl3.y + fp.y / 2.0)
-			if c3.distance_to(bp) <= anchor - 0.5 and not _bad_spots.has(_spot_key("turret", tl3)) and _spot_ok(tl3, fp, 1.0, true):
+			if c3.distance_to(bp) <= anchor - 0.5 and not _bad_spots.has(_spot_key(bt, tl3)) and _spot_ok(tl3, fp, 1.0, true):
 				return tl3
 	return Vector2i(-1, -1)
 

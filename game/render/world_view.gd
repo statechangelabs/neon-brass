@@ -1313,7 +1313,7 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			var heavy := ut == "tank" or ut == "siege" or ut == "turret" or ut == "bastion"
 			if heavy:
 				size = 1.4
-			elif ut in ["hq", "barracks", "factory", "depot", "lab"]:
+			elif ut in ["hq", "barracks", "factory", "depot", "lab", "refinery"]:
 				size = 2.6
 			vfx.death(p, ut, col)
 			if marks:

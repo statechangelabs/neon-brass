@@ -18,16 +18,16 @@ This is the binding contract for ruleset v2 (issue #50; design rationale in `doc
 | kind | v1 ids (unchanged) | new in v2 |
 |---|---|---|
 | units | `worker`, `infantry`, `tank` | `antiarmor`, `siege`, `raider`, `drone` (Suits only, needs the Drone Wing doctrine) |
-| buildings | `hq`, `barracks`, `factory` | `depot`, `turret`, `lab`, `bastion`, `sensor` (Hackers only) |
+| buildings | `hq`, `barracks`, `factory` | `depot`, `turret`, `lab`, `bastion`, `refinery`, `sensor` (Hackers only) |
 | neutral | `brass_node` | `mast` (new entity kind `"mast"`) |
 | abilities | `hijack` | `jam` (Hackers tank, needs Overclock), `sweep` (Suits HQ) |
 | techs | none | upgrades `weapons`, `armor`, `logistics`, `mobility`; doctrines `swarm`, `overclock` (Hackers), `fortress`, `drone_wing` (Suits) |
 | error codes | spec §5 list | `requires_tech`, `limit_reached` |
 | events | spec §4 list | `research_done`, `mast_capture`, `mast_victory`, `sweep`, `jam` |
 
-`TYPE_CODES` additions: antiarmor 4, siege 5, drone 6, raider 8, depot 13, turret 14, lab 15, sensor 16, bastion 17, mast 21.
+`TYPE_CODES` additions: antiarmor 4, siege 5, drone 6, raider 8, depot 13, turret 14, lab 15, sensor 16, bastion 17, refinery 18, mast 21.
 
-Display names (ours): Spanner / Liquidator (antiarmor), Pipe Mortar / Auditor (siege), Skimmer / Repo Rider (raider), Slag Spitter / Rail Nest (bastion), Gyro Drone (drone), Relay Shack / Branch Office (depot), Spark Coil / Sentry Post (turret), Back Room / R&D Floor (lab), Wiretap (sensor), Neon Mast (mast); doctrines Swarm, Overclock, Fortress, Drone Wing.
+Display names (ours): Spanner / Liquidator (antiarmor), Pipe Mortar / Auditor (siege), Skimmer / Repo Rider (raider), Slag Spitter / Rail Nest (bastion), Slag Still / Brass Exchange (refinery), Gyro Drone (drone), Relay Shack / Branch Office (depot), Spark Coil / Sentry Post (turret), Back Room / R&D Floor (lab), Wiretap (sensor), Neon Mast (mast); doctrines Swarm, Overclock, Fortress, Drone Wing.
 
 All numbers live in `game/data/v2/*.json`. The tables in this file describe what the fields mean; the JSON holds the values.
 
@@ -190,7 +190,7 @@ All numbers live in `game/data/v2/*.json`. The tables in this file describe what
 
 ## 8. Tools (v2 schema: `game/ai/tools_v2.json`; v1 `tools.json` unchanged)
 
-- `build.building`: `barracks | factory | depot | turret | lab | sensor | bastion`.
+- `build.building`: `barracks | factory | depot | turret | lab | sensor | bastion | refinery`.
 - `build` resumes a site (#50): the same type at the same top-left tile as an own unfinished building sends the worker to finish it, at no cost and without the requirement, limit and placement checks. One builder per site: while another own worker builds it (or is queued to resume it) the result is `bad_placement`. A different type there, a finished building or an enemy site is not a resume (normal path, `bad_placement`).
 - `train.unit`: `worker | infantry | antiarmor | tank | siege | drone | raider`.
 - `research`: `{building:int, tech: weapons|armor|logistics|mobility|swarm|overclock|fortress|drone_wing}`.
@@ -288,3 +288,14 @@ Everything here is v2 data (`game/data/v2/*.json`, `game/data/maps/frontier.json
 - **`raider`** (Skimmer / Repo Rider), trained at the barracks: light, rifle, speed 210 / 175 milli-tiles per tick (infantry 150 / 115), 40 / 75 hp, cost 50 / 90.
 - **`bastion`** (Slag Spitter / Rail Nest): a 2×2 armed building with `weapon: "charge"` (200 % vs armoured, 150 % vs structure, 40 % vs light). It requires a finished lab (not the barracks), obeys the turret's `anchor_radius` / `anchor_types` rule (within 8 tiles of an own finished hq or depot, so a remote depot can have one) and `max_count` 4 alive or pending (`limit_reached`). Hackers 520 hp, 32 damage every 45 ticks at range 5.5, cost 90; Suits 640 hp, 42 every 50 at range 6, cost 110 (a first set at 380/480 hp, 26/34 damage and 130/160 brass did not change a game against Overclock; see docs/depth.md §11). Like the turret it shoots units only; `build_spots["2x2"]` lists its spots too.
 - The rules prompt grows from 2,420 to 2,572 tokens (characters / 4, budget 3,000); `tools_v2.json` gains the two ids.
+
+## 15. Refinery (issue #92)
+
+v2 data only (`game/data/v2/buildings.json`, `rules` untouched); v1 is unchanged.
+
+- **`refinery`** (Slag Still / Brass Exchange): a 2×2 unarmed building that makes the brass a depot banks worth more. It requires a finished barracks, must stand within `anchor_radius` 6 tiles (centre to centre) of a finished own **depot** (`anchor_types: ["depot"]`: the hq is not an anchor, so the bonus is paid for expanding, not for the main base), and `max_count` 3 are allowed alive or pending (`limit_reached`). Hackers 380 hp, armour 1, cost 100, build 360 ticks; Suits 480 hp, armour 2, cost 125, build 400 ticks (the same price as the depot it sits beside).
+- **Effect (`refine_pct` 50, `refine_radius` 6000).** When a worker delivers a load to a finished **depot** of its owner and a finished refinery of that owner stands with its centre within `refine_radius` of the depot's centre, the player receives `load + load * refine_pct / 100` (integer division) and `resources_gathered` counts the same amount; the `deposit` event's `damage` field carries what was paid. Refineries do not stack: the best one in reach counts, so a second refinery beside the same depot is only insurance. Deliveries to the hq, deliveries to a depot with no refinery in reach, and an unfinished or destroyed refinery pay the plain load. Mast income is unaffected.
+- The refinery has no weapon and does not shoot. It is a target (structure armour class): killing it, or the depot beside it, ends the bonus at once.
+- `observe().available.build` lists `refinery` once a barracks is finished and fewer than 3 stand. `build_spots["2x2"]` still lists the turret's spots; a refinery placement error says how far the nearest depot is allowed to be.
+- The rules prompt grows by one rule line, one cost entry and one building line (see docs/ai.md for the token count); `tools_v2.json` gains the id.
+

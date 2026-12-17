@@ -270,8 +270,8 @@ The v2 system prompt is generated from `game/data/v2` (units, buildings, damage 
 
 | Prompt | Size |
 |---|---|
-| system, native tools (the training setup) | 2,572 tokens (budget 3,000; was 2,420 before the raider and bastion, #89) |
-| system, text tool protocol (tool list inlined; not budgeted) | 3,042 tokens |
+| system, native tools (the training setup) | 2,676 tokens (budget 3,000; was 2,572 before the refinery, #92, and 2,420 before the raider and bastion, #89) |
+| system, text tool protocol (tool list inlined; not budgeted) | 3,326 tokens |
 | user state text, mid-game fixture `v2_mid_game` | 718 tokens (budget about 1,500) |
 
 ### Mechs (opt-in, `docs/mechs.md`)
@@ -349,6 +349,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `counter` | 0..1 blend of `comp` toward counters of the enemy seen (true = 0.5) | 0.3 |
 | `turrets`, `turret_at` | turrets per base, from tick | 1, 4800 |
 | `bastions`, `bastion_at`, `bastion_counter` | bastions per base (needs the lab), from tick; `bastion_counter` adds one (two against a tank army) per base once the enemy has shown tanks worth 3+ tanks and 30%+ of what it showed | 0, 4800, false |
+| `refineries`, `refinery_at` | refineries per depot that has brass nodes (needs a barracks; at most 3 in all), from tick; built before army and turrets unless the base is under attack | 0, 2400 |
 | `defend_radius` | tiles around hq/depots (×0.75 around other buildings) | 14 |
 | `home_guard` | rifle infantry kept with the home workers | 0 |
 | `hold_home` | meet an attack worth more than the army beside the hq instead of in the open (new in round 2) | true |
@@ -396,10 +397,11 @@ Presets (overlays on any level):
 | `harass` | raid squad of 6 from 2400, waves go for their economy |
 | `adaptive` | `adaptive`, counter 0.7, early scouting and rescouting, sweeps, 2 sensors |
 | `outpost` | (issue #89) expands from 1500 to 4 bases and takes the remote outposts from 2400, a turret and a bastion per base, home guard of 2, lab at 3000, raiders and antiarmor in the mix; attacks from 9000 |
+| `tycoon` | (issue #92) the economy preset: 4 bases and the remote outposts from 3000, a refinery at every depot with nodes from 1800, logistics, 48 workers, a turret per base, a late tank and siege army (first wave 24, attacks from 10800) |
 | `raiders` | (issue #89) a raid squad of 6 from 2400 made of raiders, going for their economy; no turrets, rifle infantry and a few tanks |
 | `bulwark` | (issue #89) lab at 2000, 2 bastions per base from 2400 (more against tanks), a turret, antiarmor and siege; second base at 3600; attacks from 9000 |
 
-`boom` also takes the remote outposts from 4200 (only maps that have them).
+`boom` also takes the remote outposts from 4200 (only maps that have them). `boom` and `outpost` build refineries (issue #92).
 
 A doctrine preset played by the other faction takes the same-style doctrine of its own faction (`swarm` as Suits plays Drone Wing).
 

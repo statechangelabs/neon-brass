@@ -1015,7 +1015,7 @@ func set_ring_color(c: Color) -> void:
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
 const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider"]
-const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion"]
+const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
 const FLY_ALT := 1.7
@@ -1230,6 +1230,41 @@ func _build_raider() -> void:
 	_body.scale *= 0.92
 	height *= 0.92
 
+## Slag Still / Brass Exchange (refinery, +30% brass at depots within 6 tiles): a squat vat of molten brass under a
+## stack. Hackers: a scrap-built still with a copper coil and a tall chimney venting amber; Suits: a polished
+## steel pressure tank with a brass band, a glass gauge and a short flue. Both have an amber window and a team trim.
+func _build_refinery(s: float) -> void:
+	var hack := faction == "hackers"
+	var brass := Mats.metal(Art.BRASS, 0.3, 0.9)
+	var brass_d := Mats.metal(Art.BRASS_DARK, 0.4, 0.85)
+	var iron := Mats.metal(Color(0.24, 0.25, 0.29), 0.5, 0.6)
+	var copper := Mats.metal(Color(0.72, 0.4, 0.22), 0.3, 0.9)
+	var steel := Mats.metal(Color(0.8, 0.82, 0.88), 0.25, 0.75)
+	var team_glow := Mats.glow(_team, 2.6)
+	var amber := Mats.glow(Art.AMBER, 2.6)
+	var vat := Mats.metal(Color(0.82, 0.58, 0.26), 0.35, 0.8) if hack else steel
+	# the vat, a collar and an amber window at the brass line
+	_cyl(_model_root, s * 0.32, s * 0.36, 0.78, vat, Vector3(-s * 0.1, 0.55, s * 0.05), Vector3.ZERO, 14)
+	_cyl(_model_root, s * 0.34, s * 0.34, 0.07, brass if not hack else copper, Vector3(-s * 0.1, 0.9, s * 0.05), Vector3.ZERO, 14)
+	_cyl(_model_root, s * 0.2, s * 0.3, 0.12, iron, Vector3(-s * 0.1, 1.0, s * 0.05), Vector3.ZERO, 14)
+	_box(_model_root, Vector3(0.05, 0.3, s * 0.24), amber, Vector3(-s * 0.1 + s * 0.35, 0.55, s * 0.05), true)
+	_cyl(_model_root, s * 0.37, s * 0.37, 0.04, team_glow, Vector3(-s * 0.1, 0.2, s * 0.05), Vector3.ZERO, 14, true)
+	if hack:
+		# chimney with an amber vent, a copper coil of pipe running to a side drum
+		_cyl(_model_root, 0.09, 0.13, 1.0, iron, Vector3(-s * 0.1, 1.55, s * 0.05), Vector3.ZERO, 8)
+		_cyl(_model_root, 0.11, 0.09, 0.05, amber, Vector3(-s * 0.1, 2.07, s * 0.05), Vector3.ZERO, 8, true)
+		_cyl(_model_root, 0.05, 0.05, s * 0.5, copper, Vector3(s * 0.2, 0.62, s * 0.05), Vector3(0, 0, PI / 2), 8)
+		_cyl(_model_root, 0.16, 0.16, 0.34, copper, Vector3(s * 0.38, 0.35, -s * 0.2), Vector3.ZERO, 10)
+		_box(_model_root, Vector3(0.1, 0.5, 0.1), iron, Vector3(s * 0.35, 0.4, s * 0.3))
+	else:
+		# short flue, a brass pressure band, a glass gauge and a gantry rail
+		_cyl(_model_root, 0.08, 0.1, 0.5, steel, Vector3(-s * 0.1, 1.3, s * 0.05), Vector3.ZERO, 10)
+		_cyl(_model_root, s * 0.325, s * 0.325, 0.06, brass, Vector3(-s * 0.1, 0.5, s * 0.05), Vector3.ZERO, 14)
+		_cyl(_model_root, 0.13, 0.13, 0.04, amber, Vector3(s * 0.34, 0.8, -s * 0.2), Vector3(0, 0, PI / 2), 12, true)
+		_box(_model_root, Vector3(0.5, 0.34, 0.34), steel, Vector3(s * 0.34, 0.33, -s * 0.2))
+		_box(_model_root, Vector3(0.52, 0.04, 0.04), brass, Vector3(s * 0.34, 0.54, -s * 0.2))
+	height = 2.1 if hack else 1.5
+
 ## Slag Spitter / Rail Nest (bastion, anti-armour static defence): a squat armoured emplacement behind a splayed
 ## shield plate, with a long barrel on a turntable whose muzzle glows the charge orange. It is the turret's heavier
 ## cousin: wider base, a plate each side, and the barrel twice the length.
@@ -1366,6 +1401,8 @@ func _build_v2_building() -> void:
 			_build_turret(s)
 		"bastion":
 			_build_bastion(s)
+		"refinery":
+			_build_refinery(s)
 		"lab":
 			_build_lab(s)
 		"sensor":

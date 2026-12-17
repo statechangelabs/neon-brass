@@ -447,7 +447,7 @@ func _on_events(evs: Array) -> void:
 			"train_done":
 				pass
 			"death":
-				if owner == local_player and str(ev.get("unit_type", "")) in ["hq", "barracks", "factory", "depot", "lab", "turret"]:
+				if owner == local_player and str(ev.get("unit_type", "")) in ["hq", "barracks", "factory", "depot", "lab", "turret", "refinery"]:
 					hud.alert("%s destroyed!" % GameData.display_name(str(ev.unit_type), factions[owner]), Color(1, 0.3, 0.3))
 			"ability":
 				if str(ev.get("unit_type", "hijack")) != "hijack":
@@ -983,7 +983,7 @@ func _mode_hint() -> String:
 			if local_player < 0:
 				return ""
 			if GameData.anchor_radius(build_type) > 0.0:   # v2 turret
-				return "Place %s inside a ring: within %d tiles of your HQ or a depot (Shift: keep placing)" % [GameData.display_name(build_type, factions[local_player]), int(GameData.anchor_radius(build_type))]
+				return "Place %s inside a ring: within %d tiles of your %s (Shift: keep placing)" % [GameData.display_name(build_type, factions[local_player]), int(GameData.anchor_radius(build_type)), _anchor_names(build_type)]
 			return "Place %s (Shift: keep placing)" % GameData.display_name(build_type, factions[local_player])
 		"sweep": return "SWEEP: click the map or minimap (%d◆)" % _sweep_cost()
 		"jam": return "JAM: click an enemy turret or HQ"
@@ -1445,7 +1445,7 @@ func handover_showing() -> bool:
 ## Everything below runs only when GameData.is_v2(). The command card reads the player's own
 ## observation (tech, available, resources, own buildings) so a disabled button can say why,
 ## and every action is one spec-v2 §8 tool command through MatchDriver.submit_human.
-const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N", "bastion": "G"}
+const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N", "bastion": "G", "refinery": "Y"}
 const V2_TRAIN_KEYS := ["Q", "V", "C"]
 const V2_RED := Color(1, 0.35, 0.35)
 
@@ -1684,15 +1684,15 @@ func _research(arg: String) -> void:
 		return
 	_submit({"tool": "research", "building": int(p[0]), "tech": p[1]})
 
-## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, V second unit, C third unit, X sweep, J jam.
+## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, Y refinery, V second unit, C third unit, X sweep, J jam.
 ## B / F / Q / R / H / A / S keep their v1 meaning (handled by _key). True when handled.
 func _key_v2(kc: int) -> bool:
 	if local_player < 0:
 		return false
 	var fac: String = factions[local_player]
 	match kc:
-		KEY_E, KEY_T, KEY_L, KEY_N, KEY_G:
-			var b: String = {KEY_E: "depot", KEY_T: "turret", KEY_L: "lab", KEY_N: "sensor", KEY_G: "bastion"}[kc]
+		KEY_E, KEY_T, KEY_L, KEY_N, KEY_G, KEY_Y:
+			var b: String = {KEY_E: "depot", KEY_T: "turret", KEY_L: "lab", KEY_N: "sensor", KEY_G: "bastion", KEY_Y: "refinery"}[kc]
 			if b in GameData.buildable(fac) and not _own_units_selected("worker").is_empty():
 				_enter_build(b)
 			return true
@@ -1754,6 +1754,13 @@ func _update_rings(mp: Vector2) -> void:
 		world.show_rings(rings)
 		_rings_on = true
 
+## "HQ or a depot" / "depot": the building types a v2 building is anchored to, for hints.
+func _anchor_names(type: String) -> String:
+	var names: Array = []
+	for t in GameData.anchor_types(type):
+		names.append("HQ" if str(t) == "hq" else str(t))
+	return " or a ".join(names)
+
 ## v2: why a refused spot was refused when it is the turret anchor rule, else the v1 text.
 func _anchor_why(gt: Vector2i) -> String:
 	var r := GameData.anchor_radius(build_type)
@@ -1766,7 +1773,7 @@ func _anchor_why(gt: Vector2i) -> String:
 		if v.owner_id == local_player and v.kind == "building" and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
 			if Vector2(v.position.x, v.position.z).distance_to(gc) <= r:
 				return "Can't build there"
-	return "Too far: a %s must be within %d tiles of your HQ or a depot" % [GameData.display_name(build_type, factions[local_player]), int(r)]
+	return "Too far: a %s must be within %d tiles of your %s" % [GameData.display_name(build_type, factions[local_player]), int(r), _anchor_names(build_type)]
 
 func _hide_rings() -> void:
 	if _rings_on:

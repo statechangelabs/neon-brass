@@ -207,8 +207,8 @@ static func _snap_build_spot(args: Dictionary, obs: Dictionary, reps: Array, rs:
 	var bt := String(args.get("building", ""))
 	if typeof(spots) != TYPE_DICTIONARY or bt == "" or not _num(args.get("x")) or not _num(args.get("y")):
 		return
-	if rs == "v2" and bt == "sensor":
-		return   # 1x1, valid on any explored open tile: nothing to snap to
+	if rs == "v2" and (bt == "sensor" or bt == "refinery"):
+		return   # sensor: valid on any explored open tile; refinery: needs a depot within 6 tiles, no listed spots
 	var fp := _Rules.footprint(bt, String(obs.get("faction", "hackers"))) if rs != "v2" \
 		else _Rules.footprint(bt, String(obs.get("faction", "hackers")), "v2")
 	var lst: Variant = spots.get("%dx%d" % [fp.x, fp.y], null)

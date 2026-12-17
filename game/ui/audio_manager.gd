@@ -230,7 +230,7 @@ static func event_sfx(ev: Dictionary, factions: Array) -> String:
 		# sfx.cannon_hit has 3-5 s tails that pile up in the pool; hit_heavy is ~0.4 s
 		"hit": return "sfx.hit_heavy" if ut in ["tank", "siege", "antiarmor", "bastion"] else "sfx.hit_metal"
 		"death":
-			if ut in ["hq", "barracks", "factory", "tank", "depot", "lab", "turret", "siege", "bastion"]:
+			if ut in ["hq", "barracks", "factory", "tank", "depot", "lab", "turret", "siege", "bastion", "refinery"]:
 				return "sfx.explosion_big"
 			return "sfx.explosion"
 		# ruleset v2 (research_done has no world sound: GameScreen toasts it for its owner)

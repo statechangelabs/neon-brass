@@ -315,6 +315,24 @@ func _run() -> void:
 	await _place(ts, "turret")
 	checks["turret_build_ok"] = _ok("build", {"building": "turret"})
 
+	# --- Y = refinery: anchored to a finished depot only (the hq is not an anchor)
+	var rdep := _spawn_bld("depot", hqp)
+	_brass()
+	await _wait(0.6)
+	if rdep > 0:
+		var dtile := _tile(rdep)
+		await _select(w)
+		await _key(KEY_Y)
+		checks["refinery_mode"] = g.mode == "build" and g.build_type == "refinery"
+		var rs := _spot("refinery", dtile, 3.0)
+		checks["refinery_spot_found"] = rs.x >= 0
+		if rs.x >= 0:
+			await _place(rs, "refinery")
+			checks["refinery_build_ok"] = _ok("build", {"building": "refinery"})
+			checks["refinery_in_reach_of_depot"] = (Vector2(rs) + Vector2.ONE).distance_to(dtile) <= GameData.anchor_radius("refinery")
+	else:
+		notes["no_spot_refinery_depot"] = true
+
 	# --- lab: research start, cancel from the queue, doctrine lock, research_done toast
 	_brass()
 	await _wait(0.4)

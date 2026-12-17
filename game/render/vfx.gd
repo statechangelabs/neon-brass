@@ -264,7 +264,7 @@ func death(pos: Vector3, unit_type: String, team: Color) -> void:
 			explosion(pos, 2.6, team)
 			burn(pos + Vector3(0.6, 0, -0.4), 1.6, 6.0)
 			burn(pos + Vector3(-0.7, 0, 0.5), 1.2, 5.0)
-		"siege", "turret", "bastion":
+		"siege", "turret", "bastion", "refinery":
 			explosion(pos, 1.5, team)
 			burn(pos, 1.0, 3.5)
 		"drone":
