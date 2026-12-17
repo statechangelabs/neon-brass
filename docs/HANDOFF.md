@@ -15,7 +15,7 @@
 - Sim selftest: `godot --headless --path game -s res://sim/selftest.gd`
 - AI tests: `godot --headless --path game -s res://ai/tests/run_all.gd`
 - Harness tests: `python3 -m unittest discover -s harness/tests -t harness/tests`
-- UI selftest: `godot --path game -- --play --ui-selftest --ui-e2e`
+- UI selftest: `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e`
 - Balance: `python3 harness/balance_report.py --run harness/batches/balance.json`
 - Video: `scripts/make_video.sh --seed=7 --start=finale --duration=22`
 

@@ -40,6 +40,10 @@ needs Vulkan or OpenGL 3.3 drivers; without Vulkan, add `--rendering-driver open
 The game opens on its main menu. **Play** is you against the scripted bot; **Spectate**
 sets two bots against each other. Press F1 in a match for the controls.
 
+Matches use the **Depth** rules by default: depots, turrets, research, siege, drones and
+Neon Masts, on the larger Depth maps. In match setup, **Rules** switches to **Rush**, the
+original, faster rules on the original map.
+
 ## 2. Connect a model
 
 Pick **Local LLM**, **Remote API model** or **Bot profile** for a seat in the Play or
@@ -153,7 +157,7 @@ Main menu › **Play Online** plays someone on another computer:
 - **Create match**: pick your seat and the rules, and the game gives you a six-letter code
   to send to the other player.
 - **Join with code**: type the code you were sent.
-- **Quick match**: play the next person who is also looking for a match.
+- **Quick match**: play the next person who is also looking for a match, under the Depth rules.
 
 Each of you picks your own seat on your own machine: yourself, a scripted bot, a local
 model, a Remote API model or a bot profile. A model seat runs on its owner's computer with

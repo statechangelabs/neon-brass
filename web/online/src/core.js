@@ -24,9 +24,11 @@ export const LIMITS = {
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"; // no 0/O, 1/I/L
 export const CODE_LEN = 6;
 
+export const V1_DEFAULT_MAP = "res://data/maps/district_one.json";
+
+// Depth (v2) is what players get unless they pick Rush (v1). v2 has no map here: the client fills in the v2 default map.
 export const DEFAULT_RULES = {
-  ruleset: "v1",
-  map: "res://data/maps/district_one.json",
+  ruleset: "v2",
   max_ticks: 72000,
   speed: 1,
   input_delay: 5,
@@ -71,7 +73,7 @@ export function sanitizeRules(r, rand = Math.random) {
   if (src.ruleset === "v1" || src.ruleset === "v2") out.ruleset = src.ruleset;
   const map = str(src.map, 120);
   if (/^[A-Za-z0-9_./:-]+$/.test(map)) out.map = map;
-  else if (out.ruleset === "v2") delete out.map; // the client fills the v2 default map
+  else if (out.ruleset === "v1") out.map = V1_DEFAULT_MAP;
   out.seed = Number.isInteger(src.seed) && src.seed >= 0 && src.seed <= 999999 ? src.seed : Math.floor(rand() * 100000);
   out.max_ticks = Math.round(num(src.max_ticks, 1000, 144000, DEFAULT_RULES.max_ticks));
   out.speed = num(src.speed, 0.25, 32, DEFAULT_RULES.speed);

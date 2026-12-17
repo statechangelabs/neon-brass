@@ -69,9 +69,11 @@ scripts/         play.sh, make_video.sh, export_mac.sh
 docs/            specs and one doc per area
 ```
 
-Two rulesets exist. v1 (three units, three buildings, one map) is frozen so that data
-already collected stays comparable. v2 adds counters, tech, expansions, masts to hold and
-three larger maps; pick it with `--ruleset=v2` or in match setup.
+Two rulesets exist. Depth (v2) is what players get by default: counters, tech, expansions,
+masts to hold and three larger maps. Rush (v1: three units, three buildings, one map) is
+the original game, frozen so that data already collected stays comparable; pick it with
+`--ruleset=v1` or in match setup. Only what a player starts is changed: training, the
+harness, Halo evals and datasets still default to v1 (a config without `"ruleset"` is v1).
 
 ---
 

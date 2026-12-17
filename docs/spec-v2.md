@@ -226,7 +226,7 @@ Checks run in this order: HQ destroyed; elimination (as v1; sensors and masts do
 - `godot --headless --path game -s res://sim/selftest.gd` (v1) and `res://sim/selftest_v2.gd` (v2 mechanics, determinism and replay).
 - `godot --headless --path game -s res://ai/tests/run_all.gd`
 - `python3 -m unittest discover -s harness/tests -t harness/tests`
-- UI: `godot --path game -- --play --ui-selftest --ui-e2e`, plus a v2 render check.
+- UI: `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e`, plus a v2 render check.
 
 ## 12. Friction (#59, docs/friction.md)
 

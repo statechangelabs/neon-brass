@@ -113,7 +113,7 @@ posters (WebP at 1600 and 960 px, and 720x720). Then it encodes H.264 with the m
 The table at the top of the script holds each clip's tick, camera, speed and phone cut. The
 replays:
 
-- a scripted match, normal Hackers vs hard Suits, seed 7 on `district_one`, ruleset v1, which
+- a scripted match, normal Hackers vs hard Suits, seed 7 on `district_one`, ruleset v1 (Rush), which
   the script plays headless itself (every scene but the thinking one);
 - a recorded match between Claude Sonnet 5.5 (Hackers) and DeepSeek V4 Pro (Suits), seed 6,
   from the `openrouter_vs_deepseek` batch of 2026-12-08 (the thinking scene and the panel

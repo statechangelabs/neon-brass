@@ -70,6 +70,9 @@ test("rules are clamped; v2 keeps friction and mechs, v1 drops them", () => {
   assert.equal(v2.friction, "low");
   assert.equal(v2.mechs, true);
   assert.ok(Number.isInteger(v2.seed));
+  const d = sanitizeRules({});
+  assert.equal(d.ruleset, "v2");
+  assert.equal(d.map, undefined);
 });
 
 test("create, join, start: both get the creator's rules and both seat summaries", () => {
@@ -274,7 +277,8 @@ test("quick match pairs the first two in the queue and lets one cancel", async (
   assert.equal(mb.seat, 0);
   assert.equal(mc.seat, 1);
   assert.equal(lobby.count(), 0);
-  assert.equal(made[0].ruleset, "v1");
+  assert.equal(made[0].ruleset, "v2");
+  assert.equal(made[0].map, undefined);
   const room = rooms[mb.code];
   const sb = sock("sb");
   const sc = sock("sc");
@@ -282,7 +286,8 @@ test("quick match pairs the first two in the queue and lets one cancel", async (
   room.connect(sc, mc.ticket);
   room.message(sb, hello({ faction: "hackers", type: "human" }));
   room.message(sc, hello({ faction: "suits", type: "human" }));
-  assert.equal(sb.last("start").rules.map, "res://data/maps/district_one.json");
+  assert.equal(sb.last("start").rules.ruleset, "v2");
+  assert.equal(sb.last("start").rules.map, undefined); // the client fills the v2 default map
   assert.deepEqual(sb.last("start").rules, sc.last("start").rules);
 });
 

@@ -41,7 +41,7 @@ In short, the diagnosis holds. v1 has one good plan: mine at home, build an army
 - **P5. Learnable by a 2B model.** The rules-only system prompt is about 1,040 tokens today; the v2 budget is 3,000 tokens (2,500 until #71) for every native-tools v2 prompt: plain, friction at every level, mechs, and mechs with friction. Tokens here are characters / 4; Gemma's tokenizer counts more (v2 is about 3,100 Gemma tokens, docs/data-v2.md). Observations stay under about 3k tokens. Prefer a few mechanics that interact deeply over many shallow ones.
 - **P6. One action space.** Reuse `build`, `train` and `use_ability`. The only new tool is `research` (the README already lists it).
 - **P7. Deterministic, integer-only sim,** as now.
-- **P8. Behind a flag.** Match config gets `"ruleset": "v2"`. v1 stays the default and frozen until the Halo submission is in (2026-12-13). Traces record the ruleset, and training sets never mix rulesets.
+- **P8. Behind a flag.** Match config gets `"ruleset": "v2"`. v1 stays frozen. Since 2026-12-17 (#95) Depth (v2) is the default a player gets (match setup, Quick Battle, `--play`, the browser build, online matches) and v1 is offered as "Rush"; a config without `"ruleset"`, and with it training, the harness, Halo evals and datasets, is still v1. Traces record the ruleset, and training sets never mix rulesets.
 
 ## 4. Mechanics, in phases
 
