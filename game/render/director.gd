@@ -57,7 +57,7 @@ func on_events(evs: Array, tick: int) -> void:
 		if str(ev.type) == "death":
 			if ut in ["hq", "barracks", "factory", "depot", "lab"]:
 				w = 12.0
-			elif ut == "turret" or ut == "bastion":
+			elif ut == "turret" or ut == "bastion" or ut == "refinery":
 				w = 8.0
 			elif ut == "worker":
 				w = 2.0

@@ -47,14 +47,14 @@ const G_MINING := 1
 const G_TO_DROP := 2
 
 const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8,
-	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17,
+	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18,
 	"brass_node": 20, "mast": 21}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
 const BUILD_TYPES := ["barracks", "factory"]
 const TOOLS := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note"]
 # ruleset v2 (docs/spec-v2.md); v1 keeps the lists above
 const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
-const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
+const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const TOOLS_V2 := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note", "research"]
 const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2}
 const MAST_INTERVAL := 10          # mast capture / victory check cadence (ticks)
@@ -1580,6 +1580,21 @@ func placement_error(p: int, type: String, tx: int, ty: int) -> String:
 	return ""
 
 
+## v2 refinery: percent bonus on brass delivered to depot d, 0 unless a finished refinery of d's owner stands within
+## its refine_radius (centre to centre). Bonuses do not stack: the best refinery counts.
+func _refine_pct(d: Ent) -> int:
+	var best := 0
+	for e: Ent in _order:
+		if e.alive and e.owner == d.owner and e.kind == K_BUILDING and e.done and e.type == "refinery":
+			var bd: Dictionary = bdata["refinery"]
+			var r := int(bd.get("refine_radius", 0))
+			var dx := e.x - d.x
+			var dy := e.y - d.y
+			if dx * dx + dy * dy <= r * r:
+				best = maxi(best, int(bd.get("refine_pct", 0)))
+	return best
+
+
 ## v2 anchor rule (turret): the footprint centre must be within bdata[type].anchor_radius (centre
 ## to centre) of a finished own building whose type is in anchor_types. True when type has no rule.
 func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
@@ -2032,6 +2047,9 @@ func _placement_detail(p: int, bt: String, tx: int, ty: int, overlap: bool) -> S
 	if not foot_ok:
 		return "footprint %dx%d at (%d,%d) is blocked, unexplored or off-map: try a spot from %s" % [bw, bh, tx, ty, spots]
 	var at: Array = bd.get("anchor_types", ["hq"])
+	if not at.has("hq"):
+		# no suggested spots for a depot-only anchor (refinery): build_spots follow the turret's anchors
+		return "%s must be within %d tiles of your %s (centre to centre)" % [bt, int(bd.get("anchor_radius", 0)) / MT, " or a ".join(at)]
 	return "%s must be within %d tiles of your %s (centre to centre): try a spot from %s" % [bt, int(bd.get("anchor_radius", 0)) / MT, " or a ".join(at), spots]
 
 
@@ -3356,9 +3374,12 @@ func _gather(u: Ent) -> void:
 				u.dpath = hq.id
 			if _dist_to(u, hq) <= int(rules.get("deposit_range", 900)):
 				var pl: Player = players[u.owner]
-				pl.brass += u.carrying
-				pl.resources_gathered += u.carrying
-				_event("deposit", u.x, u.y, {"from": u.id, "to": hq.id, "owner": u.owner, "damage": u.carrying})
+				var got := u.carrying
+				if v2 and hq.type == "depot":
+					got += got * _refine_pct(hq) / 100
+				pl.brass += got
+				pl.resources_gathered += got
+				_event("deposit", u.x, u.y, {"from": u.id, "to": hq.id, "owner": u.owner, "damage": got})
 				u.carrying = 0
 				u.gphase = G_TO_NODE
 				var nd: Ent = ents.get(u.gnode)

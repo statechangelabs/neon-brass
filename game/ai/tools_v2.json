@@ -143,7 +143,7 @@
     "type": "function",
     "function": {
       "name": "build",
-      "description": "A worker builds a structure with its top-left corner at tile (x,y). Cost is paid on placement. factory, turret and lab require a finished barracks, bastion a finished lab; a turret or bastion must be within 8 tiles of your hq or a depot; sensor is Hackers only. The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site).",
+      "description": "A worker builds a structure with its top-left corner at tile (x,y). Cost is paid on placement. factory, turret, lab and refinery require a finished barracks, bastion a finished lab; a turret or bastion must be within 8 tiles of your hq or a depot, a refinery within 6 tiles of a depot; sensor is Hackers only. The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -160,7 +160,8 @@
               "turret",
               "lab",
               "sensor",
-              "bastion"
+              "bastion",
+              "refinery"
             ],
             "description": "Structure type."
           },

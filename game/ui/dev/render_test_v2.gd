@@ -133,7 +133,7 @@ func _make_entities(map: Dictionary) -> void:
 	for p in 2:
 		var bx := o.x + 1
 		var by := o.y + 9 + p * 4
-		for t in ["depot", "turret", "bastion", "lab", "sensor"]:
+		for t in ["depot", "turret", "bastion", "refinery", "lab", "sensor"]:
 			if not GameData.faction_has(t, factions[p]):
 				continue
 			var extra := {}

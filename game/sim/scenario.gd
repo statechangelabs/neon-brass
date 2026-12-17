@@ -30,7 +30,7 @@ const DEFAULT_SCORE := {
 const UNIT_TYPES_V1 := ["worker", "infantry", "tank"]
 const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]
 const BUILD_TYPES_V1 := ["hq", "barracks", "factory"]
-const BUILD_TYPES_V2 := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor"]
+const BUILD_TYPES_V2 := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const FACTIONS := ["hackers", "suits"]
 
 

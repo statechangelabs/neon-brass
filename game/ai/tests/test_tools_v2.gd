@@ -20,7 +20,7 @@ func run(t) -> bool:
 	t.check(FileAccess.get_file_as_string("res://ai/tools_v2.json") == Tools.tools_json("v2"),
 		"ai/tools_v2.json matches the table (regenerate: -s res://ai/dev/export_tools.gd)")
 	t.check(FileAccess.get_file_as_string("res://ai/tools.json") == Tools.tools_json(), "v1 tools.json unchanged")
-	t.eq(_props(v2, "build").properties.building.enum, ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"], "v2 build enum")
+	t.eq(_props(v2, "build").properties.building.enum, ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"], "v2 build enum")
 	for f in v2:
 		if f.function.name == "build":
 			t.check(String(f.function.description).ends_with("The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site)."),

@@ -18,6 +18,7 @@ func _init() -> void:
 	test_depot_and_pop()
 	test_dropoff_reroute()
 	test_turret()
+	test_refinery()
 	test_damage_table()
 	test_counters_in_combat()
 	test_siege()
@@ -456,6 +457,72 @@ func test_dropoff_reroute() -> void:
 	var dep2 := s2.debug_spawn(0, "depot", 26, 6)
 	s2.step()
 	check(s2.debug_ent(w2).dpath == dep2, "a newly finished depot closer to the worker takes over its return trip")
+
+
+func deposits(s: SimScript, to: int, ticks: int) -> Array:
+	var t0 := s.tick
+	var out: Array = []
+	for t in ticks:
+		s.step()
+	for ev in s.events_since(t0):
+		if ev["type"] == "deposit" and int(ev["to"]) == to:
+			out.append(int(ev["damage"]))
+	return out
+
+
+func test_refinery() -> void:
+	section("refinery: anchor to a depot, +50% on deliveries to a depot within 6 tiles")
+	var s := v2(open_map(48, 48, [], [[30, 7, 6000]]))
+	s.debug_set_brass(0, 2000)
+	var w: int = ids_of(s, 0, "worker")[0]
+	var r := s.submit(0, {"tool": "build", "unit": w, "building": "refinery", "x": 11, "y": 7})
+	check(err(r) == "requires_building" and String(r.get("detail", "")).contains("barracks"), "refinery requires a finished barracks (%s)" % [r])
+	s.debug_spawn(0, "barracks", 2, 12)
+	s.debug_spawn(0, "infantry", 20.5, 7.5)
+	run(s, 11)
+	check(s.placement_error(0, "refinery", 11, 7) == "bad_placement", "the HQ is not an anchor for a refinery")
+	var dep := s.debug_spawn(0, "depot", 26, 6)
+	check(s.placement_error(0, "refinery", 28, 10) == "", "2x2 within 6 tiles of a depot is fine")
+	check(s.placement_error(0, "refinery", 20, 9) == "bad_placement", "a refinery 6+ tiles from every depot is refused")
+	var nv := s.debug_spawn(0, "refinery", 28, 10)
+	for i in 2:
+		s.debug_spawn(0, "refinery", 28, 12 + i * 2)
+	check(err(s.submit(0, {"tool": "build", "unit": w, "building": "refinery", "x": 24, "y": 10})) == "limit_reached", "at most 3 refineries")
+	check(not s.observe(0)["available"]["build"].has("refinery"), "refinery leaves available.build at the limit")
+	var su := v2(open_map(), 1, "suits", "hackers")
+	check(su.udata != null and su.bdata["refinery"]["suits"]["name"] == "Brass Exchange", "Suits: Brass Exchange")
+	# income: a trip delivered to the refined depot is worth 130%
+	var nd := node_at(s, 30, 7)
+	s.submit(0, {"tool": "gather", "units": [w], "node": nd})
+	var got := deposits(s, dep, 1500)
+	var carry := int(s.udata["worker"]["hackers"]["carry"])
+	var pct := int(s.bdata["refinery"]["refine_pct"])
+	check(pct == 50 and got.size() > 0 and got[0] == carry * (100 + pct) / 100, "refined depot pays carry*(100+%d)/100 (%s, carry %d)" % [pct, got, carry])
+	# a destroyed refinery stops paying, an unfinished one never paid
+	var s2 := v2(open_map(48, 48, [], [[30, 7, 6000]]))
+	s2.debug_spawn(0, "barracks", 2, 12)
+	var dep2 := s2.debug_spawn(0, "depot", 26, 6)
+	var w2: int = ids_of(s2, 0, "worker")[0]
+	s2.submit(0, {"tool": "gather", "units": [w2], "node": node_at(s2, 30, 7)})
+	var plain := deposits(s2, dep2, 1500)
+	check(plain.size() > 0 and plain[0] == carry, "no refinery: the plain load (%s)" % [plain])
+	var s3 := v2(open_map(48, 48, [], [[30, 7, 6000]]))
+	var dep3 := s3.debug_spawn(0, "depot", 26, 6)
+	var rf3 := s3.debug_spawn(0, "refinery", 28, 10)
+	kill(s3, rf3)
+	var w3: int = ids_of(s3, 0, "worker")[0]
+	s3.submit(0, {"tool": "gather", "units": [w3], "node": node_at(s3, 30, 7)})
+	var dead := deposits(s3, dep3, 1500)
+	check(dead.size() > 0 and dead[0] == carry, "a destroyed refinery pays nothing (%s)" % [dead])
+	# a refinery 7 tiles from the depot does not reach it (debug_spawn ignores the anchor rule)
+	var s4 := v2(open_map(48, 48, [], [[30, 7, 6000]]))
+	var dep4 := s4.debug_spawn(0, "depot", 26, 6)
+	s4.debug_spawn(0, "refinery", 26, 14)
+	var w4: int = ids_of(s4, 0, "worker")[0]
+	s4.submit(0, {"tool": "gather", "units": [w4], "node": node_at(s4, 30, 7)})
+	var far4 := deposits(s4, dep4, 1500)
+	check(far4.size() > 0 and far4[0] == carry, "a refinery out of reach pays nothing (%s)" % [far4])
+	check(nv > 0, "refinery spawned")
 
 
 func test_turret() -> void:

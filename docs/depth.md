@@ -328,3 +328,58 @@ cost: outpost vs overclock 12% -> 50%, bulwark 6% -> 31% (96-game dev batch).
 (bulwark) is weak. Cell samples are small (2-4 games). Next: a second building (refinery or
 outpost), bulwark/turtle polish, Hackers vs Suits doctrine gap (Suits won 47% of decisive
 frontier games). Rules prompt is 2,572 tokens (was 2,420; soft budget 2,500, hard 3,000).
+
+## 12. A second building: the refinery (#92, 2026-12-17)
+
+Ray's ask (#92): a second new v2 building that makes taking and holding remote sites worth
+more. v1 untouched (`v1_lock.py check` 36/36).
+
+**Design.** Two candidates from §11: an outpost (a forward base: supply, production or
+healing) and a refinery (a bonus on remote income). The refinery won because it changes the
+one number an expansion decision turns on, brass per trip, without a second pathing,
+supply or production system, and because a scripted bot can judge it from state it already
+reads (depots with nodes). Slag Still (Hackers) / Brass Exchange (Suits): 2x2, unarmed,
+needs a barracks, must stand within 6 tiles of **a finished depot** (the hq is not an
+anchor, so the bonus is for expanding, not for the main base), max 3. A load delivered to a
+depot with a finished own refinery within 6 tiles pays +50% (`refine_pct`; the best refinery
+counts, they do not stack); hq deliveries are plain. It is a structure that can be shot, so
+a raid on a remote now costs the refinery and the bonus, not just the depot. Hackers 380 hp,
+cost 100; Suits 480 hp, cost 125. Spec: `docs/spec-v2.md` §15.
+
+**Bots.** Knobs `refineries` (per depot that has brass nodes) and `refinery_at`; built
+before army and turrets unless the base is under attack. `boom` and `outpost` take one per
+depot from 2400; new preset `tycoon` (4 bases and the remotes from 3000, refineries from
+1800, logistics, 48 workers, a late tank and siege army).
+
+**Measured.** Hard presets, seed 92000, one game per seat order and map and faction pairing,
+all pairs with `boom`, `outpost`, `overclock` (and `tycoon` after) against the 14 older
+presets: 424 games before (`harness/batches/rr_refinery_before.json`), 616 after
+(`rr_refinery_after.json`). Win rate vs the 14-preset field (cells of 2-4 games, so about
++-7 points):
+
+| preset | frontier before -> after | old maps before -> after | all four before -> after | brass/min before -> after (frontier / old) |
+|---|---|---|---|---|
+| boom | 65.4% -> 57.7% | 38.5% -> 46.2% | 45.2% -> 49.0% | 1235 -> 1428 / 1112 -> 1297 |
+| outpost | 78.8% -> 73.1% | 71.8% -> 69.9% | 73.6% -> 70.7% | 1190 -> 1364 / 1113 -> 1279 |
+| overclock | 73.1% -> 84.6% | 62.8% -> 66.7% | 65.4% -> 71.2% | 854 -> 877 / 804 -> 812 |
+| tycoon (new) | 67.9% (n=48) | 41.1% (n=144) | 45% | 1499 / 1290 |
+
+Gathered brass per game-minute is up 15-17% for the three presets that build refineries and
+flat for overclock, which does not. That income does not convert into wins on its own: the
+refinery presets are slower to an army, and **overclock beats them more often** (old maps:
+vs boom 3/6 -> 6/6, vs tycoon 6/6, vs outpost 4/6 -> 4/6; frontier 0/4 -> 3/4 vs boom and
+outpost). boom (the weakest expansion preset) gains most on the old maps; outpost, already
+the strongest, gives back a few points. Nothing dominates: overclock stays the best of the
+four (it did before) and tycoon is mid-table (45%). Equal-weight round robin means these
+numbers move with the field, so read them as a before/after of the same 14 opponents.
+
+**Tried first and dropped.** +30% for 110/135 brass, refinery always essential even while
+defending: income only +3-6%, outpost 73.6% -> 59.1% (all four maps), boom 45.2% -> 43.3%:
+a cost the bonus did not repay. +50% at the depot's own price, built only when the base is
+not under attack, is the version above.
+
+**Verdict.** The refinery does what was asked (remote and natural depots pay 15-20% more
+brass per minute and a raid has something to kill) without making economy presets win by
+default; the counter is the same one as before, an early tank push. Rules prompt 2,676
+tokens (was 2,572; soft budget 2,500, hard 3,000). Not done: a refinery-aware raiders
+preset (target refineries first), and a second effect (supply) for the same building.

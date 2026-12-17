@@ -17,6 +17,7 @@ import json
 PINNED = {"swarm": "hackers", "overclock": "hackers", "fortress": "suits", "drone_wing": "suits"}
 DEFAULT = ["rush", "timing", "boom", "turtle", "swarm", "overclock", "fortress", "drone_wing", "mast", "harass", "adaptive"]
 NEW = ["outpost", "raiders", "bulwark"]      # issue #89: remote sites, raiders, bastions
+REFINERY = ["tycoon"]                        # issue #92: refineries on remote depots (boom and outpost use them too)
 
 
 def factions_for(a, b):

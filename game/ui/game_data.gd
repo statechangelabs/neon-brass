@@ -213,12 +213,13 @@ const BLURB_V2 := {
 	"turret": "Static defence. Must stand within 8 tiles of your HQ or a depot. Requires a barracks.",
 	"bastion": "Anti-armour static defence: charge rounds hit tanks and buildings twice as hard. Within 8 tiles of your HQ or a depot. Requires a lab; max 4.",
 	"lab": "Researches upgrades and one doctrine per game. Requires a barracks.",
+	"refinery": "Refines brass: +50% on every load delivered to a depot within 6 tiles. Must stand within 6 tiles of your depot (build one where you expand). Requires a barracks; max 3.",
 	"sensor": "Hidden listening post: vision; enemies only see it up close. Max 4.",
 	"mast": "Neon Mast: army units beside it capture it (workers don't count). Hold most masts to win.",
 	"brass_node": "Brass deposit. Right-click with workers to gather.",
 }
 ## Build menu order (v2): the worker's buildable types, filtered per faction.
-const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
+const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 
 static func _entry(type: String) -> Dictionary:
 	_load()

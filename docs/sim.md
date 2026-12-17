@@ -241,7 +241,7 @@ Besides the v1 lock, the v1 outputs were compared byte for byte against the pre-
 - Per-match `rules` overrides merge **one level deep** in v2, so `{"mast": {"victory_ticks": 0}}` keeps the other mast keys. v1 keeps its flat merge.
 - Map: no `map` (or `""`) gives `rules.default_map`; `"pool"` gives `rules.map_pool[posmod(seed, len)]`; a bare name such as `"canal_cross"` or `"frontier"` resolves like v1 names do (`rules.extra_maps` only decides what match setup lists). `observe().map.name` is the map used.
 - Masts are `Mast` objects in `sim.masts` (ascending id), kept out of `ents`/`_order`, so unit, combat and economy code never see them. Their ids come from `next_id` after the resources. Each blocks its tile with block code 4. Sites are kept as `sim.sites` (`[{x, y, kind}]`).
-- New `TYPE_CODES`: antiarmor 4, siege 5, drone 6, raider 8, depot 13, turret 14, lab 15, sensor 16, bastion 17, mast 21. Validation uses `unit_types`, `build_types` and `tools`, which hold the v2 lists in v2; the v1 constants are unchanged.
+- New `TYPE_CODES`: antiarmor 4, siege 5, drone 6, raider 8, depot 13, turret 14, lab 15, sensor 16, bastion 17, refinery 18, mast 21. Validation uses `unit_types`, `build_types` and `tools`, which hold the v2 lists in v2; the v1 constants are unchanged.
 
 ### Economy (spec-v2 §3)
 
@@ -256,6 +256,7 @@ Besides the v1 lock, the v1 outputs were compared byte for byte against the pre-
   - A returning worker whose nearest drop-off changes re-routes at once (`Ent.dpath`).
 - **Population.** `pop_cap = min(pop_max, sum(pop_provided of finished own buildings))`.
 - **Turret anchor.** `placement_error` also applies `anchor_radius`, measured from the footprint centre to the centre of a finished own `hq` or `depot`, inclusive. The `bad_placement` detail names the rule.
+- **Refinery (#92).** `refinery` is an unarmed 2x2 building anchored to a finished own `depot` (`anchor_types ["depot"]`, 6 tiles, the turret's anchor rule). On a deposit at a finished depot, `_refine_pct(depot)` scans `_order` for finished own refineries whose centre is within `refine_radius` of the depot centre and returns the best `refine_pct`; the player is paid `load + load * pct / 100` (integers) and the `deposit` event carries the paid amount. Deliveries to the hq pay the plain load. It adds no state, so the hash needs no change; the scan runs only on deposits.
 - **Jam.** A jammed building (`tick < jammed_until`) skips its turret logic, so it neither fires nor counts down its cooldown.
 - **Site resume.** A site whose builder dies, is hijacked or gets another order stays at its progress. `build` of the **same type at the same top-left tile** as an own unfinished building sends that worker to finish it:
   - free: no cost, and no requirement, limit or placement check (the site passed them when placed);

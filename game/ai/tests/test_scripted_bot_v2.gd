@@ -340,6 +340,18 @@ func run(t) -> bool:
 	if not tur.is_empty():
 		t.check(Vector2(tur.x + 1.0, tur.y + 1.0).distance_to(Vector2(10, 10)) <= 8.0, "turret within 8 tiles of the hq")
 
+	# --- refineries at a depot with brass nodes -------------------------------------------------------------------
+	var orf := obs_mid("hackers", 6000)
+	orf.available.build = ["barracks", "factory", "depot", "turret", "lab", "refinery", "sensor"]
+	orf.visible_resources = orf.visible_resources + [node(61, 12.5, 18.5, 3000), node(63, 14.5, 18.5, 3000)]
+	var drf: Dictionary = await BotV2.new(0, {"level": "normal", "tune": {"refineries": 1, "refinery_at": 2400}}, "hackers").decide(orf, CTX)
+	var rf := first(drf, func(c): return c.tool == "build" and c.building == "refinery")
+	t.check(not rf.is_empty(), "refineries=1 builds a refinery at the depot with nodes: " + drf.thinking)
+	if not rf.is_empty():
+		t.check(Vector2(rf.x + 1.0, rf.y + 1.0).distance_to(Vector2(9.5, 15.5)) <= 6.0, "refinery within 6 tiles of the depot")
+	var drf0: Dictionary = await BotV2.new(0, {"level": "normal", "tune": {"refineries": 0}}, "hackers").decide(orf, CTX)
+	t.check(first(drf0, func(c): return c.tool == "build" and c.building == "refinery").is_empty(), "refineries=0 builds none")
+
 	# --- masts ----------------------------------------------------------------------------------------------------
 	var omast := obs_mid("hackers", 6000)
 	var dmast: Dictionary = await BotV2.new(0, {"level": "normal", "preset": "mast"}, "hackers").decide(omast, CTX)

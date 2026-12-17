@@ -314,14 +314,14 @@ static func rules_reference(ruleset: String = "v1") -> PackedStringArray:
 ## v2 one-line costs and population (full / JSON prompt).
 static func _rules_text_v2(f: String) -> String:
 	var parts := PackedStringArray()
-	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]:
+	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]:
 		if has_type(id, f, "v2"):
 			parts.append("%s %d" % [id, cost(id, f, "v2")])
 	var pops := PackedStringArray()
 	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]:
 		if has_type(id, f, "v2"):
 			pops.append("%s %d" % [id, pop(id, f, "v2")])
-	return ("Costs (brass): %s (factory, turret and lab need a finished barracks, bastion a finished lab). Population: %s; "
+	return ("Costs (brass): %s (factory, turret, lab and refinery need a finished barracks, bastion a finished lab). Population: %s; "
 		+ "your cap is %d per finished hq plus %d per finished depot, at most %d.") % [", ".join(parts), ", ".join(pops),
 		int(stat("hq", f, "pop_provided", 15, "v2")), int(stat("depot", f, "pop_provided", 10, "v2")), int(rules("v2").get("pop_max", 60))]
 
@@ -332,7 +332,7 @@ static func _rules_text_v2(f: String) -> String:
 # ---------------------------------------------------------------------------
 
 const V2_UNITS := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
-const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
+const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
 
@@ -434,6 +434,8 @@ static func _building_part_v2(id: String, f: String) -> String:
 		s += ", drop-off"
 	if int(e.get("pop_provided", 0)) > 0:
 		s += ", +%d pop" % int(e.pop_provided)
+	if int(e.get("refine_pct", 0)) > 0:
+		s += ", refines"
 	var tr: Array = e.get("trains", [])
 	if not tr.is_empty():
 		s += ", trains %s" % ", ".join(PackedStringArray(tr))
@@ -465,6 +467,9 @@ static func _reference_v2() -> PackedStringArray:
 	var anchor := entry("turret", "hackers", "v2")
 	L.append("- A turret's or bastion's centre must be within %s tiles (centre to centre) of your finished %s; at most %d bastions alive or being built." % [
 		_tiles(float(anchor.get("anchor_radius", 8000))), " or ".join(PackedStringArray(anchor.get("anchor_types", ["hq", "depot"]))), int(entry("bastion", "hackers", "v2").get("max_count", 4))])
+	var ref := entry("refinery", "hackers", "v2")
+	L.append("- A refinery's centre must be within %s tiles of your finished depot; at most %d. Each load delivered to a depot with your finished refinery within %s tiles is worth %d%% more brass (refineries do not stack)." % [
+		_tiles(float(ref.get("anchor_radius", 6000))), int(ref.get("max_count", 3)), _tiles(float(ref.get("refine_radius", 6000))), int(ref.get("refine_pct", 30))])
 	var sen := entry("sensor", "hackers", "v2")
 	L.append("- Sensors (Hackers only) go on any explored open tile; at most %d alive or being built. Enemies see a sensor only while one of their units or buildings is within %s tiles of it." % [
 		int(sen.get("max_count", 4)), _tiles(float(sen.get("stealth_radius", 1500)))])
