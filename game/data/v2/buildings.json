@@ -43,13 +43,14 @@
   }
  },
  "barracks": {
-  "role": "trains infantry and anti-armour",
+  "role": "trains infantry, anti-armour and raiders",
   "armor_class": "structure",
   "w": 3,
   "h": 3,
   "trains": [
    "infantry",
-   "antiarmor"
+   "antiarmor",
+   "raider"
   ],
   "requires": "",
   "buildable": true,
@@ -228,6 +229,47 @@
    "vision": 7000,
    "cost": 30,
    "build_ticks": 40
+  }
+ },
+ "bastion": {
+  "role": "anti-armour static defence: charge rounds, 2x damage vs tanks; only within 8 tiles of your hq or a depot (requires lab, max 4)",
+  "armor_class": "structure",
+  "w": 2,
+  "h": 2,
+  "trains": [],
+  "requires": "lab",
+  "buildable": true,
+  "anchor_radius": 8000,
+  "anchor_types": [
+   "hq",
+   "depot"
+  ],
+  "max_count": 4,
+  "hackers": {
+   "name": "Slag Spitter",
+   "hp": 380,
+   "armor": 1,
+   "vision": 7500,
+   "cost": 130,
+   "build_ticks": 380,
+   "dmg": 26,
+   "range": 5500,
+   "cooldown": 45,
+   "projectile_ticks": 0,
+   "weapon": "charge"
+  },
+  "suits": {
+   "name": "Rail Nest",
+   "hp": 480,
+   "armor": 2,
+   "vision": 7500,
+   "cost": 160,
+   "build_ticks": 420,
+   "dmg": 34,
+   "range": 6000,
+   "cooldown": 50,
+   "projectile_ticks": 0,
+   "weapon": "charge"
   }
  }
 }

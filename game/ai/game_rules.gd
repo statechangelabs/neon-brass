@@ -314,14 +314,14 @@ static func rules_reference(ruleset: String = "v1") -> PackedStringArray:
 ## v2 one-line costs and population (full / JSON prompt).
 static func _rules_text_v2(f: String) -> String:
 	var parts := PackedStringArray()
-	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "barracks", "factory", "depot", "turret", "lab", "sensor"]:
+	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]:
 		if has_type(id, f, "v2"):
 			parts.append("%s %d" % [id, cost(id, f, "v2")])
 	var pops := PackedStringArray()
-	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]:
+	for id in ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]:
 		if has_type(id, f, "v2"):
 			pops.append("%s %d" % [id, pop(id, f, "v2")])
-	return ("Costs (brass): %s (factory, turret and lab need a finished barracks). Population: %s; "
+	return ("Costs (brass): %s (factory, turret and lab need a finished barracks, bastion a finished lab). Population: %s; "
 		+ "your cap is %d per finished hq plus %d per finished depot, at most %d.") % [", ".join(parts), ", ".join(pops),
 		int(stat("hq", f, "pop_provided", 15, "v2")), int(stat("depot", f, "pop_provided", 10, "v2")), int(rules("v2").get("pop_max", 60))]
 
@@ -331,8 +331,8 @@ static func _rules_text_v2(f: String) -> String:
 # only (what things cost and do), never advice.
 # ---------------------------------------------------------------------------
 
-const V2_UNITS := ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]
-const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor"]
+const V2_UNITS := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
+const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
 
@@ -463,8 +463,8 @@ static func _reference_v2() -> PackedStringArray:
 	L.append("- A building's whole footprint must be inside the map, on tiles you have explored, with no terrain, building or brass node on them. The state lists some build spots that fit now, and expansion sites for depots; any other tiles that meet this rule work too.")
 	L.append("- An unfinished building keeps its progress when its builder dies or leaves (its builder is then null). Build the same type at its x,y with another worker to resume it at no cost; one worker builds a site at a time.")
 	var anchor := entry("turret", "hackers", "v2")
-	L.append("- A turret's centre must be within %s tiles (centre to centre) of your finished %s." % [
-		_tiles(float(anchor.get("anchor_radius", 8000))), " or ".join(PackedStringArray(anchor.get("anchor_types", ["hq", "depot"])))])
+	L.append("- A turret's or bastion's centre must be within %s tiles (centre to centre) of your finished %s; at most %d bastions alive or being built." % [
+		_tiles(float(anchor.get("anchor_radius", 8000))), " or ".join(PackedStringArray(anchor.get("anchor_types", ["hq", "depot"]))), int(entry("bastion", "hackers", "v2").get("max_count", 4))])
 	var sen := entry("sensor", "hackers", "v2")
 	L.append("- Sensors (Hackers only) go on any explored open tile; at most %d alive or being built. Enemies see a sensor only while one of their units or buildings is within %s tiles of it." % [
 		int(sen.get("max_count", 4)), _tiles(float(sen.get("stealth_radius", 1500)))])
@@ -531,7 +531,7 @@ static func _reference_v2() -> PackedStringArray:
 	L.append("COMBAT")
 	L.append("- move: go to a point and ignore enemies on the way (units on a move order do not shoot).")
 	L.append("- attack_move: go to a point and fight any enemy seen on the way. attack: chase and fight one enemy.")
-	L.append("- Armed units with no order shoot enemies that come within their range plus 1.5 tiles. Hqs and turrets shoot units only, measuring range from their centre.")
+	L.append("- Armed units with no order shoot enemies that come within their range plus 1.5 tiles. Hqs, turrets and bastions shoot units only, measuring range from their centre.")
 	L.append("- A unit can fire at any enemy you can see, including enemies only your other units, buildings or masts see.")
 	L.append("- Siege cannot fire at a target nearer than its minimum range (edge to edge); ordered to attack one, it holds position without firing.")
 	L.append("- Flying units move straight over terrain and units, and every weapon can hit them.")

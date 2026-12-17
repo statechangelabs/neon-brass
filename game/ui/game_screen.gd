@@ -1445,8 +1445,8 @@ func handover_showing() -> bool:
 ## Everything below runs only when GameData.is_v2(). The command card reads the player's own
 ## observation (tech, available, resources, own buildings) so a disabled button can say why,
 ## and every action is one spec-v2 §8 tool command through MatchDriver.submit_human.
-const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N"}
-const V2_TRAIN_KEYS := ["Q", "V"]
+const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N", "bastion": "G"}
+const V2_TRAIN_KEYS := ["Q", "V", "C"]
 const V2_RED := Color(1, 0.35, 0.35)
 
 var _rings_on := false
@@ -1684,15 +1684,15 @@ func _research(arg: String) -> void:
 		return
 	_submit({"tool": "research", "building": int(p[0]), "tech": p[1]})
 
-## v2 hotkeys: E depot, T turret, L lab, N sensor, V second unit, X sweep, J jam.
+## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, V second unit, C third unit, X sweep, J jam.
 ## B / F / Q / R / H / A / S keep their v1 meaning (handled by _key). True when handled.
 func _key_v2(kc: int) -> bool:
 	if local_player < 0:
 		return false
 	var fac: String = factions[local_player]
 	match kc:
-		KEY_E, KEY_T, KEY_L, KEY_N:
-			var b: String = {KEY_E: "depot", KEY_T: "turret", KEY_L: "lab", KEY_N: "sensor"}[kc]
+		KEY_E, KEY_T, KEY_L, KEY_N, KEY_G:
+			var b: String = {KEY_E: "depot", KEY_T: "turret", KEY_L: "lab", KEY_N: "sensor", KEY_G: "bastion"}[kc]
 			if b in GameData.buildable(fac) and not _own_units_selected("worker").is_empty():
 				_enter_build(b)
 			return true

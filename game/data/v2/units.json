@@ -222,5 +222,41 @@
    "flying": true,
    "requires_tech": "drone_wing"
   }
+ },
+ "raider": {
+  "role": "fast light raider: kills workers and artillery, runs down remote depots; weak vs tanks and turrets",
+  "armor_class": "light",
+  "hackers": {
+   "name": "Skimmer",
+   "hp": 40,
+   "armor": 0,
+   "speed": 210,
+   "vision": 8000,
+   "radius": 300,
+   "pop": 1,
+   "cost": 50,
+   "train_ticks": 160,
+   "dmg": 5,
+   "range": 4500,
+   "cooldown": 12,
+   "projectile_ticks": 0,
+   "weapon": "rifle"
+  },
+  "suits": {
+   "name": "Repo Rider",
+   "hp": 75,
+   "armor": 0,
+   "speed": 175,
+   "vision": 8000,
+   "radius": 340,
+   "pop": 2,
+   "cost": 90,
+   "train_ticks": 260,
+   "dmg": 9,
+   "range": 4500,
+   "cooldown": 14,
+   "projectile_ticks": 0,
+   "weapon": "rifle"
+  }
  }
 }

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dev (ruleset v2): render every v2 entity type from view()-shaped dictionaries, without the
-## sim, on a v2 map: both factions' units (worker, infantry, antiarmor, tank, siege, drone),
-## buildings (hq, barracks, factory, depot, turret, lab, sensor; one depot under construction,
+## sim, on a v2 map: both factions' units (worker, infantry, antiarmor, raider, tank, siege, drone),
+## buildings (hq, barracks, factory, depot, turret, bastion, lab, sensor; one depot under construction,
 ## one jammed turret, one researching lab) and Neon Masts (neutral capturing, P1, P2, contested).
 ## Plays the v2 events (siege / antiarmor / turret shots, sweep, jam, mast capture + victory,
 ## research done) and saves screenshots (units, buildings, masts + minimap, events, overview).
@@ -10,7 +10,7 @@ extends SceneTree
 ## Prints one JSON line {"render_test_v2": "pass"|"fail", ...}: fail when a type built no
 ## visible geometry or a screenshot could not be saved.
 
-const UNIT_ROW := ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]
+const UNIT_ROW := ["worker", "infantry", "antiarmor", "raider", "tank", "siege", "drone"]
 
 var world: WorldView
 var minimap: Minimap
@@ -133,7 +133,7 @@ func _make_entities(map: Dictionary) -> void:
 	for p in 2:
 		var bx := o.x + 1
 		var by := o.y + 9 + p * 4
-		for t in ["depot", "turret", "lab", "sensor"]:
+		for t in ["depot", "turret", "bastion", "lab", "sensor"]:
 			if not GameData.faction_has(t, factions[p]):
 				continue
 			var extra := {}
@@ -186,7 +186,7 @@ func _events() -> Array:
 	var tur0 := _find(0, "turret")
 	var tur1 := _find(1, "turret")
 	var lab0 := _find(0, "lab")
-	for pair in [[s0, tank1, 18], [s1, tank0, 20], [aa0, tank1, 3], [tur0, _find(1, "infantry"), 4]]:
+	for pair in [[s0, tank1, 18], [s1, tank0, 20], [aa0, tank1, 3], [tur0, _find(1, "infantry"), 4], [_find(0, "bastion"), tank1, 3]]:
 		var a: Dictionary = pair[0]
 		var b: Dictionary = pair[1]
 		if a.is_empty() or b.is_empty():

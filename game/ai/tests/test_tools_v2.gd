@@ -20,7 +20,7 @@ func run(t) -> bool:
 	t.check(FileAccess.get_file_as_string("res://ai/tools_v2.json") == Tools.tools_json("v2"),
 		"ai/tools_v2.json matches the table (regenerate: -s res://ai/dev/export_tools.gd)")
 	t.check(FileAccess.get_file_as_string("res://ai/tools.json") == Tools.tools_json(), "v1 tools.json unchanged")
-	t.eq(_props(v2, "build").properties.building.enum, ["barracks", "factory", "depot", "turret", "lab", "sensor"], "v2 build enum")
+	t.eq(_props(v2, "build").properties.building.enum, ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"], "v2 build enum")
 	for f in v2:
 		if f.function.name == "build":
 			t.check(String(f.function.description).ends_with("The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site)."),
@@ -28,7 +28,7 @@ func run(t) -> bool:
 	for f in v1:
 		if f.function.name == "build":
 			t.check(not String(f.function.description).contains("resume"), "v1 build has no resume")
-	t.eq(_props(v2, "train").properties.unit.enum, ["worker", "infantry", "antiarmor", "tank", "siege", "drone"], "v2 train enum")
+	t.eq(_props(v2, "train").properties.unit.enum, ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"], "v2 train enum")
 	t.eq(_props(v2, "research").properties.tech.enum, ["weapons", "armor", "logistics", "mobility", "swarm", "overclock", "fortress", "drone_wing"], "research techs")
 	t.eq(_props(v2, "research").required, ["building", "tech"], "research required args")
 	t.eq(_props(v2, "use_ability").properties.ability.enum, ["hijack", "jam", "sweep"], "v2 ability enum")

@@ -143,7 +143,7 @@
     "type": "function",
     "function": {
       "name": "build",
-      "description": "A worker builds a structure with its top-left corner at tile (x,y). Cost is paid on placement. factory, turret and lab require a finished barracks; a turret must be within 8 tiles of your hq or a depot; sensor is Hackers only. The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site).",
+      "description": "A worker builds a structure with its top-left corner at tile (x,y). Cost is paid on placement. factory, turret and lab require a finished barracks, bastion a finished lab; a turret or bastion must be within 8 tiles of your hq or a depot; sensor is Hackers only. The same type at the x,y of your unfinished building makes the worker resume it, free (one builder per site).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -159,7 +159,8 @@
               "depot",
               "turret",
               "lab",
-              "sensor"
+              "sensor",
+              "bastion"
             ],
             "description": "Structure type."
           },
@@ -185,7 +186,7 @@
     "type": "function",
     "function": {
       "name": "train",
-      "description": "Queue units at a building (hq: worker; barracks: infantry, antiarmor; factory: tank, siege, mech; Suits lab: drone after drone_wing). Queue holds 5. A mech needs loadout: 1 weapon (gatling or lance) and up to 2 systems (plating, servos), repeats allowed.",
+      "description": "Queue units at a building (hq: worker; barracks: infantry, antiarmor, raider; factory: tank, siege, mech; Suits lab: drone after drone_wing). Queue holds 5. A mech needs loadout: 1 weapon (gatling or lance) and up to 2 systems (plating, servos), repeats allowed.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -202,6 +203,7 @@
               "tank",
               "siege",
               "drone",
+              "raider",
               "mech"
             ],
             "description": "Unit type."

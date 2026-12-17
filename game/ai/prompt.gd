@@ -483,7 +483,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 		wl += ", %d waiting at busy nodes%s" % [nwait, (": " + _ids_text(waiting, 12)) if not waiting.is_empty() else ""]
 	L.append(wl + ").")
 	var mech_on := _Rules.mechs_of(obs)
-	for t in (["infantry", "antiarmor", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else [])):
+	for t in (["infantry", "antiarmor", "raider", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else [])):
 		var g: Array = units.filter(func(u): return String(u.get("type", "")) == t)
 		if g.is_empty():
 			continue

@@ -46,15 +46,15 @@ const G_TO_NODE := 0
 const G_MINING := 1
 const G_TO_DROP := 2
 
-const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7,
-	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16,
+const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8,
+	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17,
 	"brass_node": 20, "mast": 21}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
 const BUILD_TYPES := ["barracks", "factory"]
 const TOOLS := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note"]
 # ruleset v2 (docs/spec-v2.md); v1 keeps the lists above
-const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]
-const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor"]
+const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
+const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion"]
 const TOOLS_V2 := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note", "research"]
 const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2}
 const MAST_INTERVAL := 10          # mast capture / victory check cadence (ticks)

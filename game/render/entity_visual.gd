@@ -1014,8 +1014,8 @@ func set_ring_color(c: Color) -> void:
 ## Types only ruleset v2 fields (docs/spec-v2.md §2). v1 entities never reach these builders,
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
-const V2_UNITS := ["antiarmor", "siege", "drone", "mech"]
-const V2_BUILDINGS := ["depot", "turret", "lab", "sensor"]
+const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider"]
+const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
 const FLY_ALT := 1.7
@@ -1089,6 +1089,8 @@ func _build_v2_unit() -> void:
 	match type:
 		"antiarmor":
 			_build_antiarmor()
+		"raider":
+			_build_raider()
 		"siege":
 			_build_siege()
 		"drone":
@@ -1213,6 +1215,49 @@ func _build_antiarmor() -> void:
 	_body.scale *= 1.12
 	height *= 1.12
 
+## Skimmer / Repo Rider (raider): the rifleman on a hover board with a team-lit jet and a swept-back fin, a size
+## down from the rifleman so a raiding party reads as fast and light.
+func _build_raider() -> void:
+	if not _build_unit_model("infantry"):
+		_build_unit("infantry")
+	var hb := height / maxf(_body.scale.y, 0.01)
+	var dark := Mats.metal(Color(0.2, 0.21, 0.25), 0.5, 0.6)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	_box(_body, Vector3(0.78, 0.05, 0.36) * hb, dark, Vector3(0, 0.03 * hb, 0))                    # the board
+	_box(_body, Vector3(0.7, 0.025, 0.3) * hb, Mats.glow(_team, 2.6), Vector3(0, -0.005 * hb, 0), true)   # its glow
+	_box(_body, Vector3(0.08, 0.2, 0.04) * hb, brass, Vector3(-0.38 * hb, 0.12 * hb, 0))           # tail fin
+	_cyl(_body, 0.05 * hb, 0.07 * hb, 0.1 * hb, dark, Vector3(-0.4 * hb, 0.04 * hb, 0), Vector3(0, 0, PI / 2), 8)
+	_body.scale *= 0.92
+	height *= 0.92
+
+## Slag Spitter / Rail Nest (bastion, anti-armour static defence): a squat armoured emplacement behind a splayed
+## shield plate, with a long barrel on a turntable whose muzzle glows the charge orange. It is the turret's heavier
+## cousin: wider base, a plate each side, and the barrel twice the length.
+func _build_bastion(s: float) -> void:
+	var hack := faction == "hackers"
+	var brass := Mats.metal(Art.BRASS, 0.3, 0.9)
+	var iron := Mats.metal(Color(0.22, 0.23, 0.27), 0.5, 0.6)
+	var plate := Mats.metal(Art.BRASS_DARK, 0.4, 0.85) if hack else Mats.metal(Color(0.42, 0.44, 0.5), 0.4, 0.65)
+	var team_glow := Mats.glow(_team, 2.6)
+	var charge := Mats.glow(CHARGE_COL, 2.8)
+	_cyl(_model_root, s * 0.36, s * 0.42, 0.42, plate, Vector3(0, 0.37, 0), Vector3.ZERO, 8)
+	_cyl(_model_root, s * 0.37, s * 0.37, 0.05, team_glow, Vector3(0, 0.6, 0), Vector3.ZERO, 8, true)
+	for side in [-1, 1]:
+		_box(_model_root, Vector3(0.12, 0.7, s * 0.42), plate, Vector3(s * 0.34, 0.55, side * s * 0.3))     # shield plates
+		_box(_model_root, Vector3(0.05, 0.5, 0.05), charge, Vector3(s * 0.4, 0.55, side * s * 0.5), true)
+	_turret = Node3D.new()
+	_turret.position = Vector3(0, 0.78, 0)
+	_model_root.add_child(_turret)
+	_box(_turret, Vector3(0.7, 0.3, 0.5), iron, Vector3(0, 0.1, 0))
+	_cyl(_turret, 0.07, 0.07, 1.1, brass, Vector3(0.8, 0.14, 0), Vector3(0, 0, PI / 2), 10)               # barrel
+	_cyl(_turret, 0.1, 0.09, 0.14, iron, Vector3(1.28, 0.14, 0), Vector3(0, 0, PI / 2), 10)               # muzzle collar
+	_sphere(_turret, 0.08, charge, Vector3(1.32, 0.14, 0), true)
+	_box(_turret, Vector3(0.05, 0.1, 0.38), team_glow, Vector3(-0.36, 0.2, 0), true)
+	_tip = Node3D.new()
+	_tip.position = Vector3(1.38, 0.14, 0)
+	_turret.add_child(_tip)
+	height = 1.5
+
 ## Pipe Mortar / Auditor: a low hover hauler (Kenney craft_cargoB / A in copper / steel, manifest
 ## model.unit.siege.*) carrying a stubby mortar cocked at 50 degrees on a turntable. The
 ## turntable turns to the target, the tube recoils, the shell leaves its mouth (_tip).
@@ -1319,6 +1364,8 @@ func _build_v2_building() -> void:
 			_build_depot(s)
 		"turret":
 			_build_turret(s)
+		"bastion":
+			_build_bastion(s)
 		"lab":
 			_build_lab(s)
 		"sensor":

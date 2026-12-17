@@ -1290,6 +1290,10 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 					else:
 						vfx.bolt(a, b, col, "laser")
 						vfx.muzzle(a, Color(1.0, 0.8, 0.4), 0.4)
+				"bastion":
+					vfx.charge(a, b, col)
+					vfx.muzzle(a, EntityVisual.CHARGE_COL, 0.8)
+					cam.add_shake(0.05)
 				"turret":
 					if fac == "hackers":
 						vfx.arc(a, b, Art.LIME, 0.22)
@@ -1306,7 +1310,7 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"death":
 			var ut := str(ev.get("unit_type", ""))
 			var size := 0.7
-			var heavy := ut == "tank" or ut == "siege" or ut == "turret"
+			var heavy := ut == "tank" or ut == "siege" or ut == "turret" or ut == "bastion"
 			if heavy:
 				size = 1.4
 			elif ut in ["hq", "barracks", "factory", "depot", "lab"]:
