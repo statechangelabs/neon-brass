@@ -1,0 +1,21 @@
+Tracks (all by Ray Deck, shared by him in the team Telegram group on 2026-12-17; made with Suno, prompts not provided):
+  neon_brass_a.ogg   "Neon Brass", instrumental       (neon_brass_ray.m4a,       221.9 s, sha256 ee5846d97930539a3c07c9b8b11ca1721921d1ace9e3673694d45934f2aa7de2)
+  neon_brass_b.ogg   "Neon Brass", version with vocals (neon_brass_vocal_ray.m4a, 211.7 s, sha256 4f0ce538e41746aafc1dbf41c23473231bd4d22043372f26a2821848fb4d4f8a)
+  clockwork_brass.ogg "Clockwork Brass", instrumental  (clockwork_brass_ray.m4a,  219.8 s, sha256 3d0765dce606fa0a926138ff34e6ca2e9dc85a3f1f73c025c22588bf0f2231db)
+Roles (Ray): the two "Neon Brass" versions are the menu music and rotate; "Clockwork Brass" is the in-match music.
+Licence: Ray Deck holds the rights (made on a paid Suno plan) and licenses the tracks to the project. Logged under "AI-generated" in
+ASSETS.md. Credit line in game: "Neon Brass" and "Clockwork Brass" by Ray Deck (the tool is not named in anything a player sees).
+Source files: Opus in an MP4/.m4a container, 48 kHz stereo, with a lyrics tag and a subtitle stream (not committed).
+Conversion (2026-12-17): lyrics tag and subtitle stream dropped, gain added to match the other music, then
+  ffmpeg -i <src>.m4a -map 0:a:0 -map_metadata -1 -vn -sn -ac 2 -ar 48000 -c:a pcm_s16le raw.wav
+  ffmpeg -i raw.wav -af volume=<gain>dB -c:a pcm_s16le nb.wav
+  oggenc -q 5 -o <name>.ogg nb.wav            (Ogg Vorbis, stereo, 48 kHz, ~140-160 kbps)
+Loudness (ffmpeg ebur128, integrated LUFS), target -14.0 (the mean of the existing music is -13.8):
+  neon_brass_a    source -14.9, +0.9 dB -> -14.2 in the .ogg
+  neon_brass_b    source -14.7, +0.7 dB -> -14.1
+  clockwork_brass source -15.2, +1.2 dB -> -14.2
+  Existing music for comparison: menu Cyberpunk Moonlight Sonata -13.0, Clockwork Jester -14.0, battle Act of War -13.4,
+  Airship Battle Theme -14.6, Heart of Machine -14.3, spectate Midnight Drive -13.7.
+  Gain only, no compression or limiting, so the dynamics are unchanged.
+Looping: the .import files set loop=false on purpose. The playlists in art_manifest.json rotate when a track finishes
+(AudioManager._next_track); with loop=true the first track would repeat forever and the second menu version would never play.

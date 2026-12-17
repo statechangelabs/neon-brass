@@ -19,6 +19,7 @@ Fonts
   Kenney Future — Kenney (www.kenney.nl) — CC0 1.0
 
 Music
+  "Neon Brass" and "Clockwork Brass" by Ray Deck
   "Act of War" and "Heart of Machine" by Alexandr Zhelanov
     (soundcloud.com/alexandr-zhelanov) — CC BY 3.0
   "Airship Battle Theme" by Joe Baxter-Webb — CC BY 4.0

@@ -48,6 +48,40 @@ func _initialize() -> void:
 				lens.append(snappedf((s as AudioStream).get_length(), 0.01))
 			row.len_s = lens
 		rows[id] = row
+	# #88: the menu rotates Ray's two "Neon Brass" versions, a match always opens with "Clockwork Brass" (the rest of the
+	# battle playlist shuffles behind it), and the credits name them without naming the tool.
+	var R := "res://assets/audio/music/ray_deck/"
+	AudioManager.install(root)
+	await process_frame
+	await process_frame
+	var inst = AudioManager._inst
+	if inst == null or not AudioManager.is_live():
+		bad.append("AudioManager not live; cannot check the playlists")
+	else:
+		for i in 12:
+			AudioManager.music("battle")
+			var pl: Array = inst._playlist
+			var playing: String = inst._music_a.stream.resource_path if inst._music_a.stream != null else ""
+			if pl.size() != 4 or pl[0] != R + "clockwork_brass.ogg" or playing != pl[0] or not inst._music_a.playing:
+				bad.append("music.battle order: " + str(pl) + " playing " + playing)
+				break
+			AudioManager.music("menu")
+			var ml: Array = inst._playlist.duplicate()
+			ml.sort()
+			if ml != [R + "neon_brass_a.ogg", R + "neon_brass_b.ogg"] or not inst._music_a.playing:
+				bad.append("music.menu playlist: " + str(inst._playlist))
+				break
+			inst._next_track()   # a finished track hands over to the other version
+			if str(inst._music_a.stream.resource_path) == str(inst._playlist[0]) or not inst._music_a.playing:
+				bad.append("music.menu does not rotate to the second version")
+				break
+			AudioManager.music("battle")
+		AudioManager.stop_music()
+		inst.queue_free()
+		await process_frame
+	var credits := Credits.text()
+	if not credits.contains("\"Neon Brass\" and \"Clockwork Brass\" by Ray Deck") or credits.to_lower().contains("suno"):
+		bad.append("credits text: needs the Neon Brass / Clockwork Brass by Ray Deck line and must not name the tool")
 	var ok := bad.is_empty()
 	print(JSON.stringify({"audio_audit": "pass" if ok else "fail", "ids": rows.size(), "bad": bad, "rows": rows}))
 	quit(0 if ok else 1)
