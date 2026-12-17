@@ -32,7 +32,11 @@ const CONTROLLERS := [
 	["Local LLM", {"type": "llm"}],
 	["Remote API model", {"type": "remote_api"}],
 	["Bot profile", {"type": "profile"}],
+	["Your agent (WebMCP)", {"type": "webmcp"}],   # browser build only (#86, docs/webmcp.md)
 ]
+const _WebMcp = preload("res://ui/webmcp/webmcp_bridge.gd")
+## How long a browser agent has for one turn (the Remote API seats' limit).
+const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
@@ -306,11 +310,11 @@ func _slot_card(i: int) -> Control:
 	ch.add_child(_lbl("Controller"))
 	var ctrl := OptionButton.new()
 	for c in CONTROLLERS:
-		# The model seats (LLM, remote API, bot profile) are the last entries, so leaving them
-		# out keeps the indices aligned. A profile names a model too, so it needs a server or a key.
-		if web_build() and c[1].type in ["llm", "remote_api", "profile"]:
+		# Item ids are CONTROLLERS indices: the browser build leaves out the model seats (a profile names a model
+		# too, so it needs a server or a key) and the desktop build the agent seat.
+		if (web_build() and c[1].type in ["llm", "remote_api", "profile"]) or (not web_build() and c[1].type == "webmcp"):
 			continue
-		ctrl.add_item(c[0])
+		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
 		ctrl.select(2 if i == 0 else 4 if not _catalog.is_empty() and not web_build() else 3)
@@ -318,6 +322,9 @@ func _slot_card(i: int) -> Control:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)
 	v.add_child(ch)
+	var ab := _agent_box() if web_build() else {}
+	if not ab.is_empty():
+		v.add_child(ab.box)
 	var pb := VBoxContainer.new()
 	pb.add_theme_constant_override("separation", 6)
 	var ph := HBoxContainer.new()
@@ -441,7 +448,7 @@ func _slot_card(i: int) -> Control:
 		# list_models: what the picker lists (built-in or fetched); list_shown / list_wait: which list it shows / awaits.
 		"model_typed": false, "custom_open": false, "list_models": _Providers.models(_Providers.ORDER[0]),
 		"list_shown": "", "list_wait": "",
-		"profile_box": pb, "profile": prof, "profile_note": pn}
+		"profile_box": pb, "profile": prof, "profile_note": pn, "agent": ab}
 	_fill_remote_models(slot)
 	v.add_child(_orders_section(slot))
 	fac.item_selected.connect(func(_i): _fill_orders(slot); _refresh())
@@ -607,6 +614,55 @@ func _refresh_orders(slot: Dictionary, is_llm: bool) -> void:
 	else:
 		prev.text = "Sent at the top of every turn (~%d tokens): %s" % [AiOrders.approx_tokens(txt), txt]
 
+# ------------------------------------------------------------------ your agent (docs/webmcp.md, browser build)
+func _seat_kind(s: Dictionary) -> Dictionary:
+	return CONTROLLERS[s.ctrl.get_selected_id()][1]
+
+## Under the controller row: why the agent seat is off, the button for agents outside the browser, and what to do
+## once it is picked.
+func _agent_box() -> Dictionary:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var note := UiTheme.label("", 12, Art.TEXT_DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	var btn := UiTheme.button("Connect a local agent", func(): _connect_agent())
+	btn.tooltip_text = "For Claude Code or Claude Desktop: the page looks for a WebMCP relay on this computer (docs: playing with your own agent)"
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	btn.custom_minimum_size = Vector2(220, 30)
+	box.add_child(btn)
+	return {"box": box, "note": note, "btn": btn}
+
+func _connect_agent() -> void:
+	_WebMcp.connect_local_agent()
+	_refresh()
+
+func _refresh_agent(s: Dictionary) -> void:
+	var st := _WebMcp.status()
+	var ok := str(st.get("api", "")) != ""
+	var bridge := str(st.get("bridge", "off"))
+	var ctrl: OptionButton = s.ctrl
+	var picked: bool = str(_seat_kind(s).type) == "webmcp"
+	for i in ctrl.item_count:
+		if str(CONTROLLERS[ctrl.get_item_id(i)][1].type) == "webmcp":
+			ctrl.set_item_disabled(i, not ok)
+			ctrl.set_item_text(i, "Your agent (WebMCP)" + ("" if ok else ": not available"))
+	var note: Label = s.agent.note
+	if not ok:
+		note.text = "Your agent (WebMCP) is off: turn on chrome://flags/#enable-webmcp-testing (Chrome 149+), or connect a local agent."
+		if bridge == "failed":
+			note.text = "Could not load the local relay script. Reload the page and try again."
+	elif picked:
+		note.text = "Start the match, then tell your agent: \"Play Neon Brass with the neonbrass tools.\" The clock starts when it first looks."
+	elif bridge == "on":
+		note.text = "Local relay loaded: Your agent (WebMCP) can be picked."
+	else:
+		note.text = ""
+	note.visible = note.text != ""
+	s.agent.btn.visible = bridge in ["off", "failed"] and (not ok or picked)
+	if bridge == "loading" and is_inside_tree():
+		get_tree().create_timer(0.4).timeout.connect(func(): if is_inside_tree(): _refresh(), CONNECT_ONE_SHOT)
+
 # ------------------------------------------------------------------ bot profiles (docs/profiles.md)
 ## Read every profile file (res://ai/profiles, user://profiles); a bad file is skipped and named in the warning line.
 func _load_profiles() -> void:
@@ -617,7 +673,7 @@ func _load_profiles() -> void:
 		push_warning("bot profile skipped: %s: %s" % [e.file, e.error])
 
 func is_profile_slot(s: Dictionary) -> bool:
-	return str(CONTROLLERS[s.ctrl.selected][1].type) == "profile"
+	return str(_seat_kind(s).type) == "profile"
 
 ## The profile a slot plays ({} when it is not a profile slot or there are no profiles).
 func slot_profile(s: Dictionary) -> Dictionary:
@@ -631,7 +687,7 @@ func slot_type(s: Dictionary) -> String:
 	if is_profile_slot(s):
 		var p := slot_profile(s)
 		return str(p.controller.type) if not p.is_empty() else "profile"
-	return str(CONTROLLERS[s.ctrl.selected][1].type)
+	return str(_seat_kind(s).type)
 
 ## A slot's orders mode: the profile's for a profile slot, else the orders form's.
 func slot_mode(s: Dictionary) -> String:
@@ -642,7 +698,7 @@ func slot_mode(s: Dictionary) -> String:
 func slot_model_idx(s: Dictionary) -> int:
 	if is_profile_slot(s):
 		return profile_choice(slot_profile(s))
-	if str(CONTROLLERS[s.ctrl.selected][1].type) != "llm" or s.model.selected >= _catalog.size():
+	if str(_seat_kind(s).type) != "llm" or s.model.selected >= _catalog.size():
 		return -1
 	return s.model.selected
 
@@ -732,6 +788,8 @@ func _refresh() -> void:
 			if not prof:
 				s.note.text = str(_catalog[idx].note)
 			_show_model_state(s, idx)
+		if not (s.agent as Dictionary).is_empty():
+			_refresh_agent(s)
 		if t == "human":
 			humans += 1
 		if t == "remote_api":
@@ -1042,7 +1100,7 @@ func build_config() -> Dictionary:
 	for si in _slots.size():
 		var s: Dictionary = _slots[si]
 		f.append("hackers" if s.faction.selected == 0 else "suits")
-		var base: Dictionary = (CONTROLLERS[s.ctrl.selected][1] as Dictionary).duplicate()
+		var base: Dictionary = (_seat_kind(s) as Dictionary).duplicate()
 		match str(base.type):
 			"llm":
 				if s.model.selected >= 0 and s.model.selected < _catalog.size():
@@ -1055,6 +1113,8 @@ func build_config() -> Dictionary:
 				base["model"] = s.remote_model.text.strip_edges()
 				base["api_key_env"] = _api_key_env(s, si)
 				base["max_think_ms"] = 30000
+			"webmcp":
+				base["max_think_ms"] = AGENT_THINK_MS
 			"profile":
 				# The profile's own config: model, rules-only seat, mode and strategy (docs/profiles.md).
 				base = _profile_config(s, si)

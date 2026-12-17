@@ -175,8 +175,9 @@ WOFF2. Their licences sit next to them. [ASSETS.md](../ASSETS.md) lists the file
 The Godot web export still works (`game/export_presets.cfg`, preset "Web", single-threaded and
 without GDExtension), and in-game code still checks `OS.has_feature("web")`
 (`MatchSetup.web_build()`): the window is not resized, the Quit button is hidden, "exit"
-returns to the menu, and match setup offers Human and Scripted seats only. To put it back on a
-Pages deployment:
+returns to the menu, and match setup offers Human, Scripted and **Your agent (WebMCP)** seats
+([webmcp.md](webmcp.md), #86). To put it back on a Pages deployment (a preview; give it its own
+`--branch=` name, or the landing page's preview of a pull request takes the same address):
 
 ```sh
 scripts/web_bundle.sh --export                    # Godot web export, split for Pages and R2
@@ -186,6 +187,7 @@ scripts/web_deploy.sh --game                      # a preview of the game instea
 
 | Piece | What |
 |---|---|
+| `web/game/static/webmcp/` | the WebMCP polyfill and local relay scripts, served next to the game ([webmcp.md](webmcp.md)) |
 | `scripts/web_bundle.sh` | copies the export into `web/dist/` minus `index.wasm` and `index.pck`, writes those two to `web/r2/` under content-hash keys (the engine gzipped), and writes `web/generated/build.js` with the keys |
 | `web/game/functions/[[path]].js` | streams `/index.wasm` and `/index.pck` from the R2 bucket, with the content hash as ETag so a repeat visit costs a 304 |
 | `web/game/_routes.json` | sends those two paths and `/download/*` to functions |

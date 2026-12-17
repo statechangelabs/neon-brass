@@ -64,6 +64,7 @@ game/            Godot project
   assets/        third-party art and audio, each logged in ASSETS.md
 harness/         Python: batches, trace validation, Halo export, evals, cloud runs
 web/             the website (site/, functions/) and the online match server (online/)
+                 (the browser build also lets your own agent play, docs/webmcp.md)
 scripts/         play.sh, make_video.sh, export_mac.sh
 docs/            specs and one doc per area
 ```

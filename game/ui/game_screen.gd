@@ -28,6 +28,15 @@ var vision := -1               # spectate: -1 all, 0, 1
 var coached: Array = []
 ## Voice orders for the coached seats (docs/voice.md): null unless the match has one.
 var voice: VoiceCoach
+## WebMCP agent seats (docs/webmcp.md): the tools' session and the browser's link to them (null without such a seat).
+var agent: RefCounted
+var agent_link: RefCounted
+## Spectating one agent's seat: view, economy and thinking card stay on it, as the agent could screenshot the page.
+var agent_lock := -1
+var _agent_wait_t := -1.0       # >= 0: the clock is held until the agent looks (seconds waited so far)
+const AGENT_WAIT_S := 120.0
+const _AgentSession := preload("res://ui/webmcp/webmcp_session.gd")
+const _AgentBridge := preload("res://ui/webmcp/webmcp_bridge.gd")
 var factions: Array = ["hackers", "suits"]
 var selection: Array = []
 var groups: Dictionary = {}
@@ -101,6 +110,8 @@ func start_online(client: OnlineClient, me: Dictionary) -> void:
 func seats_shown() -> Array:
 	if driver != null and driver.online:
 		return [int(driver.online.seat)]
+	if agent_lock >= 0:
+		return [agent_lock]
 	return [0, 1] if spectate else [local_player]
 
 ## Rendered replay playback (spec §13): spectate UI, thinking from the sidecar.
@@ -177,9 +188,14 @@ func _begin() -> void:
 	driver.human_result.connect(_on_human_result)
 	driver.game_over.connect(_on_game_over)
 	coached = []
+	var agent_seats: Array = []
+	for p in 2:
+		if not driver.replay_mode and str((players[p] if p < players.size() else {}).get("controller", {}).get("type", "")) == "webmcp":
+			agent_seats.append(p)
+	agent_lock = agent_seats[0] if spectate and agent_seats.size() == 1 else -1
 	for p in 2:
 		if driver.replay_mode or not driver.is_human(p):
-			if driver.is_online_seat(p):
+			if driver.is_online_seat(p) or (agent_lock >= 0 and p != agent_lock):
 				continue   # the other player's seat: what it thinks stays on their machine
 			var cc: Dictionary = players[p].get("controller", {}) if p < players.size() else {}
 			var sub := str(cc.get("type", "scripted"))
@@ -189,6 +205,8 @@ func _begin() -> void:
 				sub += " · " + str(cc.model)
 			elif cc.has("level"):
 				sub += " · " + str(cc.level)
+			if sub == "webmcp":
+				sub = "your agent (WebMCP)"
 			if cc.has("profile"):   # a bot profile (docs/profiles.md) names itself first
 				sub = str(cc.profile) + " · " + sub
 			var om := driver.orders_mode(p)
@@ -208,6 +226,8 @@ func _begin() -> void:
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
 		_set_vision(coached[0])
+	if agent_lock >= 0:
+		_set_vision(agent_lock)
 	var starts: Array = map.get("starts", [])
 	var focus_p := local_player if local_player >= 0 else 0
 	if is_scenario():
@@ -230,7 +250,7 @@ func _begin() -> void:
 		director.free_center = Vector2(590, 350)
 		director.free_rect = Rect2(20, 50, 1150, 600)
 		driver.events.connect(func(evs): director.on_events(evs, int(sim.tick)))
-		set_auto_cam(not is_scenario(), false)   # a drill's whole map is in frame already; C still toggles follow
+		set_auto_cam(not is_scenario() and agent_lock < 0, false)   # a drill's whole map is in frame already; C still toggles follow
 	hud.set_engine_note("")
 	if local_player >= 0:
 		AudioManager.faction = factions[local_player]
@@ -247,6 +267,37 @@ func _begin() -> void:
 			_start_economy(p)
 	if hotseat:
 		hud.alert("Hotseat: P1 starts. F4 passes the seat to the other player.", Art.CYAN, 5.0)
+	if not agent_seats.is_empty():
+		_setup_agent()
+
+## WebMCP agent seats (docs/webmcp.md): register the page's tools; a local match waits for the agent to look first.
+func _setup_agent() -> void:
+	agent = _AgentSession.new()
+	agent.setup(driver.runner)
+	agent.paused = func() -> bool: return driver.paused
+	agent_link = _AgentBridge.new()
+	if not agent_link.attach(agent) and OS.has_feature("web"):
+		hud.alert("This browser has no WebMCP: your agent cannot connect (see the match setup screen)", Color(1, 0.45, 0.45), 8.0)
+	if driver.online:
+		return   # both machines run one clock: nothing to hold
+	driver.paused = true
+	_agent_wait_t = 0.0
+	agent.joined.connect(func() -> void:
+		if _agent_wait_t >= 0.0:
+			driver.paused = false)
+
+## The banner while the clock is held; it starts on the agent's first look, on P, or after two minutes.
+func _agent_frame(delta: float) -> void:
+	agent.poll()
+	if _agent_wait_t < 0.0:
+		return
+	_agent_wait_t += delta
+	if driver.paused and _agent_wait_t < AGENT_WAIT_S:
+		hud.set_net_status("Waiting for your agent: tell it to play Neon Brass with the neonbrass tools (P or %d s starts anyway)" % int(ceilf(AGENT_WAIT_S - _agent_wait_t)), Art.CYAN)
+		return
+	driver.paused = false
+	_agent_wait_t = -1.0
+	hud.set_net_status("")
 
 ## A live order for a coached seat, typed, clicked or spoken: the runner takes it (docs/orders.md) and the card shows it.
 func _send_order(p: int, text: String) -> Dictionary:
@@ -301,6 +352,8 @@ func _start_economy(p: int) -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	if agent != null:
+		_agent_frame(delta)
 	if int(sim.tick) != _view_tick:
 		var pt := Perf.t0()
 		_refresh_view()
@@ -328,6 +381,9 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	UiTheme.set_cursor("ui.cursor.default")
+	if agent != null:
+		agent.close()
+		agent_link.detach()
 
 ## Online: say when the match is waiting on the network, and for how long the other player can still come back.
 func _net_status() -> void:
@@ -367,9 +423,11 @@ func _on_events(evs: Array) -> void:
 	pt = Perf.t0()
 	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions)
 	Perf.add("events_audio", pt)
+	# Spectating one agent's seat: announce only that side's events (the others would tell it what its fog hides).
+	var told := evs if agent_lock < 0 else evs.filter(func(e): return int(e.get("owner", -1)) == agent_lock)
 	if GameData.is_v2():
-		_on_events_v2(evs)
-	for ev in evs:
+		_on_events_v2(told)
+	for ev in told:
 		var owner := int(ev.get("owner", -1))
 		var pos := Vector2(float(ev.get("x", 0)), float(ev.get("y", 0)))
 		match str(ev.type):
@@ -507,6 +565,8 @@ func _update_resources() -> void:
 	goal_strip.refresh(self)
 	if spectate and driver.online:
 		hud.set_vision_text("vision: your side (P%d)" % (vision + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
+	elif agent_lock >= 0:
+		hud.set_vision_text("vision: your agent's side (P%d)" % (agent_lock + 1))
 	elif spectate:
 		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() == 2 else " [F2]"))
 
@@ -792,6 +852,8 @@ func _key(k: InputEventKey) -> void:
 		KEY_F2:
 			if driver.online:
 				hud.alert("Online: you see what your side sees", Art.AMBER, 1.6)
+			elif agent_lock >= 0:
+				hud.alert("Vision is locked to your agent's side (P%d)" % (agent_lock + 1), Art.AMBER, 1.6)
 			elif spectate and coached.size() == 1:
 				hud.alert("Vision is locked to the coached side (P%d)" % (coached[0] + 1), Art.AMBER, 1.6)
 			elif spectate and coached.size() == 2:
@@ -803,7 +865,7 @@ func _key(k: InputEventKey) -> void:
 				hud.thinking.focus_order()
 		KEY_TAB: hud.toggle_thinking()
 		KEY_C:
-			if director and not driver.online:   # online: no follow camera (it would show fogged fights)
+			if director and not driver.online and agent_lock < 0:   # online: no follow camera (it would show fogged fights)
 				set_auto_cam(not auto_cam)
 		KEY_P, KEY_PAUSE: _toggle_pause()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _speed_step(1)

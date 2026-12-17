@@ -6,7 +6,7 @@ extends RefCounted
 ##   AiFactory.create({"type":"scripted","level":"hard"}, 1)
 ##   AiFactory.create({"type":"llm","backend":"ollama","model":"qwen2.5:7b-instruct"}, 0, "hackers")
 ## Also parses CLI shorthands for --p0= / --p1= (spec §7):
-##   "human", "scripted", "scripted:hard", "ollama:gemma3:4b", "llama_server", "mlx:<model>",
+##   "human", "webmcp" (a browser agent, docs/webmcp.md), "scripted", "scripted:hard", "ollama:gemma3:4b", "llama_server", "mlx:<model>",
 ##   "openai_compat:<model>@http://host:port", "remote:<provider>:<model>" (anthropic, openai, gemini, openrouter:
 ##   ai/llm/providers.gd), e.g. "remote:anthropic:claude-sonnet-5-5", or a JSON object.
 
@@ -19,6 +19,7 @@ const _Anthropic = preload("res://ai/llm/anthropic_client.gd")
 const _Responses = preload("res://ai/llm/openai_responses_client.gd")
 const _Providers = preload("res://ai/llm/providers.gd")
 const _ScenarioBot = preload("res://ai/scenario_bot.gd")
+const _WebMcp = preload("res://ai/llm/webmcp_client.gd")
 
 const LLM_BACKENDS := ["ollama", "llama_server", "mlx", "openai_compat"]
 
@@ -55,6 +56,9 @@ static func create(cfg: Dictionary, player: int, faction: String = "") -> RefCou
 			return _Scripted.new(player, cfg, faction)
 		"llm", "remote_api":
 			return _Llm.new(player, cfg, faction, make_client(cfg))
+		"webmcp":
+			# the player's own browser agent (#86, docs/webmcp.md): a model seat whose replies come from the page's tools
+			return _Llm.new(player, cfg, faction, _WebMcp.new(cfg))
 		"scenario":
 			# microscenarios (docs/scenarios.md): the opponent's script, or the naive / idle baselines
 			return _ScenarioBot.new(player, cfg, faction)
@@ -80,6 +84,8 @@ static func parse_shorthand(s: String) -> Dictionary:
 	match head:
 		"human":
 			out = {"type": "human"}
+		"webmcp":
+			out = {"type": "webmcp", "max_think_ms": 30000}
 		"scripted", "bot":
 			out = {"type": "scripted", "level": rest if rest in ["easy", "normal", "hard"] else "normal"}
 		"scenario":

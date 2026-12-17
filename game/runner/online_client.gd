@@ -84,6 +84,9 @@ static func seat_summary(faction: String, ccfg: Dictionary, label: String = "") 
 		model = str(ccfg.get("level", "normal"))
 	if ccfg.has("profile"):
 		model = str(ccfg.profile)
+	if t == "webmcp":   # a model seat to the other player (and to the server's list of seat types)
+		t = "llm"
+		model = "agent (WebMCP)"
 	var ver := "v0.1"
 	var sha := preload("res://runner/rutil.gd").git_sha()
 	if sha != "" and sha != "unknown":

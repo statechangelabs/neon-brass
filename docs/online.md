@@ -240,7 +240,9 @@ JSON lines. Its options are listed at the top of the file.
 - No accounts, ratings, chat or spectators. There are two ways to meet: a code or the queue.
 - The fog caveat above.
 - Reconnecting works within one run of the game. Quitting the game forfeits the match.
-- The online menus have not been tried in the browser build. The browser build has no model
-  seats, so only human and scripted seats would be available there.
+- The browser build offers human, scripted and agent seats ([webmcp.md](webmcp.md)). An agent
+  seat has played a desktop game online in headless Chrome (`scripts/webmcp_check.mjs
+  --online`), with matching state hashes; the other player sees it as a model seat. The online
+  menus themselves have not been clicked through in the browser.
 - The input delay is fixed at 5 ticks in the menu. `online_cli.gd --input-delay` can change it
   for tests, and players far apart may want a longer one.

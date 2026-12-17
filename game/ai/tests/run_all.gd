@@ -23,6 +23,7 @@ const SUITES := [
 	"res://ai/tests/test_profiles.gd",
 	"res://ai/tests/test_mechs.gd",
 	"res://ai/tests/test_scenario.gd",
+	"res://ai/tests/test_webmcp.gd",
 ]
 
 

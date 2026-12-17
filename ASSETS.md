@@ -240,3 +240,12 @@ The landing page at neonbrass.rakheja.xyz (#66, #82, #84) uses only the game's o
 | `web/site/fonts/Audiowide-Regular.ttf` | Copy of `game/assets/fonts/audiowide/Audiowide-Regular.ttf` | 2026-12-13 | SIL OFL 1.1 (see the Audiowide row in the asset log). Byte-for-byte the original, not converted or subset, because "Audiowide" is a Reserved Font Name and a modified version may not carry it. Licence: `web/site/fonts/OFL-audiowide.txt` | Claude (Opus 5.5) for Akshay Rakheja |
 | `web/site/fonts/chakrapetch-{medium,semibold}.woff2`, `web/site/fonts/jetbrainsmono.woff2` | fontTools (pyftsubset, WOFF2), from `game/assets/fonts/chakrapetch/` and `jetbrainsmono/` | 2026-12-13 | SIL OFL 1.1, no Reserved Font Names; subset to Basic Latin, Latin-1, punctuation and a few arrows and symbols, for size. Licences: `web/site/fonts/OFL-chakrapetch.txt`, `OFL-jetbrainsmono.txt` | Claude (Opus 5.5) for Akshay Rakheja |
 | `web/site/favicon.svg` | Hand-written SVG | 2026-12-13 | A brass diamond in the game's palette | Claude (Opus 5.5) for Akshay Rakheja |
+
+## WebMCP in the browser build (`web/game/static/webmcp/`)
+
+Third-party scripts the browser build serves next to the game, loaded only when the player presses "Connect a local agent" or opens the page with `?webmcp=bridge` ([docs/webmcp.md](docs/webmcp.md)). Unchanged copies of the npm packages' `dist` files.
+
+| Path | Source | Author | Licence | Date added |
+|---|---|---|---|---|
+| `web/game/static/webmcp/polyfill.js` | npm `@w3c/webmcp-polyfill` 0.2.2, `dist/polyfill.js` | World Wide Web Consortium | Apache-2.0 (`LICENSE.webmcp-polyfill.txt`) | 2026-12-16 |
+| `web/game/static/webmcp/embed.js`, `widget.html` | npm `@mcp-b/webmcp-local-relay` 7.1.2, `dist/browser/` | mcp-b contributors | MIT (`LICENSE.webmcp-local-relay.txt`) | 2026-12-16 |

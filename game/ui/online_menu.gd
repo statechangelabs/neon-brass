@@ -194,6 +194,7 @@ static func _seat_label(c: Dictionary) -> String:
 		"scripted": return "Scripted bot"
 		"llm": return "Local model"
 		"remote_api": return "Remote API · %s" % str(c.get("provider", "")).capitalize()
+		"webmcp": return "AI agent (WebMCP)"
 	return str(c.get("type", ""))
 
 

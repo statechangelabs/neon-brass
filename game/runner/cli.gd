@@ -72,6 +72,9 @@ static func controller_from_shorthand(s: String) -> Dictionary:
 	match type:
 		"scripted":
 			return {"type": "scripted", "level": parts[1] if parts.size() > 1 else "normal"}
+		"webmcp":
+			# a browser agent (#86, docs/webmcp.md): a model seat answered through the page's tools
+			return {"type": "webmcp", "max_think_ms": 30000}
 		"dev_llm":
 			return {"type": "dev_llm", "latency_ms": int(parts[1]) if parts.size() > 1 else 300}
 		"llm":

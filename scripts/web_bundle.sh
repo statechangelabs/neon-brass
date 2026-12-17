@@ -21,7 +21,13 @@ done
 
 rm -rf web/dist web/r2 web/generated
 mkdir -p web/dist web/r2/wasm web/r2/pck web/generated
+# The WebMCP polyfill and local relay the game loads on request (#86, docs/webmcp.md): next to index.html, also in
+# export/web/ so a plain local server has them.
+rm -rf "$src/webmcp"
+cp -R web/game/static/webmcp "$src/webmcp"
+cp -R "$src/webmcp" web/dist/webmcp
 for f in "$src"/*; do
+	[[ -f "$f" ]] || continue
 	case "$(basename "$f")" in
 		index.wasm|index.pck) ;;
 		*) cp "$f" web/dist/ ;;
