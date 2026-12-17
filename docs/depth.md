@@ -427,7 +427,7 @@ preset has a counter at 60% or more among the top ten, so nothing became the sin
 reply. Per opponent (frontier and old maps pooled): both lose to fortress (0 of 12 games
 for each) and to outpost (turtle 6 of 24, bulwark 0 of 24); turtle also loses to overclock and
 swarm on the old maps (0 of 6 each) but beats swarm on Frontier (4 of 4), and beats raiders
-(16 of 24) and bulwark; bulwark beats rush and timing (14 of 20 and 14 of 20) and is level
+(20 of 24) and bulwark; bulwark beats rush and timing (18 of 24 each) and is level
 with turtle. On the old maps turtle is at 37%, a little under the 40% goal: those maps have
 no remote sites, so the extra bases are the natural and the third only.
 
