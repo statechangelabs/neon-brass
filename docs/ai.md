@@ -348,6 +348,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `comp` | army value weights `{infantry, antiarmor, tank, siege, drone, raider}` | 3, 1, 2, 0.5, 0, 0 |
 | `counter` | 0..1 blend of `comp` toward counters of the enemy seen (true = 0.5) | 0.3 |
 | `turrets`, `turret_at` | turrets per base, from tick | 1, 4800 |
+| `def_spread`, `def_core` | (issue #93) `def_spread`: the next turret or bastion goes to the base with the fewest, ties to the one nearest the enemy, rather than filling the main first; `def_core`: how many per base are bought ahead of the army (the rest come from what it leaves) | false, 99 |
 | `bastions`, `bastion_at`, `bastion_counter` | bastions per base (needs the lab), from tick; `bastion_counter` adds one (two against a tank army) per base once the enemy has shown tanks worth 3+ tanks and 30%+ of what it showed | 0, 4800, false |
 | `refineries`, `refinery_at` | refineries per depot that has brass nodes (needs a barracks; at most 3 in all), from tick; built before army and turrets unless the base is under attack | 0, 2400 |
 | `defend_radius` | tiles around hq/depots (×0.75 around other buildings) | 14 |
@@ -388,7 +389,7 @@ Presets (overlays on any level):
 | `rush` | 3 barracks on one base, infantry, first wave 6 at 1800 at their economy; no factory, lab or expansion |
 | `timing` | early factories and lab, weapons + armor, one strong tank/siege wave of 16 at 6000, expands after |
 | `boom` | expand at 1500 to 4 bases, 44 workers, logistics first, a turret and a home guard of 2 from 2400, factory at 3600, big army from 9000 |
-| `turtle` | 3 turrets per base from 2000, Fortress at 3000 (Overclock for Hackers), barracks at 5 workers, second base at 3600, siege-heavy, attacks from 9000 with a 1.3× advantage; meets attacks in the field (no `hold_home`) |
+| `turtle` | (issue #93) expands from 2000 to 3 bases and the remote outposts from 3000 with 30 workers, 3 barracks and 2 factories, 2 turrets per base from 2800 spread over the bases (the first per base is bought ahead of the army, the rest from what it leaves), Fortress at 3000 (Overclock for Hackers), siege-heavy, attacks from 9000 with a 1.3× advantage; meets attacks in the field (no `hold_home`) |
 | `swarm` | Swarm doctrine at 2400, 4 barracks, infantry and antiarmor, hijack |
 | `overclock` | Overclock at 3000, 3 factories, tanks, jam |
 | `fortress` | Fortress at 3000, 2 turrets per base, infantry and siege; meets attacks in the field (no `hold_home`) |
@@ -399,7 +400,7 @@ Presets (overlays on any level):
 | `outpost` | (issue #89) expands from 1500 to 4 bases and takes the remote outposts from 2400, a turret and a bastion per base, home guard of 2, lab at 3000, raiders and antiarmor in the mix; attacks from 9000 |
 | `tycoon` | (issue #92) the economy preset: 4 bases and the remote outposts from 3000, a refinery at every depot with nodes from 1800, logistics, 48 workers, a turret per base, a late tank and siege army (first wave 24, attacks from 10800) |
 | `raiders` | (issue #89) a raid squad of 6 from 2400 made of raiders, going for their economy; no turrets, rifle infantry and a few tanks |
-| `bulwark` | (issue #89) lab at 2000, 2 bastions per base from 2400 (more against tanks), a turret, antiarmor and siege; second base at 3600; attacks from 9000 |
+| `bulwark` | (issues #89, #93) expands from 1800 to 3 bases and the remote outposts from 3000 with 30 workers, 3 barracks and 2 factories; lab at 3600, 2 bastions per base from 4800 (more against tanks, 4 in all) and a turret from 3000, spread over the bases; antiarmor and siege; attacks from 9000 |
 
 `boom` also takes the remote outposts from 4200 (only maps that have them). `boom` and `outpost` build refineries (issue #92).
 
@@ -454,7 +455,7 @@ Known weaknesses:
 - Hackers beat Suits in most games at equal level (above), a balance question for the lead. Hard as Suits against normal Hackers wins only about 42% on district_two, and a cell of 8 games there can show 1/8.
 - A few supply blocks remain in late fights (6 of 600 league seats, all of them won): a turtle with no spot for another turret, or depots lost or rebuilt during a defence.
 - A lone builder is still hijacked fairly often: the escort does not always reach the builder before the enemy scout does. The site is resumed once the enemy has gone (at most 3 times).
-- The turtle and fortress presets rarely attack and lose to plain normal, by masts or by a maxed army. They suit league variety, not strength.
+- The turtle and fortress presets rarely attack and lose to plain normal, by masts or by a maxed army. They suit league variety, not strength. (Since #93 `turtle` and `bulwark` run a three-base economy and spread their guns; on Frontier they win 57% and 37% against the other presets, docs/depth.md §13.)
 - Adaptive's plan can flip between responses within a game.
 - `focus_fire` did not pay off in measurement and is off at every level.
 

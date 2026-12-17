@@ -383,3 +383,63 @@ brass per minute and a raid has something to kill) without making economy preset
 default; the counter is the same one as before, an early tank push. Rules prompt 2,676
 tokens (was 2,572; soft budget 2,500, hard 3,000). Not done: a refinery-aware raiders
 preset (target refineries first), and a second effect (supply) for the same building.
+
+## 13. Turtling and static defence (#93, 2026-12-17)
+
+Ray's ask (#93): after #89 the defensive presets were the weakest strategies (bulwark 17%, turtle
+25-31% vs the field on Frontier). v2 only, v1 untouched (`v1_lock.py check` 36/36); no rules,
+data or prompt change, so the rules prompt stays 2,676 tokens (soft budget 2,500, hard 3,000).
+
+**Why they lost** (88 games each, `b93_base_f`). Not weak guns: in one lost game turtle killed 160
+units. The bots were starved. They gathered 8.3-8.7k brass a game against 13-14k for the
+opponent, built 80 units against 110-170, and lost the economy to raids. Causes in the bot:
+(1) two bases, no remote sites, 22 workers while every hard opponent takes three bases or
+more; (2) bulwark bought its lab and all four bastions in the main by tick 3400, with 13
+workers, and then expanded; (3) every gun was "essential", so brass was saved for turrets
+(and for rebuilding them) ahead of the army (turtle built 56 units in a game, swarm 197);
+(4) the main base filled up first, so the bastions stood where the fight was not; (5) the
+transition to a win condition already existed (a wave once the army is strong, a counter-attack
+when an assault breaks) but the army was too small to use it.
+
+**Fix, in the bots first.** Presets `turtle` and `bulwark` expand from 1800/2000 to three
+bases, take the remote sites from 3000, keep 30 workers and run 3 barracks and 2 factories;
+bulwark starts its lab at 3600 and its bastions at 4800 (2 per base, 4 in all). New knobs
+`def_spread` (the next turret or bastion goes to the base with the fewest, ties to the one
+nearest the enemy, instead of filling the main first) and `def_core` (how many per base are
+bought ahead of the army; the rest come out of what it leaves over). Both default to the old
+behaviour, so no other preset moves.
+
+**Measured** (hard presets, win rate vs the 14 other presets, each preset's games with the
+other included; cells are small, about +-7 points). Before = main at 61b7639 (`b93_base_f`,
+`b93_base_old`), after = this branch merged with the refinery (#96), 15 presets
+(`b93_m_f`, `b93_m_old`, `b93_m_full`).
+
+| | frontier before -> after | old maps before -> after |
+|---|---|---|
+| turtle | 31% (n=88) -> 57% (n=96) | 23% (n=132) -> 37% (n=144) |
+| bulwark | 17% (n=88) -> 37% (n=96) | 21% (n=132) -> 40% (n=144) |
+
+The full 15-preset round robin on Frontier (`b93_m_full`, 320 games, one game per seat order,
+faction pairing and pair): tycoon 75%, overclock 71%, swarm 68%, outpost 67%, boom 62%,
+harass 60%, fortress 57%, turtle 56%, adaptive 54%, drone_wing 50%, bulwark 42%, raiders 42%,
+mast 31%, timing 31%, rush 2%. All 15 strategies are in the equilibrium support and no
+preset has a counter at 60% or more among the top ten, so nothing became the single best
+reply. Per opponent (frontier and old maps pooled): both lose to fortress (0 of 12 games
+for each) and to outpost (turtle 6 of 24, bulwark 0 of 24); turtle also loses to overclock and
+swarm on the old maps (0 of 6 each) but beats swarm on Frontier (4 of 4), and beats raiders
+(20 of 24) and bulwark; bulwark beats rush and timing (18 of 24 each) and is level
+with turtle. On the old maps turtle is at 37%, a little under the 40% goal: those maps have
+no remote sites, so the extra bases are the natural and the third only.
+
+**Tried.** Economy knobs alone (3 bases, remotes, 30 workers): turtle 19% -> 44%, bulwark
+23% -> 16% (its bastions were still all in the main). Plus spreading the guns and a later
+lab: bulwark 42-47%. A "float" rule that buys up to two extra guns per base when brass
+idles (with 2 turrets per base all essential): bulwark 47% -> 22%, dropped. Making only the
+first gun per base essential: turtle 33-39% -> 60-64% in the dev batch (which counted the old
+bulwark in the field, so about 5 points high). Dev batches used seeds 93100-93101 on Frontier; the final ones 93000-93001 (Frontier), 94000 (old maps) and 95000 (full round robin).
+
+**Verdict.** Both are real options now (turtle about the median, bulwark a little below it)
+without winning by default. What still does not work: bulwark against swarm (2 of 12) and
+both against fortress (siege out-ranging the nests), and a turtle that floats
+a lot of brass once pop is maxed. Next: static defence that scales with brass, and a
+siege-aware placement (guns behind the line a Fortress or Pipe Mortar can reach).

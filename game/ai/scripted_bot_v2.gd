@@ -71,7 +71,7 @@ const DEFAULTS := {
 	# defence (bastions: the anti-armour static defence, per base, needs the lab; bastion_counter builds some once the
 	# enemy has shown tanks)
 	"turrets": 1, "turret_at": 4800, "defend_radius": 14.0, "home_guard": 0, "hold_home": true,
-	"bastions": 0, "bastion_at": 4800, "bastion_counter": false,
+	"bastions": 0, "bastion_at": 4800, "bastion_counter": false, "def_spread": false, "def_core": 99,
 	# refinery: one per finished depot that has brass nodes (>= 1 depot away from the hq), from refinery_at, `refineries` per depot
 	"refineries": 0, "refinery_at": 2400,
 	# tech
@@ -124,7 +124,12 @@ const PRESETS := {
 	"boom": {"remote_at": 4200, "refineries": 1, "refinery_at": 2400, "workers": 44, "expand_at": 1500, "expand_sat": 0.6, "max_bases": 4, "depot_slack": 6, "turrets": 1,
 		"turret_at": 2400, "home_guard": 2, "upgrades": ["logistics", "weapons", "armor", "mobility"], "lab_at": 3600,
 		"max_barracks": 3, "max_factory": 2, "factory_at": 3600, "attack_after": 9000, "first_wave": 22, "advantage": 1.3},
-	"turtle": {"turrets": 3, "turret_at": 2000, "expand_at": 3600, "max_bases": 2, "doctrine": "fortress",
+	# turtle and bulwark (#93): a real economy first (three bases, the remote sites, 30 workers, a third of the production a
+	# boom bot has), then guns spread over the bases (def_spread) of which only the first per base is bought ahead of the army
+	# (def_core); the rest come out of what the army leaves over, and the army attacks once it is strong.
+	"turtle": {"turrets": 2, "turret_at": 2800, "expand_at": 2000, "max_bases": 3, "remote_at": 3000, "workers": 30,
+		"depot_slack": 5, "expand_sat": 0.7, "max_barracks": 3, "max_factory": 2, "factory_at": 3000, "def_spread": true, "def_core": 1,
+		"doctrine": "fortress",
 		"lab_at": 2400, "doctrine_at": 3000, "upgrades": ["armor", "weapons"], "defend_radius": 18.0, "mast_squad": 0,
 		"barracks_at": 5, "hold_home": false, "comp": {"infantry": 2, "antiarmor": 2, "tank": 2, "siege": 2, "drone": 0},
 		"attack_after": 9000, "first_wave": 20, "advantage": 1.3},
@@ -155,8 +160,9 @@ const PRESETS := {
 		"comp": {"infantry": 3, "antiarmor": 1, "tank": 2, "siege": 1, "drone": 0, "raider": 0}},
 	"raiders": {"harass": 6, "harass_at": 2400, "target": "economy", "upgrades": ["mobility", "weapons"], "turrets": 0,
 		"comp": {"infantry": 2, "antiarmor": 0, "tank": 1, "siege": 0, "drone": 0, "raider": 4}, "first_wave": 12},
-	"bulwark": {"lab_at": 2000, "bastions": 3, "bastion_at": 2400, "bastion_counter": true, "turrets": 1, "turret_at": 2000,
-		"expand_at": 3600, "max_bases": 2, "upgrades": ["armor", "weapons"], "doctrine": "none", "defend_radius": 18.0,
+	"bulwark": {"lab_at": 3600, "bastions": 2, "bastion_at": 4800, "bastion_counter": true, "turrets": 1, "turret_at": 3000,
+		"expand_at": 1800, "max_bases": 3, "remote_at": 3000, "workers": 30, "depot_slack": 5, "expand_sat": 0.6,
+		"max_barracks": 3, "max_factory": 2, "factory_at": 3000, "def_spread": true, "def_core": 1, "upgrades": ["armor", "weapons"], "doctrine": "none", "defend_radius": 18.0,
 		"barracks_at": 5, "hold_home": false, "mast_squad": 0, "attack_after": 9000, "first_wave": 20, "advantage": 1.3,
 		"comp": {"infantry": 3, "antiarmor": 2, "tank": 1, "siege": 1, "drone": 0, "raider": 1}},
 	"adaptive": {"adaptive": true, "counter": 0.7, "scout_at": 1200, "rescout": 1800, "sweeps": true, "sensors": 2},
@@ -2396,6 +2402,45 @@ func _build(essential: bool) -> void:
 			_why.append("no spot or builder for %s" % ("a supply depot" if supply else bt))
 
 
+## Static defences per base that count as essential (money saved for them before the army); beyond that they are bought from
+## what the army and economy leave over. The default of 99 keeps every one essential, as before.
+func _def_core() -> int:
+	return int(P.get("def_core", 99))
+
+
+var _def_have_pick := 0
+
+
+## The base that gets the next static defence of `type` (up to `want` per base), or {} when every base has enough.
+## Normally the first base in order that lacks one, so the main fills up first. With the `def_spread` knob it is the base
+## with the fewest, ties going to the one nearest the enemy: a turtle's expansions and forward depots need their guns
+## more than a main base that is already behind everything.
+func _defence_base(type: String, want: int) -> Dictionary:
+	var best: Dictionary = {}
+	var best_have := 1000000
+	_def_have_pick = 0
+	var spread := _knob_bool("def_spread")
+	if type == "bastion" and _bld.filter(func(b): return String(b.type) == "bastion" and not _abandoned.has(int(b.id))).size() >= 4:
+		return {}   # the building's max_count
+	for B in _bases:
+		if B.type != "hq" and B.nodes.size() < 2:
+			continue   # a supply depot, not a base
+		var have := 0
+		for b in _bld:
+			if String(b.type) == type and not _abandoned.has(int(b.id)) and _v(b).distance_to(B.pos) <= 8.5:
+				have += 1
+		if have >= want:
+			continue
+		if not spread:
+			_def_have_pick = have
+			return B
+		if have < best_have or (have == best_have and Vector2(B.pos).distance_to(_estart) < Vector2(best.pos).distance_to(_estart)):
+			best = B
+			best_have = have
+	_def_have_pick = best_have
+	return best
+
+
 ## Ordered wish list: [type, where ("home"|"expand"|"turret"|"sensor"), reserve brass?, extra, essential?].
 func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	var plan: Array = []
@@ -2422,16 +2467,10 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	if int(P.turrets) > 0 and _t >= int(P.turret_at) and not _pending.any(func(p): return String(p.type) == "turret"):
 		# a turtle plan, or an enemy that has already come at us, makes turrets essential
 		var tur_ess := int(P.turrets) >= 2 or _e_first.has("rush") or _defending
-		for B in _bases:
-			if B.type != "hq" and B.nodes.size() < 2:
-				continue   # a supply depot, not a base
-			var have := 0
-			for b in _bld:
-				if String(b.type) == "turret" and not _abandoned.has(int(b.id)) and _v(b).distance_to(B.pos) <= 8.5:
-					have += 1
-			if have < int(P.turrets):
-				plan.append(["turret", "turret", tur_ess, B, tur_ess])
-				break
+		var tb := _defence_base("turret", int(P.turrets))
+		if not tb.is_empty():
+			tur_ess = tur_ess and _def_have_pick < _def_core()
+			plan.append(["turret", "turret", tur_ess, tb, tur_ess])
 	if int(P.refineries) > 0 and _t >= int(P.refinery_at) and int(done.get("barracks", 0)) > 0 \
 			and int(cnt.get("refinery", 0)) < int(_Rules.stat("refinery", faction, "max_count", 3, RS)) \
 			and not _pending.any(func(p): return String(p.type) == "refinery"):
@@ -2448,19 +2487,12 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	var nbast := _bastions_wanted()
 	if nbast > 0 and _t >= int(P.bastion_at) and int(done.get("lab", 0)) > 0 \
 			and not _pending.any(func(p): return String(p.type) == "bastion"):
-		for B in _bases:
-			if B.type != "hq" and B.nodes.size() < 2:
-				continue
-			var haveb := 0
-			for b in _bld:
-				if String(b.type) == "bastion" and not _abandoned.has(int(b.id)) and _v(b).distance_to(B.pos) <= 8.5:
-					haveb += 1
-			if haveb < nbast:
-				# essential (brass is saved for it before army and turrets) for a plan built on bastions or once the
-				# enemy has shown tanks; otherwise a leftover purchase
-				var bess := int(P.bastions) >= 2 or _bastion_counter_on() or _defending or _e_first.has("rush")
-				plan.append(["bastion", "turret", bess, B, bess])
-				break
+		var bb := _defence_base("bastion", nbast)
+		if not bb.is_empty():
+			# essential (brass is saved for it before army and turrets) for a plan built on bastions or once the
+			# enemy has shown tanks; otherwise a leftover purchase
+			var bess := (int(P.bastions) >= 2 or _bastion_counter_on() or _defending or _e_first.has("rush")) and _def_have_pick < _def_core()
+			plan.append(["bastion", "turret", bess, bb, bess])
 	# extra production when brass has been left over after the army for FLOAT_TICKS while every production
 	# building is busy (a duration, not one decision, so the decision rate does not change how much is built)
 	var busy := true
