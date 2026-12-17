@@ -455,7 +455,7 @@ Known weaknesses:
 - Hackers beat Suits in most games at equal level (above), a balance question for the lead. Hard as Suits against normal Hackers wins only about 42% on district_two, and a cell of 8 games there can show 1/8.
 - A few supply blocks remain in late fights (6 of 600 league seats, all of them won): a turtle with no spot for another turret, or depots lost or rebuilt during a defence.
 - A lone builder is still hijacked fairly often: the escort does not always reach the builder before the enemy scout does. The site is resumed once the enemy has gone (at most 3 times).
-- The turtle and fortress presets rarely attack and lose to plain normal, by masts or by a maxed army. They suit league variety, not strength.
+- The turtle and fortress presets rarely attack and lose to plain normal, by masts or by a maxed army. They suit league variety, not strength. (Since #93 `turtle` and `bulwark` run a three-base economy and spread their guns; on Frontier they win 57% and 37% against the other presets, docs/depth.md §13.)
 - Adaptive's plan can flip between responses within a game.
 - `focus_fire` did not pay off in measurement and is off at every level.
 
