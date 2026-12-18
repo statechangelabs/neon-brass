@@ -7,26 +7,92 @@ packages from a commit, publishes them to the R2 bucket the browser build alread
 checks that each one downloads from the site and starts. Players read
 [get-started.md](get-started.md); this page is for whoever releases a build.
 
-## Release a version
+## How a release happens
+
+Downloads follow `main` without anyone running a command, and the game offers its players
+the update. Nothing here calls a model or an agent: GitHub Actions run plain scripts, and
+the game's update check is plain GDScript.
+
+```
+every hour ─► release.yml: decide ──► nothing to do: exit (about 20 s, silent)
+                           └─ release ─► desktop.yml: build ─► publish to R2 (latest) ─► check ─► tag + GitHub Release
+```
+
+**The hourly check** (`.github/workflows/release.yml`, cron `17 * * * *`, also *Actions ›
+Release check › Run workflow*) asks `scripts/release_check.py decide`, with facts it fetched from the GitHub
+API, whether to release. The script is the whole decision, and
+`harness/tests/test_release_check.py` runs it on fixed inputs. It releases only when both hold:
+
+1. **The game changed since the last release.** A file under `game/` (which holds the export
+   presets), `scripts/desktop_bundle.sh` or `scripts/desktop_deploy.sh` differs between the
+   last `v*` tag and `main`. Docs, the site, the harness and the workflows do not count.
+2. **Main has been quiet for an hour.** The newest commit on `main` is at least 60 minutes old (a merge
+   commit is created when a pull request is merged, so its time is the push). A burst of merges
+   becomes one release, an hour after the last of them.
+
+**Cutting the release.** The next version is the highest `v<x.y.z>` tag with its patch plus one
+(`v0.1.1` → `0.1.2`); tags are the source of truth, so versions only go up, and a manual tag
+`v0.2.0` simply moves the count on. The same run then, in `desktop.yml`: builds the three
+packages (stamping the version into `res://build_info.json`, which the menu shows, and into
+the macOS and Windows version fields); plays a reference match and launches the Linux package;
+publishes them and `latest.json` to R2's **latest** channel; downloads each package from the
+site and launches it on Linux and Windows; and only then creates a draft GitHub Release `v<version>` with the
+three packages and `manifest.json` attached, short notes built from the merged pull request
+titles since the last release, and publishes it, which creates the tag on the built commit. A tag
+made this way starts no other workflow, so nothing builds twice.
+
+**Order and safety.**
+- All runs that can move latest share one queue (`desktop-latest`): a run waits for the one
+  before it, none is cancelled while running. GitHub keeps one waiting run per queue, so a third
+  arrival replaces the waiting second; the newer build holds the older one's commits. The hourly check is
+  one job at a time anyway.
+- `desktop_deploy.sh --channel=latest` refuses to move the pointer backwards: when
+  `desktop/latest.json` already names a higher `x.y.z`, it stops before uploading. Latest takes only
+  `x.y.z` versions, so the game can compare them as numbers.
+- If a check after the publish fails, or the GitHub Release cannot be completed, the `rollback`
+  job puts the previous `latest.json` back (the run saved it as an artifact) and the release job deletes the draft
+  Release and its tag. Latest does not move, and no half-made Release stays.
+
+**When it fails.** Only a failure reaches a person: a failed build, upload, download-and-launch
+check or decision script. The run's `report` job opens one issue, "Release check failed",
+labelled `release-failed`, with the run link and the failing job and step; while it is open,
+later failures add a comment instead. The next run that succeeds, by releasing or by finding
+nothing to release, closes it with a comment. Nothing else notifies anyone (no chat, no secret). An hourly run
+that finds nothing, or waits for a quiet hour, ends without any message.
+
+Retries: a failed release leaves no tag, so the next hourly run tries again, a full build each
+hour until it is fixed; look at the issue instead of waiting.
+
+**Trying it without releasing.** *Run workflow* from any branch other than `main` (or with "dry
+run" on `main`) skips both conditions, builds that branch and publishes it to the **preview**
+channel under `x.y.z-preview.<sha>`, with no tag and no Release. "Simulate failure" makes the
+decision step fail on purpose, to see the issue open; a later successful run closes it.
+
+## Release by hand
 
 ```sh
 git tag v0.2.0 && git push origin v0.2.0      # builds the tagged commit, publishes it as latest
 ```
 
-A tag `v<x.y.z>` on a commit of `main` builds that commit, stamps `x.y.z` into the macOS
-and Windows version fields, and publishes to the **latest** channel, the one the site's
-download buttons serve. The workflow refuses to publish a commit that is not on `main` to
-latest.
+A tag `v<x.y.z>` on a commit of `main` builds that commit, stamps `x.y.z` into the version
+fields, and publishes to the **latest** channel, as before (no GitHub Release is made for a
+hand-pushed tag). The workflow refuses to publish a commit that is not on `main` to latest, or a version
+lower than the current latest. Pick a version above the newest `v*` tag.
 
 To try a build first, run **Actions › Desktop build › Run workflow** on any branch: it
 publishes to the **preview** channel (`/download/preview/mac`, `/download/preview.json`, and
 so on), which nothing links to. The same form can publish a commit of `main` to latest, with
-a version label of your choice.
+an `x.y.z` version of your choice.
 
-A run takes about three minutes: two to build and publish on Linux, then half a minute each
-for the Linux and Windows checks (measured 2026-12-14, including a first run that downloaded
-Godot and its 1.3 GB of templates). The workflow runs on nothing else, so it costs no
-minutes otherwise.
+Actions minutes (private repository: each job is billed per started minute, Windows counts double):
+
+| Run | Minutes |
+|---|---|
+| hourly check that finds nothing (checkout of `scripts/`, a few API calls) | 1 |
+| a release (about 3 minutes to build and publish, half a minute each for the Linux and Windows checks, a minute for the Release and notes job) | about 6 |
+
+That is about 720 minutes a month for 24 checks a day, plus about 6 per release: ten
+releases a month add about 60.
 
 From your own machine, with Godot 4.7.2, its export templates and the Cloudflare
 credentials of [web.md](web.md):
@@ -34,7 +100,7 @@ credentials of [web.md](web.md):
 ```sh
 scripts/desktop_bundle.sh                       # -> export/desktop/: three packages + manifest.json
 scripts/desktop_deploy.sh                       # -> R2, preview channel
-scripts/desktop_deploy.sh --channel=latest      # -> R2, what the site serves
+scripts/desktop_deploy.sh --channel=latest      # -> R2, what the site serves (never backwards)
 python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --platform=mac --screenshot=/tmp/menu.png
 ```
 
@@ -49,8 +115,8 @@ python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --platform=
 All three come from the export presets in `game/export_presets.cfg` (macOS, Windows, Linux)
 and are exported on one Linux runner. Godot writes a macOS app from a Linux host only inside
 a .zip and signs it ad-hoc itself, which Apple Silicon needs before it runs anything; a .dmg
-would need a macOS runner, at ten times the Actions minutes. The version defaults to the date
-and commit (`2026.12.13-0752df8`); a tag gives `0.2.0`.
+would need a macOS runner, at ten times the Actions minutes. A local build's version defaults to the
+date and commit (`2026.12.13-0752df8`); a release is `x.y.z`.
 
 The desktop builds are the same game as `scripts/play.sh` runs from a checkout. The
 `OS.has_feature("web")` guards of the browser build (#8) do not apply, so model seats, the
@@ -72,7 +138,11 @@ an install dialog.
 | `scripts/desktop_deploy.sh` | uploads each package to `desktop/<version>/<file>`, the manifest to `desktop/<version>/manifest.json`, then the channel pointer `desktop/<channel>.json` |
 | `web/functions/download/[[path]].js` | the Pages Function behind `/download/*` (routes below); `web/site/_routes.json` sends `/download/*` to it |
 | `scripts/desktop_check.py` | downloads a package from a site the way a player does, compares size and SHA-256 with the manifest, unpacks it, runs a headless match (its final hash must equal the Godot editor's on the same commit), runs the menu headless for 600 frames with no script errors, and with `--screenshot` saves the rendered menu |
-| `.github/workflows/desktop.yml` | on a `v*` tag or by hand: export and package, a reference match in the editor, the Linux launch check, publish, then download-and-launch checks of the Linux and Windows packages from the site |
+| `.github/workflows/desktop.yml` | on a `v*` tag, by hand, or called by `release.yml`: export and package, a reference match in the editor, the Linux launch check, publish, download-and-launch checks of the Linux and Windows packages from the site, then (from `release.yml`) the GitHub Release; rolls latest back if a later step fails |
+| `.github/workflows/release.yml` | the hourly release check and its failure issue (above) |
+| `scripts/release_check.py` | the release decision, the next version, version order and release notes; plain Python, tested in `harness/tests/test_release_check.py` |
+| `game/runner/updater.gd` | the game's update check, download, verification and install (below) |
+| `scripts/desktop_update_test.py` | runs the real update flow against real packages and a local server |
 
 R2 layout in the bucket `neon-brass-builds` (shared with the browser build's `wasm/` and `pck/`):
 
@@ -102,6 +172,63 @@ The platform URLs redirect instead of streaming so a resumed download keeps read
 it started with, even if a release goes out meanwhile. Preview deployments of the site read
 the same bucket, so a pull request's preview URL serves the same downloads as production.
 
+## The game updates itself
+
+The desktop game checks for a newer version and, if the player clicks Update, installs it
+(`game/runner/updater.gd`, the notice in `game/ui/main_menu.gd`).
+
+**The check.** Once per launch the main menu asks `https://neonbrass.rakheja.xyz/download/latest.json` over HTTPS.
+The request has the fixed headers `Accept` and `User-Agent: NeonBrass`: no version, no machine
+id, no cookie. It times out after 8 s and says nothing when offline. It never runs in a headless
+run, a command-line run (any `--` flag), the browser build, or a source checkout (it needs a
+packaged export, `OS.has_feature("template")`), and **Settings › Check for a newer version
+when the game starts** turns it off (`user://settings.cfg`, `updates/check`). The menu shows the running
+version from `res://build_info.json` (bottom right) and, when `latest.json` names a higher `x.y.z`
+with a package for this platform, an "Update available" box with **Update** and **Later**
+(Later hides it until the next launch). A `x.y.z-preview.<sha>` build is older than its own `x.y.z`.
+
+**The update, only after the click.**
+1. Download this platform's package from the manifest's `url`, into the game's user data folder
+   (`user://update/`), after a free-space check (3x the package). Only a path of the form
+   `/download/files/<version>/<name>` on the host the manifest came from is accepted; redirects
+   are refused.
+2. Verify the size and the SHA-256 against the manifest while it streams. A mismatch deletes the file.
+3. Install, by platform. Nothing from the download is ever run; the package is unpacked
+   with the system's own `unzip`/`ditto` (macOS), `tar` (Linux) or `tar.exe` (Windows), into a
+   staging folder `.neon-brass-update` next to the install, after a listing check that every
+   entry stays inside the package's one top-level folder.
+
+   | Platform | Swap |
+   |---|---|
+   | macOS | stage the new `Neon Brass.app`, require `codesign --verify --deep --strict` to pass (so the bundle is one macOS will open), rename the old app aside, the new one into place, delete the old, and relaunch with `open -n`. Refused when the app runs from a read-only place (App Translocation, a disk image): the box says to move it to Applications. |
+   | Linux | stage the whole `neon-brass/` folder, keep the executable bit (set explicitly), rename the folders, delete the old, start the new binary |
+   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, deletes the old one and starts the new game; if the swap fails it puts the old folder back |
+4. Any failure before the swap leaves the install as it was, and the box offers to open the
+   download page instead (`https://neonbrass.rakheja.xyz/#download`). The package is always the full one; a
+   `.pck`-only update was not worth a second code path for 80-110 MB.
+
+**Testing without the site.** `NB_UPDATE_URL=<manifest url>` points the check at a local server
+(https anywhere, plain http only to `127.0.0.1`); normal players never set it. With it, the check
+also runs from a source checkout (it can then download and verify but not install),
+`NB_UPDATE_AUTOPILOT=update` presses Update after 1.5 s, `--version` prints the build's version
+as JSON, and `--update-now` runs the whole flow headless (exit 0 installed, 3 nothing newer, 1 a
+step failed; `--launch` also starts the new game). `scripts/desktop_update_test.py` uses them:
+
+```sh
+python3 scripts/desktop_update_test.py --platform=mac --old=<old.zip> --new=<new.zip> --new-manifest=<manifest.json> [--gui --screenshot=/tmp/notice.png]
+```
+
+It unpacks the old package, serves a manifest and the new package from `127.0.0.1`, and checks:
+a corrupted package (one byte changed: rejected by SHA-256, install byte-identical), a truncated one
+(rejected by size), a manifest pointing at another host (rejected before any download), the
+same version (nothing to do), and the real install (new version reported, headless match plays,
+macOS signature valid, Linux executable bit kept, no leftovers, request headers only
+`Host`, `Accept`, `User-Agent`). `--gui` drives the macOS menu: notice, Update, swap, relaunch.
+The workflow's Linux and Windows check jobs run it too, with the freshly published package as
+both old and new (the manifest announces a bumped version), proving the swap by a marker file in the old
+folder that the new folder lacks (`--same-package`). `ai/tests/test_updater.gd` covers version order and manifest
+validation.
+
 ## Signing
 
 The packages are not signed, so the first launch on each machine warns about an unknown
@@ -127,5 +254,5 @@ Both are the project owner's decision.
   the redirect and the file), both far inside the free tiers, and R2 egress is free.
 - `wrangler r2 object put` uploads at most 315 MB per object. `desktop_deploy.sh` stops
   before a package over 300 MiB; past that, upload with an S3 client such as rclone.
-- Actions minutes: about five per run, Windows minutes counting double on a private
-  repository. macOS is checked by hand rather than on a macOS runner, which counts ten times.
+- Actions minutes: see the table above. macOS is checked by hand rather than on a macOS runner,
+  which counts ten times.

@@ -30,7 +30,7 @@ A script error such as "identifier not declared" right after you add or rename a
 There is no CI, so these local suites are the only check, and a pull request shows their
 output. (The workflows check nothing else: `.github/workflows/web.yml` deploys the website,
 the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), `desktop.yml`
-builds the desktop downloads on a tag or by hand ([docs/downloads.md](docs/downloads.md)),
+builds the desktop downloads (the hourly `release.yml` check, a tag or by hand; [docs/downloads.md](docs/downloads.md)),
 and `online.yml` deploys the online match server from `main` after its unit tests
 ([docs/online.md](docs/online.md)).)
 Each takes under a minute.

@@ -19,4 +19,4 @@
 - Balance: `python3 harness/balance_report.py --run harness/batches/balance.json`
 - Video: `scripts/make_video.sh --seed=7 --start=finale --duration=22`
 
-**Rules:** public repo, never commit secrets/model weights/.env; assets only CC0/CC-BY/MIT/Apache/OFL and logged in ASSETS.md; original game (no copied RTS names/art); no GitHub Actions for checks (local checks; the workflows build and deploy: the website, docs/web.md, and the desktop downloads on a tag or by hand, docs/downloads.md); keep the sim deterministic (integer math, seeded RNG).
+**Rules:** public repo, never commit secrets/model weights/.env; assets only CC0/CC-BY/MIT/Apache/OFL and logged in ASSETS.md; original game (no copied RTS names/art); no GitHub Actions for checks (local checks; the workflows build and deploy: the website, docs/web.md, and the desktop downloads from the hourly release check, a tag or by hand, docs/downloads.md); keep the sim deterministic (integer math, seeded RNG).

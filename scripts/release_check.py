@@ -12,7 +12,7 @@ fixed inputs (harness/tests/test_release_check.py).
   release_check.py next-version --tags tags.txt     the next patch after the highest v<x.y.z> tag
   release_check.py last-tag --tags tags.txt         that highest tag (v<x.y.z>)
   release_check.py compare <a> <b>                  prints -1, 0 or 1 (x.y.z; anything else ranks below every x.y.z)
-  release_check.py notes --commits commits.json     release notes from PR titles (commit messages, oldest first)
+  release_check.py notes --commits commits.json     release notes from PR titles (a JSON list, or JSON lines, of commits with a "message"; oldest first)
 
 Exit 0 on an answer, 2 on bad input.
 """
@@ -165,7 +165,11 @@ def main(argv=None):
         elif a.cmd == "compare":
             print(compare(a.a, a.b))
         elif a.cmd == "notes":
-            data = json.load(open(a.commits))
+            text = open(a.commits).read()
+            try:
+                data = json.loads(text)
+            except json.JSONDecodeError:  # JSON lines: one {"message": ...} per line, as `gh api --jq` prints them
+                data = [json.loads(l) for l in text.splitlines() if l.strip()]
             print(notes([c["message"] if isinstance(c, dict) else str(c) for c in data]), end="")
     except (ValueError, OSError, KeyError, json.JSONDecodeError) as e:
         print("release_check: %s" % e, file=sys.stderr)

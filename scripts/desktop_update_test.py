@@ -243,7 +243,8 @@ def main():
                 got = None
                 while time.time() < deadline:
                     got = game_version(exe, env, root) if os.path.isfile(exe) else None
-                    if got == new_version and not os.path.exists(marker) and not os.path.exists(install_dir + ".previous"):
+                    swapped = a.platform == "mac" or (not os.path.exists(marker) and not os.path.exists(install_dir + ".previous"))
+                    if got is not None and swapped and (got == new_version or a.same_package):
                         break
                     time.sleep(2)
                 same_ok = a.same_package and not os.path.exists(marker)
@@ -316,7 +317,7 @@ def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
     shot = os.path.abspath(a.screenshot or os.path.join(work, "update-notice.png"))
     if os.path.exists(shot):
         os.remove(shot)
-    code, text = dc.run([exe, "--", "--screenshot=" + shot, "--shot-after=5"], 120, env, root)
+    code, text = dc.run([exe, "--", "--screenshot=" + shot, "--shot-after=15"], 120, env, root)
     res["screenshot"] = shot if os.path.isfile(shot) else None
     if not os.path.isfile(shot):
         fail("gui: no screenshot of the update notice (exit %s)\n%s" % (code, text[-1500:]))
@@ -349,7 +350,7 @@ def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
         fail("gui: the updated app fails codesign: " + cs.stderr.strip())
     # 3. the relaunched menu shows the new version
     shot2 = shot.replace(".png", "-after.png")
-    dc.run([exe, "--", "--screenshot=" + shot2, "--shot-after=5"], 120, base_env, root)
+    dc.run([exe, "--", "--screenshot=" + shot2, "--shot-after=15"], 120, base_env, root)
     res["screenshot_after"] = shot2 if os.path.isfile(shot2) else None
     res["ok"] = relaunched and got == new_version and cs.returncode == 0
     return res

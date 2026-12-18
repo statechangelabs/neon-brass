@@ -1,0 +1,191 @@
+# The desktop release check (#104): every hour, and by hand, decide whether the game has changed
+# enough, and been quiet long enough, to cut a release; if so, build, publish and register it.
+# docs/downloads.md explains the whole path.
+#
+# Everything here is deterministic: scripts and the GitHub API, no model, no agent. The decision is
+# scripts/release_check.py (unit tests: harness/tests/test_release_check.py). A normal run that finds
+# nothing to release takes well under a minute and says nothing to anyone. Only a failure reaches a
+# person: one issue "Release check failed" with the label `release-failed` (a comment if one is
+# already open); the next successful run closes it.
+#
+# Run by hand (Actions > Release check > Run workflow):
+#   - on main: the same check as the hourly run; "force" skips the two conditions;
+#   - on any other branch: a dry run to the preview channel. It publishes
+#     /download/preview/<platform> under a 'x.y.z-preview.<sha>' label, and never creates a tag or a Release.
+name: Release check
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Skip the two conditions (game changes, an hour of quiet) and release the tip now. Always on for a run from a branch."
+        type: boolean
+        default: false
+      dry_run:
+        description: "Publish to the preview channel only; no tag, no Release. Always on for a run from a branch."
+        type: boolean
+        default: false
+      simulate_failure:
+        description: "Test of the failure path: fail on purpose, so the issue is opened."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      reason: ${{ steps.decide.outputs.reason }}
+      version: ${{ steps.decide.outputs.version }}
+      sha: ${{ steps.decide.outputs.sha }}
+      channel: ${{ steps.decide.outputs.channel }}
+      create_release: ${{ steps.decide.outputs.create_release }}
+      notes: ${{ steps.decide.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_MAIN: ${{ github.ref == 'refs/heads/main' }}
+          FORCE: ${{ inputs.force }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          # A run from a branch, or a dry run, publishes to preview only and registers nothing.
+          dry=false; force=false
+          [[ "$IS_MAIN" != true || "$DRY_RUN" == true ]] && dry=true
+          [[ "$IS_MAIN" != true || "$FORCE" == true ]] && force=true
+
+          gh api "repos/$repo/git/matching-refs/tags/v" --paginate --jq '.[].ref | sub("^refs/tags/"; "")' > tags.txt
+          last=$(python3 scripts/release_check.py last-tag --tags tags.txt)
+          main=$(gh api "repos/$repo/commits/main" --jq '.sha + " " + .commit.committer.date')
+          main_sha=${main% *}; last_push=${main#* }
+          gh api "repos/$repo/compare/$last...main" --paginate --jq '.files[].filename' > changed.txt
+          args=(--tags tags.txt --changed changed.txt --last-push "$last_push")
+          [[ "$force" == true ]] && args+=(--force)
+          python3 scripts/release_check.py decide "${args[@]}" | tee decision.json
+          release=$(python3 -c 'import json; print(str(json.load(open("decision.json"))["release"]).lower())')
+          reason=$(python3 -c 'import json; print(json.load(open("decision.json"))["reason"])')
+          version=$(python3 -c 'import json; print(json.load(open("decision.json"))["version"])')
+
+          sha="$main_sha"
+          channel=latest
+          if [[ "$dry" == true ]]; then
+            channel=preview
+            # A run from a branch builds that branch, so its own code is what gets tested.
+            [[ "$IS_MAIN" != true ]] && sha="$GITHUB_SHA"
+            version="$version-preview.${sha:0:7}"
+          fi
+
+          notes=""
+          if [[ "$release" == true ]]; then
+            gh api "repos/$repo/compare/$last...main" --paginate --jq '.commits[] | {message: .commit.message}' > commits.jsonl
+            notes=$(python3 scripts/release_check.py notes --commits commits.jsonl)
+          fi
+          {
+            echo "release=$release"
+            echo "reason=$reason"
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "channel=$channel"
+            echo "create_release=$([[ "$dry" == true ]] && echo false || echo true)"
+            echo "notes<<EOF_NOTES"
+            echo "$notes"
+            echo "EOF_NOTES"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release check"
+            echo
+            echo '```json'; cat decision.json; echo '```'
+            [[ "$dry" == true ]] && echo "Dry run: preview channel only, no tag, no Release."
+            if [[ "$release" == true ]]; then echo; echo "Notes:"; echo "$notes"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Simulated failure (test of the failure path)
+        if: inputs.simulate_failure
+        run: |
+          echo "::error::simulate_failure was set: failing on purpose."
+          exit 1
+
+  # Build, publish and register: desktop.yml. Its queue is shared with tag builds, so two releases
+  # never publish at once and a run waits for the one before it.
+  desktop:
+    needs: decide
+    if: needs.decide.outputs.release == 'true'
+    uses: ./.github/workflows/desktop.yml
+    permissions:
+      contents: write
+    concurrency:
+      group: desktop-latest
+      cancel-in-progress: false
+    with:
+      channel: ${{ needs.decide.outputs.channel }}
+      version: ${{ needs.decide.outputs.version }}
+      sha: ${{ needs.decide.outputs.sha }}
+      create_release: ${{ needs.decide.outputs.create_release == 'true' }}
+      notes: ${{ needs.decide.outputs.notes }}
+    secrets: inherit
+
+  # The only path to a person: a failure opens (or comments on) one issue; a success closes it again.
+  report:
+    needs: [decide, desktop]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: Release check failed
+      LABEL: release-failed
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update or close the issue
+        env:
+          DECIDE: ${{ needs.decide.result }}
+          DESKTOP: ${{ needs.desktop.result }}
+          REASON: ${{ needs.decide.outputs.reason }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          REF: ${{ github.ref_name }}
+          CHANNEL: ${{ needs.decide.outputs.channel }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          open=$(gh issue list --repo "$repo" --label "$LABEL" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
+          if [[ "$DECIDE" == failure || "$DESKTOP" == failure ]]; then
+            # Which step failed, from the run's own job list (including the called workflow's jobs).
+            steps=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
+              --jq '.jobs[] | select(.conclusion == "failure") | .name as $j | ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ")) as $s | "- " + $j + ": " + $s' || true)
+            body=$(printf 'The release check failed.\n\n- Run: %s\n- Branch: %s (%s channel)\n- Version being released: %s\n\nFailed:\n%s\n\nThe latest channel did not move, and no Release was left behind (docs/downloads.md, "When it fails").\n' \
+              "$RUN_URL" "$REF" "${CHANNEL:-?}" "${VERSION:-?}" "$steps")
+            gh label create "$LABEL" --repo "$repo" --color B60205 --description "The hourly desktop release check failed" 2>/dev/null || true
+            if [[ -n "$open" ]]; then
+              gh issue comment "$open" --repo "$repo" --body "$body"
+              echo "Commented on #$open" >> "$GITHUB_STEP_SUMMARY"
+            else
+              url=$(gh issue create --repo "$repo" --title "$TITLE" --label "$LABEL" --body "$body")
+              echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          elif [[ -n "$open" ]]; then
+            # A run succeeded: close the issue when this run proved the path works, that is, it released or
+            # found nothing to release. A run that only waited for a quiet hour proves nothing.
+            if [[ "$DESKTOP" == success || "$REASON" == no-changes ]]; then
+              gh issue close "$open" --repo "$repo" --comment "The release check succeeded again ($RUN_URL); closing."
+              echo "Closed #$open" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi

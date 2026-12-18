@@ -37,6 +37,18 @@ window, for command-line flags and logs.
 **Linux.** `tar xzf neon-brass-*-linux-x86_64.tar.gz && ./neon-brass/neon-brass.x86_64`. It
 needs Vulkan or OpenGL 3.3 drivers; without Vulkan, add `--rendering-driver opengl3`.
 
+**Updates.** The main menu shows the version you are running (bottom right). When the game
+starts it asks the download site once whether a newer version exists. If one does, a small
+"Update available" box appears with **Update** and **Later**. Nothing changes until you click
+Update: the game then downloads the package for your system, checks its size and SHA-256
+against the site's `latest.json`, installs it and restarts. If anything goes wrong, your
+current game is left exactly as it was and the box offers to open the download page instead.
+The check sends no identifiers (not even your version), does nothing when you are offline and
+can be turned off in **Settings › Check for a newer version when the game starts**. Two
+details: on macOS, move `Neon Brass.app` to Applications first (macOS runs an app straight
+from the Downloads folder from a read-only copy, which cannot be updated); on Windows the
+game closes for a few seconds while the new version is put in place, then opens again.
+
 The game opens on its main menu. **Play** is you against the scripted bot; **Spectate**
 sets two bots against each other. Press F1 in a match for the controls.
 

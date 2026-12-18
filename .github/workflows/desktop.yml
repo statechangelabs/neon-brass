@@ -7,7 +7,11 @@
 #   - a version tag (git tag v0.2.0 && git push origin v0.2.0) builds and publishes a release
 #     to the latest channel, the one the site links;
 #   - Actions > Desktop build > Run workflow builds any branch, to the preview channel
-#     (/download/preview/<platform>) unless you pick latest.
+#     (/download/preview/<platform>) unless you pick latest;
+#   - release.yml (the hourly release check) calls it, with a version it picked, to build,
+#     publish, check and register a GitHub Release (#104). That path moves latest only if every
+#     step succeeds: a failed check puts the previous latest back, and a Release that cannot be
+#     completed is deleted again.
 name: Desktop build
 
 on:
@@ -29,8 +33,36 @@ on:
         type: string
         default: "https://neon-brass.pages.dev"
 
+  workflow_call:
+    inputs:
+      channel:
+        type: string
+        default: preview
+      version:
+        type: string
+        required: true
+      sha:
+        description: "Commit to build"
+        type: string
+        required: true
+      site:
+        type: string
+        default: "https://neon-brass.pages.dev"
+      create_release:
+        description: "After a successful publish and checks, tag the commit and create the GitHub Release"
+        type: boolean
+        default: false
+      notes:
+        description: "Release notes (markdown)"
+        type: string
+        default: ""
+
+# Everything that can move the latest channel shares one queue, so two runs never publish at once and a
+# run waits for the one before it instead of cancelling it. (GitHub keeps one waiting run per group: if a
+# third arrives, the waiting one is replaced by the newer; the newer build contains the older one's
+# commits.) A called run (release.yml) is queued by its caller's job, so its own group is unique.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: ${{ inputs.sha != '' && format('desktop-called-{0}', github.run_id) || ((github.ref_type == 'tag' || inputs.channel == 'latest') && 'desktop-latest' || format('desktop-{0}', github.ref)) }}
   cancel-in-progress: false
 
 permissions:
@@ -54,6 +86,8 @@ jobs:
       published: ${{ steps.deploy.outputs.published }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
 
       - name: Version and channel
         id: meta
@@ -61,6 +95,7 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_SITE: ${{ inputs.site }}
+          BUILD_SHA: ${{ inputs.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
@@ -68,13 +103,18 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
           else
             channel="${INPUT_CHANNEL:-preview}"
-            version="${INPUT_VERSION:-$(date -u +%Y.%m.%d)-${GITHUB_SHA:0:7}}"
+            version="${INPUT_VERSION:-$(date -u +%Y.%m.%d)-${BUILD_SHA:0:7}}"
           fi
           # What the site links is built from main: the commit must be on it.
           if [[ "$channel" == latest ]]; then
-            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)
+            status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$BUILD_SHA" --jq .status)
             if [[ "$status" != identical && "$status" != behind ]]; then
-              echo "::error::${GITHUB_SHA:0:7} is not on main ($status); the latest channel only takes commits on main. Merge first, or publish to preview."
+              echo "::error::${BUILD_SHA:0:7} is not on main ($status); the latest channel only takes commits on main. Merge first, or publish to preview."
+              exit 1
+            fi
+            # The game compares versions as numbers (Updater.is_newer), so latest takes only x.y.z.
+            if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::'$version' is not x.y.z; the latest channel only takes numeric versions so the game can tell which is newer."
               exit 1
             fi
           fi
@@ -121,14 +161,15 @@ jobs:
           key: godot-import-${{ env.GODOT_VERSION }}-${{ hashFiles('game/**/*.import') }}
           restore-keys: godot-import-${{ env.GODOT_VERSION }}-
 
-      - name: Stamp a release version into the app
-        if: steps.meta.outputs.channel == 'latest'
+      - name: Stamp the version into the app
         env:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          # Only a plain x.y.z fits the version fields of macOS and Windows apps.
-          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            sed -i -E "s/^application\/(short_version|version|file_version|product_version)=.*/application\/\1=\"$VERSION\"/" game/export_presets.cfg
+          # Only a plain x.y.z fits the version fields of macOS and Windows apps; a preview label
+          # (0.1.2-preview.abc1234) stamps its x.y.z.
+          base="${VERSION%%-*}"
+          if [[ "$base" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            sed -i -E "s/^application\/(short_version|version|file_version|product_version)=.*/application\/\1=\"$base\"/" game/export_presets.cfg
             grep -n '^application/.*version' game/export_presets.cfg
           fi
 
@@ -148,6 +189,18 @@ jobs:
           python3 scripts/desktop_check.py --platform=linux --manifest=export/desktop/manifest.json \
             --package=export/desktop/$(python3 -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["linux"]["name"])') \
             --expect-hash="${{ steps.reference.outputs.hash }}" --workdir=/tmp/nb-check
+
+      - name: Keep the packages for the GitHub Release
+        if: inputs.create_release
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-packages
+          path: |
+            export/desktop/*.zip
+            export/desktop/*.tar.gz
+            export/desktop/manifest.json
+          compression-level: 0
+          retention-days: 1
 
       - name: Check for Cloudflare credentials
         id: creds
@@ -176,6 +229,15 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # What latest pointed at before this run, so a later failure can put it back.
+      - name: Keep the previous pointer
+        if: steps.deploy.outputs.published == 'true' && steps.meta.outputs.channel == 'latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: previous-latest
+          path: export/desktop/previous.json
+          retention-days: 1
+
   # Download each package from the site the way a player does, check it against the manifest,
   # and launch it. macOS is checked by hand (a macOS runner costs ten times the minutes).
   check:
@@ -197,6 +259,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.sha || github.sha }}
           sparse-checkout: scripts
       - name: Download from the site and launch
         env:
@@ -205,5 +268,71 @@ jobs:
           HASH: ${{ needs.build.outputs.hash }}
         run: |
           python scripts/desktop_check.py --platform=${{ matrix.platform }} --site="$SITE" \
-            --channel="$CHANNEL" --expect-hash="$HASH" --json-out=check.json
+            --channel="$CHANNEL" --expect-hash="$HASH" --workdir=check-work --json-out=check.json
           echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat check.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+      # The game's updater (#104) on this platform: the downloaded package is the installed game and, announced as
+      # a newer version, the update it installs. Rejected downloads, the swap, the relaunch-free install and the
+      # new game's headless match are checked (scripts/desktop_update_test.py).
+      - name: Update flow
+        run: |
+          pkg="check-work/$(python -c 'import json; print(json.load(open("check.json"))["file"])')"
+          python scripts/desktop_update_test.py --platform=${{ matrix.platform }} --old="$pkg" --new="$pkg" \
+            --same-package --new-version=999.0.0 --scenarios=corrupt,truncated,offsite,ok --workdir=update-work --json-out=update.json
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat update.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+  # The GitHub Release (#104), only when release.yml asked for one and only after the packages are published
+  # and checked: a draft with the three packages and manifest.json first, then published, which is what creates
+  # the tag `v<version>`. A tag made with the workflow token starts no other workflow. If any step here
+  # fails, the draft (and the tag, if it got that far) is deleted again and the rollback job below puts the
+  # previous latest back.
+  release:
+    needs: [build, check]
+    if: inputs.create_release && needs.build.outputs.published == 'true' && needs.build.outputs.channel == 'latest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-packages
+          path: packages
+      - name: Create the draft Release with the packages
+        id: draft
+        env:
+          NOTES: ${{ inputs.notes }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          printf '%s\n' "$NOTES" > notes.md
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft --target "$SHA" \
+            --title "Neon Brass $VERSION" --notes-file notes.md packages/*
+      - name: Publish the Release (creates the tag)
+        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - name: Remove a half-made Release
+        if: failure() && steps.draft.outcome == 'success'
+        run: gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+
+  # If anything after the publish failed, latest goes back to what it was.
+  rollback:
+    needs: [build, check, release]
+    if: always() && needs.build.outputs.published == 'true' && needs.build.outputs.channel == 'latest' && (needs.check.result == 'failure' || needs.release.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: previous-latest
+          path: previous
+      - name: Put the previous latest back
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          scripts/desktop_deploy.sh --restore=previous/previous.json
+          echo "::warning::latest was put back to the previous version because a step after the publish failed."
