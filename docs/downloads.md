@@ -18,7 +18,7 @@ every hour ─► release.yml: decide ──► nothing to do: exit (about 20 s,
                            └─ release ─► desktop.yml: build ─► publish to R2 (latest) ─► check ─► tag + GitHub Release
 ```
 
-**The hourly check** (`.github/workflows/release.yml`, cron `17 * * * *`, also *Actions ›
+**The hourly check** (`.github/workflows/release.yml`, cron `23 * * * *`, also *Actions ›
 Release check › Run workflow*) asks `scripts/release_check.py decide`, with facts it fetched from the GitHub
 API, whether to release. The script is the whole decision, and
 `harness/tests/test_release_check.py` runs it on fixed inputs. It releases only when both hold:
