@@ -255,18 +255,15 @@ func _play_list(name: String) -> void:
 	_playlist_name = name
 	_playlist = Art.paths("music." + name)
 	_track = 0
-	if _playlist.is_empty():
-		_music_a.stop()
-		return
 	if name != "victory" and name != "defeat":
-		# "first_fixed": the manifest's first track always opens the playlist (the match music, #88); the rest shuffle.
-		if bool(Art.entry("music." + name).get("first_fixed", false)) and _playlist.size() > 1:
-			var head = _playlist[0]
-			var tail := _playlist.slice(1)
-			tail.shuffle()
-			_playlist = [head] + tail
-		else:
-			_playlist.shuffle()
+		# Your own tracks (gitignored, Art.local_music) open the playlist in file-name order; the shared tracks follow.
+		var local: Array = Art.local_music(name)
+		var rest: Array = _playlist.filter(func(p): return not local.has(p))
+		rest.shuffle()
+		_playlist = local + rest
+	if _playlist.is_empty():
+		_music_a.stop()   # no tracks at all (none shipped, none local): silence, not an error
+		return
 	_start_track()
 
 func _start_track() -> void:

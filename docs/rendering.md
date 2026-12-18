@@ -176,7 +176,7 @@ The director weights jam 2.5, sweep 1.5 and mast captures 4.
 
 ### Match setup and CLI
 
-- Match setup: Rules = Classic (v1) (default) or Depth (v2). v1 lists only v1 maps (v2 maps are filtered out). v2 offers District Two / Canal Cross / Long Haul / Pool by seed and builds `{"ruleset": "v2", "map": <name>|"pool"}`.
+- Match setup: Rules = Depth (v2) (default, first in the list) or Rush (v1, the original rules). Rush lists only v1 maps (v2 maps are filtered out). v2 offers District Two / Canal Cross / Long Haul / Pool by seed and builds `{"ruleset": "v2", "map": <name>|"pool"}`.
 - `godot --path game -- --play|--spectate --ruleset=v2 [--map=<name|path|pool>]`.
 - Map sizes 64, 72 and 80 (and test_small 32) work: camera bounds, minimap, fog, city blocks, lightmap. Street lamps skip the 3x3 around each mast.
 

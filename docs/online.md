@@ -16,9 +16,9 @@ players are waiting for a quick match. The address of the server is on that page
 
 | Choice | What happens |
 |---|---|
-| **Create match** | Pick your seat, the rules (classic v1 or depth v2), the map and the seed. You get a six-character code to share; it expires after 10 minutes if nobody uses it. Copy code puts it on the clipboard. |
+| **Create match** | Pick your seat, the rules (Depth v2, the default, or Rush v1), the map and the seed. You get a six-character code to share; it expires after 10 minutes if nobody uses it. Copy code puts it on the clipboard. |
 | **Join with code** | Pick your seat and type the code. The creator's rules and map apply. |
-| **Quick match** | Pick your seat and wait in the queue: the server pairs the first two players waiting. It uses the classic rules on District One with a random seed, and gives up after 10 minutes. |
+| **Quick match** | Pick your seat and wait in the queue: the server pairs the first two players waiting. It uses the Depth rules on the Depth default map with a random seed, and gives up after 10 minutes. |
 
 Every page has a Cancel or Back button, and a code or queue place you cancel is freed at once.
 

@@ -76,6 +76,24 @@ static func paths(id: String) -> Array:
 		src = [e.path]
 	return src.filter(func(p): return p is String and ResourceLoader.exists(p))
 
+## Your own music, kept out of git: .ogg files in res://assets/audio/music/local/<name>/ ("menu" or "battle"),
+## in file-name order. Empty when the folder is absent, which is the normal case. An exported build lists
+## imported files as "<name>.ogg.import" (or ".remap"), so those suffixes are stripped before the check.
+static func local_music(name: String) -> Array:
+	var dir_path := "res://assets/audio/music/local/" + name
+	var d := DirAccess.open(dir_path)
+	if d == null:
+		return []
+	var out: Array = []
+	for f in d.get_files():
+		var base := f.trim_suffix(".import").trim_suffix(".remap")
+		if base.get_extension().to_lower() == "ogg" and not out.has(dir_path + "/" + base):
+			var p := dir_path + "/" + base
+			if ResourceLoader.exists(p):
+				out.append(p)
+	out.sort()
+	return out
+
 static func frames(id: String) -> Array:
 	var f = entry(id).get("frames", null)
 	if f is Array:

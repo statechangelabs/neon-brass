@@ -15,3 +15,6 @@ __pycache__/
 game/.godot/
 # written by scripts/desktop_bundle.sh during an export (#67)
 game/build_info.json
+
+# your own music for local builds (see docs/assets.md)
+game/assets/audio/music/local/

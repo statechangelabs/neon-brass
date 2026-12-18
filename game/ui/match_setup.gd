@@ -63,7 +63,7 @@ var _catalog: Array = []
 var _seed: SpinBox
 var _map: OptionButton
 var _maps: Array = []          # config "map" values of the _map items (v1: paths, v2: names / "pool")
-var _ruleset: OptionButton     # 0 = v1 (default: the Halo training work depends on it), 1 = v2
+var _ruleset: OptionButton     # 0 = Depth (v2, the default), 1 = Rush (v1)
 var _speed: OptionButton
 var _warn: Label
 ## Bot profiles (AiBotProfiles.load_all): the list every profile slot picks from, and the files skipped.
@@ -99,6 +99,15 @@ static func quick_config(f0: String, f1: String, c0: Dictionary = {"type": "huma
 		"replay_path": "recordings/ui/ui_%s.replay.json" % ts,
 		"headless": false,
 	}
+
+## The ruleset a player gets unless they pick another: Depth (v2). Rush (v1) stays one choice away. Training, harness
+## and eval configs do not read this: a config without "ruleset" is still v1 (spec-v2 §1).
+const DEFAULT_RULESET := "v2"
+
+## quick_config under the player-facing default ruleset (main menu Quick Battle, --play, --spectate).
+static func default_quick_config(f0: String, f1: String, c0: Dictionary = {"type": "human"}, c1: Dictionary = {"type": "scripted", "level": "normal"}) -> Dictionary:
+	var c := quick_config(f0, f1, c0, c1)
+	return as_v2(c) if DEFAULT_RULESET == "v2" else c
 
 ## v1 maps: every res://data/maps/*.json except ruleset v2 maps ("ruleset": "v2"), which a v1
 ## match must never pick (they carry masts / sites the v1 rules don't use).
@@ -186,10 +195,10 @@ func _ready() -> void:
 	opts.add_child(_seed)
 	opts.add_child(UiTheme.label("   Rules", 14, Art.TEXT_DIM))
 	_ruleset = OptionButton.new()
-	_ruleset.add_item("Classic (v1)")
 	_ruleset.add_item("Depth (v2)")
-	_ruleset.set_item_tooltip(0, "The original rules (default)")
-	_ruleset.set_item_tooltip(1, "Ruleset v2: depots, turrets, lab research and doctrines, siege, drones, sensors, Neon Masts")
+	_ruleset.add_item("Rush (v1)")
+	_ruleset.set_item_tooltip(0, "Depth: depots, turrets, lab research and doctrines, siege, drones, sensors, Neon Masts (default)")
+	_ruleset.set_item_tooltip(1, "Rush: the original fast rules, ruleset v1")
 	_ruleset.select(0)
 	_ruleset.item_selected.connect(func(_i): _fill_maps(); _refill_orders(); _refresh())
 	opts.add_child(_ruleset)
@@ -239,7 +248,7 @@ func _exit_tree() -> void:
 	for dl in _downloads.values():
 		dl.cancel()
 
-## Map dropdown for the selected ruleset (v1: the classic maps, district_one first-choice).
+## Map dropdown for the selected ruleset (Rush v1: the original maps, district_one first-choice).
 func _fill_maps() -> void:
 	_map.clear()
 	_maps = []
@@ -257,7 +266,7 @@ func _fill_maps() -> void:
 	_map.select(maxi(0, _maps.find(default_map())))
 
 func is_v2() -> bool:
-	return _ruleset != null and _ruleset.selected == 1
+	return _ruleset != null and _ruleset.selected == 0
 
 ## True once the sim understands config "ruleset" (spec-v2 §1); before the v2 sim lands a v2
 ## pick would silently play v1 rules, so setup warns.
@@ -1171,7 +1180,7 @@ func _online_card() -> Control:
 	var lines := {
 		"create": "You get a code to share. The other player types it in Online › Join with code, picks their own seat on their own machine, and the match starts.",
 		"join": "Type the code the other player shared. They already picked the rules and the map; you pick your seat here.",
-		"quick": "You wait in the queue and play the next player who is also looking for a match. Quick matches use the classic rules on the default map.",
+		"quick": "You wait in the queue and play the next player who is also looking for a match. Quick matches use the Depth rules on the default Depth map.",
 	}
 	for t in [str(lines.get(online, "")),
 			"Each player's seat runs on their own machine: a human, a scripted bot, a local model or a Remote API model with that player's own key.",

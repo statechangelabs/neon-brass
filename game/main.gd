@@ -15,7 +15,8 @@ extends Node
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
-##   --ruleset=v2              --play / --spectate under ruleset v2 (docs/spec-v2.md); the map
+##   --ruleset=v1|v2           --play / --spectate / --online=create under this ruleset (docs/spec-v2.md); v2 (Depth)
+##                             is the default, v1 is Rush. With v2 the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
 ##                             picks another. v1 (no flag) is unchanged.
 ##   --mechs                   with --ruleset=v2: the mechs prototype (docs/mechs.md); a scripted seat
@@ -88,7 +89,7 @@ func _ready() -> void:
 			# ui/dev/orders_check.gd (voice_check.gd) points this seat at its mock server before the first decision.
 			# The strategy only uses options of the ruleset being run: Fast expand and the masts are v2 only, so v1
 			# opens with Economy first. orders_check.gd expects that opening (#79).
-			var fields: Dictionary = {"opening": "boom", "masts": "contest"} if str(opts.get("ruleset", "v1")) == "v2" else {"opening": "eco"}
+			var fields: Dictionary = {"opening": "boom", "masts": "contest"} if str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)) == "v2" else {"opening": "eco"}
 			c0 = {"type": "llm", "backend": "openai_compat", "model": "mock", "base_url": "http://127.0.0.1:9/v1",
 				"max_think_ms": 8000, "mode": "coached",
 				"strategy": {"fields": fields, "notes": "Scout at 3:00."}}
@@ -216,7 +217,7 @@ static func scenario_config(scenario: String, play: bool) -> Dictionary:
 ## overrides it in Runner.prepare_match). Without the flag (or with v1) the config is untouched.
 ## --mechs (with --ruleset=v2): the mechs prototype on (docs/mechs.md).
 func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
-	if str(opts.get("ruleset", "v1")) != "v2":
+	if str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)) != "v2":
 		return cfg
 	var out := MatchSetup.as_v2(cfg, str(opts.map) if opts.has("map") else "")
 	if opts.has("mechs") and not str(opts.mechs) in ["false", "0", "off"]:
@@ -268,7 +269,7 @@ func _online_from_flags(opts: Dictionary) -> void:
 	client.started.connect(func(_m): _start_online(client, me))
 	var seat := OnlineClient.seat_summary(me.faction, ccfg, OnlineMenu._seat_label(ccfg))
 	if how == "create":
-		client.create(seat, {"ruleset": str(opts.get("ruleset", "v1")), "seed": int(opts.get("seed", randi() % 1000000))})
+		client.create(seat, {"ruleset": str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)), "seed": int(opts.get("seed", randi() % 1000000))})
 	elif how == "quick":
 		client.quick(seat)
 	elif how.begins_with("join:"):

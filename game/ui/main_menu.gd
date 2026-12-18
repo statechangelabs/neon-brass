@@ -100,7 +100,7 @@ func _build_main() -> void:
 	for item in [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
-		["Quick Battle", func(): start.emit(MatchSetup.quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
+		["Quick Battle", func(): start.emit(MatchSetup.default_quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
 		["Credits", func(): _open_credits(), "Third-party assets and licences"],

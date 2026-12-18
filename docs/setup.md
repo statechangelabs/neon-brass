@@ -29,9 +29,9 @@ cache, then starts the game. Arguments after it go to the game:
 | Command | What you get |
 |---|---|
 | `scripts/play.sh` | main menu: Play, Spectate, match setup with a controller and model per seat |
-| `scripts/play.sh --play` | you (Hackers) against the scripted Suits bot |
+| `scripts/play.sh --play` | you (Hackers) against the scripted Suits bot, under Depth (v2) |
 | `scripts/play.sh --spectate` | scripted bot against scripted bot, camera follows the action |
-| `scripts/play.sh --spectate --ruleset=v2` | the same under ruleset v2 (more units, tech, masts, bigger maps) |
+| `scripts/play.sh --spectate --ruleset=v1` | the same under Rush, the original rules (v1). Depth (v2: more units, tech, masts, bigger maps) is the default; `--ruleset=v2` says so explicitly |
 | `scripts/play.sh --spectate --p0=llm:ollama:qwen3.5:4b --p1=scripted:easy` | a local model against the easy bot, its thinking in the right-hand panel |
 | `scripts/play.sh --replay=recordings/run_default.replay.json` | watch a recorded match |
 
@@ -106,7 +106,7 @@ There is no CI; these are the checks. Timings are from the M3 Max.
 | AI | `godot --headless --path game -s res://ai/tests/run_all.gd` | 3073 pass, 30 s |
 | v1 unchanged | `python3 harness/v1_lock.py check` | 36/36 identical, 24 s |
 | Harness | `python3 -m unittest discover -s harness/tests -t harness/tests` | 196 tests pass, 41 s |
-| UI through real input (opens a window) | `godot --path game -- --play --ui-selftest --ui-e2e` | not run that day |
+| UI through real input (opens a window) | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` | not run that day |
 
 ## The exported app
 

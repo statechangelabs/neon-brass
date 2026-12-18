@@ -2,8 +2,8 @@
 
 Neon Brass is a 1v1 real-time strategy game in Godot 4.7 where either seat can be a human,
 a scripted bot or a language model, plus a Python harness that plays matches headless at
-high speed and turns the traces into training data. `README.md` says what it is and how to
-run it; this file says what an agent needs before changing it.
+high speed and turns the traces into training data. `README.md` says what it is, `CONTRIBUTING.md` how to set up and run it, and this file what an agent
+needs before changing it.
 
 ## Branches
 
@@ -43,7 +43,7 @@ Each takes under a minute.
 | AI (bots, prompts, tool schema, mock model servers) | `godot --headless --path game -s res://ai/tests/run_all.gd` |
 | v1 unchanged | `python3 harness/v1_lock.py check` |
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
-| UI through real input (opens a window) | `godot --path game -- --play --ui-selftest --ui-e2e` |
+| UI through real input (opens a window) | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` |
 | Online match server (Node 20+) | `cd web/online && npm test`; the Harness suite also plays two games through a local copy of it (`test_online.py`, needs `npx`) |
 
 For anything you can see, look at it: `scripts/play.sh --spectate --screenshot=/abs/out.png --shot-after=20`
@@ -102,7 +102,7 @@ work is tracked: comment and label when you start and finish
 - The repository is written to be made public. API keys reach the game only as the name of
   an environment variable; model weights download to Godot's `user://` directory;
   `traces/`, `recordings/` and `export/` are ignored by git.
-- A third-party asset needs one of the licences listed in `README.md` and a row in
+- A third-party asset needs one of the licences listed in `docs/brief.md` (Assets), a row in
   `ASSETS.md` in the same commit, because a file with no recorded licence cannot be
   shipped.
 - `remote_api` players, everything in `harness/cloud/` and any Hugging Face upload cost

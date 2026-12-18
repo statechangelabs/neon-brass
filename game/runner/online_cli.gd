@@ -58,7 +58,7 @@ func _main() -> void:
 				f.store_string(str(info.code))
 				f.close())
 	if opts.has("create"):
-		var rules := {"ruleset": str(opts.get("ruleset", "v1")), "speed": float(opts.get("speed", 1.0)),
+		var rules := {"ruleset": str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)), "speed": float(opts.get("speed", 1.0)),
 			"input_delay": int(opts.get("input-delay", 5)), "max_ticks": int(opts.get("max-ticks", 72000))}
 		if opts.has("seed"):
 			rules["seed"] = int(opts.seed)
