@@ -464,6 +464,9 @@ static func _install_windows(pkg: String) -> Dictionary:
 		# starts the new game. If the swap fails, the old folder is put back.
 		var log := parent.path_join(".neon-brass-update.log")
 		var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $exe=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(prev), _ps(stage), _ps(dir.path_join(exe.get_file())), _ps(log)]
+		# This process starts in the game's own folder (Godot makes it the working directory), which would keep that
+		# folder from being renamed: step out of it first.
+		cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
 		cmd += "Add-Content -LiteralPath $log -Value 'helper started'; "
 		cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
 		cmd += "for ($i=0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $old -Destination $prev -ErrorAction Stop; break } catch { Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } }; "
@@ -474,7 +477,7 @@ static func _install_windows(pkg: String) -> Dictionary:
 		cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ((Test-Path -LiteralPath $prev) -and -not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $prev -Destination $old } }; "
 		cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
 		if launch:
-			cmd += "Start-Process -FilePath $exe"
+			cmd += "Start-Process -FilePath $exe -WorkingDirectory $old"
 		OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", cmd])
 	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
 
