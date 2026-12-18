@@ -2040,7 +2040,7 @@ func test_determinism() -> void:
 	print("  %d log entries, %d ticks, winner %d (%s), final hash %d" % [s1.action_log().size(), s1.tick, s1.winner(), s1.win_reason(), s1.state_hash()])
 	print("  commands used: %s" % [used.keys()])
 	print("  p0 techs %s, p1 techs %s; masts owners %s" % [s1.players[0].tech_done, s1.players[1].tech_done, [s1.masts[0].owner, s1.masts[1].owner]])
-	# turrets and factories are covered by test_turret and the map smoke runs: with Hackers gather_ticks 114 (#94) this symmetric
+	# turrets and factories are covered by test_turret and the map smoke runs: with Hackers gather_ticks 108 (#94) this symmetric
 	# scripted run puts its brass into research and units and no longer reaches a factory or a turret in 9000 ticks
 	check(used.has("build:depot") and used.has("build:lab") and used.has("research:overclock"), "the run built depots and labs and researched a doctrine")
 	check(used.keys().filter(func(x): return String(x).begins_with("research:")).size() >= 2, "the run researched")
