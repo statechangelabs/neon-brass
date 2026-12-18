@@ -99,9 +99,10 @@ The MIT notice for the last three rows is at the end of [ASSETS.md](ASSETS.md).
 ## Made for Neon Brass, with AI tools
 
 These files were made for the project. None is third-party work, and each is logged in
-[ASSETS.md](ASSETS.md) with the tool, model, date and prompt. **License not confirmed:** the
-repository does not say under which license the project releases them, so the MIT license above
-should not be assumed to cover them until the owner says so.
+[ASSETS.md](ASSETS.md) with the tool, model, date and prompt. The concept art, the textures, signs and
+portraits made from it, and the Blender models (first two bullets below) are released under
+[CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/). To credit it, write
+"Neon Brass art by The Neon Brass authors, CC-BY 4.0". The scripts that build the models are code under the MIT license.
 
 - Concept art and a motion test in `docs/concept/` (art-direction reference), and the files cut or
   processed from it that ship in the game: `game/assets/terrain/neon_brass_concept/`,
@@ -109,8 +110,9 @@ should not be assumed to cover them until the owner says so.
   (portraits).
 - Models built by Blender scripts in `game/assets/models/neon_brass/` (the scripts are in
   `game/assets/tools/blender/`).
-- Captures of the game: the clips and posters under `web/site/` and the screenshots in `docs/screens/`.
-  They show the game running, so they include the third-party assets above.
+- **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
+  screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
+  above, and the repository does not yet say under which license they are released.
 
 ## Removed
 
