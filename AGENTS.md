@@ -2,8 +2,8 @@
 
 Neon Brass is a 1v1 real-time strategy game in Godot 4.7 where either seat can be a human,
 a scripted bot or a language model, plus a Python harness that plays matches headless at
-high speed and turns the traces into training data. `README.md` says what it is and how to
-run it; this file says what an agent needs before changing it.
+high speed and turns the traces into training data. `README.md` says what it is, `CONTRIBUTING.md` how to set up and run it, and this file what an agent
+needs before changing it.
 
 ## Branches
 
@@ -102,7 +102,7 @@ work is tracked: comment and label when you start and finish
 - The repository is written to be made public. API keys reach the game only as the name of
   an environment variable; model weights download to Godot's `user://` directory;
   `traces/`, `recordings/` and `export/` are ignored by git.
-- A third-party asset needs one of the licences listed in `README.md` and a row in
+- A third-party asset needs one of the licences listed in `docs/brief.md` (Assets), a row in
   `ASSETS.md` in the same commit, because a file with no recorded licence cannot be
   shipped.
 - `remote_api` players, everything in `harness/cloud/` and any Hugging Face upload cost

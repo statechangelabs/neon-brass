@@ -197,7 +197,7 @@ The export needs Godot's web template: `web_nothreads_release.zip` from
 `Godot_v4.7.2-stable_export_templates.tpz`, in
 `~/Library/Application Support/Godot/export_templates/4.7.2.stable/` on macOS. Why R2: a
 Pages file may be at most 25 MiB, and `index.wasm` is 39.5 MB and `index.pck` 62.3 MB. A first
-visit downloads about 70 MB, of which roughly 29 MB is music (about 41 MB with Ray Deck's three tracks, #88). Measured on 2026-12-13 (M4,
+visit downloads about 70 MB, of which roughly 29 MB is music. Measured on 2026-12-13 (M4,
 headless Chrome with ANGLE Metal): about 60 fps on the menu and in a scripted match. Safari
 and phones were never tested with it.
 

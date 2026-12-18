@@ -1,170 +1,145 @@
 # Neon Brass
 
-A 1v1 real-time strategy game in Godot 4.7, set in a steampunk city lit with neon, where
-either seat can be a human, a scripted bot, or a language model running on your own
-machine. Models play through the same commands a human's mouse produces, their reasoning
-shows in a thinking panel, and thinking costs them game time. A Python harness runs
-matches headless at about 3,000 ticks a second, records every decision, and exports the
-traces as training data for White Circle's Halo framework.
+A steampunk-neon 1v1 real-time strategy game where humans, scripted bots and LLM agents play each other through tool calls.
 
-## Quick start (macOS)
+![A fight in Neon Brass: Hackers and Suits clash among brass-lit city blocks at night](docs/screens/readme/match.gif)
 
-Needs [Godot 4.7](https://godotengine.org) (`brew install --cask godot`) and Python 3 for
-the harness. A local model player also needs [Ollama](https://ollama.com) running.
+*A real match, captured in the game: Hackers against Suits in the Depth rules.*
+
+## Play it
+
+**Download the desktop game** for macOS, Windows or Linux at **<https://neonbrass.rakheja.xyz>**.
+The builds are not signed yet, so your system warns about an unknown publisher the first time;
+[docs/get-started.md](docs/get-started.md) shows how to open it.
+
+**Your first match.** Open the game and choose **Play**: you against the scripted bot. Drag to
+select, right-click to command, and press F1 for the controls. Build workers and a barracks,
+gather brass, then take the other base. Choose **Spectate** to watch two bots, or set a seat to a
+model ([Connect a model](docs/get-started.md#2-connect-a-model)): one running on your machine
+through Ollama or llama.cpp, or one reached with your own API key. You can also play someone on
+another computer ([docs/online.md](docs/online.md)).
+
+**The browser build** is not on the website. It can be run locally, and it is the build where
+your own agent can play a seat through WebMCP: see [docs/web.md](docs/web.md#the-browser-build).
+
+## Research
+
+Neon Brass started as a game and became a testbed for one question: how well can a language model
+play a real-time game when it must use the same orders a person gives, and the clock does not wait
+for it?
+
+- **One action space.** A mouse click and a model's tool call are the same command, and one table
+  generates both the UI's actions and the tool schema the model sees
+  ([docs/ai.md](docs/ai.md)). Anyone can sit in a seat: a person, a scripted bot, a local model, a
+  model through the Anthropic, OpenAI, Gemini or OpenRouter APIs, or your own agent through WebMCP
+  ([docs/webmcp.md](docs/webmcp.md)). Seats can be mixed in one match.
+- **Thinking costs game time.** In real-time play the game keeps running while a model thinks. In
+  fast and headless runs, each decision's measured latency is charged to that player as game ticks.
+  The model's reasoning shows in a thinking panel.
+- **Matches make training data.** The headless harness plays seeded, deterministic matches and
+  writes traces: each observation, the reply and the commands the game accepted
+  ([docs/harness.md](docs/harness.md), [docs/halo.md](docs/halo.md)). A GRPO environment restores a
+  saved game state, applies one model reply and plays on to score it ([docs/grpo_env.md](docs/grpo_env.md)).
+- **Tests of robustness.** Friction (late orders, production and unit failures, wear) makes the
+  battlefield unreliable, at three strengths (low, medium, high), and is off by default ([docs/friction.md](docs/friction.md)).
+  Four small tactical drills (focus fire, hold a choke, mining under a raid, retreat a wounded unit)
+  score one skill in seconds ([docs/scenarios.md](docs/scenarios.md)). Friction has been measured
+  only on 40 scripted matches (10 per level): enough to see that its effects fire at their set
+  rates, not to say how it changes the balance.
+
+**Halo work.** With [White Circle's Halo](https://github.com/whitecircle/halo) framework we
+post-trained Gemma 4 E2B to play, in five stages: SFT, DAgger, imitation of the hard bot, a second
+DAgger round, then GRPO. It was an entry to the Halo competition, by Akshay Rakheja and Ray Deck
+(co-author). Everything below is from the
+[writeup](https://huggingface.co/spaces/akshayrakheja/neon-brass-halo-writeup)
+(source: [docs/halo_submission/writeup.md](docs/halo_submission/writeup.md)).
+
+- On the judged decision eval, which scores agreement with the scripted reference player on 300
+  held-out game states with 3 seeds, the base model scores 0.080 and the submitted model 0.291.
+  The paired gain is +0.211 (95% CI +0.174 to +0.248).
+- The base model has not won a game in any of our runs. The submitted checkpoint won 7 of 60
+  held-out games against the scripted bots, at real latency on an L4 GPU. Three of our checkpoints
+  beat the scripted normal bot once each on the dev seeds, the first wins against normal in this
+  project.
+- The limits: ten games per cell is a small sample, and on the 30 eval-seed games the model won 2
+  (both against easy) and lost every game against normal and hard. Scripted hard is unbeaten. The
+  decision eval measures imitation of a scripted player, not strength. GRPO ran only 50 steps and
+  barely moved.
+
+Models, data and the announcement: the checkpoints
+[SFT v2d](https://huggingface.co/akshayrakheja/neon-brass-gemma4-e2b-sft-v2d),
+[v2f c360](https://huggingface.co/akshayrakheja/neon-brass-gemma4-e2b-sft-v2f-c360) and the
+submitted [v2g c610](https://huggingface.co/akshayrakheja/neon-brass-gemma4-e2b-sft-v2g-c610)
+(each also has `-merged` and `-gguf` repos), the
+[agent trajectories](https://huggingface.co/datasets/akshayrakheja/neon-brass-halo-trajectories)
+from building it, and the [announcement](https://x.com/akshayrakheja_/status/2132275343130308730).
+The GGUF files have about 774 downloads in total (the three `-gguf` repos on Hugging Face, as of
+2026-12-18).
+
+Qwen models also play through Ollama (`qwen3:1.7b` is the catalog default), but Gemma 4 E2B is the
+only model we have trained so far.
+
+## Why it matters
+
+Real-time strategy is an open-ended place to test agents: partial information, many decisions a
+minute, and an opponent that keeps moving. Neon Brass makes that cheap to run and easy to inspect.
+
+- It is an **open harness for training and evaluating agents** on real-time strategy: deterministic
+  matches, replays that re-run to the same hash, batches, leagues and evals.
+- Its **headless mode** runs matches at about 3,000 ticks a second and writes traces for
+  fine-tuning.
+- **WebMCP** lets your own agent play a seat in the browser build ([docs/webmcp.md](docs/webmcp.md)).
+- **API seats** cover Anthropic, OpenAI, Gemini and OpenRouter, next to local models through
+  Ollama, llama.cpp or any OpenAI-compatible server ([docs/ai.md](docs/ai.md)).
+
+## Quick start
+
+**Run the game from source.** You need [Godot 4.7](https://godotengine.org) (on macOS,
+`brew install --cask godot`).
 
 ```sh
 godot --headless --path game --import        # once per checkout
-scripts/play.sh                              # main menu
-scripts/play.sh --play                       # you vs the scripted bot
-scripts/play.sh --spectate                   # bot vs bot
-scripts/play.sh --spectate --p0=llm:ollama:qwen3.5:4b --p1=scripted:easy   # a local model vs the easy bot
-scripts/export_mac.sh && open "export/Neon Brass.app"                      # a double-clickable app
+scripts/play.sh --play                       # you vs the scripted bot (scripts/play.sh alone opens the menu)
 ```
 
-F1 in a match shows the controls. Any model tag Ollama has installed works in place of
-`qwen3.5:4b`; the match setup screen lists them and can pull the catalog default,
-`qwen3:1.7b`.
+`scripts/play.sh --spectate` watches two bots. Setup, local models and the exported app are in
+[docs/setup.md](docs/setup.md).
 
-One headless match with a trace and a replay, then the checks:
+**Collect data headless.** You also need Python 3. From the repo root:
 
 ```sh
-godot --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7
-godot --headless --path game -s res://sim/selftest.gd
-godot --headless --path game -s res://ai/tests/run_all.gd
-python3 harness/v1_lock.py check
-python3 -m unittest discover -s harness/tests -t harness/tests
+godot --headless --path game --import
+godot --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7   # one match; prints one JSON line,
+                                                                                       # writes traces/ and recordings/
+godot --headless --path game -s res://runner/cli_main.gd -- --verify-replay=recordings/run_default.replay.json
+python3 harness/validate_traces.py traces/run_default.jsonl --replays recordings/
+python3 harness/run_batch.py harness/batches/bots.json --verify                        # 80 matches, replays verified
+python3 harness/halo_export.py traces/bots --out traces/exports/bots_sft.jsonl         # training rows (about 1 GB)
 ```
 
-## Where to read next
+Headless runs and the harness use ruleset v1 (Rush) unless a config says `"ruleset": "v2"`, so
+data already collected stays comparable. [docs/harness.md](docs/harness.md) has the rest.
 
-| If you want to | Read |
-|---|---|
-| set up, run a local model, export the app, fix a failed start | [docs/setup.md](docs/setup.md) |
-| download the game for macOS, Windows or Linux and connect a model | [docs/get-started.md](docs/get-started.md); releasing a build: [docs/downloads.md](docs/downloads.md) |
-| know what works and what is unfinished | [docs/status.md](docs/status.md), then the [issues](https://github.com/statechangelabs/neon-brass/issues) |
-| change the code (agents and people) | [AGENTS.md](AGENTS.md), [docs/HANDOFF.md](docs/HANDOFF.md) |
-| the interfaces between the parts | [docs/spec.md](docs/spec.md), [docs/spec-v2.md](docs/spec-v2.md) (ruleset v2) |
-| the simulation and its rules | [docs/sim.md](docs/sim.md), [docs/maps.md](docs/maps.md), [docs/depth.md](docs/depth.md), [docs/friction.md](docs/friction.md) (seeded late orders, failures and wear) |
-| bots, model players, prompts, the model catalog | [docs/ai.md](docs/ai.md), [docs/orders.md](docs/orders.md), [docs/profiles.md](docs/profiles.md) (bot profiles: a bot as a text file), [docs/voice.md](docs/voice.md) (speak live orders in a coached match) |
-| small tactical drills to test and train bots | [docs/scenarios.md](docs/scenarios.md) |
-| play someone on another computer, the match server | [docs/online.md](docs/online.md) |
-| batches, traces, replays, training data | [docs/harness.md](docs/harness.md), [docs/halo.md](docs/halo.md), [docs/data-v2.md](docs/data-v2.md), [docs/grpo_env.md](docs/grpo_env.md) |
-| rendering, art, video export | [docs/rendering.md](docs/rendering.md), [docs/art-direction.md](docs/art-direction.md), [docs/video.md](docs/video.md) |
-| asset credits and licences | [ASSETS.md](ASSETS.md), [docs/assets.md](docs/assets.md) |
+## Project status
 
-## Layout
+- **Works today:** the desktop game with human, scripted-bot, local-model and API-model seats,
+  thinking panels, spectating, replays and video export, online matches, the headless harness,
+  microscenarios and friction, and WebMCP in a local browser build.
+- **Rules:** the **Depth** rules (ruleset v2: counters, tech, expansions, masts to hold, three larger
+  maps) are the default. **Rush** (ruleset v1: three units, three buildings, one map) is the original
+  game, frozen so earlier data stays comparable; pick it in match setup or with `--ruleset=v1`.
+- **Unfinished:** the desktop builds are unsigned, the browser build is not on the website, and the
+  models we trained cannot yet beat the scripted hard bot. [docs/status.md](docs/status.md) and the
+  [issues](https://github.com/statechangelabs/neon-brass/issues) track the rest.
 
-```
-game/            Godot project
-  sim/           deterministic simulation: integer math, seeded RNG, no rendering
-  data/          unit, building and rule numbers, maps (v2/ = ruleset v2)
-  ai/            scripted bots, model clients, prompts, model catalog and downloader
-  runner/        match scheduling, think-time charging, traces, replays, CLI
-  render/ ui/    3D view, effects, HUD, menus, thinking panels
-  assets/        third-party art and audio, each logged in ASSETS.md
-harness/         Python: batches, trace validation, Halo export, evals, cloud runs
-web/             the website (site/, functions/) and the online match server (online/)
-                 (the browser build also lets your own agent play, docs/webmcp.md)
-scripts/         play.sh, make_video.sh, export_mac.sh
-docs/            specs and one doc per area
-```
+## Contributing
 
-Two rulesets exist. Depth (v2) is what players get by default: counters, tech, expansions,
-masts to hold and three larger maps. Rush (v1: three units, three buildings, one map) is
-the original game, frozen so that data already collected stays comparable; pick it with
-`--ruleset=v1` or in match setup. Only what a player starts is changed: training, the
-harness, Halo evals and datasets still default to v1 (a config without `"ruleset"` is v1).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Branch from `main`, open pull
+requests against `main`, and run the local suites AGENTS.md lists; there is no CI. The docs for each
+area are indexed in CONTRIBUTING.md.
 
----
+## License and credits
 
-## The brief
-
-The original project brief, kept as the statement of intent.
-
-A 1v1 real-time strategy game built in Godot 4. The setting is a steampunk city lit with neon, where Hackers fight Corporate Suits. Either player slot can be a human (mouse and keyboard) or an AI. A data-collection mode runs AI-vs-AI matches at high speed and records traces for post-training small local models, using White Circle's HALO framework.
-
-*Neon Brass* is a working title.
-
-## The game
-- **Core RTS loop:** build a base, gather resources and fight. Matches are 1v1.
-- **Two factions with different playstyles:**
-  - **Hackers:** cheap and fast units, sabotage and electronic warfare, hijacking.
-  - **Corporate Suits:** expensive armour, economic power, drones and security forces.
-- **Any matchup works:** Hackers vs Suits, Hackers vs Hackers, Suits vs Suits.
-- **Both factions field infantry and tanks.** Combat must look good: projectiles, muzzle flashes, explosions, neon glow, screen shake.
-- **The setting is an original steampunk + neon urban world.** Brass, gears and steam pipes sit under neon signs at night. It is our own game and does not copy any existing RTS's names, units, art or maps.
-
-## Assets: open-licensed, or generated / made by us
-Assets either come from others under one of these licences, or are generated or made by us.
-
-Licences allowed for third-party assets:
-- **CC0**
-- **CC-BY / CC-BY-SA:** attribution is fine.
-- **MIT / Apache-2.0**
-
-Not allowed:
-- "royalty-free" or custom-licence packs
-- NC (non-commercial) or ND (no-derivatives) licences
-
-Every third-party asset is logged in `ASSETS.md` with its file path, source URL, author, licence, and any attribution text.
-
-Every generated asset (AI-generated included) must be logged in `ASSETS.md` with its file path, the tool/provider and model, the date, the prompt (or a pointer to a prompt file), and who generated it. A generated asset without that row does not go in.
-
-Places to start looking (always check the licence on each item's own page):
-- Kenney.nl (CC0)
-- Quaternius and Poly Pizza (CC0 or CC-BY)
-- OpenGameArt.org, filtered by licence
-- itch.io asset packs tagged CC0
-- ambientCG (CC0 textures)
-- Freesound.org, filtered to CC0 or CC-BY
-- Sound effects from OpenGameArt
-- Music: OpenGameArt, or Kevin MacLeod / incompetech (CC-BY)
-
-What we need:
-- Units, buildings, terrain and props
-- UI and icons
-- Fonts (OFL is also allowed for fonts)
-- Music for the menu, battle and victory
-- Sound effects: gunfire, cannons, engines, steam, construction, UI clicks, unit acknowledgements
-- Ambience: rain, city hum, neon buzz
-
-## Who plays each side
-Each player slot is set to one of these controllers:
-- **Human:** mouse and keyboard, with standard RTS controls: box select, right-click commands, control groups, hotkeys, minimap, build menu.
-- **Scripted bot:** a baseline opponent, and the default rival for smoke tests.
-- **Local LLM:**
-  - It runs through Ollama, llama.cpp `llama-server`, or an MLX server (all three are available on the dev Mac), or through any OpenAI-compatible endpoint.
-  - Pick a model from a list in the game. The game downloads the matching fine-tuned model (GGUF from Hugging Face) the first time it's used.
-- **Remote API model:** optional, with your own key from Anthropic, OpenAI, Google Gemini or OpenRouter, for example Claude Sonnet as a strong rival or a teacher ([docs/ai.md](docs/ai.md), Remote providers).
-
-### Contract for AI players
-- **Observation:** each decision gets a compact JSON snapshot of what that player can see through fog of war:
-  - its own units and buildings, resources, and production queues
-  - visible enemies
-  - the map summary
-  - the game clock
-- **Actions:** the model replies with tool calls. Every human UI action maps to exactly one tool, so the two kinds of player share one action space. Example tools:
-  - `move`, `attack`, `attack_move`
-  - `gather`, `build`, `train`
-  - `research`, `set_rally`, `use_ability`
-  - `group`, `wait`
-- **Visible thinking:** the model's reasoning is captured and shown in an optional "thinking panel", so a human or a viewer can watch its strategy.
-- **Thinking costs time:**
-  - In real-time play, the game clock keeps running while the model thinks. Slow thinking means slow reactions.
-  - In fast or headless mode, the engine measures each call's wall-clock latency and charges it to that player in game time, so traces keep the cost of thinking.
-  - The prompt tells the model how much time its last decision cost.
-
-## Modes
-1. **Play:** human vs AI, or human vs human on the same machine if it's cheap to add.
-2. **Spectate:** watch AI vs AI live, with both thinking panels, a free camera and a speed control.
-3. **Data collection (harness):**
-   - Runs headless or rendered at high time scale.
-   - Runs many matches with fixed seeds and pairings set in config.
-   - Writes JSONL traces: observation, the model's thinking, tool calls, outcome and reward for each decision, plus match metadata.
-   - The traces should be ready to feed into SFT/RL with HALO.
-4. **Microscenarios:** small tactical drills (focus fire, retreat a wounded unit, hold a choke, mining under a raid) that score one bot on one skill in seconds, headless or in the game ([docs/scenarios.md](docs/scenarios.md)).
-5. **Replay and video:** a deterministic replay from a seed plus the logged actions, then MP4 export (Godot Movie Maker mode) for player-vs-bot and bot-vs-bot clips.
-
-## Engineering notes
-- **Deterministic simulation:** fixed tick, seeded RNG. The simulation is kept separate from rendering so it can run headless, fast, and in replays.
-- **Never commit** model weights, API keys or `.env` files. The repository is private today and is written to be made public.
+The code is released under the [MIT license](LICENSE). The MIT license covers the code only: the
+art, models, sounds, music and fonts keep their own licenses, listed in [CREDITS.md](CREDITS.md)
+(full log in [ASSETS.md](ASSETS.md)).
