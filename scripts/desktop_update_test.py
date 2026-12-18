@@ -238,15 +238,19 @@ def main():
             if not good:
                 fail("ok: the update did not install (exit %s)\n%s" % (code, text[-2000:]))
             else:
-                # Windows finishes the swap after the old process exits; give it a moment.
-                deadline = time.time() + 90
-                got = None
-                while time.time() < deadline:
-                    got = game_version(exe, env, root) if os.path.isfile(exe) else None
-                    swapped = a.platform == "mac" or (not os.path.exists(marker) and not os.path.exists(install_dir + ".previous"))
-                    if got is not None and swapped and (got == new_version or a.same_package):
+                # Windows finishes the swap after the old process exits; wait for it by looking at the folder
+                # (not by running the game, which would hold the folder open and keep the swap waiting).
+                parent = os.path.dirname(install_dir)
+                stage = os.path.join(parent, dc_stage())
+                deadline = time.time() + 120
+                while time.time() < deadline and a.platform != "mac":
+                    if not os.path.exists(marker) and not os.path.exists(install_dir + ".previous") and not os.path.exists(stage):
                         break
-                    time.sleep(2)
+                    time.sleep(1)
+                helper_log = os.path.join(parent, dc_stage() + ".log")
+                if os.path.exists(helper_log):
+                    log("the Windows swap helper's log:\n" + open(helper_log, errors="replace").read())
+                got = game_version(exe, env, root) if os.path.isfile(exe) else None
                 same_ok = a.same_package and not os.path.exists(marker)
                 if got != new_version and not same_ok:
                     good = False
