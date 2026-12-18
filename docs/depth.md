@@ -443,3 +443,81 @@ without winning by default. What still does not work: bulwark against swarm (2 o
 both against fortress (siege out-ranging the nests), and a turtle that floats
 a lot of brass once pop is maxed. Next: static defence that scales with brass, and a
 siege-aware placement (guns behind the line a Fortress or Pipe Mortar can reach).
+
+## 14. Hackers vs Suits across maps (#94, 2026-12-18)
+
+Ray's ask (#94): §11 left "Suits won 47% of decisive Frontier games". Measure both factions on every v2 map and tune so neither
+is favoured. v2 only; v1 untouched (`v1_lock.py check` 36/36).
+
+**Method** (`harness/faction_balance.py`). Every Hackers-capable hard preset (the 11 free ones plus swarm and overclock) meets
+every Suits-capable one (the 11 free plus fortress and drone_wing) on all four v2 maps (the pool and Frontier), in both seat
+orders, so each free preset plays both factions: 1,352 games per seed. The measure is the Suits share of decisive games with a
+95% Wilson interval. "Free" = no doctrine preset on either side. Before = `main` with #93 merged (da2ce35 + 4d28f3b), seeds
+94200-94201, 2,704 games; after = the data below, the same seeds and pairings, 2,704 games; 0 failed games. The same
+generator reproduces both: `python3 harness/faction_balance.py gen --id fb_x --seeds 2 --seed-base 94200 --out fb_x.json`, then
+`run_batch.py` and `faction_balance.py report`.
+
+| Suits share | before (n, 95% CI) | after (n, 95% CI) |
+|---|---|---|
+| district_two | 50.0% (676, 46.2-53.8) | 46.2% (676, 42.4-49.9) |
+| canal_cross | 56.7% (676, 52.9-60.3) | 55.2% (676, 51.4-58.9) |
+| long_haul | 45.9% (676, 42.1-49.6) | 44.4% (676, 40.7-48.1) |
+| frontier | 49.5% (675, 45.7-53.2) | 49.9% (673, 46.2-53.7) |
+| all maps | 50.5% (2,703, 48.6-52.4) | 48.9% (2,701, 47.0-50.8) |
+| free presets only | 53.4% (1,935, 51.2-55.7) | 52.5% (1,933, 50.2-54.7) |
+| Hackers doctrine vs free Suits | 34.7% (352) | 23.3% (352) |
+| Suits doctrine vs free Hackers | 56.8% (352) | 61.1% (352) |
+| seat order (Hackers in seat 0 / 1) | 51.2% / 49.8% | 49.6% / 48.2% |
+
+**Where the gap comes from** (before):
+1. *Frontier is not skewed any more* (49.5%). The 47% in §11 predates #92 and #93 and was a 14-preset-field result with doctrine
+   presets pinned to one side; with every preset on both sides it is 50%.
+2. *Two offsetting skews hide in the 50.5%.* Among free presets Suits win 53.4% (canal_cross 56.8%). The two Hackers doctrine
+   presets are the strongest on the board: swarm and overclock win 66% / 71% as Hackers, and the Suits doctrines add almost nothing
+   (fortress 54%, drone_wing 47% as Suits; doctrine vs doctrine, Suits win 14% of 64). Hackers doctrines cancel the Suits skew in
+   the total, so the total can read "balanced" for a bad reason.
+3. *Style, not map.* As Suits, economic and defensive presets do much better than as Hackers (turtle 62% vs 22%, boom 61% vs 44%,
+   bulwark 47% vs 25%, tycoon 61% vs 37%); raiding presets the opposite (raiders 79% as Hackers vs 33% as Suits, harass 78% vs 35%).
+   That is the identity (cheap fast raiders against sturdy buildings) and is kept.
+4. *Maps tilt the same way every run.* canal_cross favours Suits (55-58% in every run), long_haul Hackers (44-46%); on canal_cross
+   the mast preset wins about 90% for both factions, so what is measured there is mostly who holds the masts (mast preset 95% as Suits, 81% as Hackers in the before run).
+
+**Tried** (676-game paired dev runs, then 1,352-game full-set runs on seed 94200; SE of one map cell is about 5 points, of the
+total 2.7):
+
+| candidate | all | district_two / canal_cross / long_haul / frontier |
+|---|---|---|
+| main (before) | 50.0 | 49.7 / 56.2 / 46.2 / 47.9 |
+| Hackers carry 9 → 10 | 41.6 (dev run, 676) | 36 / 47 / 38 / 45 |
+| Suits doctrines up (Fortress +10% army damage, Drone Wing hp +50%, damage +30%) | 55.6 (676) | 56 / 62 / 52 / 53 |
+| both | 44.7 (676) | 39 / 49 / 44 / 47 |
+| gather 114 + doctrines +15% / +60% hp, +40% dmg | 53.7 | 52 / 58 / 49 / 55 |
+| carry 10 + the same doctrines | 47.0 | 40 / 52 / 45 / 51 |
+| carry 10 + stronger doctrines (+20%, hp +75%, dmg +50%) | 48.5 | 42 / 53 / 45 / 54 |
+| gather 111 + doctrines | 51.9 | 47 / 61 / 46 / 54 |
+| gather 111 + doctrines + Suits turret and bastion armor 2 → 1 | 51.3 | 47 / 60 / 45 / 54 |
+| **gather 108 + doctrines (kept; seed 94200 only, the table above has both seeds)** | 48.9 | 47 / 55 / 44 / 50 |
+
+Carry 10 alone is too much (Hackers win the pool maps by 15-25 points); the Suits armour change did nothing measurable and was
+dropped. The kept 108 is the income-per-node parity that §9 chose in the first round: Hackers 9 per 108 ticks = Suits 10 per
+120 ticks.
+
+**Kept** (`game/data/v2/`):
+- Hackers worker `gather_ticks` 120 → 108 (a load of 9 in 5.4 s, so each node pays the same per second for both factions;
+  Suits still carry more per trip and keep the sturdier, dearer worker).
+- Fortress: new +15% damage for every army unit (on top of turret hp/range, +1 armour, +25% building hp).
+- Drone Wing: drone hp +25% → +60%, new +40% drone damage.
+
+**Result.** Both factions are even over the whole field (48.9%, CI 47.0-50.8) and on Frontier (49.9%); neither seat order
+matters (49.6 / 48.2). Fortress rises from 54% to 60% as Suits and Suits doctrines gain about 4 points against free Hackers.
+
+**What remains, and why.**
+- canal_cross 55.2% (CI 51.4-58.9) and long_haul 44.4% (40.7-48.1) sit on the edge of the 45-55% band and district_two went from
+  50.0% to 46.2%: a faction number moves all maps the same way, so lowering canal_cross by 5 points would push long_haul and
+  district_two below 40%. A map-specific skew this size would have to come from the maps (the masts and paths on canal_cross),
+  not from the faction data, so none of it was tuned here.
+- The Hackers doctrines are still stronger than the Suits ones (Hackers doctrine presets win 77% against free Suits presets,
+  Suits doctrine presets 61% against free Hackers). The faster Hackers income lifted both Hackers doctrines (swarm 66 → 75%,
+  overclock 71 → 80% as Hackers), so the gap in doctrine strength did not close. Making it smaller means weakening Overclock or
+  Swarm, which §9 found collapses the counter web (they are already the top presets); left for a depth round of its own.
+- Rules prompt: 2,687 tokens (was 2,676; soft budget 2,500, hard 3,000), text tool protocol 3,337.

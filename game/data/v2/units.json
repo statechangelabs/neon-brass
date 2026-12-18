@@ -14,7 +14,7 @@
    "cost": 45,
    "train_ticks": 220,
    "carry": 9,
-   "gather_ticks": 120,
+   "gather_ticks": 108,
    "dmg": 0,
    "range": 0,
    "cooldown": 0

@@ -270,8 +270,8 @@ The v2 system prompt is generated from `game/data/v2` (units, buildings, damage 
 
 | Prompt | Size |
 |---|---|
-| system, native tools (the training setup) | 2,676 tokens (budget 3,000; was 2,572 before the refinery, #92, and 2,420 before the raider and bastion, #89) |
-| system, text tool protocol (tool list inlined; not budgeted) | 3,326 tokens |
+| system, native tools (the training setup) | 2,687 tokens (budget 3,000; was 2,676 before the faction balance, #94, 2,572 before the refinery, #92, and 2,420 before the raider and bastion, #89) |
+| system, text tool protocol (tool list inlined; not budgeted) | 3,337 tokens |
 | user state text, mid-game fixture `v2_mid_game` | 718 tokens (budget about 1,500) |
 
 ### Mechs (opt-in, `docs/mechs.md`)

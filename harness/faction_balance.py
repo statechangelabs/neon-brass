@@ -32,7 +32,7 @@ SUIT_ONLY = ["fortress", "drone_wing"]
 MAPS = ["district_two", "canal_cross", "long_haul", "frontier"]
 
 
-def build(batch_id, maps, seeds, seed_base, presets=None, level="hard", max_ticks=36000):
+def build(batch_id, maps, seeds, seed_base, presets=None, level="hard", max_ticks=36000, orders=(0, 1)):
     free = [p for p in FREE if not presets or p in presets]
     hackers = free + [p for p in HACK_ONLY if not presets or p in presets]
     suits = free + [p for p in SUIT_ONLY if not presets or p in presets]
@@ -44,7 +44,7 @@ def build(batch_id, maps, seeds, seed_base, presets=None, level="hard", max_tick
         for s in range(seeds):
             for h in hackers:
                 for su in suits:
-                    for order in (0, 1):      # 0: Hackers in seat 0, 1: Suits in seat 0
+                    for order in orders:      # 0: Hackers in seat 0, 1: Suits in seat 0
                         a, b = (h, su) if order == 0 else (su, h)
                         fac = ["hackers", "suits"] if order == 0 else ["suits", "hackers"]
                         pairings.append({
@@ -160,17 +160,22 @@ def main():
     g.add_argument("--seeds", type=int, default=1)
     g.add_argument("--seed-base", type=int, default=94000)
     g.add_argument("--presets", default="")
+    g.add_argument("--orders", default="0,1", help="0 = Hackers in seat 0, 1 = Suits in seat 0")
     g.add_argument("--out", required=True)
     r = sub.add_parser("report")
     r.add_argument("batch")
     r.add_argument("traces")
+    r.add_argument("--hseat", type=int, default=None, help="only games with Hackers in this seat (0 or 1)")
     a = ap.parse_args()
     if a.cmd == "gen":
-        b = build(a.id, a.maps.split(","), a.seeds, a.seed_base, set(filter(None, a.presets.split(","))))
+        b = build(a.id, a.maps.split(","), a.seeds, a.seed_base, set(filter(None, a.presets.split(","))),
+                  orders=tuple(int(x) for x in a.orders.split(",")))
         Path(a.out).write_text(json.dumps(b, indent=1))
         print(a.out, len(b["pairings"]), "games")
     else:
         games, bad = load(a.batch, a.traces)
+        if a.hseat is not None:
+            games = [x for x in games if x["seat_h"] == a.hseat]
         report(games, bad)
 
 

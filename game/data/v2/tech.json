@@ -153,6 +153,11 @@
      "factory",
      "lab"
     ]
+   },
+   {
+    "key": "dmg_pct",
+    "value": 15,
+    "types": "army"
    }
   ]
  },
@@ -166,7 +171,14 @@
   "effects": [
    {
     "key": "hp_pct",
-    "value": 25,
+    "value": 60,
+    "types": [
+     "drone"
+    ]
+   },
+   {
+    "key": "dmg_pct",
+    "value": 40,
     "types": [
      "drone"
     ]
