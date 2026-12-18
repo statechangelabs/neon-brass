@@ -11,6 +11,10 @@ var _backdrop: Node3D
 var _pages: Control
 var _main: VBoxContainer
 var _t := 0.0
+var _update: Dictionary = {}      # Updater.check() result when a newer version exists (#104)
+var _notice: PanelContainer
+var _update_busy := false
+var _update_cancel := false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -39,6 +43,7 @@ func _ready() -> void:
 				"settings": _open_settings()
 	AudioManager.music("menu")
 	AudioManager.ambience(["city"])
+	_check_for_update()
 
 func _build_backdrop() -> void:
 	var map := SimFactory.backdrop_map()
@@ -63,6 +68,8 @@ func _process(delta: float) -> void:
 func _clear_page() -> void:
 	for c in _pages.get_children():
 		c.queue_free()
+	if _notice != null and not _update_busy:
+		_notice.visible = false
 
 func _build_main() -> void:
 	_clear_page()
@@ -113,13 +120,15 @@ func _build_main() -> void:
 		b.add_theme_font_size_override("font_size", UiTheme.FS_MENU_BUTTON)
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		v.add_child(b)
-	var ver := UiTheme.label("v0.1 · Godot %s" % Engine.get_version_info().string, UiTheme.FS_SMALL, Art.TEXT_DIM)
+	var ver := UiTheme.label("%s · Godot %s" % [Updater.version_label(), Engine.get_version_info().string], UiTheme.FS_SMALL, Art.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.offset_left = -360
 	ver.offset_top = -32
 	ver.offset_right = -16
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pages.add_child(ver)
+	if _notice != null:
+		_notice.visible = true
 
 func _back_button() -> Button:
 	var b := UiTheme.button("‹ Back", func(): _build_main())
@@ -213,5 +222,135 @@ func _open_settings() -> void:
 		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
 		v.add_child(look)
 	v.add_child(Settings.render_scale_row())
+	if Updater.available() or Updater.override_url() != "":
+		var upd := CheckBox.new()
+		upd.text = "Check for a newer version when the game starts"
+		upd.tooltip_text = "One request to neonbrass.rakheja.xyz per launch, with no identifiers. Nothing installs until you click Update."
+		upd.button_pressed = Updater.enabled_in_settings()
+		upd.toggled.connect(func(on): Settings.save_value("updates", "check", on))
+		v.add_child(upd)
 	v.add_child(VoiceSettings.new())
 	v.add_child(_back_button())
+
+# ---------------------------------------------------------------------------
+# Updates (#104, docs/downloads.md): a notice with Update and Later; nothing installs until the click.
+# ---------------------------------------------------------------------------
+
+func _check_for_update() -> void:
+	if not Updater.should_check():
+		return
+	var r: Dictionary = await Updater.check()
+	if not is_inside_tree() or not r.get("update", false):
+		return
+	_update = r
+	_show_notice()
+	# Tests only: NB_UPDATE_AUTOPILOT=update presses the same button after a moment.
+	if Updater.override_url() != "" and OS.get_environment("NB_UPDATE_AUTOPILOT") == "update":
+		await get_tree().create_timer(1.5).timeout
+		if is_inside_tree() and not _update_busy:
+			_start_update()
+
+func _notice_box() -> VBoxContainer:
+	if _notice == null:
+		_notice = PanelContainer.new()
+		_notice.name = "UpdateNotice"
+		_notice.add_theme_stylebox_override("panel", UiTheme.panel(Art.MAGENTA.darkened(0.2)))
+		_notice.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		_notice.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_notice.offset_left = -440
+		_notice.offset_right = -24
+		_notice.offset_top = 24
+		_notice.custom_minimum_size = Vector2(416, 0)
+		add_child(_notice)
+	for c in _notice.get_children():
+		c.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_notice.add_child(v)
+	_notice.visible = true
+	return v
+
+func _notice_text(text: String, color: Color = Art.TEXT) -> Label:
+	var l := UiTheme.label(text, UiTheme.FS_BODY, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(392, 0)
+	return l
+
+func _show_notice() -> void:
+	var v := _notice_box()
+	v.add_child(UiTheme.neon_label("UPDATE AVAILABLE", 20, Art.MAGENTA))
+	v.add_child(_notice_text("Neon Brass v%s is ready. You have %s." % [str(_update.version), Updater.version_label()]))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var yes := UiTheme.button("Update", func(): _start_update(), "Download v%s, check it, install it and restart" % str(_update.version))
+	yes.name = "UpdateButton"
+	yes.custom_minimum_size = Vector2(130, 40)
+	h.add_child(yes)
+	var later := UiTheme.button("Later", func(): _hide_notice(), "Ask again next time the game starts")
+	later.name = "LaterButton"
+	later.custom_minimum_size = Vector2(110, 40)
+	h.add_child(later)
+	v.add_child(h)
+
+func _hide_notice() -> void:
+	if _notice != null:
+		_notice.queue_free()
+		_notice = null
+	_update = {}
+
+func _start_update() -> void:
+	if _update_busy or _update.is_empty():
+		return
+	_update_busy = true
+	_update_cancel = false
+	var v := _notice_box()
+	v.add_child(UiTheme.neon_label("UPDATING", 20, Art.MAGENTA))
+	var status := _notice_text("Downloading…")
+	v.add_child(status)
+	var bar := ProgressBar.new()
+	bar.min_value = 0
+	bar.max_value = 100
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(392, 14)
+	v.add_child(bar)
+	var cancel := UiTheme.button("Cancel", func(): _update_cancel = true)
+	cancel.custom_minimum_size = Vector2(110, 36)
+	cancel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(cancel)
+	var on_progress := func(done: int, total: int) -> void:
+		if is_instance_valid(status):
+			status.text = "Downloading… %d of %d MB" % [done >> 20, total >> 20]
+			bar.value = 100.0 * float(done) / float(maxi(1, total))
+	var cb_cancel := func() -> bool: return _update_cancel
+	var d: Dictionary = await Updater.download(_update.file, on_progress, cb_cancel)
+	if not is_inside_tree():
+		return
+	var res: Dictionary = d
+	if d.ok:
+		status.text = "Installing…"
+		cancel.disabled = true
+		res = await Updater.install(d.path)
+		DirAccess.remove_absolute(d.path)
+	if res.ok:
+		status.text = "Restarting…"
+		await get_tree().create_timer(0.4).timeout
+		res.restart.call(true)
+		get_tree().quit()
+		return
+	_update_busy = false
+	_show_update_failure(str(res.error))
+
+func _show_update_failure(why: String) -> void:
+	var v := _notice_box()
+	v.add_child(UiTheme.neon_label("UPDATE FAILED", 20, Art.MAGENTA))
+	v.add_child(_notice_text(why + " Your game was not changed."))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var open := UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE), "Download the new version in your browser")
+	open.name = "DownloadPageButton"
+	open.custom_minimum_size = Vector2(190, 40)
+	h.add_child(open)
+	var ok := UiTheme.button("Dismiss", func(): _hide_notice())
+	ok.custom_minimum_size = Vector2(110, 40)
+	h.add_child(ok)
+	v.add_child(h)

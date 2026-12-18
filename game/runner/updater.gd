@@ -1,0 +1,489 @@
+class_name Updater
+extends RefCounted
+## Desktop auto-update (#104, docs/downloads.md): ask the site whether a newer version exists,
+## and, only when the player says so, download this platform's package, check its size and
+## SHA-256 against the manifest, and swap it in for the running install.
+##
+## Rules this file keeps:
+##   * One check per launch, one HTTPS GET of /download/latest.json, no identifiers: no version,
+##     no machine id, no cookie, a fixed User-Agent.
+##   * Only desktop exports check (OS.has_feature("template")), never headless, never the browser
+##     build, never a source checkout, never when the game was started with command-line flags.
+##   * Files come only from the host the manifest came from, as a path under /download/files/.
+##     Redirects are refused.
+##   * Nothing downloaded is ever executed. Packages are unpacked with the system's own zip/tar
+##     tools into a staging folder beside the install, checked, and swapped in by renaming.
+##     Any failure before the swap leaves the install exactly as it was.
+##   * NB_UPDATE_URL (tests only; normal players never set it) points the check at a local server.
+
+const _Http = preload("res://ai/net/ai_http.gd")
+
+const MANIFEST_URL := "https://neonbrass.rakheja.xyz/download/latest.json"
+const DOWNLOAD_PAGE := "https://neonbrass.rakheja.xyz/#download"
+const BUILD_INFO := "res://build_info.json"
+const UPDATE_DIR := "user://update"
+const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
+const FILE_NAME_RE := "^neon-brass-[0-9A-Za-z._-]+\\.(zip|tar\\.gz)$"
+const STAGE_NAME := ".neon-brass-update"
+
+static var _checked := false
+
+
+# ---------------------------------------------------------------------------
+# Whether to check
+# ---------------------------------------------------------------------------
+
+## The test override of the manifest URL; empty in normal play.
+static func override_url() -> String:
+	return OS.get_environment("NB_UPDATE_URL").strip_edges()
+
+
+static func manifest_url() -> String:
+	var o := override_url()
+	if o == "":
+		return MANIFEST_URL
+	# An override is for tests: https anywhere, or plain http to this machine.
+	var u := _Http.parse_url(o)
+	if u.scheme == "https" or (u.scheme == "http" and u.host in ["127.0.0.1", "localhost"]):
+		return o
+	return MANIFEST_URL
+
+
+## The Settings page shows its switch only where the check can run.
+static func available() -> bool:
+	return not OS.has_feature("web") and OS.has_feature("template")
+
+
+static func enabled_in_settings() -> bool:
+	return bool(Settings.get_value("updates", "check", true))
+
+
+## True when this launch should check (and then marks the launch as checked, so a second
+## call, e.g. after a match returns to the menu, says no).
+static func should_check() -> bool:
+	if _checked:
+		return false
+	if OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		return false
+	if not enabled_in_settings():
+		return false
+	if override_url() != "":
+		_checked = true
+		return true
+	if not OS.has_feature("template") or not OS.get_cmdline_user_args().is_empty():
+		return false
+	_checked = true
+	return true
+
+
+static func current_version() -> String:
+	var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(BUILD_INFO)) if FileAccess.file_exists(BUILD_INFO) else null
+	return str(info.get("version", "")) if info is Dictionary else ""
+
+
+## What the menu shows: "v0.1.12", or "development build" outside a packaged game.
+static func version_label() -> String:
+	var v := current_version()
+	return "v" + v if v != "" else "development build"
+
+
+static func platform_key() -> String:
+	match OS.get_name():
+		"macOS":
+			return "mac"
+		"Windows":
+			return "windows" if Engine.get_architecture_name() == "x86_64" else ""
+		"Linux":
+			return "linux" if Engine.get_architecture_name() == "x86_64" else ""
+	return ""
+
+
+# ---------------------------------------------------------------------------
+# Versions
+# ---------------------------------------------------------------------------
+
+## "0.1.12" (a leading v and a "-suffix" / "+suffix" are ignored) -> [0, 1, 12]; [] when it is not x.y.z.
+static func parse_version(v: String) -> Array:
+	var s := v.strip_edges().trim_prefix("v")
+	for sep in ["-", "+"]:
+		var i := s.find(sep)
+		if i >= 0:
+			s = s.substr(0, i)
+	var parts := s.split(".")
+	if parts.size() != 3:
+		return []
+	var out: Array = []
+	for p in parts:
+		if p == "" or p.length() > 9 or not p.is_valid_int():
+			return []
+		out.append(int(p))
+	return out
+
+
+static func is_prerelease(v: String) -> bool:
+	return v.contains("-") or v.contains("+")
+
+
+## Is `latest` a newer version than `current`? A game with no version (a checkout in a test) is older than any release,
+## and a pre-release label (1.2.3-preview.abc) is older than the release it leads up to.
+static func is_newer(latest: String, current: String) -> bool:
+	var a := parse_version(latest)
+	if a.is_empty() or is_prerelease(latest):
+		return false
+	var b := parse_version(current)
+	if b.is_empty():
+		return true
+	for i in 3:
+		if a[i] != b[i]:
+			return a[i] > b[i]
+	return is_prerelease(current)
+
+
+# ---------------------------------------------------------------------------
+# The manifest
+# ---------------------------------------------------------------------------
+
+## Validate a parsed manifest. Returns {"ok", "update", "version", "file": {name, size, sha256, url}, "error"}.
+## `url` is absolute, on the manifest's own host. `file` is empty when there is nothing newer or this
+## platform has no package.
+static func evaluate(manifest: Variant, from_url: String, current: String, platform: String) -> Dictionary:
+	var out := {"ok": false, "update": false, "version": "", "file": {}, "error": ""}
+	if not (manifest is Dictionary):
+		out.error = "The update information could not be read."
+		return out
+	var version := str(manifest.get("version", ""))
+	if parse_version(version).is_empty():
+		out.error = "The update information has no usable version."
+		return out
+	out.version = version
+	out.ok = true
+	if not is_newer(version, current) or platform == "":
+		return out
+	var files: Variant = manifest.get("files", {})
+	var f: Variant = files.get(platform) if files is Dictionary else null
+	if not (f is Dictionary):
+		return out  # no package for this platform: nothing to offer
+	var name := str(f.get("name", ""))
+	var rel := str(f.get("url", ""))
+	var sha := str(f.get("sha256", "")).to_lower()
+	var size := int(f.get("size", 0))
+	var re := RegEx.create_from_string(FILE_NAME_RE)
+	var sha_re := RegEx.create_from_string("^[0-9a-f]{64}$")
+	if re.search(name) == null or sha_re.search(sha) == null or size <= 0 or size > MAX_PACKAGE_BYTES:
+		out.ok = false
+		out.error = "The update information for this system is not valid."
+		return out
+	# Only a path on the host the manifest came from.
+	var want := "/download/files/%s/%s" % [version, name]
+	if rel != want or rel.contains("..") or rel.contains("//") or rel.contains("?") or rel.contains("#"):
+		out.ok = false
+		out.error = "The update points somewhere other than the Neon Brass site."
+		return out
+	out.update = true
+	out.file = {"name": name, "size": size, "sha256": sha, "url": _Http.parse_url(from_url).origin + rel}
+	return out
+
+
+## One GET of the manifest. Returns evaluate()'s dictionary; {"ok": false, "offline": true} when the site cannot be reached.
+static func check(url: String = "") -> Dictionary:
+	var u := url if url != "" else manifest_url()
+	var r: Dictionary = await _Http.request(HTTPClient.METHOD_GET, u,
+		PackedStringArray(["Accept: application/json", "User-Agent: NeonBrass"]), "", {"timeout_ms": 8000, "max_redirects": 0})
+	if not r.ok:
+		return {"ok": false, "update": false, "offline": true, "error": str(r.get("error", "")), "version": "", "file": {}}
+	return evaluate(_Http.parse_json(r.body), u, current_version(), platform_key())
+
+
+# ---------------------------------------------------------------------------
+# Download and verify
+# ---------------------------------------------------------------------------
+
+static func staging_root() -> String:
+	return ProjectSettings.globalize_path(UPDATE_DIR)
+
+
+## Download `file` (from evaluate()) into the update folder and verify its size and SHA-256.
+## progress(done, total) is called as bytes arrive; abort() -> bool cancels. Returns {"ok", "path", "error"}; on any
+## failure the partial file is deleted.
+static func download(file: Dictionary, progress: Callable = Callable(), abort: Callable = Callable()) -> Dictionary:
+	var dir := staging_root()
+	DirAccess.make_dir_recursive_absolute(dir)
+	var size := int(file.size)
+	var free := _free_bytes(dir)
+	if free >= 0 and free < size * 3:
+		return {"ok": false, "path": "", "error": "There is not enough free disk space for the update."}
+	var final_path := dir.path_join(str(file.name))
+	var part := final_path + ".part"
+	for p in [part, final_path]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+	var f := FileAccess.open(part, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "path": "", "error": "The update could not be saved to disk."}
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	var st := {"n": 0, "over": false}
+	var on_chunk := func(c: PackedByteArray) -> void:
+		st.n += c.size()
+		if st.n > size:
+			st.over = true
+			return
+		f.store_buffer(c)
+		ctx.update(c)
+		if progress.is_valid():
+			progress.call(st.n, size)
+	var should_abort := func() -> bool:
+		return st.over or (abort.is_valid() and abort.call())
+	var r: Dictionary = await _Http.request(HTTPClient.METHOD_GET, str(file.url),
+		PackedStringArray(["User-Agent: NeonBrass"]), "",
+		{"timeout_ms": 30 * 60 * 1000, "max_redirects": 0, "on_chunk": on_chunk, "should_abort": should_abort})
+	f.close()
+	var err := ""
+	if r.get("aborted", false) and not st.over:
+		err = "The update was cancelled."
+	elif not r.ok:
+		err = "The download failed (%s)." % str(r.get("error", ""))
+	elif st.over or st.n != size:
+		err = "The downloaded file is not the size the site promised."
+	elif ctx.finish().hex_encode() != str(file.sha256):
+		err = "The downloaded file does not match its checksum."
+	if err != "":
+		DirAccess.remove_absolute(part)
+		return {"ok": false, "path": "", "error": err}
+	if DirAccess.rename_absolute(part, final_path) != OK:
+		DirAccess.remove_absolute(part)
+		return {"ok": false, "path": "", "error": "The update could not be saved to disk."}
+	return {"ok": true, "path": final_path, "error": ""}
+
+
+static func _free_bytes(path: String) -> int:
+	var p := path
+	while p != "" and not DirAccess.dir_exists_absolute(p):
+		var up := p.get_base_dir()
+		if up == p:
+			break
+		p = up
+	var d := DirAccess.open(p if p != "" else "/")
+	return int(d.get_space_left()) if d != null else -1
+
+
+static func cleanup_downloads() -> void:
+	var d := DirAccess.open(staging_root())
+	if d == null:
+		return
+	for n in d.get_files():
+		d.remove(n)
+
+
+# ---------------------------------------------------------------------------
+# Install
+# ---------------------------------------------------------------------------
+
+## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}.
+static func _run(exe: String, args: Array) -> Dictionary:
+	var box := {"code": -1, "out": ""}
+	var th := Thread.new()
+	th.start(func() -> void:
+		var out: Array = []
+		box.code = OS.execute(exe, PackedStringArray(args), out, true)
+		box.out = "".join(out))
+	var tree := Engine.get_main_loop() as SceneTree
+	while th.is_alive():
+		await tree.process_frame
+	th.wait_to_finish()
+	return box
+
+
+static func _fail(msg: String) -> Dictionary:
+	return {"ok": false, "error": msg, "restart": Callable()}
+
+
+## Entry names in an archive listing must stay inside the one top-level folder.
+static func listing_ok(listing: String, top: String) -> bool:
+	var n := 0
+	for line in listing.split("\n", false):
+		var e := line.strip_edges().replace("\\", "/")
+		if e == "":
+			continue
+		n += 1
+		if e.begins_with("/") or e.contains("../") or e.ends_with("/..") or e.contains(":") or not (e == top or e.begins_with(top + "/")):
+			return false
+	return n > 0
+
+
+## Install the verified package at `pkg` over the running game. Returns {"ok", "error", "restart"}: on success
+## `restart` is a Callable(launch: bool) that starts the new game (or, on Windows, the helper that finishes
+## the swap once this process has exited); the caller then quits. On failure nothing was changed.
+static func install(pkg: String) -> Dictionary:
+	match OS.get_name():
+		"macOS":
+			return await _install_mac(pkg)
+		"Linux":
+			return await _install_linux(pkg)
+		"Windows":
+			return await _install_windows(pkg)
+	return _fail("Updating in place is not available on this system.")
+
+
+static func _rm_tree(path: String) -> void:
+	if OS.get_name() == "Windows":
+		await _run("cmd.exe", ["/d", "/c", "rmdir", "/s", "/q", path])
+	else:
+		await _run("/bin/rm", ["-rf", path])
+
+
+static func _prepare_stage(parent: String) -> Dictionary:
+	var stage := parent.path_join(STAGE_NAME)
+	if DirAccess.dir_exists_absolute(stage):
+		await _rm_tree(stage)
+	if DirAccess.make_dir_absolute(stage) != OK:
+		return {"ok": false, "stage": ""}
+	return {"ok": true, "stage": stage}
+
+
+static func _install_mac(pkg: String) -> Dictionary:
+	var exe := OS.get_executable_path()
+	var macos_dir := exe.get_base_dir()
+	var app := macos_dir.get_base_dir().get_base_dir()
+	if macos_dir.get_file() != "MacOS" or not app.ends_with(".app"):
+		return _fail("This copy of Neon Brass is not an installed app.")
+	if app.contains("/AppTranslocation/") or app.begins_with("/Volumes/"):
+		return _fail("Move Neon Brass to your Applications folder first; macOS runs it from a read-only place now.")
+	var parent := app.get_base_dir()
+	var s: Dictionary = await _prepare_stage(parent)
+	if not s.ok:
+		return _fail("The folder holding Neon Brass is not writable.")
+	var stage: String = s.stage
+	var list := await _run("/usr/bin/unzip", ["-Z1", pkg])
+	if list.code != 0 or not listing_ok(list.out, "Neon Brass.app"):
+		await _rm_tree(stage)
+		return _fail("The update package is not laid out as expected.")
+	var ex := await _run("/usr/bin/ditto", ["-x", "-k", pkg, stage])
+	var new_app := stage.path_join("Neon Brass.app")
+	if ex.code != 0 or not FileAccess.file_exists(new_app.path_join("Contents/MacOS/Neon Brass")):
+		await _rm_tree(stage)
+		return _fail("The update package could not be unpacked.")
+	# The bundle must still be signed (ad-hoc is enough): a bundle that fails this is one macOS refuses to open.
+	var cs := await _run("/usr/bin/codesign", ["--verify", "--deep", "--strict", new_app])
+	if cs.code != 0:
+		await _rm_tree(stage)
+		return _fail("The update did not pass the signature check.")
+	var old := parent.path_join(".Neon Brass.previous.app")
+	if DirAccess.dir_exists_absolute(old):
+		await _rm_tree(old)
+	if DirAccess.rename_absolute(app, old) != OK:
+		await _rm_tree(stage)
+		return _fail("The installed app could not be replaced.")
+	if DirAccess.rename_absolute(new_app, app) != OK:
+		DirAccess.rename_absolute(old, app)
+		await _rm_tree(stage)
+		return _fail("The installed app could not be replaced.")
+	await _rm_tree(stage)
+	await _rm_tree(old)
+	var restart := func(launch: bool) -> void:
+		if launch:
+			# -n: a new instance, even though this one has not quit yet.
+			OS.create_process("/usr/bin/open", ["-n", app])
+	return {"ok": true, "error": "", "restart": restart, "install_dir": app}
+
+
+static func _install_linux(pkg: String) -> Dictionary:
+	var exe := OS.get_executable_path()
+	var dir := exe.get_base_dir()
+	var exe_name := exe.get_file()
+	if not FileAccess.file_exists(dir.path_join(exe_name.get_basename() + ".pck")) or exe_name != "neon-brass.x86_64":
+		return _fail("This copy of Neon Brass is not an installed download.")
+	var parent := dir.get_base_dir()
+	var s: Dictionary = await _prepare_stage(parent)
+	if not s.ok:
+		return _fail("The folder holding Neon Brass is not writable.")
+	var stage: String = s.stage
+	var list := await _run("/usr/bin/env", ["tar", "-tzf", pkg])
+	if list.code != 0 or not listing_ok(list.out, "neon-brass"):
+		await _rm_tree(stage)
+		return _fail("The update package is not laid out as expected.")
+	var ex := await _run("/usr/bin/env", ["tar", "-xzf", pkg, "-C", stage, "--no-same-owner"])
+	var new_dir := stage.path_join("neon-brass")
+	var new_exe := new_dir.path_join(exe_name)
+	if ex.code != 0 or not FileAccess.file_exists(new_exe) or not FileAccess.file_exists(new_dir.path_join("neon-brass.pck")):
+		await _rm_tree(stage)
+		return _fail("The update package could not be unpacked.")
+	FileAccess.set_unix_permissions(new_exe, 493)   # the executable bit survives, whatever the archive said
+	var old := parent.path_join(".neon-brass.previous")
+	if DirAccess.dir_exists_absolute(old):
+		await _rm_tree(old)
+	if DirAccess.rename_absolute(dir, old) != OK:
+		await _rm_tree(stage)
+		return _fail("The installed game could not be replaced.")
+	if DirAccess.rename_absolute(new_dir, dir) != OK:
+		DirAccess.rename_absolute(old, dir)
+		await _rm_tree(stage)
+		return _fail("The installed game could not be replaced.")
+	await _rm_tree(stage)
+	await _rm_tree(old)
+	var target := dir.path_join(exe_name)
+	var restart := func(launch: bool) -> void:
+		if launch:
+			OS.create_process(target, [])
+	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
+
+
+## PowerShell single-quoted string.
+static func _ps(s: String) -> String:
+	return "'" + s.replace("'", "''") + "'"
+
+
+static func _install_windows(pkg: String) -> Dictionary:
+	var exe := OS.get_executable_path()
+	var dir := exe.get_base_dir()
+	if not FileAccess.file_exists(dir.path_join("Neon Brass.pck")):
+		return _fail("This copy of Neon Brass is not an installed download.")
+	var parent := dir.get_base_dir()
+	var s: Dictionary = await _prepare_stage(parent)
+	if not s.ok:
+		return _fail("The folder holding Neon Brass is not writable.")
+	var stage: String = s.stage
+	var tar := OS.get_environment("SystemRoot").path_join("System32/tar.exe")
+	if OS.get_environment("SystemRoot") == "" or not FileAccess.file_exists(tar):
+		await _rm_tree(stage)
+		return _fail("Windows' own unpacker (tar.exe) was not found.")
+	var list := await _run(tar, ["-tf", pkg])
+	if list.code != 0 or not listing_ok(list.out, "Neon Brass"):
+		await _rm_tree(stage)
+		return _fail("The update package is not laid out as expected.")
+	var ex := await _run(tar, ["-xf", pkg, "-C", stage])
+	var new_dir := stage.path_join("Neon Brass")
+	if ex.code != 0 or not FileAccess.file_exists(new_dir.path_join("Neon Brass.exe")) or not FileAccess.file_exists(new_dir.path_join("Neon Brass.pck")):
+		await _rm_tree(stage)
+		return _fail("The update package could not be unpacked.")
+	var prev := dir + ".previous"
+	var pid := OS.get_process_id()
+	var restart := func(launch: bool) -> void:
+		# A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from the
+		# paths above (nothing from the download), waits for this process to exit, then swaps the folders and
+		# starts the new game. If the swap fails, the old folder is put back.
+		var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $exe=%s; " % [_ps(dir), _ps(new_dir), _ps(prev), _ps(stage), _ps(dir.path_join(exe.get_file()))]
+		cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
+		cmd += "for ($i=0; $i -lt 30; $i++) { try { Move-Item -LiteralPath $old -Destination $prev -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 500 } }; "
+		cmd += "if (-not (Test-Path -LiteralPath $prev)) { throw 'busy' }; "
+		cmd += "Move-Item -LiteralPath $new -Destination $old -ErrorAction Stop; "
+		cmd += "Remove-Item -LiteralPath $prev -Recurse -Force -ErrorAction SilentlyContinue } "
+		cmd += "catch { if ((Test-Path -LiteralPath $prev) -and -not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $prev -Destination $old } }; "
+		cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
+		if launch:
+			cmd += "Start-Process -FilePath $exe"
+		OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", cmd])
+	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
+
+
+## Download, verify and install in one go. Returns install()'s dictionary, or {"ok": false, "error"} from the
+## first step that failed; the install is untouched on failure.
+static func apply(file: Dictionary, progress: Callable = Callable(), abort: Callable = Callable()) -> Dictionary:
+	if not OS.has_feature("template"):
+		return _fail("This is not an installed copy of Neon Brass, so it cannot update itself.")
+	var d: Dictionary = await download(file, progress, abort)
+	if not d.ok:
+		return _fail(d.error)
+	var r: Dictionary = await install(d.path)
+	DirAccess.remove_absolute(d.path)
+	return r

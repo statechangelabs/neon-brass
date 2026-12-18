@@ -1,0 +1,74 @@
+extends RefCounted
+## The desktop updater's decisions (#104, docs/downloads.md): version order, manifest validation (only the
+## site's own host, a fixed path, a real checksum), archive listings that stay inside their folder, and the
+## launches that must never check (a checkout, headless, an off switch). No network.
+
+const Up = preload("res://runner/updater.gd")
+
+const SHA := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+
+func _manifest(version: String = "0.2.0", over: Dictionary = {}) -> Dictionary:
+	var f := {"name": "neon-brass-%s-linux-x86_64.tar.gz" % version, "size": 1000, "sha256": SHA,
+		"url": "/download/files/%s/neon-brass-%s-linux-x86_64.tar.gz" % [version, version]}
+	f.merge(over, true)
+	return {"version": version, "files": {"linux": f, "mac": f.duplicate(), "windows": f.duplicate()}}
+
+
+func run(t) -> bool:
+	t.eq(Up.parse_version("0.1.12"), [0, 1, 12], "parse x.y.z")
+	t.eq(Up.parse_version("v1.2.3-preview.abc"), [1, 2, 3], "a suffix is ignored")
+	t.eq(Up.parse_version("2026.12.13-0752df8"), [2026, 12, 13], "a date label reads as numbers")
+	t.eq(Up.parse_version("dev"), [], "no version")
+	t.eq(Up.parse_version("1.2"), [], "two parts")
+	t.eq(Up.parse_version("1.2.x"), [], "non-numeric part")
+	t.check(Up.is_newer("0.1.13", "0.1.12"), "patch up is newer")
+	t.check(Up.is_newer("0.2.0", "0.1.99"), "minor beats patch")
+	t.check(Up.is_newer("0.1.10", "0.1.9"), "numeric, not lexical")
+	t.check(not Up.is_newer("0.1.12", "0.1.12"), "same is not newer")
+	t.check(not Up.is_newer("0.1.11", "0.1.12"), "older is not newer")
+	t.check(not Up.is_newer("0.1.13-preview.abc", "0.1.12"), "a preview label is never offered")
+	t.check(Up.is_newer("0.1.12", "0.1.12-preview.abc"), "the release after its preview")
+	t.check(Up.is_newer("0.1.1", ""), "a build with no version is older than a release")
+	t.check(not Up.is_newer("garbage", "0.1.0"), "an unreadable latest is not newer")
+
+	var ok := Up.evaluate(_manifest(), "https://neonbrass.rakheja.xyz/download/latest.json", "0.1.0", "linux")
+	t.check(ok.ok and ok.update, "a newer manifest offers an update")
+	t.eq(ok.file.url, "https://neonbrass.rakheja.xyz:443/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz", "the file is on the manifest's own host")
+	var same := Up.evaluate(_manifest("0.1.0"), "https://x.test/download/latest.json", "0.1.0", "linux")
+	t.check(same.ok and not same.update, "same version: nothing to offer")
+	var nop := Up.evaluate(_manifest(), "https://x.test/download/latest.json", "0.1.0", "")
+	t.check(nop.ok and not nop.update, "no package for this platform: nothing to offer")
+	var only := {"version": "0.2.0", "files": {"mac": _manifest().files.mac}}
+	t.check(not Up.evaluate(only, "https://x.test/m.json", "0.1.0", "linux").update, "platform missing from the manifest")
+	t.check(not Up.evaluate("nope", "https://x.test/m.json", "0.1.0", "linux").ok, "not a dictionary")
+	t.check(not Up.evaluate({"version": "x"}, "https://x.test/m.json", "0.1.0", "linux").ok, "bad version")
+	for bad in [
+		{"url": "https://evil.example/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz"},
+		{"url": "//evil.example/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz"},
+		{"url": "/download/files/0.2.0/../../x/neon-brass-0.2.0-linux-x86_64.tar.gz"},
+		{"url": "/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz?x=1"},
+		{"url": "/other/neon-brass-0.2.0-linux-x86_64.tar.gz"},
+		{"name": "evil.sh", "url": "/download/files/0.2.0/evil.sh"},
+		{"sha256": "abc"},
+		{"size": 0},
+		{"size": 700 * 1024 * 1024},
+	]:
+		var r := Up.evaluate(_manifest("0.2.0", bad), "https://x.test/m.json", "0.1.0", "linux")
+		t.check(not r.update, "rejected: %s" % JSON.stringify(bad))
+		t.check(not r.ok and r.error != "", "rejected with a message: %s" % JSON.stringify(bad))
+
+	t.check(Up.listing_ok("neon-brass/\nneon-brass/neon-brass.x86_64\nneon-brass/x.pck\n", "neon-brass"), "a clean listing")
+	t.check(Up.listing_ok("Neon Brass.app/Contents/MacOS/Neon Brass\n", "Neon Brass.app"), "a clean mac listing")
+	t.check(not Up.listing_ok("neon-brass/a\n../evil\n", "neon-brass"), "parent traversal")
+	t.check(not Up.listing_ok("neon-brass/../../evil\n", "neon-brass"), "traversal inside")
+	t.check(not Up.listing_ok("/etc/passwd\n", "neon-brass"), "absolute path")
+	t.check(not Up.listing_ok("neon-brass/a\nother/b\n", "neon-brass"), "a second top-level folder")
+	t.check(not Up.listing_ok("C:/Windows/x\n", "neon-brass"), "a drive path")
+	t.check(not Up.listing_ok("", "neon-brass"), "an empty listing")
+
+	# Launches that never check: this suite runs headless from a checkout.
+	t.check(not Up.should_check(), "a headless checkout never checks")
+	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")
+	t.check(Up.MANIFEST_URL.begins_with("https://"), "the real manifest URL is https")
+	return true

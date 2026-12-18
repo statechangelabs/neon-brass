@@ -38,6 +38,12 @@ static func run_from_args(args: PackedStringArray = PackedStringArray()) -> bool
 	if args.is_empty():
 		args = OS.get_cmdline_user_args()
 	var opts := Cli.parse(_all_args(args))
+	if opts.has("version"):
+		_version_async()
+		return true
+	if opts.has("update-now"):
+		_update_now_async(opts)
+		return true
 	if opts.has("verify-replay") or (opts.has("replay") and is_headless()):
 		_verify_async(str(opts.get("verify-replay", opts.get("replay", ""))))
 		return true
@@ -112,3 +118,35 @@ static func _verify_async(path: String) -> void:
 	var res := ReplayIOScript.verify(path)
 	_emit(res)
 	_tree().quit(0 if res.get("ok", false) else (1 if res.has("error") else 3))
+
+
+## `--version`: print the build's version, commit and engine as one JSON line (scripts/desktop_update_test.py, docs/downloads.md).
+static func _version_async() -> void:
+	await _tree().process_frame
+	_emit({"version": Updater.current_version(), "commit": U.git_sha(), "godot": Engine.get_version_info().string})
+	_tree().quit(0)
+
+
+## `--update-now` (tests only, needs NB_UPDATE_URL): the update flow without the menu. Checks, downloads, verifies and
+## installs, printing one JSON line per step; `--launch` also starts the new game afterwards. Exit 0 when installed,
+## 3 when there is nothing newer, 1 when a step failed (the install is untouched then).
+static func _update_now_async(opts: Dictionary) -> void:
+	await _tree().process_frame
+	if Updater.override_url() == "":
+		_fail("--update-now is a test switch: set NB_UPDATE_URL to the manifest to use")
+		return
+	var r: Dictionary = await Updater.check()
+	_emit({"step": "check", "ok": r.get("ok", false), "update": r.get("update", false), "version": r.get("version", ""), "current": Updater.current_version(), "error": r.get("error", "")})
+	if not r.get("ok", false):
+		_tree().quit(1)
+		return
+	if not r.update:
+		_tree().quit(3)
+		return
+	var res: Dictionary = await Updater.apply(r.file)
+	_emit({"step": "install", "ok": res.ok, "error": res.get("error", ""), "install_dir": res.get("install_dir", "")})
+	if not res.ok:
+		_tree().quit(1)
+		return
+	res.restart.call(opts.has("launch"))
+	_tree().quit(0)
