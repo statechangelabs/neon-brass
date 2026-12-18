@@ -480,7 +480,7 @@ generator reproduces both: `python3 harness/faction_balance.py gen --id fb_x --s
    bulwark 47% vs 25%, tycoon 61% vs 37%); raiding presets the opposite (raiders 79% as Hackers vs 33% as Suits, harass 78% vs 35%).
    That is the identity (cheap fast raiders against sturdy buildings) and is kept.
 4. *Maps tilt the same way every run.* canal_cross favours Suits (55-58% in every run), long_haul Hackers (44-46%); on canal_cross
-   the mast preset wins about 90% for both factions, so what is measured there is mostly who holds the masts (mast preset 95% as Suits, 81% as Hackers in the before run).
+   the mast preset wins 95% as Suits and 81% as Hackers, so what is measured there is mostly who holds the masts.
 
 **Tried** (676-game paired dev runs, then 1,352-game full-set runs on seed 94200; SE of one map cell is about 5 points, of the
 total 2.7):
