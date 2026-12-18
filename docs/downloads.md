@@ -54,11 +54,13 @@ made this way starts no other workflow, so nothing builds twice.
   Release and its tag. Latest does not move, and no half-made Release stays.
 
 **When it fails.** Only a failure reaches a person: a failed build, upload, download-and-launch
-check or decision script. The run's `report` job opens one issue, "Release check failed",
+check or decision script. `scripts/release_report.sh` (plain `gh` calls) opens one issue, "Release check failed",
 labelled `release-failed`, with the run link and the failing job and step; while it is open,
-later failures add a comment instead. The next run that succeeds, by releasing or by finding
-nothing to release, closes it with a comment. Nothing else notifies anyone (no chat, no secret). An hourly run
-that finds nothing, or waits for a quiet hour, ends without any message.
+later failures add a comment instead of a duplicate. The next run that succeeds, by releasing or by finding
+nothing to release, closes it with a comment (a run that only waited for a quiet hour proves nothing and leaves
+it open). Nothing else notifies anyone: no chat, no new secret, and an hourly run that finds nothing, or
+waits for a quiet hour, ends without any message. Whatever watches the `release-failed` label is the only
+subscriber.
 
 Retries: a failed release leaves no tag, so the next hourly run tries again, a full build each
 hour until it is fixed; look at the issue instead of waiting.
@@ -84,15 +86,18 @@ publishes to the **preview** channel (`/download/preview/mac`, `/download/previe
 so on), which nothing links to. The same form can publish a commit of `main` to latest, with
 an `x.y.z` version of your choice.
 
-Actions minutes (private repository: each job is billed per started minute, Windows counts double):
+Actions minutes (private repository: every job is billed per started minute, and a Windows minute counts double):
 
-| Run | Minutes |
-|---|---|
-| hourly check that finds nothing (checkout of `scripts/`, a few API calls) | 1 |
-| a release (about 3 minutes to build and publish, half a minute each for the Linux and Windows checks, a minute for the Release and notes job) | about 6 |
+| Run | Jobs | Minutes |
+|---|---|---|
+| hourly check that finds nothing, or waits for a quiet hour | `decide` (about 10 s) | 1 |
+| a release (measured on a preview run, 2026-12-18) | `decide` 1, `report` 1, build 3 (2 min), Linux check 1, Windows check 3 minutes counted double = 6, `release` 2 (estimated: it uploads about 280 MB; a preview run skips it) | about 14 |
 
-That is about 720 minutes a month for 24 checks a day, plus about 6 per release: ten
-releases a month add about 60.
+That is 24 × 30 = 720 minutes a month for the hourly checks, plus about 14 per release: ten
+releases a month are about 860 in all. A private repository on GitHub Free has 2,000 included
+minutes a month (3,000 on Pro), and the website and match-server workflows use a few
+more. The Windows update-flow step is most of the cost of a release; it runs the packaged game
+three times and swaps its own folder.
 
 From your own machine, with Godot 4.7.2, its export templates and the Cloudflare
 credentials of [web.md](web.md):

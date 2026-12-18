@@ -45,6 +45,12 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      REF: ${{ github.ref_name }}
     outputs:
       release: ${{ steps.decide.outputs.release }}
       reason: ${{ steps.decide.outputs.reason }}
@@ -124,6 +130,19 @@ jobs:
           echo "::error::simulate_failure was set: failing on purpose."
           exit 1
 
+      # A failure of the decision itself (the API, the script) is reported from here; a run that decided to
+      # release is reported by the `report` job once the build has finished. A run that found nothing to
+      # release proves the path works, so it closes an open failure issue.
+      - name: Report a failure
+        if: failure()
+        env:
+          CHANNEL: ${{ steps.decide.outputs.channel }}
+          VERSION: ${{ steps.decide.outputs.version }}
+        run: scripts/release_report.sh fail
+      - name: Close the failure issue after a clean run
+        if: success() && steps.decide.outputs.reason == 'no-changes'
+        run: scripts/release_report.sh ok
+
   # Build, publish and register: desktop.yml. Its queue is shared with tag builds, so two releases
   # never publish at once and a run waits for the one before it.
   desktop:
@@ -143,10 +162,11 @@ jobs:
       notes: ${{ needs.decide.outputs.notes }}
     secrets: inherit
 
-  # The only path to a person: a failure opens (or comments on) one issue; a success closes it again.
+  # After a build: a failure opens (or comments on) the issue; a success closes it. (A run that never reached a
+  # build is reported by the decide job, so the usual hourly run costs one job.)
   report:
     needs: [decide, desktop]
-    if: always() && !cancelled()
+    if: always() && !cancelled() && needs.decide.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -155,41 +175,20 @@ jobs:
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
-      TITLE: Release check failed
-      LABEL: release-failed
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      REF: ${{ github.ref_name }}
+      CHANNEL: ${{ needs.decide.outputs.channel }}
+      VERSION: ${{ needs.decide.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
       - name: Open, update or close the issue
         env:
-          DECIDE: ${{ needs.decide.result }}
           DESKTOP: ${{ needs.desktop.result }}
-          REASON: ${{ needs.decide.outputs.reason }}
-          VERSION: ${{ needs.decide.outputs.version }}
-          REF: ${{ github.ref_name }}
-          CHANNEL: ${{ needs.decide.outputs.channel }}
         run: |
-          set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          open=$(gh issue list --repo "$repo" --label "$LABEL" --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
-          if [[ "$DECIDE" == failure || "$DESKTOP" == failure ]]; then
-            # Which step failed, from the run's own job list (including the called workflow's jobs).
-            steps=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
-              --jq '.jobs[] | select(.conclusion == "failure") | .name as $j | ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ")) as $s | "- " + $j + ": " + $s' || true)
-            body=$(printf 'The release check failed.\n\n- Run: %s\n- Branch: %s (%s channel)\n- Version being released: %s\n\nFailed:\n%s\n\nThe latest channel did not move, and no Release was left behind (docs/downloads.md, "When it fails").\n' \
-              "$RUN_URL" "$REF" "${CHANNEL:-?}" "${VERSION:-?}" "$steps")
-            gh label create "$LABEL" --repo "$repo" --color B60205 --description "The hourly desktop release check failed" 2>/dev/null || true
-            if [[ -n "$open" ]]; then
-              gh issue comment "$open" --repo "$repo" --body "$body"
-              echo "Commented on #$open" >> "$GITHUB_STEP_SUMMARY"
-            else
-              url=$(gh issue create --repo "$repo" --title "$TITLE" --label "$LABEL" --body "$body")
-              echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          elif [[ -n "$open" ]]; then
-            # A run succeeded: close the issue when this run proved the path works, that is, it released or
-            # found nothing to release. A run that only waited for a quiet hour proves nothing.
-            if [[ "$DESKTOP" == success || "$REASON" == no-changes ]]; then
-              gh issue close "$open" --repo "$repo" --comment "The release check succeeded again ($RUN_URL); closing."
-              echo "Closed #$open" >> "$GITHUB_STEP_SUMMARY"
-            fi
+          if [[ "$DESKTOP" == failure ]]; then
+            scripts/release_report.sh fail
+          elif [[ "$DESKTOP" == success ]]; then
+            scripts/release_report.sh ok
           fi
