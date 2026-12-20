@@ -45,6 +45,7 @@ ThreeDee, Killst4r and Tim2501, as its own license file records.
 
 | What | Author | Source | License |
 |---|---|---|---|
+| "Neon Brass" (instrumental and with vocals) and "Clockwork Brass" | Ray Deck | Shared by Ray in the team Telegram group; files in `game/assets/audio/music/ray_deck/` | MIT (granted by Ray Deck in the team Telegram group, 2026-12-20, 02:38 UTC: "I release my licensed software to you to distribute under the MIT license. That's fine") |
 | "Cyberpunk Moonlight Sonata" (an arrangement of a public-domain Beethoven sonata) | Joth | <https://opengameart.org/content/cyberpunk-moonlight-sonata> | CC0 1.0 |
 | "Midnight Drive" | congusbongus | <https://opengameart.org/content/midnight-drive> | CC0 1.0 |
 | Music Jingles (victory and defeat stingers) | Kenney | <https://kenney.nl/assets/music-jingles> | CC0 1.0 |
@@ -114,8 +115,3 @@ portraits made from it, and the Blender models (first two bullets below) are rel
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.
 
-## Removed
-
-Earlier versions of the repository carried three music tracks by a team member. They are no longer
-in the repository. A copy you hold yourself can be used in a local build; see
-[docs/assets.md](docs/assets.md#music).

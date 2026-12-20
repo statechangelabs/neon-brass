@@ -28,7 +28,9 @@ func _init() -> void:
 			unresolved.append(id)
 			continue
 		resolved += 1
-		var want_loop: bool = entry is Dictionary and entry.get("loop", false) == true
+		# "loop": true on a playlist entry loops the playlist; its tracks may import with loop=false so a finished one hands over to
+		# the next (Ray Deck's three tracks, #88/#109), so the per-stream loop check is for single-file entries only.
+		var want_loop: bool = entry is Dictionary and entry.get("loop", false) == true and not entry.has("playlist")
 		for p: String in _paths(entry):
 			checked += 1
 			if not ResourceLoader.exists(p):

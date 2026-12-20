@@ -48,9 +48,19 @@ func _initialize() -> void:
 				lens.append(snappedf((s as AudioStream).get_length(), 0.01))
 			row.len_s = lens
 		rows[id] = row
-	# Every shipped track is open-licensed (no partner tracks in the repo): the menu picks from two, a match shuffles
-	# three, a playlist with no tracks at all is silence (no error), and the credits do not name tracks that are absent.
+	# Ray Deck's three tracks (MIT, #109): the menu rotates the two "Neon Brass" versions, a match opens with "Clockwork Brass"
+	# (first_fixed) and shuffles the three CC-BY tracks behind it, a playlist with no tracks at all is silence (no error), and
+	# the credits line says "by Ray Deck" without naming a tool.
 	var M := "res://assets/audio/music/"
+	var RD := M + "ray_deck/"
+	var battle_rest := [M + "oga_alexandr_zhelanov/act_of_war.ogg", M + "oga_joebaxterwebb/airship_battle_theme.ogg", M + "oga_alexandr_zhelanov/heart_of_machine.ogg"]
+	battle_rest.sort()
+	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
+		var imp := FileAccess.get_file_as_string(RD + n + ".ogg.import")
+		if not imp.contains("loop=false"):
+			bad.append(n + ".ogg.import must keep loop=false")
+	if not bool(Art.entry("music.battle").get("first_fixed", false)):
+		bad.append("music.battle must keep first_fixed")
 	AudioManager.install(root)
 	await process_frame
 	await process_frame
@@ -58,18 +68,45 @@ func _initialize() -> void:
 	if inst == null or not AudioManager.is_live():
 		bad.append("AudioManager not live; cannot check the playlists")
 	else:
-		for i in 12:
+		var seen_menu := {}
+		var seen_tail := {}
+		var has_local_battle: bool = not Art.local_music("battle").is_empty()
+		var has_local_menu: bool = not Art.local_music("menu").is_empty()
+		for i in 16:
 			AudioManager.music("battle")
 			var pl: Array = inst._playlist.duplicate()
-			pl.sort()
-			if pl.size() != 3 or not inst._music_a.playing or str(inst._playlist[0]).begins_with(M + "local/") != Art.local_music("battle").has(inst._playlist[0]):
-				bad.append("music.battle playlist: " + str(inst._playlist))
+			var shared: Array = pl.filter(func(p): return not str(p).begins_with(M + "local/"))
+			if shared.size() != 4 or shared[0] != RD + "clockwork_brass.ogg" or not inst._music_a.playing:
+				bad.append("music.battle must open with Clockwork Brass then the CC-BY tracks: " + str(pl))
+				break
+			var tail: Array = shared.slice(1)
+			seen_tail[str(tail)] = true
+			tail.sort()
+			if tail != battle_rest:
+				bad.append("music.battle tail is not the three CC-BY tracks: " + str(pl))
+				break
+			if not has_local_battle and inst._music_a.stream.resource_path != RD + "clockwork_brass.ogg":
+				bad.append("Clockwork Brass is not the stream playing at the start of a match")
 				break
 			AudioManager.music("menu")
-			if inst._playlist.size() != 2 or not inst._music_a.playing:
+			var mp: Array = inst._playlist.filter(func(p): return not str(p).begins_with(M + "local/"))
+			var want := [RD + "neon_brass_a.ogg", RD + "neon_brass_b.ogg"]
+			mp.sort()
+			if mp != want or not inst._music_a.playing:
 				bad.append("music.menu playlist: " + str(inst._playlist))
 				break
+			seen_menu[str(inst._playlist[0])] = true
 			AudioManager.music("battle")
+		if seen_tail.size() < 2:
+			bad.append("the CC-BY tail after Clockwork Brass never shuffled in 16 matches")
+		if not has_local_menu and seen_menu.size() < 1:
+			bad.append("menu playlist never played")
+		# the menu playlist rotates to the other version when a track ends
+		AudioManager.music("menu")
+		var first_menu: String = str(inst._playlist[inst._track % inst._playlist.size()])
+		inst._next_track()
+		if inst._playlist.size() >= 2 and str(inst._playlist[inst._track % inst._playlist.size()]) == first_menu:
+			bad.append("menu music did not rotate to the other version")
 		# no tracks at all: silence, and no crash
 		AudioManager.music("no_such_playlist")
 		if inst._music_a.playing or not inst._playlist.is_empty():
@@ -78,11 +115,17 @@ func _initialize() -> void:
 		inst.queue_free()
 		await process_frame
 	var manifest_text := FileAccess.get_file_as_string("res://ui/art_manifest.json")
-	if manifest_text.contains("ray_deck"):
-		bad.append("art_manifest.json still points at removed partner tracks")
+	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
+		if not manifest_text.contains("ray_deck/" + n + ".ogg"):
+			bad.append("art_manifest.json does not point at " + n)
 	var credits := Credits.text()
-	if credits.contains("Ray Deck") or credits.to_lower().contains("suno"):
-		bad.append("credits text names tracks that are not in the repository")
+	if not credits.contains('"Neon Brass" and "Clockwork Brass" by Ray Deck'):
+		bad.append('credits must say: "Neon Brass" and "Clockwork Brass" by Ray Deck')
+	for line in credits.split("\n"):
+		if line.contains("Ray Deck") and (line.to_lower().contains("suno") or line.to_lower().contains(" ai") or line.to_lower().contains("generated")):
+			bad.append("credits line for Ray Deck names a tool: " + line)
+	if credits.to_lower().contains("suno"):
+		bad.append("credits name the tool")
 	var ok := bad.is_empty()
 	print(JSON.stringify({"audio_audit": "pass" if ok else "fail", "ids": rows.size(), "bad": bad, "rows": rows}))
 	quit(0 if ok else 1)
