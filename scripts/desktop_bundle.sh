@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Build the desktop downloads (#67): export the game for macOS, Windows and Linux and package
 # each the way people open it, in export/desktop/:
-#   neon-brass-<version>-mac.zip              Neon Brass.app (universal, ad-hoc signed, not notarized)
+#   neon-brass-<version>-mac.zip              Neon Brass.app (universal, ad-hoc signed; the workflow's sign-mac job
+#                                             replaces that with Developer ID + notarization, #111)
 #   neon-brass-<version>-windows-x86_64.zip   Neon Brass/: the .exe, a .console.exe that prints to the
 #                                             terminal, the game data (.pck) and README.txt
 #   neon-brass-<version>-linux-x86_64.tar.gz  neon-brass/: the binary, the game data (.pck), README.txt
@@ -62,8 +63,9 @@ A real-time strategy game where either side can be you, a scripted bot or a lang
 
 Start it: $1
 
-This build is not signed. The first time, your system may warn that it does not know the
-publisher; the download page and docs/get-started.md in the repository say how to open it.
+If your system warns that it does not know the publisher, this copy was built without the
+project's signing credentials (a signed release opens without a warning). docs/get-started.md
+in the repository says how to open it anyway.
 
 Model players, bot profiles, voice orders and match traces all work here, unlike in the
 browser version. To connect a local model (Ollama or llama-server) or an API key, define

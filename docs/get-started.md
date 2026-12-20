@@ -18,8 +18,10 @@ The current version, file sizes and SHA-256 checksums are in
 [/download/latest.json](https://neon-brass.pages.dev/download/latest.json). To check a download:
 `shasum -a 256 <file>` (macOS, Linux) or `certutil -hashfile <file> SHA256` (Windows).
 
-The builds are not signed yet, so the first time, your system warns that it does not know
-the publisher. You only do this once.
+Releases are signed and notarized once the project's signing credentials are set up
+([downloads.md](downloads.md#signing)); until then, and for preview builds, your system warns
+the first time that it does not know the publisher. You only do this once, and not at all for a
+signed release.
 
 **macOS.** Unzip it and move `Neon Brass.app` to Applications. Then:
 - macOS 14 or earlier: Control-click (or right-click) the app, choose **Open**, then **Open**

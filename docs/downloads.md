@@ -247,20 +247,93 @@ validation.
 
 ## Signing
 
-The packages are not signed, so the first launch on each machine warns about an unknown
-publisher; [get-started.md](get-started.md) gives the one-time steps (macOS: Control-click ›
-Open, or System Settings › Privacy & Security › Open Anyway on macOS 15 and later; Windows:
-SmartScreen › More info › Run anyway). Removing the warnings needs:
+The workflow signs the macOS and Windows packages (#111) **when the secrets below exist** and
+skips each step, with a notice in the run log, when they do not. Without them the builds are
+exactly what they were: the Mac app is ad-hoc signed (Godot does that, which Apple Silicon
+needs), the Windows executables are unsigned, and the first launch warns about an unknown
+publisher ([get-started.md](get-started.md) gives the one-time steps). Nothing in the release path
+needs a person: add the secrets once, in GitHub (*Settings › Secrets and variables › Actions ›
+New repository secret*), and the next release is signed. To get one now, run *Actions › Release
+check › Run workflow* on `main` with *force*; otherwise the next release after a game change is.
 
-- macOS: an Apple Developer Program membership (USD 99 a year), a Developer ID Application
-  certificate, and an App Store Connect API key for notarization. Godot can sign and notarize
-  from Linux with `rcodesign` (the macOS preset's codesign and notarization options), with the
-  certificate and the key as repository secrets.
-- Windows: a code-signing certificate (an OV certificate still shows SmartScreen warnings
-  until the publisher has a reputation; an EV certificate or Azure Trusted Signing avoids
-  that).
+```
+build (Linux): export, reference match, Linux launch check ─► desktop-built artifact
+   ├─ sign-mac      (macOS runner, only with the Apple secrets)   sign ► notarize ► staple ► verify
+   ├─ sign-windows  (Windows runner, only with the Azure secrets) sign ► signtool verify /pa
+   └─ publish: signed packages replace the built ones, manifest.json gets their new SHA-256 and a
+      "signed" flag per platform, then R2 ─► check ─► Release (as before)
+```
 
-Both are the project owner's decision.
+If a signing step runs and fails (a rejected notarization, a failed `codesign`, `spctl` or
+`stapler` check, a bad signature), the run fails **before anything is published**: latest does
+not move. A signature is never silently dropped.
+
+### Secrets
+
+Names are exact. A signing step runs only if *all* the secrets of its platform are set.
+
+**macOS** (`scripts/desktop_sign_mac.sh`, run by the `sign-mac` job; needs every row of the
+first table, plus one of the two notarization options):
+
+| Secret | Holds | How to get it |
+|---|---|---|
+| `MACOS_CERTIFICATE` | the **Developer ID Application** certificate and its private key, as a `.p12` file, base64-encoded | Join the [Apple Developer Program](https://developer.apple.com/programs/) (USD 99 a year; the Account Holder creates Developer ID certificates). In *Certificates, IDs & Profiles › Certificates* create a *Developer ID Application* certificate from a CSR made in Keychain Access (*Certificate Assistant › Request a Certificate from a Certificate Authority*), install it, then in Keychain Access export the certificate with its key as `.p12`. Encode it: `base64 -i DeveloperID.p12 \| pbcopy`. |
+| `MACOS_CERTIFICATE_PASSWORD` | the password you set when exporting the `.p12` | You choose it at export. |
+| `APPLE_TEAM_ID` | the 10-character team ID | *developer.apple.com › Account › Membership details*. |
+
+Notarization, either:
+
+| Secret | Holds | How to get it |
+|---|---|---|
+| `APPLE_API_KEY` | the text of the App Store Connect API key (`AuthKey_XXXX.p8`, including its `-----BEGIN PRIVATE KEY-----` lines) | *App Store Connect › Users and Access › Integrations › Team Keys*: generate a key with the *Developer* role and download the `.p8` once. |
+| `APPLE_API_KEY_ID` | the key's ID | Shown next to the key. |
+| `APPLE_API_ISSUER_ID` | the issuer ID | Shown at the top of the same page. |
+
+or, instead of the API key:
+
+| Secret | Holds | How to get it |
+|---|---|---|
+| `APPLE_ID` | the Apple ID (email) of a team member | The account that belongs to the developer team. |
+| `APPLE_APP_SPECIFIC_PASSWORD` | an app-specific password for that Apple ID | *account.apple.com › Sign-In and Security › App-Specific Passwords*. |
+
+The API key is the better choice: it is not tied to a person's password.
+
+**Windows** (`sign-windows` job): the route is **Azure Artifact Signing** (formerly Trusted
+Signing), through Microsoft's `Azure/artifact-signing-action`. It is the route because
+code-signing certificates issued since 2023 must live on a hardware module, so a `.pfx` held in
+a GitHub secret is not available for a new certificate; Artifact Signing keeps the key in Azure,
+signs from CI with a service principal, costs about USD 10 a month, and its certificates earn
+SmartScreen reputation faster than a plain OV certificate. It needs an Azure subscription and an
+organization (or an individual) that Microsoft can validate, which takes a few days.
+
+| Secret | Holds | How to get it |
+|---|---|---|
+| `AZURE_SIGNING_ACCOUNT` | the Artifact Signing account name | In the Azure portal create an *Artifact Signing account* and complete identity validation (*Identity validations*). |
+| `AZURE_SIGNING_PROFILE` | the certificate profile name | Create a *Public Trust* certificate profile in that account. |
+| `AZURE_SIGNING_ENDPOINT` | the account's regional endpoint, e.g. `https://eus.codesigning.azure.net` | It must match the region the account was created in (shown on the account page). |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | a service principal that may sign | *Microsoft Entra ID › App registrations › New registration*, then *Certificates & secrets › New client secret*; give it the role *Artifact Signing Certificate Profile Signer* on the account. |
+
+**What is signed and checked.** macOS: the app is signed inside out with the hardened runtime and
+`scripts/macos.entitlements` (microphone input for voice orders, which is what Godot's own export
+grants; no JIT or library-validation exemptions), submitted with `notarytool`, stapled, and then
+checked with `codesign --verify --deep --strict`, `spctl -a -t exec -vv` and
+`xcrun stapler validate`; any failure fails the job. Windows: `Neon Brass.exe` and
+`Neon Brass.console.exe` are signed with an RFC 3161 timestamp and each checked with
+`signtool verify /pa`. The `.pck` game data is not code and is not signed. `manifest.json` records
+`"signed": {"mac": true, "windows": false, ...}` for the build (the game ignores it).
+
+**The updater.** `game/runner/updater.gd` needed no change. A package the game downloads has no
+quarantine flag, it unpacks the new `.app` with `ditto` (which keeps the signature, the stapled
+ticket and the bundle layout), and its existing `codesign --verify --deep --strict` before the swap
+now checks a Developer ID signature instead of an ad-hoc one. The swap renames the whole bundle,
+so the signature stays valid. A signed release that then fails that check is refused by the
+game, not installed.
+
+**Trying it without certificates.** `scripts/desktop_sign_mac.sh --zip=<package> --adhoc` runs the
+same signing and repacking path with an ad-hoc identity and only the `codesign` check; the steps
+that need Apple (certificate import, notarization, `spctl`, `stapler`) and Azure (the signing
+call, `signtool`) run for the first time on a release with real secrets. Run *Release check* from a
+branch (a dry run, preview channel) after adding them to see the whole path without touching latest.
 
 ## Costs and limits
 

@@ -83,7 +83,8 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
       site: ${{ steps.meta.outputs.site }}
       hash: ${{ steps.reference.outputs.hash }}
-      published: ${{ steps.deploy.outputs.published }}
+      sign_mac: ${{ steps.signing.outputs.mac }}
+      sign_windows: ${{ steps.signing.outputs.windows }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -190,6 +191,196 @@ jobs:
             --package=export/desktop/$(python3 -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["linux"]["name"])') \
             --expect-hash="${{ steps.reference.outputs.hash }}" --workdir=/tmp/nb-check
 
+      # Which signing steps can run: each needs all of its secrets (docs/downloads.md, "Signing").
+      # Without them the build stays unsigned, exactly as before, and says so.
+      - name: Check for signing credentials
+        id: signing
+        env:
+          MAC_CERT: ${{ secrets.MACOS_CERTIFICATE }}
+          MAC_CERT_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID_NAME: ${{ secrets.APPLE_ID }}
+          APPLE_ID_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          AZ_TENANT: ${{ secrets.AZURE_TENANT_ID }}
+          AZ_CLIENT: ${{ secrets.AZURE_CLIENT_ID }}
+          AZ_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZ_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZ_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZ_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          notary_api=false; [[ -n "$APPLE_KEY" && -n "$APPLE_KEY_ID" && -n "$APPLE_ISSUER" ]] && notary_api=true
+          notary_id=false;  [[ -n "$APPLE_ID_NAME" && -n "$APPLE_ID_PASSWORD" ]] && notary_id=true
+          if [[ -n "$MAC_CERT" && -n "$MAC_CERT_PASSWORD" && -n "$APPLE_TEAM" ]] && { $notary_api || $notary_id; }; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+            echo "macOS: signing, notarizing and stapling with the Developer ID certificate."
+          else
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::macOS signing skipped: MACOS_CERTIFICATE, MACOS_CERTIFICATE_PASSWORD, APPLE_TEAM_ID and either the APPLE_API_KEY* trio or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD are not all set. The Mac package stays ad-hoc signed (docs/downloads.md, Signing)."
+          fi
+          if [[ -n "$AZ_TENANT" && -n "$AZ_CLIENT" && -n "$AZ_SECRET" && -n "$AZ_ENDPOINT" && -n "$AZ_ACCOUNT" && -n "$AZ_PROFILE" ]]; then
+            echo "windows=true" >> "$GITHUB_OUTPUT"
+            echo "Windows: signing the .exe files with Azure Artifact Signing."
+          else
+            echo "windows=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Windows signing skipped: the AZURE_* secrets (tenant, client, secret, signing endpoint, account, profile) are not all set. The Windows package stays unsigned (docs/downloads.md, Signing)."
+          fi
+
+      # The packages as the build made them. The signing jobs take their package from here and the
+      # publish job puts the signed ones over them, so the unsigned path and the signed path share one build.
+      - name: Keep the built packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-built
+          path: |
+            export/desktop/*.zip
+            export/desktop/*.tar.gz
+            export/desktop/manifest.json
+          compression-level: 0
+          retention-days: 1
+
+  # macOS (#111): sign with the Developer ID certificate, notarize, staple, and verify with codesign, spctl and
+  # stapler. Runs only when the Apple secrets exist; a failed check fails the run before anything is published.
+  # A macOS runner counts ten times the minutes, which is why this is its own job and runs only when signing is set up.
+  sign-mac:
+    needs: build
+    if: needs.build.outputs.sign_mac == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-built
+          path: export/desktop
+      - name: Sign, notarize and staple
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          pkg=$(python3 -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["mac"]["name"])')
+          scripts/desktop_sign_mac.sh --zip="export/desktop/$pkg"
+      - name: Keep the signed package
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-signed-mac
+          path: export/desktop/*-mac.zip
+          compression-level: 0
+          retention-days: 1
+
+  # Windows (#111): Authenticode through Azure Artifact Signing (formerly Trusted Signing), verified with
+  # `signtool verify /pa`. Runs only when the Azure secrets exist.
+  sign-windows:
+    needs: build
+    if: needs.build.outputs.sign_windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-built
+          path: export/desktop
+      - name: Unpack the package
+        run: |
+          pkg=$(python -c 'import json; print(json.load(open("export/desktop/manifest.json"))["files"]["windows"]["name"])')
+          echo "PKG=export/desktop/$pkg" >> "$GITHUB_ENV"
+          python scripts/desktop_repack_windows.py unpack "export/desktop/$pkg" sign-work
+      - name: Sign the executables
+        uses: Azure/artifact-signing-action@208f8af4bf26cf2af8597424e3cb5582801523ba # v2.0.0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}\sign-work\Neon Brass
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify the signatures
+        run: |
+          signtool=$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*/x64/signtool.exe' | sort -V | tail -1)
+          [[ -n "$signtool" ]] || { echo "::error::signtool.exe not found on this runner"; exit 1; }
+          for exe in "sign-work/Neon Brass/Neon Brass.exe" "sign-work/Neon Brass/Neon Brass.console.exe"; do
+            "$signtool" verify /pa /v "$exe"
+          done
+      - name: Pack the package
+        run: python scripts/desktop_repack_windows.py pack sign-work "$PKG"
+      - name: Keep the signed package
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-signed-windows
+          path: export/desktop/*-windows-x86_64.zip
+          compression-level: 0
+          retention-days: 1
+
+  # Puts the signed packages (if any) over the built ones, refreshes the manifest's sizes and checksums, and
+  # publishes. It runs when signing was skipped (no secrets) and when it succeeded; if signing was set up and
+  # failed, nothing is published.
+  publish:
+    needs: [build, sign-mac, sign-windows]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      published: ${{ steps.deploy.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-built
+          path: export/desktop
+      - name: Signed macOS package
+        if: needs.sign-mac.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-signed-mac
+          path: export/desktop
+      - name: Signed Windows package
+        if: needs.sign-windows.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: desktop-signed-windows
+          path: export/desktop
+      - name: Refresh the manifest
+        env:
+          SIGNED_MAC: ${{ needs.sign-mac.result == 'success' }}
+          SIGNED_WINDOWS: ${{ needs.sign-windows.result == 'success' }}
+        run: |
+          signed=""
+          [[ "$SIGNED_MAC" == true ]] && signed="mac"
+          [[ "$SIGNED_WINDOWS" == true ]] && signed="${signed:+$signed,}windows"
+          python3 scripts/desktop_manifest_refresh.py export/desktop --signed="$signed"
+          {
+            echo "Signed packages: ${signed:-none (no signing credentials are set up)}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Keep the packages for the GitHub Release
         if: inputs.create_release
         uses: actions/upload-artifact@v4
@@ -221,7 +412,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          scripts/desktop_deploy.sh --channel="${{ steps.meta.outputs.channel }}"
+          scripts/desktop_deploy.sh --channel="${{ needs.build.outputs.channel }}"
           echo "published=true" >> "$GITHUB_OUTPUT"
           {
             echo '```json'
@@ -231,7 +422,7 @@ jobs:
 
       # What latest pointed at before this run, so a later failure can put it back.
       - name: Keep the previous pointer
-        if: steps.deploy.outputs.published == 'true' && steps.meta.outputs.channel == 'latest'
+        if: steps.deploy.outputs.published == 'true' && needs.build.outputs.channel == 'latest'
         uses: actions/upload-artifact@v4
         with:
           name: previous-latest
@@ -241,8 +432,9 @@ jobs:
   # Download each package from the site the way a player does, check it against the manifest,
   # and launch it. macOS is checked by hand (a macOS runner costs ten times the minutes).
   check:
-    needs: build
-    if: needs.build.outputs.published == 'true'
+    needs: [build, publish]
+    # The status check is explicit: with the signing jobs skipped (no secrets), GitHub would skip everything downstream of them.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -286,8 +478,8 @@ jobs:
   # fails, the draft (and the tag, if it got that far) is deleted again and the rollback job below puts the
   # previous latest back.
   release:
-    needs: [build, check]
-    if: inputs.create_release && needs.build.outputs.published == 'true' && needs.build.outputs.channel == 'latest'
+    needs: [build, publish, check]
+    if: ${{ !cancelled() && needs.check.result == 'success' && inputs.create_release && needs.publish.outputs.published == 'true' && needs.build.outputs.channel == 'latest' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -317,8 +509,8 @@ jobs:
 
   # If anything after the publish failed, latest goes back to what it was.
   rollback:
-    needs: [build, check, release]
-    if: always() && needs.build.outputs.published == 'true' && needs.build.outputs.channel == 'latest' && (needs.check.result == 'failure' || needs.release.result == 'failure')
+    needs: [build, publish, check, release]
+    if: always() && needs.publish.outputs.published == 'true' && needs.build.outputs.channel == 'latest' && (needs.check.result == 'failure' || needs.release.result == 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
