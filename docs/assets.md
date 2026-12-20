@@ -2,22 +2,34 @@
 
 ## What's where
 
-- `game/assets/` holds third-party files only, plus Godot `.import` files and the validator `game/assets/tools/check_manifest.gd`. Every pack folder keeps its licence file (`License.txt`, `OFL.txt`) or a `SOURCE.txt` (single OpenGameArt downloads).
+- `game/assets/` holds third-party files only (plus Ray Deck's three tracks in `audio/music/ray_deck/`, MIT, see [Music](#music)), plus Godot `.import` files and the validator `game/assets/tools/check_manifest.gd`. Every pack folder keeps its licence file (`License.txt`, `OFL.txt`) or a `SOURCE.txt` (single OpenGameArt downloads).
 - `ASSETS.md` (repo root) is the licence log, one row per pack folder. The fenced block between `<!-- CREDITS-BEGIN -->` and `<!-- CREDITS-END -->` is the exact text for the credits screen. The UI lane can read it at runtime or copy it in. It **must** be shown, because four items are CC-BY (Zhelanov, Baxter-Webb, Valda, kuraiwolf).
 - `game/ui/art_manifest.json` maps logical ids to `res://` paths. All 200 ids resolve, none are null.
 
 ## Music
 
-Every music track in the repository is open-licensed (see [ASSETS.md](../ASSETS.md)): the menu plays
-Cyberpunk Moonlight Sonata or Clockwork Jester, a match shuffles Act of War, Airship Battle Theme and
-Heart of Machine, spectating plays Midnight Drive. A manifest entry that points at a missing file is
-skipped, and a playlist with nothing left plays silence, with no warning.
+Every music track in the repository is licensed for distribution (see [ASSETS.md](../ASSETS.md) and
+[CREDITS.md](../CREDITS.md)):
+
+- **Menu:** the two "Neon Brass" versions (instrumental, with vocals) by Ray Deck rotate.
+- **Match:** "Clockwork Brass" by Ray Deck plays first (`first_fixed` in `art_manifest.json`), then the three
+  CC-BY battle tracks (Act of War, Airship Battle Theme, Heart of Machine) shuffled.
+- **Spectate:** Midnight Drive (unchanged).
+- Ray Deck's three tracks are MIT-licensed: Ray granted it in the team Telegram group on 2026-12-20
+  (02:38 UTC); `game/assets/audio/music/ray_deck/SOURCE.txt` records the grant. They were out of the
+  repository from #99 to #109. Their `.import` files use `loop=false` on purpose (a finished track hands
+  over to the next one); keep it that way. They add about 12 MB to `index.pck` (62 MB -> 75 MB) and to
+  the web download.
+
+A manifest entry that points at a missing file is skipped, and a playlist with nothing left plays
+silence, with no warning.
 
 **Your own tracks in a local build.** Put `.ogg` files in the gitignored folders
 `game/assets/audio/music/local/menu/` and `game/assets/audio/music/local/battle/`, then run
-`godot --headless --path game --import`. A build made from that checkout plays them first, in file-name
-order (the rest of the playlist follows). Nothing in these folders is committed, so a checkout without
-them behaves as above. Do not commit tracks you do not hold an open licence for.
+`godot --headless --path game --import`. A build made from that checkout plays them **first**, in
+file-name order, before Ray's tracks; then the manifest playlist follows (for a match: Clockwork Brass,
+then the shuffled rest). Nothing in these folders is committed, so a checkout without them behaves as
+above. Do not commit tracks you do not hold a licence for.
 
 ## Validate
 
