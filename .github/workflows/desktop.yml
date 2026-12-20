@@ -433,7 +433,8 @@ jobs:
   # and launch it. macOS is checked by hand (a macOS runner costs ten times the minutes).
   check:
     needs: [build, publish]
-    if: needs.publish.outputs.published == 'true'
+    # The status check is explicit: with the signing jobs skipped (no secrets), GitHub would skip everything downstream of them.
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.publish.outputs.published == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -478,7 +479,7 @@ jobs:
   # previous latest back.
   release:
     needs: [build, publish, check]
-    if: inputs.create_release && needs.publish.outputs.published == 'true' && needs.build.outputs.channel == 'latest'
+    if: ${{ !cancelled() && needs.check.result == 'success' && inputs.create_release && needs.publish.outputs.published == 'true' && needs.build.outputs.channel == 'latest' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
