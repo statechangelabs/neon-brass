@@ -141,15 +141,23 @@ func _run() -> void:
 	var sel_ok := g.selection.size() == workers.size() and g.selection.all(func(i): return i in workers)
 	checks["box_select_workers"] = sel_ok
 	# 2) right-click a brass node -> gather
+	# nearest brass node whose click point is in the open playfield: not under the HUD bars (the
+	# top resource bar covers y < ~60 and Depth's HUD is taller than Rush's) and hit-tests to the node
 	var node := -1
 	var bd := 1e9
+	var vp := get_viewport().get_visible_rect().size
 	for id in g.world.visuals:
 		var v: EntityVisual = g.world.visuals[id]
-		if v.kind == "resource":
-			var d := v.position.distance_to(g.world.visuals[workers[0]].position)
-			if d < bd:
-				bd = d
-				node = id
+		if v.kind != "resource":
+			continue
+		var sp := _sp(id) + Vector2(0, -6)
+		if sp.x < 40 or sp.x > vp.x - 40 or sp.y < 90 or sp.y > vp.y - 220 or g.world.entity_at_screen(sp) != id:
+			continue
+		var d := v.position.distance_to(g.world.visuals[workers[0]].position)
+		if d < bd:
+			bd = d
+			node = id
+	checks["gather_node_clickable"] = node >= 0
 	if node >= 0:
 		await _click(_sp(node) + Vector2(0, -6), MOUSE_BUTTON_RIGHT)
 	checks["right_click_gather"] = submitted.any(func(s): return s.cmd.tool == "gather" and s.r.get("ok", false))
