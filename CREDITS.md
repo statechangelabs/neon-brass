@@ -41,6 +41,11 @@ Zhelanov are the original Ogg files, renamed. Nothing was trimmed or remixed.
 The Particle Pack's filter templates are by Indigo Ray, Craig Nisbet, Zoltan Erdokovy, Heliagon,
 ThreeDee, Killst4r and Tim2501, as its own license file records.
 
+## App icon
+
+The Neon Brass app icon (`game/icon.png`, `game/icons/`) is our own artwork, drawn from the game's palette
+with the Audiowide title face (SIL OFL 1.1, Astigmatic). See [ASSETS.md](ASSETS.md).
+
 ## Music
 
 | What | Author | Source | License |

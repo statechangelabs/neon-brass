@@ -115,7 +115,7 @@ python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --platform=
 |---|---|---|
 | macOS 11+, universal (Apple Silicon and Intel) | `neon-brass-<v>-mac.zip`, 111 MB | `Neon Brass.app`, ad-hoc signed, not notarized |
 | Windows 10/11, x86_64 | `neon-brass-<v>-windows-x86_64.zip`, 89 MB | `Neon Brass/`: `Neon Brass.exe`, `Neon Brass.console.exe` (the same game with a console, for flags and logs), `Neon Brass.pck` (the game data), `README.txt` |
-| Linux, x86_64 | `neon-brass-<v>-linux-x86_64.tar.gz`, 80 MB | `neon-brass/`: `neon-brass.x86_64`, `neon-brass.pck`, `README.txt` |
+| Linux, x86_64 | `neon-brass-<v>-linux-x86_64.tar.gz`, 80 MB | `neon-brass/`: `neon-brass.x86_64`, `neon-brass.pck`, `neon-brass.png` (the icon, for a launcher entry), `README.txt` |
 
 All three come from the export presets in `game/export_presets.cfg` (macOS, Windows, Linux)
 and are exported on one Linux runner. Godot writes a macOS app from a Linux host only inside
@@ -134,6 +134,17 @@ directory of an app opened from the Finder is `/` (`NB_OUT_ROOT` still overrides
 commit a trace records comes from `res://build_info.json`, which `desktop_bundle.sh` writes
 for the export, instead of running `git`, which on a Mac without the developer tools opens
 an install dialog.
+
+## The app icon
+
+One design, drawn by `scripts/make_icon.py` (needs Pillow and, for the .icns, macOS `iconutil`; the outputs are
+committed, so builds need neither): `game/icon.png` (1024 px master; `config/icon`, which gives the Linux and
+the running game's window and taskbar icon), `game/icons/icon.icns` (macOS preset `application/icon`) and
+`game/icons/icon.ico` (16 to 256 px; Windows preset `application/icon`). Godot 4.7 writes the .ico into
+the .exe itself on any host, so the Linux runner needs neither rcedit nor wine.
+`scripts/check_exe_icon.py` reads the exported .exe's resources and `desktop_bundle.sh` runs it, so
+a build whose preset lost the icon fails instead of shipping the Godot icon. Change the design in
+`make_icon.py`, run it, and commit the files it writes.
 
 ## How it fits together
 

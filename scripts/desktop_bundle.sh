@@ -86,6 +86,9 @@ for p in "${want[@]}"; do
 			dir="$stage/windows/Neon Brass"
 			mkdir -p "$dir"
 			export_preset "Windows" "$dir/Neon Brass.exe"
+			# Godot writes the icon into the .exe itself; a preset that lost it would ship the Godot icon (#112).
+			python3 scripts/check_exe_icon.py "$dir/Neon Brass.exe"
+			python3 scripts/check_exe_icon.py "$dir/Neon Brass.console.exe"
 			readme "double-click Neon Brass.exe. Neon Brass.console.exe is the same game with a console window,
 for command-line flags and logs." | sed 's/$/\r/' > "$dir/README.txt"
 			name="neon-brass-$version-windows-x86_64.zip"
@@ -96,6 +99,8 @@ for command-line flags and logs." | sed 's/$/\r/' > "$dir/README.txt"
 			mkdir -p "$dir"
 			export_preset "Linux" "$dir/neon-brass.x86_64"
 			chmod +x "$dir/neon-brass.x86_64"
+			# The icon for a launcher or .desktop entry (Godot's Linux binary takes the window icon from the project).
+			cp game/icon.png "$dir/neon-brass.png"
 			readme "./neon-brass.x86_64 in this folder. It needs Vulkan or OpenGL 3.3 drivers; without Vulkan
 add --rendering-driver opengl3." > "$dir/README.txt"
 			name="neon-brass-$version-linux-x86_64.tar.gz"
