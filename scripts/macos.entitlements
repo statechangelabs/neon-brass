@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The entitlements the game needs under the hardened runtime. This is what Godot's own export
+	     writes from the macOS preset (codesign/entitlements/audio_input=true: voice orders). Nothing
+	     else is requested: no JIT, no unsigned memory, no library validation exemption.
+	     scripts/desktop_sign_mac.sh signs with this file. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>
