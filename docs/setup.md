@@ -106,7 +106,8 @@ There is no CI; these are the checks. Timings are from the M3 Max.
 | AI | `godot --headless --path game -s res://ai/tests/run_all.gd` | 3073 pass, 30 s |
 | v1 unchanged | `python3 harness/v1_lock.py check` | 36/36 identical, 24 s |
 | Harness | `python3 -m unittest discover -s harness/tests -t harness/tests` | 196 tests pass, 41 s |
-| UI through real input (opens a window) | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` | not run that day |
+| UI through real input (opens a window), Depth (v2) default | `godot --path game -- --play --ui-selftest --ui-e2e` | passes |
+| UI through real input, Rush (v1) | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` | passes |
 
 ## The exported app
 
