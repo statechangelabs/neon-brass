@@ -259,7 +259,14 @@ func _play_list(name: String) -> void:
 		# Your own tracks (gitignored, Art.local_music) open the playlist in file-name order; the shared tracks follow.
 		var local: Array = Art.local_music(name)
 		var rest: Array = _playlist.filter(func(p): return not local.has(p))
-		rest.shuffle()
+		# "first_fixed": the manifest's first track opens the shared part of the playlist (Clockwork Brass, #88); the rest shuffle.
+		if bool(Art.entry("music." + name).get("first_fixed", false)) and rest.size() > 1:
+			var head = rest[0]
+			var tail := rest.slice(1)
+			tail.shuffle()
+			rest = [head] + tail
+		else:
+			rest.shuffle()
 		_playlist = local + rest
 	if _playlist.is_empty():
 		_music_a.stop()   # no tracks at all (none shipped, none local): silence, not an error
