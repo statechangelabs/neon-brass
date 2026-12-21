@@ -7,6 +7,7 @@ config/icon="res://icon.png"
 config/macos_native_icon="res://icons/icon.icns"
 config/windows_native_icon="res://icons/icon.ico"
 run/main_scene="res://main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7")
 config/project_settings_override="user://engine_override.cfg"
 

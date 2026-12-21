@@ -108,6 +108,8 @@ There is no CI; these are the checks. Timings are from the M3 Max.
 | Harness | `python3 -m unittest discover -s harness/tests -t harness/tests` | 196 tests pass, 41 s |
 | UI through real input (opens a window), Depth (v2) default | `godot --path game -- --play --ui-selftest --ui-e2e` | passes |
 | UI through real input, Rush (v1) | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` | passes |
+| Audio audit | `godot --headless --path game -s res://ui/dev/audio_audit.gd` | pass |
+| Music in the exported app (opens windows, ~2 min) | `python3 scripts/music_check.py --app="export/Neon Brass.app/Contents/MacOS/Neon Brass"` | pass |
 
 ## The exported app
 
@@ -122,6 +124,7 @@ Double-clicking opens the main menu. The app takes the same flags as `scripts/pl
 "export/Neon Brass.app/Contents/MacOS/Neon Brass" -- --spectate --p0=llm:ollama:qwen3.5:4b --p1=scripted:easy
 ```
 
+- `scripts/music_check.py` launches the app for the menu, Play and Spectate (Depth and Rush) with `--audio-log` and fails unless the menu starts a "Neon Brass" version and every match starts "Clockwork Brass" (#117).
 - It needs Godot's export templates for the same version (Editor → Manage Export
   Templates).
 - The preset is `game/export_presets.cfg`. Apple Silicon builds require
