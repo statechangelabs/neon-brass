@@ -282,6 +282,8 @@ func _start_track() -> void:
 	_music_a.stream = s
 	_music_a.volume_db = -30.0
 	_music_a.play()
+	if "--audio-log" in OS.get_cmdline_user_args():   # scripts/music_check.py reads this from an exported build (#117)
+		print("[audio] music.", _playlist_name, " -> ", _playlist[_track % _playlist.size()])
 	stats.played["music." + _playlist_name] = int(stats.played.get("music." + _playlist_name, 0)) + 1
 	_fading = true
 	var tw := create_tween()

@@ -45,6 +45,8 @@ Each takes under a minute.
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
 | UI through real input (opens a window), Depth (v2) default rules | `godot --path game -- --play --ui-selftest --ui-e2e` |
 | UI through real input, Rush (v1) rules | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` |
+| Audio audit | `godot --headless --path game -s res://ui/dev/audio_audit.gd` |
+| Music in an exported app (after `scripts/export_mac.sh`; opens windows) | `python3 scripts/music_check.py --app="export/Neon Brass.app/Contents/MacOS/Neon Brass"` |
 | Online match server (Node 20+) | `cd web/online && npm test`; the Harness suite also plays two games through a local copy of it (`test_online.py`, needs `npx`) |
 
 For anything you can see, look at it: `scripts/play.sh --spectate --screenshot=/abs/out.png --shot-after=20`

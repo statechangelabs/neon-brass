@@ -10,7 +10,7 @@ const EVENTS := ["shot", "hit", "death", "build_start", "build_done", "train_don
 	"jam", "sweep", "mast_capture", "mast_victory", "research_done"]   # last row: ruleset v2
 const UNIT_TYPES := ["worker", "infantry", "tank", "hq", "barracks", "factory",
 	"antiarmor", "siege", "drone", "depot", "turret", "lab", "sensor"]   # last row: ruleset v2
-const PLAYLISTS := ["menu", "battle", "spectate", "victory", "defeat"]
+const PLAYLISTS := ["menu", "battle", "victory", "defeat"]
 const AMBIENCE := ["city"]   # game_screen + main_menu (rain / neon_buzz beds removed, #33)
 
 func _initialize() -> void:
@@ -114,6 +114,12 @@ func _initialize() -> void:
 		AudioManager.stop_music()
 		inst.queue_free()
 		await process_frame
+	# Spectate AI vs AI has no playlist of its own (#117): it played midnight_drive in v0.1.3. Every match path asks for "battle".
+	if not Art.entry("music.spectate").is_empty():
+		bad.append("music.spectate must not exist: spectate matches use music.battle")
+	var gs := FileAccess.get_file_as_string("res://ui/game_screen.gd")
+	if gs.count("AudioManager.music(") != 3 or not gs.contains('AudioManager.music("battle")'):
+		bad.append('game_screen.gd must start every match with AudioManager.music("battle") (and no other match playlist)')
 	var manifest_text := FileAccess.get_file_as_string("res://ui/art_manifest.json")
 	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
 		if not manifest_text.contains("ray_deck/" + n + ".ogg"):
