@@ -2,7 +2,8 @@ extends RefCounted
 ## A match as The Circuit tells it (docs/circuit.md): one JSON line per thought, action and fact of the map, written
 ## while the match runs, each with the seats that could know of it at that moment. The audience knows everything.
 ##
-## MatchRunner opens one when the match config has "circuit": {"events": <path>, "names": [p0, p1], "hold": bool}.
+## MatchRunner opens one when the match config has "circuit": {"events": <path>, "names": [p0, p1], "hold": bool,
+## "coach_seat": the seat somebody coaches at the screen, or -1}.
 ## "hold" says a person plays or coaches: the lines are kept back until the match is over, because they could read the
 ## file, and the screen leaves out the rival's thoughts (ui/game_screen.gd). This only reads the sim, so a match plays exactly the same with it and without it. circuit_verify.gd tells the map's part again
 ## from a replay, through the same world().

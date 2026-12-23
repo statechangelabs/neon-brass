@@ -17,7 +17,7 @@ from pathlib import Path
 import helpers
 import circuit
 from common import GAME_DIR, REPO_ROOT, find_godot, read_jsonl
-from run_batch import ensure_imported
+from run_batch import ensure_imported, parse_summary
 from test_profiles import MockModel
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
@@ -221,6 +221,24 @@ class GodotCircuitTest(Tmp):
         self.assertEqual([s["missed"], s["excused"], s["tokens"]["uncounted"]], [s["turns"]] * 3)
         self.assertEqual(len([e for e in ev if e.get("by") == "game" and e["seat"] == 0]), s["missed"])
         circuit.verify(m, self.out, GODOT)
+
+    def test_a_coach_sees_one_side(self):
+        """The real game screen on the headless display: what it shows somebody who coaches seat 1."""
+        up = model("Bo", "openai_compat")
+        m = circuit.load_match(self.match(model("Ada", "openai_compat"), up, {"coaching": "Boom."}, {"coach": "person", "coaching": "Scout."}))
+        self.out.mkdir()
+        for coach, want in [("person", {"cards": [1], "seats": [1], "vision": 1, "follow": False, "coached": [1]}),
+                            (None, {"cards": [0, 1], "seats": [0, 1], "vision": -1, "follow": True, "coached": []})]:
+            m["seats"][1]["coach"] = coach
+            seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
+            cfg = self.out / "game_config.json"
+            cfg.write_text(json.dumps(circuit.game_config(m, seats, self.out, window=True)))
+            p = subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}"],
+                               capture_output=True, text=True, timeout=170)
+            got = parse_summary(p.stdout)
+            self.assertIsNotNone(got, p.stdout[-2000:] + p.stderr[-2000:])
+            self.assertEqual({k: got[k] for k in want}, want)
+            self.assertEqual("Scout." in got["order"], coach == "person")
 
     def test_person_plays_through_the_ui(self):
         """The window's own code on Godot's headless display: real input events, no window and no real pointer."""

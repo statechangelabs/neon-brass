@@ -1,0 +1,25 @@
+extends SceneTree
+## DEV: what the game screen shows of a Circuit match, as one JSON line (harness/tests/test_circuit.py). No window needed:
+##   godot --headless --path game -s res://ui/dev/circuit_view_check.gd -- --config=<game_config.json>
+
+const U := preload("res://runner/rutil.gd")
+const Cli := preload("res://runner/cli.gd")
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	load("res://ui/audio_manager.gd").install(root)
+	var g: Node = load("res://ui/game_screen.gd").new()
+	root.add_child(g)
+	g.start(U.read_json(str(Cli.parse(OS.get_cmdline_user_args()).get("config", ""))))
+	for i in 5:
+		await process_frame
+	var cards: Array = g.hud.thinking.cards.keys()
+	cards.sort()
+	var lbl: Variant = g.hud.thinking.cards[cards[-1]]._order_lbl
+	print(JSON.stringify({"cards": cards, "seats": g.seats_shown(), "vision": g.vision, "follow": g.auto_cam, "coached": g.coached,
+		"order": lbl.text if lbl != null else ""}))
+	quit()

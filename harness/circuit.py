@@ -158,13 +158,14 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
 def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict:
     """The game's own match config (docs/spec.md §6)."""
     r = match["rules"]
+    coach_seat = next((s["seat"] for s in match["seats"] if s.get("coach") == "person"), -1)
     # The battle's seed is text because a JSON number read by the game keeps only 53 bits; the sim reads it whole.
     cfg = {"match_id": str(match["id"]), "seed": str(dice(match["seed"], "battle")), "map": r["map"], "max_ticks": r["max_ticks"],
            "players": [{"faction": s["role"], "controller": made["controller"]} for s, made in zip(match["seats"], seats)],
            "time_mode": "realtime" if window else "fast", "speed": 1.0, "headless": not window,
            "trace_path": str(out / "trace.jsonl"), "replay_path": str(out / "replay.json"),
            "circuit": {"events": str(out / "events.jsonl"), "names": [s["contestant"]["name"] for s in match["seats"]],
-                       "hold": any(m["controller"]["type"] == "human" for m in seats) or any(s.get("coach") == "person" for s in match["seats"])}}
+                       "hold": coach_seat >= 0 or any(m["controller"]["type"] == "human" for m in seats), "coach_seat": coach_seat}}
     if r["ruleset"] != "v1":   # a v1 config carries no ruleset key; v1 has no pool, so it plays its one map
         cfg["ruleset"] = r["ruleset"]
     elif r["map"] == "pool":
@@ -226,8 +227,9 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
     for f in LEFT:   # an earlier match in this folder must never pass for this one
         (out / f).unlink(missing_ok=True)
     kinds = [s["contestant"]["player"].get("kind") for s in match["seats"]]
-    need(window or not ("person" in kinds or any(s.get("coach") == "person" for s in match["seats"])),
-         "a person plays or coaches in this match: use the window command")
+    coached = [s["seat"] for s in match["seats"] if s.get("coach") == "person"]
+    need(window or not ("person" in kinds or coached), "a person plays or coaches in this match: use the window command")
+    need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays the other")
     seats = [make_seat(s, out, godot, match.get("turn_seconds")) for s in match["seats"]]
     servers = profiles.assign_servers(seats)
     cfg = out / "game_config.json"

@@ -193,6 +193,10 @@ func _begin() -> void:
 		if not driver.replay_mode and str((players[p] if p < players.size() else {}).get("controller", {}).get("type", "")) == "webmcp":
 			agent_seats.append(p)
 	agent_lock = agent_seats[0] if spectate and agent_seats.size() == 1 else -1
+	# A Circuit match (docs/circuit.md): whoever coaches a seat at this screen sees what that seat may see, as an agent does.
+	var circuit: Dictionary = config.get("circuit", {}) if not driver.replay_mode else {}
+	if int(circuit.get("coach_seat", -1)) >= 0:
+		agent_lock = int(circuit.coach_seat)
 	for p in 2:
 		if driver.replay_mode or not driver.is_human(p):
 			if driver.is_online_seat(p) or (agent_lock >= 0 and p != agent_lock):
@@ -212,16 +216,20 @@ func _begin() -> void:
 			var om := driver.orders_mode(p)
 			if driver.replay_mode:
 				om = AiOrders.mode_of(cc)
+			if om == "coached" and not circuit.is_empty() and p != agent_lock:
+				om = "strategy"   # its coach spoke before the match only
 			if om != "benchmark":
 				sub += " · " + om
 			if om == "coached" and not driver.replay_mode:
 				coached.append(p)
-			# A Circuit match with a person in it (docs/circuit.md): nobody at the screen reads the rival's thoughts.
-			if not driver.replay_mode and bool(config.get("circuit", {}).get("hold", false)) and om != "coached":
-				continue
+			if bool(circuit.get("hold", false)) and p != agent_lock:
+				continue   # somebody plays or coaches here: the rival's thoughts stay hidden
 			# A replay shows the recorded strategy but takes no orders ("strategy" card: no order box).
 			hud.thinking.add_player(p, "P%d %s" % [p + 1, factions[p].capitalize()], sub, {"mode": "strategy" if driver.replay_mode and om == "coached" else om,
 				"ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), factions[p], GameData.ruleset)})
+			if p == agent_lock and not circuit.is_empty():
+				for o in AiOrders.schedule(cc):   # what the coach said beforehand is the first order
+					hud.thinking.order_result(p, str(o.text), {"ok": true, "tick": int(o.tick)})
 	hud.thinking.order.connect(func(p: int, text: String) -> void: _send_order(p, text))
 	if not coached.is_empty():
 		_setup_voice()
@@ -232,7 +240,7 @@ func _begin() -> void:
 	if agent_lock >= 0:
 		_set_vision(agent_lock)
 	var starts: Array = map.get("starts", [])
-	var focus_p := local_player if local_player >= 0 else 0
+	var focus_p := local_player if local_player >= 0 else maxi(agent_lock, 0)
 	if is_scenario():
 		# a microscenario's map is small: frame all of it
 		var w := float(map.get("width", 32))
@@ -569,7 +577,7 @@ func _update_resources() -> void:
 	if spectate and driver.online:
 		hud.set_vision_text("vision: your side (P%d)" % (vision + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
 	elif agent_lock >= 0:
-		hud.set_vision_text("vision: your agent's side (P%d)" % (agent_lock + 1))
+		hud.set_vision_text("vision: your agent's side (P%d)" % (agent_lock + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
 	elif spectate:
 		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() == 2 else " [F2]"))
 
