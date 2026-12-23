@@ -240,6 +240,28 @@ class GodotCircuitTest(Tmp):
             self.assertEqual({k: got[k] for k in want}, want)
             self.assertEqual("Scout." in got["order"], coach == "person")
 
+    def test_a_live_order_reaches_the_model_and_the_events(self):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        MockModel.requests = []
+        m = circuit.load_match(self.match(script("Ada", "easy"), model("Bo", "openai_compat"), None,
+                                          {"coach": "person", "server": {"base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1"}}))
+        self.out.mkdir()
+        cfg = self.out / "game_config.json"
+        cfg.write_text(json.dumps(circuit.game_config(m, [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]], self.out, window=True)))
+        subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}",
+                        "--order=Attack now."], capture_output=True, text=True, timeout=170)
+        told = [e for e in read_jsonl(self.out / "events.jsonl") if e.get("do") == "coach"]
+        self.assertEqual([(e["type"], e["sees"], e["text"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.")])
+        self.assertGreaterEqual(told[0]["t"], 2)
+        self.assertNotIn("Attack now.", str(MockModel.requests[0]))
+        self.assertIn("Attack now.", str(MockModel.requests[-1]))
+        rows = list(read_jsonl(self.out / "trace.jsonl"))
+        rows[-1]["end_reason"] = "hq"   # as if it had been played to its end
+        self.assertEqual([s.get("coached") for s in circuit.build_result(m, rows)["seats"]], [None, True])
+
     def test_person_plays_through_the_ui(self):
         """The window's own code on Godot's headless display: real input events, no window and no real pointer."""
         m = circuit.load_match(self.match(who("You", {"kind": "person"}), script("Bo", "easy"), {"role": "hackers"}))
