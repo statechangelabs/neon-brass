@@ -8,17 +8,22 @@
     {
       "id": "hackers",
       "name": "Hackers",
-      "min": 1,
-      "max": 1
+      "min": 0,
+      "max": 2
     },
     {
       "id": "suits",
       "name": "Suits",
-      "min": 1,
-      "max": 1
+      "min": 0,
+      "max": 2
     }
   ],
+  "seats": {
+    "min": 2,
+    "max": 2
+  },
   "clock": "real",
+  "seed_fixes": "setup",
   "minutes": 10,
   "players": [
     "script",
@@ -47,6 +52,7 @@
     "temperature"
   ],
   "prompt_limit": 600,
+  "coaching_limit": 200,
   "coach": [
     "before",
     "during"

@@ -77,7 +77,10 @@ class MatchFileTest(Tmp):
     def test_shipped_matches_and_circuit_json(self):
         for f in MATCHES:
             circuit.load_match(f)
-        self.assertEqual({r["min"] for r in circuit.GAME["roles"]}, {1})
+        self.assertEqual(circuit.GAME["seats"], {"min": 2, "max": 2})
+        orders = (GAME_DIR / "ai" / "orders.gd").read_text()
+        self.assertIn(f"const ORDER_MAX_CHARS := {circuit.COACHING_LIMIT}\n", orders)
+        self.assertIn(f"const STRATEGY_MAX_CHARS := {circuit.GAME['prompt_limit']}\n", orders)
         self.assertLessEqual(set(circuit.GAME["short"]), set(circuit.RULES))
         self.assertTrue((REPO_ROOT / circuit.GAME["poster"]).exists())
 
@@ -137,7 +140,7 @@ class ResultTest(unittest.TestCase):
         rows[2]["commands"] = []
         r = circuit.build_result(self.match, rows)
         self.assertEqual([(s["place"], s["score"], s["turns"], s["missed"]) for s in r["seats"]], [(2, 0.0, 3, 2), (1, 1.0, 3, 0)])
-        self.assertEqual([r["state"], r["seats"][0]["excused"]], ["finished", 1])
+        self.assertEqual([r["state"], r["seats"][0]["excused"], r["clock"]], ["finished", 1, "charged"])
         self.assertEqual([r["seats"][0]["contestant"], r["headline"]], ["ada@1", "Bo destroyed the enemy headquarters after 0:01."])
         self.assertEqual([s["think_seconds"] for s in r["seats"]], [0.3, None])
         self.assertLessEqual(set(r["seats"][0]["measures"]), set(circuit.GAME["measures"]))
@@ -164,7 +167,9 @@ class GodotCircuitTest(Tmp):
 
     def play(self, *a, **kw):
         m = circuit.load_match(self.match(*a, **kw))
-        return m, circuit.play(m, self.out, GODOT), list(read_jsonl(self.out / "events.jsonl"))
+        r = circuit.play(m, self.out, GODOT)
+        circuit.write_result(self.out, r)
+        return m, r, list(read_jsonl(self.out / "events.jsonl"))
 
     def test_shipped_contestants_are_valid_profiles(self):
         for f in MATCHES:
@@ -228,9 +233,9 @@ class GodotCircuitTest(Tmp):
                            capture_output=True, text=True, timeout=900)
         self.assertIn('"ui_selftest":"pass"', p.stdout, p.stdout[-3000:])
         r = circuit.build_result(m, list(read_jsonl(self.out / "trace.jsonl")))
-        (self.out / "result.json").write_text(json.dumps(r))
+        circuit.write_result(self.out, r)
         self.assertGreater(r["seats"][0]["measures"]["orders_given"], 5)
-        self.assertEqual(r["seats"][0]["think_seconds"], None)
+        self.assertEqual([r["seats"][0]["think_seconds"], r["clock"]], [None, "live"])
         circuit.verify(m, self.out, GODOT)
 
 

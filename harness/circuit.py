@@ -36,7 +36,7 @@ ROLES = tuple(r["id"] for r in GAME["roles"])
 RULES = {k: r["default"] for k, r in GAME["rules"].items()}
 HOSTED = {"anthropic": "anthropic", "openai": "openai", "google": "gemini", "openrouter": "openrouter"}
 HERE = GAME["game"]
-COACHING_LIMIT = 200   # AiOrders.ORDER_MAX_CHARS: a coach's order is one short line at the top of every turn
+COACHING_LIMIT = GAME["coaching_limit"]   # AiOrders.ORDER_MAX_CHARS: a coach's order is one short line at the top of every turn
 WATCH_AFTER_S = 20     # how long a window nobody plays in stays on the result
 LEFT = ("events.jsonl", "result.json", "replay.json", "replay.thinking.jsonl", "trace.jsonl")
 
@@ -215,6 +215,7 @@ def build_result(match: dict, rows: list[dict]) -> dict:
     how = {"hq": "destroyed the enemy headquarters", "elimination": "left the enemy nothing to fight with", "mast": "held the Neon Masts",
            "tick_cap": "had the healthier headquarters when time ran out"}.get(end["end_reason"], end["end_reason"])
     return {"circuit": 1, "match": match["id"], "game": GAME["game"], "game_version": GAME["version"], "state": "finished", "seed": match["seed"],
+            "clock": "live" if rows[0].get("time_mode") == "realtime" else "charged",
             "headline": f"{names[winner]} {how} after {clock}." if winner in (0, 1) else f"{names[0]} and {names[1]} drew after {clock}.",
             "seats": seats, "map": rows[0].get("map_name", ""), "ended_by": end["end_reason"], "hash": end["final_hash_hex"]}
 

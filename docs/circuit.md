@@ -45,7 +45,7 @@ A model contestant becomes an ordinary bot profile, which the game checks, so [p
   folder, and starts a server for it. `omlx` and `openai_compat` use `base_url`, or port 8000 on this machine.
 - **`server.key_env`** in the seat names the environment variable with the key. No key is ever written down.
 
-**Coaching live** is Neon Brass's own addition to the match file: `"coach": "person"` beside a model contestant lets
+**Coaching live:** `"coach": "person"` beside a model contestant lets
 someone at the screen give it orders during the match, typed, clicked or spoken. Whoever plays or coaches sees neither
 through the rival's fog nor into its thoughts.
 
@@ -79,9 +79,10 @@ everything that happened on the map with who saw it.
 - **Thinking time is real time.** A model is charged the time its answer took on this machine, so a busy computer makes
   every model on it play worse. Compare contestants from matches played under like conditions; `think_seconds` and
   `turns` show what each one got.
-- **The clock differs with and without a window.** `run` stops the game for an answer and then charges for it, so two
+- **The clock differs with and without a window,** and the result says which it was: `charged` or `live`. The league rates
+  charged matches only. `run` stops the game for an answer and then charges for it, so two
   models on one computer do not get in each other's way. In a window the game runs on while both think at once.
 - **The seed fixes the map and the dice, not a model's answers.** Each shot takes the next throw of the same dice, so a
-  different move changes the luck of everything after it. Two matches between models from one seed differ. The
+  different move changes the luck of everything after it; `circuit.json` says so with `"seed_fixes": "setup"`. Two matches between models from one seed differ. The
   replay is what repeats a match.
 - **`version` in `circuit.json`** goes up when the same match file would play out differently or its files change form.
