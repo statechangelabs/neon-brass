@@ -17,6 +17,7 @@ extends Node
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
+##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
 ##   --ruleset=v1|v2           --play / --spectate / --online=create under this ruleset (docs/spec-v2.md); v2 (Depth)
 ##                             is the default, v1 is Rush. With v2 the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
@@ -224,6 +225,8 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 	if str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)) != "v2":
 		return cfg
 	var out := MatchSetup.as_v2(cfg, str(opts.map) if opts.has("map") else "")
+	if not opts.has("map") and (int(opts.get("seats", 2)) > 2 or ["p2", "p3", "f2", "f3"].any(func(k): return opts.has(k))):
+		out.erase("map")   # three or four seats (docs/seats.md): the sim picks a map with room for them
 	if opts.has("mechs") and not str(opts.mechs) in ["false", "0", "off"]:
 		out["mechs"] = true
 	return out

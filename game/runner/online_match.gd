@@ -10,14 +10,15 @@ const LockstepScript := preload("res://runner/online_lockstep.gd")
 const U := preload("res://runner/rutil.gd")
 
 ## The match is over: on the board (both clients saw the same end) or off it (forfeit, disconnect, desync, abort).
-## winner 0/1, or 2 for no result. reason: the sim's end reason, or forfeit | disconnect | desync | aborted | ...
+## winner: a seat, or the number of seats for no result. reason: the sim's end reason, or forfeit | disconnect | desync | aborted | ...
 signal over(winner: int, reason: String, info: Dictionary)
 
 var client: Node
 var runner: Object
 var lockstep: RefCounted
 var seat := 0
-var peer_seat: Dictionary = {}   # the other player's seat summary from the server
+var peer_seat: Dictionary = {}   # the other player's seat summary from the server (of three or four: the next seat's)
+var seats: Array = []            # every seat's summary
 var peer_away := false
 var peer_grace_ms := 0
 var _peer_away_at := 0
@@ -33,7 +34,7 @@ var result: Dictionary = {}      # {winner, reason, message, agree?} once over
 ## `base` supplies the rest (trace and replay paths, "headless").
 static func match_config(start: Dictionary, me: Dictionary, base: Dictionary) -> Dictionary:
 	var rules: Dictionary = U.normalize(start.get("rules", {}))
-	var seats: Array = start.get("seats", [{}, {}])
+	var infos: Array = start.get("seats", [{}, {}])
 	var you := int(start.get("you", 0))
 	var cfg := base.duplicate(true)
 	for k in ["ruleset", "map", "friction", "mechs", "scenario", "rules", "dev_fakes"]:
@@ -53,15 +54,18 @@ static func match_config(start: Dictionary, me: Dictionary, base: Dictionary) ->
 			cfg["mechs"] = true
 	else:
 		cfg["map"] = str(rules.get("map", "res://data/maps/district_one.json"))
+	var teams: Array = ["a", "a", "b", "b"] if str(rules.get("teams", "")) == "2v2" else []
 	var players: Array = []
-	for p in 2:
-		var info: Dictionary = seats[p] if p < seats.size() and seats[p] is Dictionary else {}
+	for p in maxi(2, infos.size()):
+		var info: Dictionary = infos[p] if p < infos.size() and infos[p] is Dictionary else {}
 		var ctl: Dictionary
 		if p == you:
 			ctl = (me.get("controller", {"type": "human"}) as Dictionary).duplicate(true)
 		else:
 			ctl = {"type": "online", "seat": info.duplicate()}
-		players.append({"faction": str(info.get("faction", "hackers" if p == 0 else "suits")), "controller": ctl})
+		players.append({"faction": str(info.get("faction", "hackers" if p % 2 == 0 else "suits")), "controller": ctl})
+		if p < teams.size():
+			players[p]["team"] = teams[p]
 	cfg["players"] = players
 	cfg["online"] = {"code": str(start.get("code", "")), "mode": str(start.get("mode", "")), "seat": you,
 		"input_delay": int(rules.get("input_delay", 5)), "proto": 1}
@@ -73,10 +77,10 @@ func attach(p_runner: Object, p_client: Node) -> void:
 	client = p_client
 	var start: Dictionary = client.start_msg
 	seat = int(start.get("you", 0))
-	var seats: Array = start.get("seats", [])
-	peer_seat = seats[1 - seat] if seats.size() == 2 else {}
+	seats = start.get("seats", [])
+	peer_seat = seats[(seat + 1) % seats.size()] if seats.size() >= 2 else {}
 	lockstep = LockstepScript.new()
-	lockstep.setup(seat, int(runner.config.get("online", {}).get("input_delay", 5)), func(msg): client.send_input(msg))
+	lockstep.setup(seat, int(runner.config.get("online", {}).get("input_delay", 5)), func(msg): client.send_input(msg), maxi(2, seats.size()))
 	lockstep.desync.connect(_on_desync)
 	runner.lockstep = lockstep
 	runner.match_finished.connect(_on_finished)
@@ -124,7 +128,8 @@ func leave() -> void:
 	if _done:
 		return
 	client.leave()
-	_end_off_board(1 - seat, "forfeit", "You left the match.")
+	# of three or four the others play on, so this side alone knows no winner
+	_end_off_board(1 - seat if seats.size() <= 2 else seats.size(), "forfeit", "You left the match.")
 
 
 func _on_input(msg: Dictionary) -> void:
@@ -133,7 +138,7 @@ func _on_input(msg: Dictionary) -> void:
 	var err: String = lockstep.receive(msg)
 	if err != "":
 		client.report_desync(int(runner.sim.tick))
-		_end_off_board(2, "desync", "The other client broke the protocol: %s." % err)
+		_end_off_board(maxi(2, seats.size()), "desync", "The other client broke the protocol: %s." % err)
 
 
 func _on_desync(tick: int, mine: String, theirs: String) -> void:
@@ -141,10 +146,12 @@ func _on_desync(tick: int, mine: String, theirs: String) -> void:
 		return
 	client.report_desync(tick)
 	var msg := "The two games diverged at tick %d (state %s here, %s there)." % [tick, mine.left(8), theirs.left(8)]
-	if tick == 0:
+	if tick == 0 and seats.size() > 2:
+		msg = "The games start from different states: is everybody on the same version (%s here)?" % str(OnlineClient.seat_summary("", {}).version)
+	elif tick == 0:
 		msg = "The two games start from different states: are both players on the same version (%s here, %s there)?" % [
 			str(OnlineClient.seat_summary("", {}).version), str(peer_seat.get("version", "?"))]
-	_end_off_board(2, "desync", msg)
+	_end_off_board(maxi(2, seats.size()), "desync", msg)
 
 
 func _on_peer(state: String, grace_ms: int) -> void:
@@ -165,7 +172,7 @@ func _on_server_end(reason: String, winner: int, msg: Dictionary) -> void:
 		return
 	if _done:
 		return
-	var w := winner if winner == 0 or winner == 1 else 2
+	var w := winner if winner >= 0 and winner < maxi(2, seats.size()) else maxi(2, seats.size())
 	var text := ""
 	match reason:
 		"forfeit":
@@ -201,9 +208,9 @@ func _on_finished(summary: Dictionary) -> void:
 		return
 	if not _reported:
 		_reported = true
-		client.send_over(int(summary.get("ticks", 0)), int(summary.get("winner", 2)), str(summary.get("final_hash_hex", "")))
+		client.send_over(int(summary.get("ticks", 0)), int(summary.get("winner", maxi(2, seats.size()))), str(summary.get("final_hash_hex", "")))
 	if _done:
 		return
 	_done = true
-	result = {"winner": int(summary.get("winner", 2)), "reason": str(summary.get("end_reason", "")), "message": "", "off_board": false}
+	result = {"winner": int(summary.get("winner", maxi(2, seats.size()))), "reason": str(summary.get("end_reason", "")), "message": "", "off_board": false}
 	over.emit(result.winner, result.reason, result)

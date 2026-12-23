@@ -42,8 +42,12 @@ func refresh(gs: GameScreen) -> void:
 		_scenario_chip(gs, sc)
 		return
 	var who: Array = gs.seats_shown()
+	var multi: bool = gs.multi()
+	if multi and who.size() > 1:
+		who = []   # the seat board shows how each side stands; the mast race stays here
 	# v2 maps with masts: one more chip, the mast race (owners + both hold timers)
-	var mast_row := GameData.is_v2() and not (gs.driver.obs_cache[who[0]].get("masts", []) as Array).is_empty()
+	var eye: int = who[0] if not who.is_empty() else 0
+	var mast_row := GameData.is_v2() and not (gs.driver.obs_cache[eye].get("masts", []) as Array).is_empty()
 	var rows := who.size() + (1 if mast_row else 0)
 	while _chips.size() < rows:
 		_chips.append(_chip())
@@ -57,7 +61,7 @@ func refresh(gs: GameScreen) -> void:
 		var rate := _income(p, tick, int(s.get("resources_gathered", -1)))
 		_chips[i].text = line(p, gs.driver.obs_cache[p], gs.factions[p], rate, gs.spectate)
 	if mast_row:
-		_chips[who.size()].text = mast_line(who[0], gs.driver.obs_cache[who[0]], gs.spectate)
+		_chips[who.size()].text = mast_line_seats(gs, gs.driver.obs_cache[eye]) if multi else mast_line(eye, gs.driver.obs_cache[eye], gs.spectate)
 
 ## A microscenario (docs/scenarios.md) has one chip: the drill, its goal, progress and clock for seat 0.
 func _scenario_chip(gs: GameScreen, sc: Dictionary) -> void:
@@ -211,6 +215,34 @@ static func mast_line(p: int, o: Dictionary, spectate: bool) -> String:
 		dim, _mmss(need), Art.team_color(1 - p).to_html(false), b, _mmss(int(mh.get("enemy", 0)))]
 	out += "    [color=#%s]hold %d of %d to win[/color]" % [dim, int(mh.get("majority", 0)), ms.size()]
 	return out
+
+## The side closest to a mast victory in a match with a seats block: {who: "P1 + P2", hold, seat}, or {} when none counts.
+static func mast_lead(o: Dictionary) -> Dictionary:
+	var best := {}
+	for s in o.get("seats", []):
+		if int(s.get("mast_hold", 0)) > int(best.get("hold", 0)):
+			best = {"hold": int(s.mast_hold), "seat": int(s.seat), "team": int(s.team)}
+	if not best.is_empty():
+		best["who"] = " + ".join(PackedStringArray(o.seats.filter(func(s): return int(s.team) == best.team).map(func(s): return "P%d" % (int(s.seat) + 1))))
+	return best
+
+## The mast race for more than two sides: every mast in its holder's colour, and the clock of whoever holds enough.
+static func mast_line_seats(gs: GameScreen, o: Dictionary) -> String:
+	var dots: PackedStringArray = []
+	for m in o.get("masts", []):
+		var v: EntityVisual = gs.world.visuals.get(int(m.get("id", -1)))
+		var ow := v.owner_id if v else -1
+		var d := "[color=#%s]◆[/color]" % (Art.team_color(ow) if ow >= 0 else EntityVisual.MAST_NEUTRAL).to_html(false)
+		if v and int(m.get("progress", 0)) > 0 and v.mast_capturer() >= 0:
+			d += "[color=#%s]%d%%[/color]" % [Art.team_color(v.mast_capturer()).to_html(false), int(m.progress)]
+		dots.append(d)
+	var mh: Dictionary = o.get("mast_hold", {})
+	var out := "[color=#cbb8ff]MASTS[/color] " + " ".join(dots)
+	var dim := Art.TEXT_DIM.to_html(false)
+	var lead := mast_lead(o)
+	if not lead.is_empty():
+		out += "    [color=#%s]%s wins in %s[/color]" % [Art.team_color(int(lead.seat)).to_html(false), str(lead.who), _mmss(int(mh.get("need", 0)) - int(lead.hold))]
+	return out + "    [color=#%s]hold %d of %d for %s to win[/color]" % [dim, int(mh.get("majority", 0)), (o.get("masts", []) as Array).size(), _mmss(int(mh.get("need", 0)))]
 
 static func _has(blds: Array, type: String, done_only := true, building_only := false) -> bool:
 	for b in blds:

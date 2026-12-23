@@ -132,6 +132,21 @@ hiding the fog for real would need a server that runs the simulation.
 | One game reports the end and the other does not within 15 s | The server records the reported result. |
 | Both report the end | The server compares the two (winner, tick, state hash) and records `finished` with `agree: true`, or `desync`. |
 
+## Three and four
+
+Whoever makes a match code may ask for three or four seats, or two against two (rules `seats` and `teams`, Depth only;
+[seats.md](seats.md)). Quick match pairs two.
+
+- The code stays open until every seat is taken. Seats 1 and 2 play against 3 and 4 in teams, in the order people join.
+- The server relays each batch to all others and adds its sender's seat (`"s"`). A tick is stepped once every other seat
+  has promised it, so the slowest connection sets the pace.
+- **Somebody leaves, or does not come back in time:** the match goes on. The server adds a `surrender` to that seat's
+  batches at the first tick it had not promised, and promises the rest of the match for it. So every copy of the game
+  takes that side out at the same tick, and replays show it as an order.
+- The match is over when everybody still in the room has reported the same end.
+- A room of two sends exactly the messages it always did, so installed games keep working with a new server. A game that
+  does not know three seats can still take a seat in such a room by its code; it would then stop with a desync.
+
 ## The server
 
 `web/online/` is a Cloudflare Worker with two Durable Object classes:

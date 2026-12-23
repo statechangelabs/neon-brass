@@ -507,7 +507,7 @@ def tripod(w=108, h=84, x0=44):
                 "bases": CORNER_BASES + [third_a, third_b, ("centre", centre_site, [centre_node], True)],
                 "masts": [mast + (True,)]}
 
-    top = seat(SWAPPED, (x0, 0), [("#", (0, -2, 23, -1))], (52, 43), (54, 49), (29, 40))
+    top = seat(SWAPPED, (x0, 0), [("#", (0, -2, 23, -1))], (57, 44), (54, 49), (29, 40))
     left = seat(TOP_BOTTOM, (0, 0), [], (41, 55), (47, 58), (54, 71))
     right = seat(SWAPPED_HALF_TURN, (0, 0), [], (64, 55), (61, 58), (76, 41))
     shared = []

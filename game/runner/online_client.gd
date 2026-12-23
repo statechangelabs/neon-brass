@@ -22,6 +22,8 @@ signal connection_changed(state: String, secs_left: float)   # ok | reconnecting
 signal ended(reason: String, winner: int, msg: Dictionary)
 signal failed(error: String, message: String)
 
+## A match of three or four (docs/online.md) uses the same calls: rules.seats says how many, frames then carry their
+## sender's seat ("s"), and whoever leaves is taken out by a surrender the server adds to their frames.
 const PROTO := 1
 const CONFIG_PATH := "res://data/online.json"
 const PING_MS := 2000
@@ -54,7 +56,7 @@ var _ws: WebSocketPeer = null
 var _open := false
 var _opened_at := 0
 var _sent: Array = []      # outgoing "in" frames, for resending after a reconnect
-var _have := 0             # the other seat's "in" frames delivered so far
+var _have := {}            # other seat -> its "in" frames delivered so far
 var _holding := true       # "in" frames wait in _held until release_input() (OnlineMatch.attach is listening)
 var _held: Array = []
 var _last_ping := 0
@@ -173,6 +175,10 @@ func drop_for_test(offline_ms: int = 0) -> void:
 		_ws.close(4999, "test drop")
 
 
+func n_seats() -> int:
+	return maxi(2, (start_msg.get("seats", []) as Array).size())
+
+
 func is_connected_now() -> bool:
 	return _ws != null and _open
 
@@ -247,7 +253,7 @@ func _process(_delta: float) -> void:
 				pass
 			elif now >= _reconnect_until:
 				_reconnect_until = 0
-				_finish("connection_lost", 1 - seat, {"message": "Lost the connection to the match server and could not get back in time."})
+				_finish("connection_lost", 1 - seat if n_seats() == 2 else -1, {"message": "Lost the connection to the match server and could not get back in time."})
 			elif now >= _next_reconnect:
 				_next_reconnect = now + RECONNECT_EVERY_MS
 				_connect_to("/v1/room/%s?ticket=%s" % [code, ticket])
@@ -335,7 +341,7 @@ func _on_text(txt: String) -> void:
 				_reconnect_until = 0
 				for t in _sent.slice(int(m.get("got", 0))):
 					_send_text(t)
-				_send_obj({"t": "hello", "proto": PROTO, "seat": seat_info, "have": _have})
+				_send_obj({"t": "hello", "proto": PROTO, "seat": seat_info, "have": _have if n_seats() > 2 else int(_have.get(1 - seat, 0))})
 				connection_changed.emit("ok", 0.0)
 				return
 			state = "lobby"
@@ -344,12 +350,17 @@ func _on_text(txt: String) -> void:
 				hello["rules"] = rules
 			_send_obj(hello)
 			if mode == "create":
-				lobby.emit("waiting", {"code": code, "expires_ms": int(m.get("expires_ms", 0))})
+				lobby.emit("waiting", {"code": code, "expires_ms": int(m.get("expires_ms", 0)), "seats": int(rules.get("seats", 2))})
 			elif bool(m.get("peer", false)):
 				lobby.emit("peer_joined", {"code": code})
+			elif int(m.get("seats", 2)) > 2:
+				lobby.emit("joined_some", {"code": code, "seats": int(m.seats), "filled": int(m.get("filled", 1))})
 		"peer":
 			var ps := str(m.get("state", ""))
-			if ps == "joined":
+			var info := {"code": code, "seats": int(m.get("seats", 2)), "filled": int(m.get("filled", 2)), "seat": int(m.get("seat", 1 - seat))}
+			if ps in ["joined", "left_lobby"] and int(info.filled) < int(info.seats):
+				lobby.emit("joined_some", info)
+			elif ps == "joined":
 				lobby.emit("peer_joined", {"code": code})
 			elif ps == "left_lobby":
 				lobby.emit("peer_left", {"code": code})
@@ -365,9 +376,10 @@ func _on_text(txt: String) -> void:
 				peer_changed.emit("left", grace_ms)
 		"in":
 			var n := int(m.get("n", -1))
-			if n < _have:
+			var from := int(m.get("s", 1 - seat))
+			if n < int(_have.get(from, 0)):
 				return   # already delivered before a reconnect
-			_have += 1
+			_have[from] = int(_have.get(from, 0)) + 1
 			if _holding:
 				_held.append(m)
 			else:
@@ -389,7 +401,7 @@ func _on_text(txt: String) -> void:
 			var err := str(m.get("error", "error"))
 			var msg := str(m.get("message", err))
 			if state == "playing":
-				_finish("connection_lost", 1 - seat, {"message": msg, "error": err})
+				_finish("connection_lost", 1 - seat if n_seats() == 2 else -1, {"message": msg, "error": err})
 			else:
 				_closing_on_purpose = true
 				state = "ended"

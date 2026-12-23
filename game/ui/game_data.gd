@@ -347,6 +347,12 @@ static func v2_extra_maps() -> Array:
 		return d.extra_maps
 	return []
 
+## The maps with room for three or four seats (rules.seat_maps, docs/seats.md), the default first.
+static func v2_seat_maps(seats: int, teams: bool = false) -> Array:
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json"))
+	var m: Dictionary = d.get("seat_maps", {}) if d is Dictionary else {}
+	return m.get("2v2" if teams else str(seats), [])
+
 static func v2_default_map() -> String:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json")) if FileAccess.file_exists("res://data/v2/rules.json") else null
 	return str(d.get("default_map", "district_two")) if d is Dictionary else "district_two"

@@ -1,9 +1,9 @@
 # Working in Neon Brass
 
-Neon Brass is a 1v1 real-time strategy game in Godot 4.7 where either seat can be a human,
+Neon Brass is a real-time strategy game for two to four players in Godot 4.7 where every seat can be a human,
 a scripted bot or a language model, plus a Python harness that plays matches headless at
-high speed and turns the traces into training data. `README.md` says what it is and how to
-run it; this file says what an agent needs before changing it.
+high speed and turns the traces into training data. `README.md` says what it is, `CONTRIBUTING.md` how to set up and run it, and this file what an agent
+needs before changing it.
 
 <!-- notes: The code is not on main (resolved 2026-12-13) -->
 ## Branches
@@ -31,21 +31,28 @@ A script error such as "identifier not declared" right after you add or rename a
 ## Check your change
 
 There is no CI, so these local suites are the only check, and a pull request shows their
-output. (The two workflows check nothing: `.github/workflows/web.yml` deploys the website,
-the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), and `desktop.yml`
-builds the desktop downloads on a tag or by hand ([docs/downloads.md](docs/downloads.md)).)
+output. (The workflows check nothing else: `.github/workflows/web.yml` deploys the website,
+the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), `desktop.yml`
+builds the desktop downloads (the hourly `release.yml` check, a tag or by hand; [docs/downloads.md](docs/downloads.md)),
+and `online.yml` deploys the online match server from `main` after its unit tests
+([docs/online.md](docs/online.md)).)
 Each takes under a minute.
 
 | Suite | Command |
 |---|---|
 | Sim v1 | `godot --headless --path game -s res://sim/selftest.gd` |
 | Sim v2 | `godot --headless --path game -s res://sim/selftest_v2.gd` |
+| Seats and teams | `godot --headless --path game -s res://sim/selftest_seats.gd` |
 | Microscenarios | `godot --headless --path game -s res://sim/selftest_scenarios.gd` |
 | AI (bots, prompts, tool schema, mock model servers) | `godot --headless --path game -s res://ai/tests/run_all.gd` |
 | v1 unchanged | `python3 harness/v1_lock.py check` |
+| Two-player v2 unchanged, when your change should leave it alone (some minutes) | `python3 harness/v1_lock.py check --set v2` |
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
 | UI through real input (opens a window), Depth (v2) default rules | `godot --path game -- --play --ui-selftest --ui-e2e` |
 | UI through real input, Rush (v1) rules | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` |
+| Audio audit | `godot --headless --path game -s res://ui/dev/audio_audit.gd` |
+| Music in an exported app (after `scripts/export_mac.sh`; opens windows) | `python3 scripts/music_check.py --app="export/Neon Brass.app/Contents/MacOS/Neon Brass"` |
+| Online match server (Node 20+) | `cd web/online && npm test`; the Harness suite also plays two games through a local copy of it (`test_online.py`, needs `npx`) |
 
 For anything you can see, look at it: `scripts/play.sh --spectate --screenshot=/abs/out.png --shot-after=20`
 saves a frame and quits.
@@ -75,6 +82,12 @@ player can do means adding the command, its validation in the sim, the UI for it
 tool together; `tools.json` and `tools_v2.json` are generated
 (`godot --headless --path game -s res://ai/dev/export_tools.gd`) and a test compares them.
 
+<!-- notes: "The other player" may be three -->
+**A match has two to four seats, alone or in teams** ([docs/seats.md](docs/seats.md)), so "the other
+player" may be three, and one of them an ally. About to write `1 - p`, `for p in 2` or "winner 2 is a
+draw"? It works in every two-player test and is wrong with four. Ask the sim: `is_foe(a, b)`, `team_of(p)`,
+`winners()`, `players.size()`. Rush (v1) and the drills do have two.
+
 <!-- notes: docs/spec.md and docs/spec-v2.md are the contract -->
 **`docs/spec.md` and `docs/spec-v2.md` are the contract between the parts;** the other
 docs describe what was built. Where code and spec disagree, settle which is right and
@@ -91,9 +104,11 @@ change the other in the same pull request.
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
+| `circuit.json`, `circuit/`, `harness/circuit.py` | the game's side of The Circuit, a league of AI players: one match file in, events, result and replay out ([docs/circuit.md](docs/circuit.md)) |
+| `web/online/` | the online match server, a Cloudflare Worker ([docs/online.md](docs/online.md)); `game/runner/online_*.gd` is the game's side |
 | `scripts/` | `play.sh`, `make_video.sh`, `export_mac.sh` |
 
-Each area has its own doc: [sim](docs/sim.md), [ai](docs/ai.md),
+Each area has its own doc: [sim](docs/sim.md), [seats and teams](docs/seats.md), [ai](docs/ai.md),
 [harness](docs/harness.md), [rendering](docs/rendering.md), [video](docs/video.md),
 [maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md),
 [microscenarios](docs/scenarios.md), [website](docs/web.md). What is
@@ -107,7 +122,7 @@ work is tracked: comment and label when you start and finish
 - The repository is written to be made public. API keys reach the game only as the name of
   an environment variable; model weights download to Godot's `user://` directory;
   `traces/`, `recordings/` and `export/` are ignored by git.
-- A third-party asset needs one of the licences listed in `README.md` and a row in
+- A third-party asset needs one of the licences listed in `docs/brief.md` (Assets), a row in
   `ASSETS.md` in the same commit, because a file with no recorded licence cannot be
   shipped.
 - `remote_api` players, everything in `harness/cloud/` and any Hugging Face upload cost

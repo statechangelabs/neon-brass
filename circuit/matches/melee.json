@@ -1,0 +1,71 @@
+{
+  "circuit": 1,
+  "id": "melee",
+  "game": "neon-brass",
+  "seed": "5b0c1f9a7e3d42866af0d1c2b3e49578",
+  "rules": {
+    "map": "turbine"
+  },
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "clockwork",
+        "version": 1,
+        "name": "Clockwork",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "tin-soldier",
+        "version": 1,
+        "name": "Tin Soldier",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "normal"
+        }
+      }
+    },
+    {
+      "seat": 2,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "brass-monkey",
+        "version": 1,
+        "name": "Brass Monkey",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 3,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "night-shift",
+        "version": 1,
+        "name": "Night Shift",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "normal"
+        }
+      }
+    }
+  ]
+}

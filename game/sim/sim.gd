@@ -906,17 +906,34 @@ func _init_mechs() -> void:
 
 
 ## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)].
+## With three or four seats both come from rules.seat_maps, which knows the maps with that many starts.
 func _v2_map_choice(cfg: Dictionary) -> Variant:
 	var m = cfg.get("map", null)
+	var roomy := _seat_maps(rules, cfg.get("players", []))
 	if m == null or (m is String and m == ""):
-		m = String(rules.get("default_map", "district_two"))
+		m = String(rules.get("default_map", "district_two")) if roomy.is_empty() else String(roomy[0])
 	if m is String and m == "pool":
-		var pool = rules.get("map_pool", [])
+		var pool = rules.get("map_pool", []) if roomy.is_empty() else roomy
 		if pool is Array and not pool.is_empty():
 			m = String(pool[posmod(seed_value, pool.size())])
 		else:
 			m = String(rules.get("default_map", "district_two"))
 	return m
+
+
+## rules.seat_maps for these players: [] for two seats. A two against two has its own order of preference.
+static func _seat_maps(r: Dictionary, pcfg: Variant) -> Array:
+	if not (pcfg is Array) or pcfg.size() < 3:
+		return []
+	var by_team := {}
+	for p in pcfg:
+		var t := str(p.get("team", "")) if p is Dictionary else ""
+		if t != "":
+			by_team[t] = int(by_team.get(t, 0)) + 1
+	var sm: Dictionary = r.get("seat_maps", {})
+	if pcfg.size() == 4 and by_team.values() == [2, 2] and sm.has("2v2"):
+		return sm["2v2"]
+	return sm.get(str(mini(pcfg.size(), MAX_SEATS)), [])
 
 
 func _load_map(m: Dictionary) -> void:

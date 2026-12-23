@@ -109,6 +109,8 @@ static func verify(replay_path: String, on_step: Callable = Callable()) -> Dicti
 	}
 	if sim.has_method("win_reason"):
 		res["end_reason"] = str(sim.win_reason())
+	if "multi" in sim and sim.multi:   # docs/seats.md
+		res["places"] = sim.places()
 	# A "pool" or default map is resolved by the sim; if the pool changed since recording, say so.
 	if rep.has("map_name") and str(rep["map_name"]) != res["map_name"]:
 		res["recorded_map_name"] = str(rep["map_name"])

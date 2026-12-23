@@ -1721,8 +1721,8 @@ func mast_capturer() -> int:
 		var v: Variant = data.get(k)
 		if v is int or v is float:
 			return int(v)
-	if mast_progress() > 0.0 and owner_id >= 0:
-		return 1 - owner_id
+	if mast_progress() > 0.0 and owner_id in [0, 1]:
+		return 1 - owner_id   # a view without `capturer` is of a two-player match
 	return -1
 
 func _update_mast() -> void:

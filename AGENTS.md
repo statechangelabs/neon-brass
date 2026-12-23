@@ -1,6 +1,6 @@
 # Working in Neon Brass
 
-Neon Brass is a 1v1 real-time strategy game in Godot 4.7 where either seat can be a human,
+Neon Brass is a real-time strategy game for two to four players in Godot 4.7 where every seat can be a human,
 a scripted bot or a language model, plus a Python harness that plays matches headless at
 high speed and turns the traces into training data. `README.md` says what it is, `CONTRIBUTING.md` how to set up and run it, and this file what an agent
 needs before changing it.
@@ -39,9 +39,11 @@ Each takes under a minute.
 |---|---|
 | Sim v1 | `godot --headless --path game -s res://sim/selftest.gd` |
 | Sim v2 | `godot --headless --path game -s res://sim/selftest_v2.gd` |
+| Seats and teams | `godot --headless --path game -s res://sim/selftest_seats.gd` |
 | Microscenarios | `godot --headless --path game -s res://sim/selftest_scenarios.gd` |
 | AI (bots, prompts, tool schema, mock model servers) | `godot --headless --path game -s res://ai/tests/run_all.gd` |
 | v1 unchanged | `python3 harness/v1_lock.py check` |
+| Two-player v2 unchanged, when your change should leave it alone (some minutes) | `python3 harness/v1_lock.py check --set v2` |
 | Harness (runs Godot too; `NB_SKIP_GODOT=1` skips that) | `python3 -m unittest discover -s harness/tests -t harness/tests` |
 | UI through real input (opens a window), Depth (v2) default rules | `godot --path game -- --play --ui-selftest --ui-e2e` |
 | UI through real input, Rush (v1) rules | `godot --path game -- --play --ruleset=v1 --ui-selftest --ui-e2e` |
@@ -74,6 +76,11 @@ player can do means adding the command, its validation in the sim, the UI for it
 tool together; `tools.json` and `tools_v2.json` are generated
 (`godot --headless --path game -s res://ai/dev/export_tools.gd`) and a test compares them.
 
+**A match has two to four seats, alone or in teams** ([docs/seats.md](docs/seats.md)), so "the other
+player" may be three, and one of them an ally. About to write `1 - p`, `for p in 2` or "winner 2 is a
+draw"? It works in every two-player test and is wrong with four. Ask the sim: `is_foe(a, b)`, `team_of(p)`,
+`winners()`, `players.size()`. Rush (v1) and the drills do have two.
+
 **`docs/spec.md` and `docs/spec-v2.md` are the contract between the parts;** the other
 docs describe what was built. Where code and spec disagree, settle which is right and
 change the other in the same pull request.
@@ -93,7 +100,7 @@ change the other in the same pull request.
 | `web/online/` | the online match server, a Cloudflare Worker ([docs/online.md](docs/online.md)); `game/runner/online_*.gd` is the game's side |
 | `scripts/` | `play.sh`, `make_video.sh`, `export_mac.sh` |
 
-Each area has its own doc: [sim](docs/sim.md), [ai](docs/ai.md),
+Each area has its own doc: [sim](docs/sim.md), [seats and teams](docs/seats.md), [ai](docs/ai.md),
 [harness](docs/harness.md), [rendering](docs/rendering.md), [video](docs/video.md),
 [maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md),
 [microscenarios](docs/scenarios.md), [website](docs/web.md). What is

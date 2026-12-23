@@ -22,6 +22,11 @@ const _Mechs = preload("res://sim/mechs.gd")
 static var _cache: Dictionary = {}
 
 
+## Who sits where (docs/seats.md): only a v2 match with more than two seats, or with allies, says so. [] otherwise.
+static func seats_of(obs: Variant) -> Array:
+	return obs.seats if typeof(obs) == TYPE_DICTIONARY and typeof(obs.get("seats", null)) == TYPE_ARRAY else []
+
+
 ## True when an observation comes from a v2 match with the mechs setting on (docs/mechs.md): it has a "mechs" key.
 static func mechs_of(obs: Variant) -> bool:
 	return typeof(obs) == TYPE_DICTIONARY and obs.has("mechs") and ruleset_of(obs) == "v2"
@@ -446,6 +451,20 @@ static func _building_part_v2(id: String, f: String) -> String:
 	if String(e.get("ability", "")) != "":
 		s += ", ability %s" % String(e.ability)
 	return s
+
+
+## The SEATS section of the v2 rules prompt, only for a match whose observation has a seats block (docs/seats.md).
+static func seats_reference(seats: Array) -> PackedStringArray:
+	var L := PackedStringArray()
+	var allied := seats.any(func(s): return String(s.get("side", "")) == "ally")
+	L.append("SEATS")
+	L.append("- %d players are in this match%s. The state lists every seat: its faction, its start, and whether it is still in." % [seats.size(),
+		", in teams: \"ally\" is on your side, \"enemy\" is not" if seats.any(func(s): return int(s.get("team", -1)) != int(s.get("seat", -2))) else ", everyone for themselves"])
+	L.append("- A player whose hq falls, or who surrenders, is out and everything they own leaves the map. The others play on; the last side standing wins.")
+	if allied:
+		L.append("- Allies share what they see and cannot hurt each other. Each has their own brass, units and buildings; you command only yours. You win and lose together.")
+	L.append("- With several enemies, whoever fights first often pays for the third. Visible enemies and known buildings name their owner's seat.")
+	return L
 
 
 static func _reference_v2() -> PackedStringArray:

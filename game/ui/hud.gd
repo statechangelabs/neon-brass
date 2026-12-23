@@ -123,6 +123,11 @@ func _build_top(spectate: bool) -> void:
 		_top_buttons.append(b)
 		h.add_child(b)
 
+## How many play and whether some are allies; GameScreen sets both before build().
+var seats := 2
+var allies := false
+var _surrender_btn: Button
+
 func set_resources_text(bb: String) -> void:
 	_res_label.text = bb
 
@@ -424,7 +429,7 @@ func _build_overlays() -> void:
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hint)
 	hv.add_child(hh)
-	hv.add_child(ObjectiveCard.legend_box(false, 13))
+	hv.add_child(ObjectiveCard.legend_box(false, 13, seats, allies))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 14)
@@ -453,6 +458,9 @@ func _build_overlays() -> void:
 	mv.add_child(UiTheme.neon_label("MENU", UiTheme.FS_HEADING, Art.MAGENTA))
 	mv.add_child(UiTheme.button("Resume", func(): toggle_menu()))
 	mv.add_child(UiTheme.button("Controls", func(): _menu.visible = false; toggle_help()))
+	_surrender_btn = UiTheme.button("Surrender and keep watching", func(): _menu.visible = false; action.emit("surrender", null))
+	_surrender_btn.visible = false
+	mv.add_child(_surrender_btn)
 	mv.add_child(UiTheme.button("Surrender / Quit to menu", func(): action.emit("quit_to_menu", null)))
 	mv.add_child(UiTheme.button("Exit game", func(): action.emit("exit", null)))
 	_end_panel = _center_panel(600, 340)
@@ -473,6 +481,10 @@ func _center_panel(w: float, h: float) -> PanelContainer:
 
 func toggle_help() -> void:
 	_help.visible = not _help.visible
+
+## In a match of more than two, giving up does not end it: the others play on (docs/seats.md).
+func offer_surrender(on: bool) -> void:
+	_surrender_btn.visible = on
 
 func toggle_menu() -> void:
 	_menu.visible = not _menu.visible

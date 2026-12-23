@@ -34,7 +34,7 @@ var config: Dictionary
 var speed := 1.0
 var paused := false
 var alpha := 0.0                    # interpolation fraction for rendering
-var obs_cache: Array = [{}, {}]
+var obs_cache: Array = [{}, {}]     # one observation per seat
 var finished := false
 var error := ""
 ## Online: the OnlineMatch (null otherwise) and, once over, its result {winner, reason, message, off_board}.
@@ -136,10 +136,12 @@ func _load_sidecar(side: String) -> void:
 	_thoughts.sort_custom(func(a, b): return int(a.get("tick", 0)) < int(b.get("tick", 0)))
 	# Attach to each decision the commands it produced: same player's actions recorded from
 	# its apply_tick up to (not incl.) that player's next decision's apply_tick.
-	var by_p := [[], []]
+	var by_p := []
+	for p in n_seats():
+		by_p.append([])
 	for th in _thoughts:
-		by_p[clampi(int(th.get("player", 0)), 0, 1)].append(th)
-	for p in 2:
+		by_p[clampi(int(th.get("player", 0)), 0, by_p.size() - 1)].append(th)
+	for p in by_p.size():
 		var list: Array = by_p[p]
 		for i in list.size():
 			var a0 := int(list[i].get("apply_tick", list[i].get("tick", 0)))
@@ -178,7 +180,7 @@ func _replay_process(delta: float) -> void:
 			finished = true
 			_after_steps()
 			var w := int(sim.winner())
-			game_over.emit(w if w != -1 else int(replay_info.get("winner", 2)))
+			game_over.emit(w if w != -1 else int(replay_info.get("winner", n_seats())))
 			return
 	if steps >= MAX_STEPS_PER_FRAME:
 		_acc = minf(_acc, 2.0)
@@ -245,7 +247,7 @@ func using_runner() -> bool:
 	return runner != null
 
 func is_human(p: int) -> bool:
-	if p < 0 or p > 1 or replay_mode or runner == null:
+	if p < 0 or p >= n_seats() or replay_mode or runner == null:
 		return false
 	return not bool(runner.agents[p].get("is_ai", true)) and str(runner.agents[p].get("type", "")) != "online"
 
@@ -282,7 +284,7 @@ func submit_order(player: int, text: String) -> Dictionary:
 
 ## Orders mode of a seat ("benchmark" | "strategy" | "coached"); replays and humans are "benchmark".
 func orders_mode(p: int) -> String:
-	if p < 0 or p > 1 or replay_mode or runner == null:
+	if p < 0 or p >= n_seats() or replay_mode or runner == null:
 		return "benchmark"
 	return str(runner.agents[p].get("orders_mode", "benchmark"))
 
@@ -330,7 +332,7 @@ func _process(delta: float) -> void:
 		finished = true
 		runner.finish()
 		var w := int(sim.winner())
-		game_over.emit(w if w != -1 else 2)
+		game_over.emit(w if w != -1 else n_seats())
 
 func _after_steps() -> void:
 	ticked.emit(int(sim.tick))
@@ -343,5 +345,9 @@ func _after_steps() -> void:
 
 func _refresh_obs() -> void:
 	_last_obs_tick = int(sim.tick)
-	for p in 2:
+	obs_cache.resize(n_seats())
+	for p in n_seats():
 		obs_cache[p] = sim.observe(p)
+
+func n_seats() -> int:
+	return maxi(2, (config.get("players", []) as Array).size())

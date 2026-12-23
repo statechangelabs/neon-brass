@@ -58,6 +58,16 @@ var _ink_fx: LookInkEffect
 var marks: BattleMarks
 var _moon: DirectionalLight3D
 
+## Each seat's team (docs/seats.md), named by its lowest seat. GameScreen sets it before anything is drawn.
+var teams: Array = [0, 1]
+
+## True when `owner` is an enemy of whoever sits at this screen (never, for a spectator).
+func hostile(owner: int) -> bool:
+	return local_player >= 0 and owner >= 0 and _team(owner) != _team(local_player)
+
+func _team(p: int) -> int:
+	return int(teams[p]) if p < teams.size() else p
+
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
 	map = p_map
 	W = int(map.get("width", 64))
@@ -320,7 +330,7 @@ func _prewarm_spawn() -> void:
 	var before := {}
 	for c in vfx.get_children():
 		before[c] = true
-	for i in 2:
+	for i in factions.size():
 		var c := Art.team_color(i)
 		var p := at + Vector3(i * 3.0, 0, 0)
 		vfx.bolt(p, p + Vector3(3, 0, 0), c, "laser")
@@ -1051,7 +1061,7 @@ func sync(view: Dictionary) -> void:
 		if v.type == "sensor" and v.kind == "building":
 			# stealth (v2): its owner (and a spectator) sees it cloaked; the enemy sees it
 			# only while the sim reports it, then plainly
-			v.set_cloak(local_player < 0 or v.owner_id == local_player)
+			v.set_cloak(local_player < 0 or not hostile(v.owner_id))
 	for id in visuals.keys():
 		if not seen.has(id):
 			visuals[id].queue_free()
@@ -1452,8 +1462,10 @@ func set_selected(ids: Array) -> void:
 		v.selected = s.has(id)
 		if v.selected:
 			var c := Color(0.3, 1.0, 0.45)
-			if v.owner_id >= 0 and v.owner_id != local_player and local_player >= 0:
+			if hostile(v.owner_id):
 				c = Color(1.0, 0.25, 0.25)
+			elif local_player >= 0 and v.owner_id >= 0 and v.owner_id != local_player:
+				c = Art.team_color(v.owner_id)   # an ally's
 			elif v.owner_id < 0:
 				c = Art.AMBER
 			v.set_ring_color(c)
