@@ -1,12 +1,13 @@
-"""One Circuit match from a match file (harness/circuit.py, docs/circuit.md).
+"""Neon Brass in The Circuit (harness/circuit.py, docs/circuit.md).
 
-Without Godot: match files, contestants as bot profiles, who can see which event, and when a match counts.
-With Godot (skipped when NB_SKIP_GODOT=1): the shipped contestants load, and full matches run end to end: two scripted
-bots, a coached model on a mock server, and a model whose server is down.
+Without Godot: match files, contestants as bot profiles, results. With Godot (skipped when NB_SKIP_GODOT=1): matches run,
+are told as events and verified: scripted bots, a coached model on a mock server, a person's seat, and tampering.
 """
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -15,200 +16,220 @@ from pathlib import Path
 
 import helpers
 import circuit
-import profiles
-import run_batch
-from common import REPO_ROOT, find_godot, read_jsonl
+from common import GAME_DIR, REPO_ROOT, find_godot, read_jsonl
+from run_batch import ensure_imported
 from test_profiles import MockModel
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
-CIRCUIT = REPO_ROOT / "circuit"
-BOT = {"name": "Bot", "version": "1", "model": {"vendor": "neon-brass", "name": "scripted:hard"}}
-MODEL = {"name": "My Bot!", "version": "2.1", "model": {"vendor": "ollama", "name": "qwen3.5:4b"}, "prompt": "Rush."}
+MATCHES = sorted((REPO_ROOT / "circuit" / "matches").glob("*.json"))
+
+
+def who(name, player, **more):
+    return {"circuit": 1, "id": name.lower(), "version": 1, "name": name, "player": player, **more}
+
+
+def script(name, level):
+    return who(name, {"kind": "script", "script": level})
+
+
+def model(name, service="ollama"):
+    return who(name, {"kind": "model", "service": service, "model": "qwen3.5:4b"}, prompt="Be bold.", games={"neon-brass": {"strategy": "Rush."}, "chess": {"strategy": "e4"}})
 
 
 class Tmp(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.out = self.tmp / "out"
 
-    def match(self, p1, p2, **extra):
+    def match(self, a, b, sa=None, sb=None, **extra):
         f = self.tmp / "m.json"
-        f.write_text(json.dumps({"game": "neon-brass", "seed": 7, "seats": {"p1": p1, "p2": p2}, **extra}))
+        f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": 7, "rules": {}, "seats": [
+            {"seat": 0, "contestant": a, **(sa or {})}, {"seat": 1, "contestant": b, **(sb or {})}], **extra}))
         return f
 
 
 class MatchFileTest(Tmp):
-    def test_defaults_and_files(self):
-        (self.tmp / "bot.json").write_text(json.dumps(BOT))
-        m = circuit.load_match(self.match({"contestant": "bot.json"}, {"person": "Ada"}))
-        self.assertEqual(m["seats"]["p1"], {"contestant": BOT, "role": "hackers"}, "a contestant file is written out")
-        self.assertEqual(m["seats"]["p2"]["role"], "suits")
-        self.assertEqual(m["rules"], circuit.RULES)
+    def test_roles_and_seed(self):
+        roles = lambda *s, **k: [x["role"] for x in circuit.load_match(self.match(script("A", "hard"), script("B", "easy"), *s, **k))["seats"]]
+        self.assertEqual(roles({"role": "suits"}), ["suits", "hackers"], "one role named leaves the other")
+        self.assertEqual({tuple(roles(seed=s)) for s in (1, 2)}, {("hackers", "suits"), ("suits", "hackers")}, "the seed deals them")
+        self.assertEqual(roles({"role": "suits"}, {"role": "suits"}), ["suits", "suits"])
+        f = self.match(script("A", "hard"), script("B", "easy"))
+        m = json.loads(f.read_text())
+        del m["seed"]
+        f.write_text(json.dumps(m))
+        self.assertIsInstance(circuit.load_match(f)["seed"], int, "a missing seed is drawn")
 
     def test_refusals(self):
-        seat = {"contestant": BOT}
-        for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": "7"}, "whole-number seed"), ({"rules": {"fog": 1}}, "unknown rules: fog")]:
+        a, b = script("A", "hard"), script("B", "easy")
+        for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": -1}, "seed must be"), ({"rules": {"fog": 1}}, "unknown rules: fog"),
+                        ({"rules": {"map": "moon"}}, "rule map cannot be 'moon'"), ({"rules": {"max_ticks": 0}}, "rule max_ticks"),
+                        ({"seats": []}, "two seats"), ({"circuit": 2}, '"circuit": 1')]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
-                circuit.load_match(self.match(seat, seat, **kw))
-        with self.assertRaisesRegex(circuit.CircuitError, "either a contestant or a person"):
-            circuit.load_match(self.match(seat, {"contestant": BOT, "person": "Ada"}))
-        with self.assertRaisesRegex(circuit.CircuitError, "role 'elves'"):
-            circuit.load_match(self.match(seat, {"contestant": BOT, "role": "elves"}))
+                circuit.load_match(self.match(a, b, **kw))
+        with self.assertRaisesRegex(circuit.CircuitError, "no role 'elves'"):
+            circuit.load_match(self.match(a, b, {"role": "elves"}))
+        with self.assertRaisesRegex(circuit.CircuitError, "use the window command"):
+            circuit.play(circuit.load_match(self.match(a, who("Ada", {"kind": "person"}))), self.out, "unused")
 
-    def test_a_person_needs_a_window(self):
-        with self.assertRaisesRegex(circuit.CircuitError, "add --window"):
-            circuit.play(self.match({"contestant": BOT}, {"person": "Ada"}), self.tmp / "out", godot="unused")
+    def test_shipped_matches_and_circuit_json(self):
+        for f in MATCHES:
+            circuit.load_match(f)
+        self.assertEqual({r["min"] for r in circuit.GAME["roles"]}, {1})
+        self.assertLessEqual(set(circuit.GAME["short"]), set(circuit.RULES))
+        self.assertTrue((REPO_ROOT / circuit.GAME["poster"]).exists())
 
     def test_config(self):
-        m = circuit.load_match(self.match({"contestant": BOT, "role": "suits"}, {"contestant": BOT}))
-        seats = [circuit.make_seat(m["seats"][s], self.tmp, "unused") for s in circuit.SEATS]
-        c = circuit.game_config(m, seats, self.tmp, window=False)
-        self.assertEqual([c["ruleset"], c["map"], c["time_mode"], c["headless"]], ["v2", "pool", "fast", True])
-        self.assertEqual([p["faction"] for p in c["players"]], ["suits", "suits"], "either role in either seat")
-        self.assertEqual(c["players"][0]["controller"], {"type": "scripted", "level": "hard"})
+        m = circuit.load_match(self.match(script("A", "hard"), who("Ada", {"kind": "person"}), {"role": "suits"}))
+        seats = [circuit.make_seat(s, self.out, "unused") for s in m["seats"]]
+        c = circuit.game_config(m, seats, self.out, window=True)
+        self.assertEqual([c["ruleset"], c["map"], c["time_mode"], c["headless"]], ["v2", "pool", "realtime", False])
+        self.assertEqual([(p["faction"], p["controller"]["type"]) for p in c["players"]], [("suits", "scripted"), ("hackers", "human")])
+        self.assertTrue(c["circuit"]["hold"], "a person could read the file, so it waits for the end")
         self.assertNotIn("friction", c)
         m["rules"]["ruleset"] = "v1"
-        c = circuit.game_config(m, seats, self.tmp, window=True)
+        c = circuit.game_config(m, seats, self.out, window=False)
         self.assertNotIn("ruleset", c, "a v1 config carries no ruleset key")
-        self.assertEqual([c["map"], c["time_mode"], c["headless"]], ["res://data/maps/district_one.json", "realtime", False])
+        self.assertEqual([c["map"], c["time_mode"]], ["res://data/maps/district_one.json", "fast"])
 
 
 class ContestantTest(unittest.TestCase):
-    def test_profile_text(self):
-        t = circuit.profile_text(MODEL, coached=True)
-        self.assertEqual(t, '---\nname: "my-bot-2.1"\nmodel: "ollama:qwen3.5:4b"\nmode: "coached"\n---\nRush.\n')
-        t = circuit.profile_text(dict(MODEL, model={"vendor": "google", "name": "gemini-4-hydrogen"}), False)
-        self.assertIn('model: "remote:gemini:gemini-4-hydrogen"', t)
+    def test_services(self):
+        def lines(service="ollama", **server):
+            text = circuit.profile_text("seat-0", model("A", service), server).splitlines()
+            self.assertEqual(text[-3:], ["---", "Be bold.", "Rush."], "who it is, then what it knows of this game, and of no other")
+            return text[1:-3]
+        self.assertEqual(lines(), ['name: "seat-0"', 'model: "ollama:qwen3.5:4b"'])
+        self.assertIn('model: "remote:gemini:qwen3.5:4b"', lines(service="google"))
+        self.assertEqual(lines(service="anthropic", key_env="MY_KEY")[1:], ['model: "remote:anthropic:qwen3.5:4b"', 'api_key_env: "MY_KEY"'])
+        self.assertEqual(lines(service="omlx", base_url="http://x/v1")[1:], ['model: "openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"'])
+        self.assertEqual(lines(service="openai_compat", base_url="http://x/v1", key_env="K")[1:],
+                         ['model: "remote:openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"', 'api_key_env: "K"'])
+        self.assertEqual(lines(service="llama_server")[1:], ['model: "qwen3.5:4b"', 'backend: "llama_server"'])
+        self.assertIn('max_think_ms: "9000"', circuit.profile_text("seat-0", model("A"), None, 9))
 
     def test_refusals(self):
-        with self.assertRaisesRegex(circuit.CircuitError, "vendor 'acme'"):
-            circuit.profile_text(dict(MODEL, model={"vendor": "acme", "name": "x"}), False)
-        with self.assertRaisesRegex(circuit.CircuitError, "unknown settings: api_key"):
-            circuit.profile_text(dict(MODEL, settings={"api_key": "x"}), False)
-        with self.assertRaisesRegex(circuit.CircuitError, "one plain line"):
-            circuit.profile_text(dict(MODEL, model={"vendor": "ollama", "name": "x\nbase_url: y"}), False)
-        with self.assertRaisesRegex(circuit.CircuitError, "no prompt and no coach"):
-            circuit.make_seat({"contestant": BOT, "coach": "person"}, Path("/unused"), "unused")
-
-
-class EventsTest(unittest.TestCase):
-    def test_kinds_and_who_saw_them(self):
-        d = helpers.decision(0, 100, cost=20, thinking="rush now", cmds=[
-            {"tool": "train", "building": 1, "unit": "worker"}, {"tool": "note", "text": "scout"}, {"tool": "wait", "ticks": 9}],
-            results=[{"ok": False, "error": "cant_afford"}, {"ok": True}, {"ok": True}])
-        d["prompt_meta"].update(order="Attack!", order_tick=90)
-        again = dict(d, tick=200, apply_tick=220, thinking="", commands=[], results=[])
-        world = [{"tick": 110, "type": "death", "owner": 1, "seen_by": [1], "x": 3.0, "y": 4.0}]
-        ev = circuit.build_events([d, again], world)
-        self.assertEqual([(e["n"], e["tick"], e["kind"]) for e in ev], [(0, 90, "speech"), (1, 100, "thought"), (2, 110, "world"), (3, 120, "action")],
-                         "one line per coach's order, however many decisions it stands for")
-        speech, thought, happened, action = ev
-        self.assertEqual([speech["from"], speech["to"], speech["seen_by"]], ["coach", ["p1"], ["p1", "audience"]])
-        self.assertEqual([thought["text"], thought["seen_by"], thought["at"]], ["rush now\nscout", ["audience"], 5.0])
-        self.assertEqual([happened["seat"], happened["seen_by"]], ["p2", ["p2", "audience"]])
-        self.assertEqual([action["ok"], action["error"], action["seen_by"]], [False, "cant_afford", ["p1", "audience"]])
+        for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"), (model("A"), {"base_url": "http://x\nmode: y"}, "one plain line")]:
+            with self.assertRaisesRegex(circuit.CircuitError, why):
+                circuit.profile_text("seat-0", c, server)
+        for s, why in [({"contestant": script("A", "brutal")}, "no script 'brutal'"),
+                       ({"contestant": script("A", "easy"), "coach": "person"}, "takes no coach"),
+                       ({"contestant": model("A"), "coaching": "x" * 201}, "the limit is 200"),
+                       ({"contestant": who("A", {"kind": "agent", "agent": "codex"})}, "kind 'agent'")]:
+            with self.assertRaisesRegex(circuit.CircuitError, why):
+                circuit.make_seat({"seat": 0, **s}, Path("/unused"), "unused")
 
 
 class ResultTest(unittest.TestCase):
-    def result(self, rows, verified=True, kinds=("scripted", "scripted")):
-        match = {"id": "m", "seed": 7, "rules": circuit.RULES, "seats": {
-            "p1": {"role": "hackers", "contestant": BOT}, "p2": {"role": "suits", "contestant": MODEL}}}
-        seats = [{"name": "x", "controller": {"type": k}} for k in kinds]
-        return circuit.build_result(match, seats, rows, {"ok": verified, "got": "ab"}, {"time_mode": "fast"})
+    match = {"id": "m", "seed": 7, "seats": [{"role": "hackers", "contestant": model("Ada")}, {"role": "suits", "contestant": script("Bo", "easy")}]}
 
     def rows(self, winner, reason="hq"):
         rows = helpers.make_trace(winner=winner)
-        rows[-1]["end_reason"] = reason
+        rows[-1].update(end_reason=reason, final_hash_hex="ab", stats={"0": {"kills": 3}, "1": {"kills": 1}})
         return rows
 
-    def test_places(self):
-        r = self.result(self.rows(1))
-        self.assertTrue(r["counts"])
-        self.assertEqual([(s["place"], s["score"]) for s in r["seats"].values()], [(2, 0.0), (1, 1.0)])
-        self.assertEqual(r["seats"]["p2"]["player"], {"contestant": "My Bot!", "version": "2.1"})
-        r = self.result(self.rows(2, "tick_cap"))
-        self.assertEqual([(s["place"], s["score"]) for s in r["seats"].values()], [(1, 0.5), (1, 0.5)], "a draw at the time limit")
+    def test_places_and_missed(self):
+        rows = self.rows(1)
+        rows[1]["raw"] = {"error": "http_500"}
+        rows[2]["commands"] = []
+        r = circuit.build_result(self.match, rows)
+        self.assertEqual([(s["place"], s["score"], s["turns"], s["missed"]) for s in r["seats"]], [(2, 0.0, 3, 2), (1, 1.0, 3, 0)])
+        self.assertEqual([r["state"], r["seats"][0]["excused"]], ["finished", 1])
+        self.assertEqual([r["seats"][0]["contestant"], r["headline"]], ["ada@1", "Bo destroyed the enemy headquarters after 0:01."])
+        self.assertEqual([s["think_seconds"] for s in r["seats"]], [0.3, None])
+        self.assertLessEqual(set(r["seats"][0]["measures"]), set(circuit.GAME["measures"]))
+        r = circuit.build_result(self.match, self.rows(2, "tick_cap"))
+        self.assertEqual([(s["place"], s["score"]) for s in r["seats"]], [(1, 0.5), (1, 0.5)])
 
-    def test_what_does_not_count(self):
-        for r, why in [(self.result(self.rows(2, "")), "stopped before"), (self.result(self.rows(0), verified=False), "did not reproduce")]:
-            self.assertFalse(r["counts"])
-            self.assertIn(why, r["why_not"][0])
-            self.assertEqual([s["place"] for s in r["seats"].values()], [None, None])
-        rows = self.rows(0)
-        for d in rows:
-            if d.get("player") == 1:
-                d["raw"] = {"error": "connection_failed"}
-        self.assertEqual(self.result(rows, kinds=("scripted", "llm"))["why_not"], ["p2 never answered: connection_failed"])
-
-
-class GameFileTest(unittest.TestCase):
-    def test_circuit_json_says_what_the_command_does(self):
-        g = json.loads((REPO_ROOT / "circuit.json").read_text())
-        self.assertEqual([s["id"] for s in g["seats"]], list(circuit.SEATS))
-        self.assertEqual(tuple(g["seats"][0]["roles"]), circuit.ROLES)
-        self.assertEqual({k: v["default"] for k, v in g["rules"].items()}, circuit.RULES)
-        self.assertEqual(set(g["players"]["local"]), set(circuit.LOCAL))
-        self.assertLess(set(g["players"]["hosted"]), set(circuit.HOSTED))
-        for f in (CIRCUIT / "matches").glob("*.json"):
-            circuit.load_match(f)
+    def test_a_match_stopped_early_has_no_result(self):
+        with self.assertRaisesRegex(circuit.CircuitError, "stopped before it was decided"):
+            circuit.build_result(self.match, self.rows(2, ""))
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d, "m.json")
+            f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": 7, "seats": [
+                {"seat": 0, "contestant": script("A", "nobody")}, {"seat": 1, "contestant": script("B", "easy")}]}))
+            self.assertEqual(circuit.main(["run", str(f), d, "--godot", sys.executable]), 1)
+            r = json.loads(Path(d, "result.json").read_text())
+            self.assertEqual([r["state"], r["because"], "places" in r], ["stopped", "other", False])
 
 
 @unittest.skipUnless(GODOT, "godot not available")
 class GodotCircuitTest(Tmp):
     @classmethod
     def setUpClass(cls):
-        run_batch.ensure_imported(GODOT)
+        ensure_imported(GODOT)
 
     def play(self, *a, **kw):
-        code, r = circuit.play(self.match(*a, **kw), self.tmp / "out", godot=GODOT)
-        return code, r, list(read_jsonl(self.tmp / "out" / "events.jsonl"))
+        m = circuit.load_match(self.match(*a, **kw))
+        return m, circuit.play(m, self.out, GODOT), list(read_jsonl(self.out / "events.jsonl"))
 
-    def test_shipped_contestants(self):
-        for f in sorted((CIRCUIT / "contestants").glob("*.json")):
-            s = circuit.make_seat({"contestant": json.loads(f.read_text())}, self.tmp, GODOT)
-            self.assertIn(s["controller"]["type"], ("scripted", "llm", "remote_api"), f.name)
-
-    def test_long_prompt_is_refused(self):
+    def test_shipped_contestants_are_valid_profiles(self):
+        for f in MATCHES:
+            for s in json.loads(f.read_text())["seats"]:
+                circuit.make_seat(s, self.out, GODOT)
         with self.assertRaisesRegex(circuit.CircuitError, "the limit is 600"):
-            circuit.make_seat({"contestant": dict(MODEL, prompt="Rush. " * 200)}, self.tmp, GODOT)
+            circuit.make_seat({"seat": 0, "contestant": dict(model("A"), prompt="Rush. " * 200)}, self.out, GODOT)
 
-    def test_paid_models_are_refused(self):
-        hosted = dict(MODEL, model={"vendor": "anthropic", "name": "claude-sonnet-5-5"})
-        with self.assertRaisesRegex(circuit.CircuitError, "paid per decision"):
-            self.play({"contestant": hosted}, {"contestant": BOT})
-
-    def test_bots_full_match(self):
-        easy = dict(BOT, name="Easy", model={"vendor": "neon-brass", "name": "scripted:easy"})
-        code, r, ev = self.play({"contestant": BOT}, {"contestant": easy})
-        self.assertEqual([code, r["counts"], r["replay"]["verified"], r["ended_by"]], [0, True, True, "hq"])
-        self.assertEqual(r["seats"]["p1"]["place"], 1)
-        self.assertEqual({e["kind"] for e in ev}, {"thought", "action", "world"})
+    def test_bots_told_and_verified(self):
+        m, r, ev = self.play(script("Ada", "hard"), script("Bo", "easy"))
+        self.assertEqual([r["ended_by"], r["seats"][0]["place"], r["seats"][1]["place"]], ["hq", 1, 2])
+        self.assertEqual([e["n"] for e in ev], list(range(len(ev))))
+        self.assertEqual([e["t"] for e in ev], sorted(e["t"] for e in ev))
         for e in ev:
-            if e["kind"] == "thought":
-                self.assertEqual(e["seen_by"], ["audience"], "no player ever sees a thought")
-            elif e["kind"] == "action":
-                self.assertEqual(e["seen_by"], [e["seat"], "audience"])
-        trained = [e for e in ev if e.get("what") == "train_done" and e["at"] < 60]
-        self.assertTrue(trained)
-        self.assertTrue(all(e["seen_by"] == [e["seat"], "audience"] for e in trained), "the fog hides the other base's early units")
+            if e["type"] == "thought":
+                self.assertEqual(e["sees"], [e["seat"]], "nobody is ever shown another's thought")
+            elif e["type"] == "action":
+                self.assertEqual(e["sees"], [e["seat"]], "an order is private in the fog of war")
+        early = [e for e in ev if e.get("do") == "train_done" and e["t"] < 60]
+        self.assertTrue(early and all(e["sees"] == [e["data"]["owner"]] for e in early), "neither sees the other's first units")
+        self.assertTrue(any(e.get("do") == "death" and e["sees"] == "all" for e in ev), "both see a fight")
+        self.assertEqual(ev[-1]["text"], "Ada won.")
+        circuit.verify(m, self.out, GODOT)
+        i = next(i for i, e in enumerate(ev) if e.get("do") == "train_done")
+        for change, why in [({"sees": "all"}, "on the map differs"), (None, "on the map differs")]:
+            bad = [dict(e, **(change or {})) if j == i else e for j, e in enumerate(ev) if change or j != i]
+            (self.out / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in bad))
+            with self.assertRaisesRegex(circuit.CircuitError, why):
+                circuit.verify(m, self.out, GODOT)
 
-    def test_coached_model_and_dead_server(self):
+    def test_coached_model(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         MockModel.requests = []
-        up = dict(MODEL, model={"vendor": "openai_compat", "name": "mock"}, settings={"base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1"})
-        coach = {"orders": [{"at": 10, "text": "Attack now."}]}
-        code, r, ev = self.play({"contestant": BOT}, {"contestant": up, "coach": coach}, rules={"max_ticks": 900})
-        self.assertEqual([code, r["ended_by"], r["seats"]["p2"]["coached"]], [0, "tick_cap", True])
-        self.assertEqual([(e["at"], e["text"], e["to"]) for e in ev if e["kind"] == "speech"], [(10.0, "Attack now.", ["p2"])])
-        self.assertGreater(r["seats"]["p2"]["tokens"]["prompt"], 0)
-        self.assertTrue(any("- Strategy: Rush." in str(q["messages"][1]) and "Attack now." in str(q["messages"][1]) for q in MockModel.requests))
-        down = dict(up, settings={"base_url": "http://127.0.0.1:9/v1"})
-        code, r, _ = self.play({"contestant": BOT}, {"contestant": down}, rules={"max_ticks": 900})
-        self.assertEqual([code, r["counts"]], [4, False])
-        self.assertIn("p2 never answered", r["why_not"][0])
+        seat = {"coaching": "Attack now.", "server": {"base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1"}}
+        m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), seat, rules={"max_ticks": 900})
+        self.assertEqual([r["ended_by"], r["seats"][0]["missed"], r["seats"][0]["coached"]], ["tick_cap", 0, False], "coaching before is not coaching during")
+        self.assertGreater(r["seats"][0]["tokens"]["in"], 0)
+        self.assertTrue(all("- Strategy: Be bold. Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
+        self.assertEqual([(e["t"], e["sees"], e["text"]) for e in ev if e.get("do") == "coach"], [(0.0, [0], "Ada's coach says: Attack now.")])
+        circuit.verify(m, self.out, GODOT)
+
+    def test_a_dead_server_is_missed_and_excused(self):
+        m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), {"server": {"base_url": "http://127.0.0.1:9/v1"}}, rules={"max_ticks": 600})
+        s = r["seats"][0]
+        self.assertGreater(s["turns"], 0)
+        self.assertEqual([s["missed"], s["excused"], s["tokens"]["uncounted"]], [s["turns"]] * 3)
+        self.assertEqual(len([e for e in ev if e.get("by") == "game" and e["seat"] == 0]), s["missed"])
+        circuit.verify(m, self.out, GODOT)
+
+    def test_person_plays_through_the_ui(self):
+        """The window's own code on Godot's headless display: real input events, no window and no real pointer."""
+        m = circuit.load_match(self.match(who("You", {"kind": "person"}), script("Bo", "easy"), {"role": "hackers"}))
+        self.out.mkdir()
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
+        cfg = self.out / "game_config.json"
+        cfg.write_text(json.dumps(circuit.game_config(m, seats, self.out, window=True)))
+        p = subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "--", f"--match={cfg}", "--ui-selftest", "--ui-e2e"],
+                           capture_output=True, text=True, timeout=900)
+        self.assertIn('"ui_selftest":"pass"', p.stdout, p.stdout[-3000:])
+        r = circuit.build_result(m, list(read_jsonl(self.out / "trace.jsonl")))
+        (self.out / "result.json").write_text(json.dumps(r))
+        self.assertGreater(r["seats"][0]["measures"]["orders_given"], 5)
+        self.assertEqual(r["seats"][0]["think_seconds"], None)
+        circuit.verify(m, self.out, GODOT)
 
 
 if __name__ == "__main__":

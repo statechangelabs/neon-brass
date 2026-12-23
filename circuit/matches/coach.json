@@ -1,16 +1,50 @@
 {
-  "game": "neon-brass",
+  "circuit": 1,
   "id": "coach",
+  "game": "neon-brass",
   "seed": 7,
-  "seats": {
-    "p1": {
+  "rules": {},
+  "seats": [
+    {
+      "seat": 0,
       "role": "hackers",
-      "contestant": "../contestants/little-rusher.json",
+      "contestant": {
+        "circuit": 1,
+        "id": "little-rusher",
+        "version": 1,
+        "name": "Little Rusher",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "model",
+          "service": "ollama",
+          "model": "qwen3.5:4b"
+        },
+        "settings": {
+          "temperature": 0.4
+        },
+        "games": {
+          "neon-brass": {
+            "strategy": "Rush. Keep 6 to 8 workers on brass, build a barracks as soon as you can afford one and a second one soon after. Train infantry nonstop. Attack their hq with your whole army once you have 6 infantry, then keep sending every new unit. If they attack you first, defend with everything, then counterattack."
+          }
+        }
+      },
+      "coaching": "Get a barracks up before anything else.",
       "coach": "person"
     },
-    "p2": {
+    {
+      "seat": 1,
       "role": "suits",
-      "contestant": "../contestants/tin-soldier.json"
+      "contestant": {
+        "circuit": 1,
+        "id": "tin-soldier",
+        "version": 1,
+        "name": "Tin Soldier",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "easy"
+        }
+      }
     }
-  }
+  ]
 }

@@ -1,9 +1,0 @@
-{
-  "name": "Clockwork",
-  "maker": "Neon Brass",
-  "version": "1",
-  "model": {
-    "vendor": "neon-brass",
-    "name": "scripted:hard"
-  }
-}

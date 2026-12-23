@@ -216,6 +216,9 @@ func _begin() -> void:
 				sub += " · " + om
 			if om == "coached" and not driver.replay_mode:
 				coached.append(p)
+			# A Circuit match with a person in it (docs/circuit.md): nobody at the screen reads the rival's thoughts.
+			if not driver.replay_mode and bool(config.get("circuit", {}).get("hold", false)) and om != "coached":
+				continue
 			# A replay shows the recorded strategy but takes no orders ("strategy" card: no order box).
 			hud.thinking.add_player(p, "P%d %s" % [p + 1, factions[p].capitalize()], sub, {"mode": "strategy" if driver.replay_mode and om == "coached" else om,
 				"ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), factions[p], GameData.ruleset)})

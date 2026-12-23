@@ -1,121 +1,86 @@
 # Neon Brass in The Circuit
 
-The Circuit is a league in which the same contestants play many different games. Neon Brass takes part through three
-things: [`circuit.json`](../circuit.json), which describes the game; one command that plays one match from a match
-file; and the events, result and replay it leaves behind. Code: `harness/circuit.py`, `game/runner/circuit_replay.gd`.
-
-The league's shared agreement is still being written. These formats follow its outline, and `"contract": "outline"`
-marks them until it is published.
+The Circuit is a league whose contestants play many different games. A game joins it by keeping one agreement: a
+`circuit.json` that describes it, and commands that play a match file and leave events, a result and a replay behind.
+This page is Neon Brass's side of it. Code: `harness/circuit.py`, `game/runner/circuit_events.gd` (tells a match while it
+runs), `game/runner/circuit_verify.gd` (tells it again from the replay).
 
 ## Play a match
 
 ```sh
-godot --headless --path game --import                                 # once per checkout
-python3 harness/circuit.py circuit/matches/bots.json                  # two scripted contestants, no window
-python3 harness/circuit.py circuit/matches/local-models.json          # two local models (Ollama running, models pulled)
-python3 harness/circuit.py circuit/matches/play.json --window         # you against a bot
-python3 harness/circuit.py circuit/matches/coach.json --window        # you coach a local model
-scripts/play.sh --replay=$PWD/traces/circuit/bots/replay.json         # watch a finished match
+python3 harness/circuit.py setup                                                                  # once, and after a pull
+python3 harness/circuit.py run    circuit/matches/bots.json traces/circuit/bots                   # two scripted bots
+python3 harness/circuit.py verify circuit/matches/bots.json traces/circuit/bots                   # the same match again?
+python3 harness/circuit.py run    circuit/matches/local-models.json traces/circuit/local-models   # two Ollama models
+python3 harness/circuit.py window circuit/matches/play.json traces/circuit/play                   # you against a bot
+python3 harness/circuit.py window circuit/matches/coach.json traces/circuit/coach                 # you coach a model
+python3 harness/circuit.py replay circuit/matches/bots.json traces/circuit/bots                   # watch it afterwards
 ```
 
-| Option | Meaning |
+`run` plays without a window, as fast as it can. `window` plays on screen in real time, and is needed when a person
+plays or coaches. A window nobody plays in closes 20 seconds after the end; `--close-after S` changes that, and
+`--silent` turns the sound off. Exit code 0 means the match was played to its end. Otherwise the last line of standard
+error says why, and `result.json` says `"state": "stopped"`.
+
+`circuit/matches/hosted.json` seats a paid model. A match file that names one is the order to spend the money, so run it
+only when somebody asked for that match.
+
+## Who can sit down
+
+Any contestant can take either seat, as Hackers or Suits. When the match file names no roles, the seed deals them.
+
+| `player.kind` | What plays |
 |---|---|
-| `--out <folder>` | Where the match goes. Default `traces/circuit/<match id>/`. An earlier match there is replaced. |
-| `--window` | Play on screen, in real time. Needed whenever a person plays or coaches. |
-| `--close-after S` | With `--window`: close S seconds after the match is decided. Without it the window stays on the result. |
-| `--silent` | With `--window`: no sound. |
-| `--allow-paid` | Let hosted models play. They cost money for every decision and are refused without it. |
+| `script` | the scripted bot: `easy`, `normal` or `hard` |
+| `model` | a model on `ollama`, `omlx`, `llama_server`, `openai_compat`, `anthropic`, `openai`, `google` or `openrouter` |
+| `person` | somebody at the screen, with `window` |
 
-| Exit code | Meaning |
-|---|---|
-| 0 | The match was played, its replay reproduced it, and it counts. |
-| 1 | It could not be set up or run. The reason is printed. |
-| 3 | The replay did not reproduce the match. |
-| 4 | It was played but does not count; `why_not` in the result says why. |
+A model contestant becomes an ordinary bot profile, which the game checks, so [profiles.md](profiles.md) holds here too:
 
-## The match file
+- **`prompt`** and **`games.neon-brass.strategy`** together are the player's strategy, at most 600 characters. A longer one
+  is refused, never cut.
+- **`coaching`** is the coach's first order, at most 200 characters ([orders.md](orders.md)).
+- **`settings.temperature`** is used. `skills`, `memory`, `effort` and `max_tokens` are not, and `circuit.json` says so.
+- **`llama_server`** without a `base_url` takes a model from the game's catalog, or a `.gguf` file in its local models
+  folder, and starts a server for it. `omlx` and `openai_compat` use `base_url`, or port 8000 on this machine.
+- **`server.key_env`** in the seat names the environment variable with the key. No key is ever written down.
 
-```json
-{
-  "game": "neon-brass",
-  "id": "coach",
-  "seed": 7,
-  "rules": {"ruleset": "v2", "map": "pool", "friction": "off", "max_ticks": 72000},
-  "seats": {
-    "p1": {"role": "hackers", "contestant": "../contestants/little-rusher.json", "coach": "person"},
-    "p2": {"role": "suits", "contestant": "../contestants/tin-soldier.json"}
-  }
-}
-```
+**Coaching live** is Neon Brass's own addition to the match file: `"coach": "person"` beside a model contestant lets
+someone at the screen give it orders during the match, typed, clicked or spoken. Whoever plays or coaches sees neither
+through the rival's fog nor into its thoughts.
 
-- `rules` may be left out, whole or in part; the values above are the defaults. Ruleset v2 is Depth and v1 is Rush.
-- Both seats are needed. Either role can sit in either seat.
-- A seat holds a `contestant` (a file, relative to the match file, or the same object written inline) or a `person`
-  (their name).
-- `"coach": "person"` lets someone at the screen give live orders, typed, clicked or spoken, exactly as in a coached
-  match started from the menu ([orders.md](orders.md)).
-  `"coach": {"orders": [{"at": 60, "text": "Attack now."}]}` gives written orders at those seconds of game time, with
-  or without a window.
+## Rules
 
-## A contestant
-
-```json
-{
-  "name": "Little Rusher",
-  "maker": "Neon Brass",
-  "version": "1",
-  "model": {"vendor": "ollama", "name": "qwen3.5:4b"},
-  "prompt": "Rush. Keep 6 to 8 workers on brass, ...",
-  "settings": {"temperature": 0.4, "max_think_ms": 20000}
-}
-```
-
-The command turns a contestant into an ordinary bot profile and lets the game check it, so everything in
-[profiles.md](profiles.md) holds: the prompt goes to the model as its strategy, the rules prompt is the same for
-everyone, and the prompt may be at most 600 characters. A longer one is refused, never cut.
-
-| `vendor` | `name` |
-|---|---|
-| `neon-brass` | the game's own players: `scripted:easy`, `scripted:normal`, `scripted:hard`, or `profile:<name>` for a bot profile |
-| `ollama` | an Ollama tag |
-| `openai_compat`, `mlx` | a model on an OpenAI-compatible server; set `base_url` in `settings` |
-| `catalog`, `local` | a model from the game's catalog, or a `.gguf` file in its local models folder |
-| `anthropic`, `openai`, `gemini` (or `google`), `openrouter` | a hosted model; `api_key_env` in `settings` names the environment variable that holds the key |
-
-An outside agent takes a seat by answering OpenAI-style chat completions: vendor `openai_compat` and its `base_url`.
-
-`settings` takes `base_url`, `api_key_env`, `backend`, `decision_interval`, `max_think_ms` and `temperature`. Any other
-setting is refused, and so is a key itself.
-
-## What a match leaves behind
-
-`events.jsonl` has one event per line, in the order they happened:
-
-| `kind` | What | `seen_by` |
+| Rule | Values | Default |
 |---|---|---|
-| `thought` | what a player was thinking, with how long the answer took | the audience |
-| `speech` | a coach's order; the two players cannot talk to each other | the seat it was given to, and the audience |
-| `action` | an order to the game, and whether the rules accepted it | the seat that gave it, and the audience |
-| `world` | a building finished, a unit lost, a mast captured | whoever had it in sight, and the audience |
+| `ruleset` | `v2` (Depth), `v1` (Rush) | `v2` |
+| `map` | `pool` (the seed picks), or a map's name | `pool`; v1 plays its own map |
+| `friction` | `off`, `low`, `medium`, `high` ([friction.md](friction.md)), v2 only | `off` |
+| `max_ticks` | 20 ticks to the second; when they run out, the healthier headquarters wins | `72000`, an hour |
 
-`at` is seconds of game time. An order is private in a game with fog of war: the opponent sees only what comes of it.
-That is why there are `world` events. The replay is run again and the simulation itself is asked, at that moment, which
-players could see the spot.
+`turn_seconds` is the longest a model may think over one answer, from 1 to 120.
 
-`result.json` gives each seat's place and score (1, 0.5 or 0), the game's measures (named in `circuit.json`), the
-number of decisions, the time spent thinking and the tokens used. A match does not count when it was stopped early,
-when the replay does not reproduce it, or when a model seat never answered: a contestant whose server was down has not
-lost.
+## What the events say
 
-`replay.json` replays the match exactly. The folder also holds `match.json` (the match with its contestants written out),
-`trace.jsonl` (the game's own full record), the profiles that were made and the game's log.
+- **Thoughts** are seen by the player who has them. A model reads its own last ones back as notes, and nobody else's.
+- **Orders** are seen by the seat that gave them. In the fog of war the rival sees only what comes of an order, so what
+  happens on the map is told separately, as a `fact`: a building finished, a unit lost, a mast taken. Who could
+  see it is asked of the simulation at that moment.
+- **There is no speech.** The two players cannot talk to each other. A coach's order is a fact, `coach`.
+- **A turn without a usable answer** is marked `"by": "game"`: the last orders stand. In the result it counts as `missed`,
+  and as `excused` too when the model could not be reached or its service failed.
+- **When a person plays or coaches,** the file is written after the match, because reading it would lift the fog.
+
+`verify` plays the replay again without asking a model, and compares the final state, the winner, every order, and
+everything that happened on the map with who saw it.
 
 ## Good to know
 
-- **Thinking time is real time.** A model's answer is charged at the time it took on this machine, so a busy computer
-  makes every model on it play worse. Compare contestants only from matches played under like conditions; `thinking_ms`
-  and `decisions` show what each one got.
-- **The clock differs with and without a window.** Without one, the game waits for an answer and then charges it, so two
-  models on one computer never compete for it. In a window, the game runs on while both think at once.
-- **The seed fixes the battlefield, not the players.** The same seed gives the same map and luck. A model may still
-  answer differently, so running a match again gives a new match; its replay is what repeats it.
+- **Thinking time is real time.** A model is charged the time its answer took on this machine, so a busy computer makes
+  every model on it play worse. Compare contestants from matches played under like conditions; `think_seconds` and
+  `turns` show what each one got.
+- **The clock differs with and without a window.** `run` stops the game for an answer and then charges for it, so two
+  models on one computer do not get in each other's way. In a window the game runs on while both think at once.
+- **The seed fixes the map and the luck, not a model's answers.** Two matches between models from one seed differ. The
+  replay is what repeats a match.
+- **`version` in `circuit.json`** goes up when the same match file would play out differently or its files change form.

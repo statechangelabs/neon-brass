@@ -1,59 +1,188 @@
 {
-  "contract": "outline",
-  "id": "neon-brass",
+  "circuit": 1,
+  "game": "neon-brass",
   "name": "Neon Brass",
-  "summary": "A 1v1 real-time strategy game that teaches the use of time: while a player thinks, the battle goes on.",
-  "repository": "https://github.com/statechangelabs/neon-brass",
-  "engine": "Godot 4.7",
-  "seats": [
-    {"id": "p1", "required": true, "roles": ["hackers", "suits"], "default_role": "hackers"},
-    {"id": "p2", "required": true, "roles": ["hackers", "suits"], "default_role": "suits"}
+  "tagline": "Two gangs fight for a city of brass and neon, and the battle does not wait while you think.",
+  "version": "1.0.0",
+  "roles": [
+    {
+      "id": "hackers",
+      "name": "Hackers",
+      "min": 1,
+      "max": 1
+    },
+    {
+      "id": "suits",
+      "name": "Suits",
+      "min": 1,
+      "max": 1
+    }
   ],
-  "clock": {
-    "kind": "real-time",
-    "ticks_per_second": 20,
-    "thinking": "The real time a model's answer took is charged to it: its orders apply that much later. Without a window the game waits for the answer, then charges it; with a window the game runs on while the model thinks.",
-    "answer_limit_ms": {"local": 20000, "hosted": 30000},
-    "longest_match_s": 3600
-  },
-  "talk": "none",
-  "rules": {
-    "ruleset": {"values": ["v2", "v1"], "default": "v2", "about": "v2 is Depth, v1 is Rush"},
-    "map": {"values": ["pool", "district_two", "canal_cross", "long_haul", "frontier"], "default": "pool", "about": "pool: the seed picks. v1 plays its own map"},
-    "friction": {"values": ["off", "low", "medium", "high"], "default": "off", "about": "seeded late orders and breakdowns, v2 only"},
-    "max_ticks": {"default": 72000, "about": "the match is decided on headquarters health when it runs out"}
-  },
-  "players": {
-    "person": true,
-    "coach": ["person", "written orders"],
-    "scripted": ["scripted:easy", "scripted:normal", "scripted:hard"],
-    "local": ["ollama", "openai_compat", "mlx", "catalog", "local"],
-    "hosted": ["anthropic", "openai", "gemini", "openrouter"],
-    "outside_agent": "An agent that answers OpenAI-style chat completions sits down as vendor openai_compat with its base_url.",
-    "prompt_max_chars": 600
-  },
-  "watch": ["window", "replay"],
-  "launch": {
-    "setup": "godot --headless --path game --import",
-    "match": "python3 harness/circuit.py {match} --out {out}",
-    "match_in_window": "python3 harness/circuit.py {match} --out {out} --window",
-    "replay": "scripts/play.sh --replay={out}/replay.json",
-    "verify": "godot --headless --path game -s res://runner/cli_main.gd -- --verify-replay={out}/replay.json"
-  },
+  "clock": "real",
+  "minutes": 10,
+  "players": [
+    "script",
+    "model",
+    "person"
+  ],
+  "scripts": [
+    "easy",
+    "normal",
+    "hard"
+  ],
+  "services": [
+    "ollama",
+    "omlx",
+    "llama_server",
+    "openai_compat",
+    "anthropic",
+    "openai",
+    "google",
+    "openrouter"
+  ],
+  "takes": [
+    "prompt",
+    "strategy",
+    "coaching",
+    "temperature"
+  ],
+  "prompt_limit": 600,
+  "coach": [
+    "before",
+    "during"
+  ],
   "measures": {
-    "resources_gathered": "brass mined",
-    "brass_spent": "brass put to use",
-    "units_built": "units trained",
-    "units_lost": "own units destroyed",
-    "kills": "enemy units destroyed",
-    "buildings_built": "buildings finished",
-    "buildings_lost": "own buildings destroyed",
-    "value_destroyed": "worth in brass of what was destroyed",
-    "value_lost": "worth in brass of what was lost",
-    "mast_income": "brass earned from held Neon Masts (v2)",
-    "hq_hp": "headquarters health at the end",
-    "hq_max_hp": "headquarters health at the start",
-    "orders_given": "orders sent to the game",
-    "orders_refused": "orders the rules rejected"
-  }
+    "resources_gathered": {
+      "name": "Brass gathered",
+      "better": "high",
+      "skill": "planning"
+    },
+    "brass_spent": {
+      "name": "Brass put to use",
+      "better": "high",
+      "skill": "planning"
+    },
+    "units_built": {
+      "name": "Units trained",
+      "better": "high",
+      "skill": "building"
+    },
+    "units_lost": {
+      "name": "Units lost",
+      "better": "low"
+    },
+    "kills": {
+      "name": "Enemy units destroyed",
+      "better": "high"
+    },
+    "buildings_built": {
+      "name": "Buildings finished",
+      "better": "high",
+      "skill": "building"
+    },
+    "buildings_lost": {
+      "name": "Buildings lost",
+      "better": "low"
+    },
+    "value_destroyed": {
+      "name": "Brass worth of enemy destroyed",
+      "better": "high"
+    },
+    "value_lost": {
+      "name": "Brass worth lost",
+      "better": "low"
+    },
+    "mast_income": {
+      "name": "Brass from Neon Masts",
+      "better": "high"
+    },
+    "hq_hp": {
+      "name": "Headquarters health at the end",
+      "better": "high"
+    },
+    "orders_given": {
+      "name": "Orders given",
+      "better": "neither",
+      "skill": "timing"
+    },
+    "orders_refused": {
+      "name": "Orders the rules refused",
+      "better": "low"
+    }
+  },
+  "commands": {
+    "setup": [
+      "python3",
+      "harness/circuit.py",
+      "setup"
+    ],
+    "run": [
+      "python3",
+      "harness/circuit.py",
+      "run",
+      "{match}",
+      "{out}"
+    ],
+    "verify": [
+      "python3",
+      "harness/circuit.py",
+      "verify",
+      "{match}",
+      "{out}"
+    ],
+    "window": [
+      "python3",
+      "harness/circuit.py",
+      "window",
+      "{match}",
+      "{out}"
+    ],
+    "replay": [
+      "python3",
+      "harness/circuit.py",
+      "replay",
+      "{match}",
+      "{out}"
+    ]
+  },
+  "rules": {
+    "ruleset": {
+      "default": "v2",
+      "values": [
+        "v2",
+        "v1"
+      ],
+      "about": "v2 is Depth, with masts, research and counters; v1 is Rush, smaller and faster"
+    },
+    "map": {
+      "default": "pool",
+      "values": [
+        "pool",
+        "district_two",
+        "canal_cross",
+        "long_haul",
+        "frontier"
+      ],
+      "about": "the city district; pool lets the seed pick, and v1 has a map of its own"
+    },
+    "friction": {
+      "default": "off",
+      "values": [
+        "off",
+        "low",
+        "medium",
+        "high"
+      ],
+      "about": "how often orders come late and machines break down (v2 only)"
+    },
+    "max_ticks": {
+      "default": 72000,
+      "about": "the time limit, 20 to the second; then the healthier headquarters wins"
+    }
+  },
+  "short": {
+    "max_ticks": 1200
+  },
+  "poster": "docs/screens/readme/match.gif",
+  "color": "#d99a3c"
 }
