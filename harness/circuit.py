@@ -17,9 +17,10 @@ A hosted model costs money for every decision, and a match file that seats one i
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import random
 import re
+import secrets
 import signal
 import subprocess
 import sys
@@ -54,6 +55,11 @@ def need(ok, msg: str) -> None:
 
 
 # ----------------------------------------------------------------------------- the match file
+def dice(seed: str, luck: str) -> int:
+    """63 bits for one kind of luck, from the whole seed: what the sim's generator takes as its own seed."""
+    return int.from_bytes(hashlib.sha256(f"{seed}:{luck}".encode()).digest()[:8], "big") >> 1
+
+
 def load_match(path: Path) -> dict:
     """The match file with its seed drawn, its rules filled in and its roles dealt."""
     try:
@@ -63,8 +69,8 @@ def load_match(path: Path) -> dict:
     need(isinstance(m, dict) and m.get("circuit") == 1, "the match file must say \"circuit\": 1")
     need(m.get("game") == GAME["game"], f"this match is for {m.get('game')!r}, not {GAME['game']}")
     need(m.get("id"), "the match needs an id")
-    seed = m.get("seed", random.randrange(2**31))
-    need(type(seed) is int and 0 <= seed < 2**31, "seed must be a whole number from 0 to 2147483647")
+    seed = m.get("seed", secrets.token_hex(16))
+    need(isinstance(seed, str) and re.fullmatch(r"[0-9a-f]{32}", seed), "seed must be a text of 32 hexadecimal digits")
     rules = m.get("rules") or {}
     unknown = sorted(set(rules) - set(RULES))
     need(not unknown, f"unknown rules: {', '.join(unknown)} (known: {', '.join(RULES)})")
@@ -82,7 +88,7 @@ def load_match(path: Path) -> dict:
     given = [s.get("role") for s in seats]
     for i, s in enumerate(seats):
         other = given[1 - i]
-        s["role"] = given[i] or (ROLES[1 - ROLES.index(other)] if other else ROLES[(seed + i) % 2])
+        s["role"] = given[i] or (ROLES[1 - ROLES.index(other)] if other else ROLES[(dice(seed, "roles") + i) % 2])
     return {**m, "seed": seed, "rules": {**RULES, **rules}, "seats": seats}
 
 
@@ -152,7 +158,8 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
 def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict:
     """The game's own match config (docs/spec.md §6)."""
     r = match["rules"]
-    cfg = {"match_id": str(match["id"]), "seed": match["seed"], "map": r["map"], "max_ticks": r["max_ticks"],
+    # The battle's seed is text because a JSON number read by the game keeps only 53 bits; the sim reads it whole.
+    cfg = {"match_id": str(match["id"]), "seed": str(dice(match["seed"], "battle")), "map": r["map"], "max_ticks": r["max_ticks"],
            "players": [{"faction": s["role"], "controller": made["controller"]} for s, made in zip(match["seats"], seats)],
            "time_mode": "realtime" if window else "fast", "speed": 1.0, "headless": not window,
            "trace_path": str(out / "trace.jsonl"), "replay_path": str(out / "replay.json"),
@@ -264,7 +271,7 @@ def verify(match: dict, out: Path, godot: str) -> dict:
     again = list(read_jsonl(world))
     world.unlink()
     need(got["ok"] and got["got"] == result["hash"], f"the final state differs: {got['got']}, and the result says {result['hash']}")
-    need(result["match"] == match["id"] and result["seed"] == replay["config"]["seed"], "the result belongs to another match")
+    need(result["match"] == match["id"] and str(dice(result["seed"], "battle")) == replay["config"]["seed"], "the result belongs to another match")
     need([s["place"] for s in result["seats"]] == [1 if got["winner"] in (i, 2, -1) else 2 for i in (0, 1)], "the places differ")
     told = [{k: v for k, v in e.items() if k != "n"} for e in events if e["type"] == "fact" and e["do"] not in ("over", "coach")]
     need(told == again, "what happened on the map differs from the events")

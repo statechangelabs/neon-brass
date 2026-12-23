@@ -68,7 +68,7 @@ func finish(config: Dictionary, final_hash: int, ticks: int, winner: int, extra:
 
 ## Rebuild Sim(config), re-apply actions, compare hashes. Returns a JSON-safe result dict:
 ## {"ok":bool, "expected":hex, "got":hex, "ticks":n, "first_divergence":tick|-1, "winner":w, ...}
-## `on_step`, when given, is called with the sim after every step (runner/circuit_replay.gd); it must only read.
+## `on_step`, when given, is called with the sim after every step (runner/circuit_verify.gd); it must only read.
 static func verify(replay_path: String, on_step: Callable = Callable()) -> Dictionary:
 	var rp := U.resolve_path(replay_path)
 	var rep: Variant = U.read_json(rp)

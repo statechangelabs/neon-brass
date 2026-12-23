@@ -21,6 +21,7 @@ from run_batch import ensure_imported
 from test_profiles import MockModel
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
+SEED = "9f2c41d07b3e8a65d1f0c27be4935a18"
 MATCHES = sorted((REPO_ROOT / "circuit" / "matches").glob("*.json"))
 
 
@@ -44,7 +45,7 @@ class Tmp(unittest.TestCase):
 
     def match(self, a, b, sa=None, sb=None, **extra):
         f = self.tmp / "m.json"
-        f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": 7, "rules": {}, "seats": [
+        f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": SEED, "rules": {}, "seats": [
             {"seat": 0, "contestant": a, **(sa or {})}, {"seat": 1, "contestant": b, **(sb or {})}], **extra}))
         return f
 
@@ -53,17 +54,17 @@ class MatchFileTest(Tmp):
     def test_roles_and_seed(self):
         roles = lambda *s, **k: [x["role"] for x in circuit.load_match(self.match(script("A", "hard"), script("B", "easy"), *s, **k))["seats"]]
         self.assertEqual(roles({"role": "suits"}), ["suits", "hackers"], "one role named leaves the other")
-        self.assertEqual({tuple(roles(seed=s)) for s in (1, 2)}, {("hackers", "suits"), ("suits", "hackers")}, "the seed deals them")
+        self.assertEqual({tuple(roles(seed=s)) for s in ("0" * 32, "1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32)}, {("hackers", "suits"), ("suits", "hackers")}, "the seed deals them")
         self.assertEqual(roles({"role": "suits"}, {"role": "suits"}), ["suits", "suits"])
         f = self.match(script("A", "hard"), script("B", "easy"))
         m = json.loads(f.read_text())
         del m["seed"]
         f.write_text(json.dumps(m))
-        self.assertIsInstance(circuit.load_match(f)["seed"], int, "a missing seed is drawn")
+        self.assertRegex(circuit.load_match(f)["seed"], "^[0-9a-f]{32}$", "a missing seed is drawn")
 
     def test_refusals(self):
         a, b = script("A", "hard"), script("B", "easy")
-        for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": -1}, "seed must be"), ({"rules": {"fog": 1}}, "unknown rules: fog"),
+        for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": 7}, "seed must be"), ({"seed": "9F" * 16}, "seed must be"), ({"rules": {"fog": 1}}, "unknown rules: fog"),
                         ({"rules": {"map": "moon"}}, "rule map cannot be 'moon'"), ({"rules": {"max_ticks": 0}}, "rule max_ticks"),
                         ({"seats": []}, "two seats"), ({"circuit": 2}, '"circuit": 1')]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
@@ -88,6 +89,7 @@ class MatchFileTest(Tmp):
         self.assertEqual([(p["faction"], p["controller"]["type"]) for p in c["players"]], [("suits", "scripted"), ("hackers", "human")])
         self.assertTrue(c["circuit"]["hold"], "a person could read the file, so it waits for the end")
         self.assertNotIn("friction", c)
+        self.assertGreater(int(c["seed"]), 2**53, "all 63 bits, as text")
         m["rules"]["ruleset"] = "v1"
         c = circuit.game_config(m, seats, self.out, window=False)
         self.assertNotIn("ruleset", c, "a v1 config carries no ruleset key")
@@ -122,7 +124,7 @@ class ContestantTest(unittest.TestCase):
 
 
 class ResultTest(unittest.TestCase):
-    match = {"id": "m", "seed": 7, "seats": [{"role": "hackers", "contestant": model("Ada")}, {"role": "suits", "contestant": script("Bo", "easy")}]}
+    match = {"id": "m", "seed": SEED, "seats": [{"role": "hackers", "contestant": model("Ada")}, {"role": "suits", "contestant": script("Bo", "easy")}]}
 
     def rows(self, winner, reason="hq"):
         rows = helpers.make_trace(winner=winner)
@@ -147,7 +149,7 @@ class ResultTest(unittest.TestCase):
             circuit.build_result(self.match, self.rows(2, ""))
         with tempfile.TemporaryDirectory() as d:
             f = Path(d, "m.json")
-            f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": 7, "seats": [
+            f.write_text(json.dumps({"circuit": 1, "id": "m", "game": "neon-brass", "seed": SEED, "seats": [
                 {"seat": 0, "contestant": script("A", "nobody")}, {"seat": 1, "contestant": script("B", "easy")}]}))
             self.assertEqual(circuit.main(["run", str(f), d, "--godot", sys.executable]), 1)
             r = json.loads(Path(d, "result.json").read_text())

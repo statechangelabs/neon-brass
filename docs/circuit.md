@@ -81,6 +81,7 @@ everything that happened on the map with who saw it.
   `turns` show what each one got.
 - **The clock differs with and without a window.** `run` stops the game for an answer and then charges for it, so two
   models on one computer do not get in each other's way. In a window the game runs on while both think at once.
-- **The seed fixes the map and the luck, not a model's answers.** Two matches between models from one seed differ. The
+- **The seed fixes the map and the dice, not a model's answers.** Each shot takes the next throw of the same dice, so a
+  different move changes the luck of everything after it. Two matches between models from one seed differ. The
   replay is what repeats a match.
 - **`version` in `circuit.json`** goes up when the same match file would play out differently or its files change form.

@@ -2,7 +2,7 @@
   "circuit": 1,
   "id": "local-models",
   "game": "neon-brass",
-  "seed": 11,
+  "seed": "ec62bdca2453900913c196f3af930f48",
   "rules": {
     "max_ticks": 12000
   },
