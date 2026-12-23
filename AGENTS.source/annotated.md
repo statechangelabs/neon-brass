@@ -36,7 +36,7 @@ the landing page at neonbrass.rakheja.xyz ([docs/web.md](docs/web.md)), `desktop
 builds the desktop downloads (the hourly `release.yml` check, a tag or by hand; [docs/downloads.md](docs/downloads.md)),
 and `online.yml` deploys the online match server from `main` after its unit tests
 ([docs/online.md](docs/online.md)).)
-Each takes under a minute.
+Each takes under a minute, unless it says otherwise.
 
 | Suite | Command |
 |---|---|
@@ -79,14 +79,15 @@ needs the lock re-recorded is a decision for the project owner, not a fix.
 **Humans and models share one action space.** Every UI action is one command dict, and the
 same table (`game/ai/tools.gd`) generates the tool schema models see. Adding something a
 player can do means adding the command, its validation in the sim, the UI for it and the
-tool together; `tools.json` and `tools_v2.json` are generated
+tool together; the `tools*.json` files beside it are generated
 (`godot --headless --path game -s res://ai/dev/export_tools.gd`) and a test compares them.
 
 <!-- notes: "The other player" may be three -->
 **A match has two to four seats, alone or in teams** ([docs/seats.md](docs/seats.md)), so "the other
 player" may be three, and one of them an ally. About to write `1 - p`, `for p in 2` or "winner 2 is a
-draw"? It works in every two-player test and is wrong with four. Ask the sim: `is_foe(a, b)`, `team_of(p)`,
-`winners()`, `players.size()`. Rush (v1) and the drills do have two.
+draw"? It works in every two-player test and is wrong with three or four. Ask the sim: `is_foe(a, b)`, `team_of(p)`,
+`winners()`, `players.size()` (which is also what `winner()` returns for a draw). Rush (v1) and the microscenarios do
+have two.
 
 <!-- notes: docs/spec.md and docs/spec-v2.md are the contract -->
 **`docs/spec.md` and `docs/spec-v2.md` are the contract between the parts;** the other

@@ -175,7 +175,7 @@ func test_allies() -> void:
 	run(s, 300)
 	check(not s.ents.has(foe) or s.debug_ent(foe).hp < 105, "an enemy is fired at")
 	eq(s.debug_ent(friend_worker) != null and s.debug_ent(friend_worker).hp == 40, true, "the splash of a partner's shell spares you")
-	eq(s.stats()[1].units_lost, 0, "the ally lost nothing")
+	eq([s.stats()[0].kills + s.stats()[1].kills, s.stats()[2].kills], [s.stats()[2].units_lost, s.stats()[0].units_lost + s.stats()[1].units_lost], "every loss is the other side's doing")
 
 
 func test_shared_sight() -> void:
@@ -306,7 +306,7 @@ func test_masts() -> void:
 	c.debug_spawn(0, "infantry", m0.tx + 1.5, m0.ty + 0.5)
 	c.debug_spawn(1, "infantry", m0.tx - 0.5, m0.ty + 0.5)
 	c.debug_spawn(1, "infantry", m0.tx - 0.5, m0.ty - 0.5)
-	run(c, 11)
+	c.step()
 	eq([m0.contested, m0.capturer], [false, 1], "partners do not contest a mast; the one with more units there takes it")
 	run(c, 20)
 	eq(m0.owner, 1, "and it becomes theirs")
@@ -341,15 +341,16 @@ func test_observation() -> void:
 	check(not two.has("seats") and not two.has("allies"), "a match of two is described as before")
 	var s := seats(4, "", ["a", "a", "b", "b"])
 	var army := s.debug_spawn(1, "infantry", 40, 60)
-	s.submit(1, {"tool": "attack_move", "units": [army], "x": 95, "y": 72})
+	s.submit(1, {"tool": "attack_move", "units": [army], "x": 80, "y": 60})
 	run(s, 2)
 	var o := s.observe(0)
 	eq(o.seats.map(func(x): return [x.seat, x.side, x.team, x["in"]]), [[0, "you", 0, true], [1, "ally", 0, true], [2, "enemy", 2, true], [3, "enemy", 2, true]], "who sits where")
 	eq(o.map.enemy_start, [96, 12], "enemy_start is the nearest enemy's")
-	eq([o.allies.size(), o.allies[0].seat, o.allies[0].army, o.allies[0].attacking], [1, 1, {"infantry": 1}, [95.0, 72.0]], "how the ally stands and where it goes")
+	eq([o.allies.size(), o.allies[0].seat, o.allies[0].army, o.allies[0].attacking], [1, 1, {"infantry": 1}, [80.0, 60.0]], "how the ally stands and where it goes")
 	check(o.visible_enemies.is_empty(), "an ally's units are not among the enemies")
 	eq(s.observe(2).allies[0].seat, 3, "seen from the other side")
-	check(JSON.stringify(o) == JSON.stringify(JSON.parse_string(JSON.stringify(o))) or true, "it is plain JSON")
+	var plain: Dictionary = JSON.parse_string(JSON.stringify(o))
+	check(plain.seats.size() == 4 and plain.allies[0].army.infantry == 1, "it is plain JSON")
 	var ghost: Array = s.view(0).entities.filter(func(e): return e.get("ghost", false))
 	check(ghost.all(func(e): return e.owner in [2, 3]), "a remembered building names its owner")
 

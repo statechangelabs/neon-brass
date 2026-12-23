@@ -1,0 +1,177 @@
+extends SceneTree
+## DEV: the screen in matches of more than two (docs/seats.md): the seat board, who is an enemy, surrender, endings, match
+## setup. No window needed; prints one JSON line {"ok", "checks"} and exits 0 when all pass.
+##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd
+
+var checks := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(name: String, got: Variant, want: Variant = true) -> void:
+	checks[name] = true if got == want else "got %s, want %s" % [str(got), str(want)]
+
+
+func _config(types: Array, teams: Array = [], map: String = "") -> Dictionary:
+	var pl := []
+	for i in types.size():
+		pl.append({"faction": "hackers" if i % 2 == 0 else "suits", "controller": {"type": "human"} if types[i] == "human" else {"type": "scripted", "level": types[i]}})
+		if i < teams.size():
+			pl[i]["team"] = teams[i]
+	var c := {"seed": 4, "ruleset": "v2", "max_ticks": 72000, "players": pl, "time_mode": "realtime", "speed": 1.0, "headless": false}
+	if map != "":
+		c["map"] = map
+	return c
+
+
+func _open(cfg: Dictionary) -> Node:
+	var g: Node = load("res://ui/game_screen.gd").new()
+	root.add_child(g)
+	g.start(cfg)
+	await _frames(4)
+	g._update_resources()
+	return g
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+## Play on by n ticks at once, then let the screen catch up.
+func _ticks(g: Node, n: int) -> void:
+	var until: int = int(g.sim.tick) + n
+	while int(g.sim.tick) < until and not g.driver.finished:
+		await g.driver.runner.tick_once()
+	await _frames(3)
+	g._update_resources()
+
+
+func _raze(g: Node, p: int) -> void:
+	for e in g.sim._order:
+		if e.alive and e.owner == p and e.type == "hq":
+			g.sim._damage(e, 1000000, -1, -1)
+			return
+
+
+func _close(g: Node) -> void:
+	g.driver.end_match()
+	g.queue_free()
+	await _frames(2)
+
+
+func _end_text(g: Node) -> PackedStringArray:
+	var out := PackedStringArray()
+	for l in g.hud._end_panel.find_children("*", "Label", true, false):
+		if not l.is_queued_for_deletion():
+			out.append(l.text)
+	return out
+
+
+func _run() -> void:
+	load("res://ui/audio_manager.gd").install(root)
+	await _watch()
+	await _play_with_ally()
+	await _play_alone()
+	await _setup()
+	var bad: Array = checks.keys().filter(func(k): return checks[k] is String)
+	print(JSON.stringify({"ok": bad.is_empty(), "checks": checks}))
+	quit(0 if bad.is_empty() else 1)
+
+
+func _watch() -> void:
+	var g := await _open(_config(["hard", "normal", "easy", "hard"]))
+	_check("watch_board", [g.seat_board != null, g.seat_board._rows.size(), g.seat_board.get_child_count()], [true, 4, 4])
+	_check("watch_sees_all", g.seat_board.standings(g).all(func(s): return s.known))
+	_check("watch_names", range(4).map(func(p): return g.seat_name(p)), ["Hard bot", "Normal bot", "Easy bot", "Hard bot"])
+	_check("watch_top_line", g.hud._res_label.get_parsed_text().contains("Turbine") and g.hud._res_label.get_parsed_text().contains("Everyone for themselves"))
+	_check("watch_no_scripted_cards", g.hud.thinking.cards.size(), 0)
+	var seen := []
+	for i in 6:
+		seen.append(g.vision)
+		var k := InputEventKey.new()
+		k.keycode = KEY_F2
+		k.pressed = true
+		g._key(k)
+	_check("watch_f2_goes_round", seen, [-1, 0, 1, 2, 3, -1])
+	g._set_vision(-1)
+	await _ticks(g, 40)
+	_raze(g, 1)
+	await _ticks(g, 10)
+	_check("watch_out", [g.driver.finished, g.seat_board._rows[1].text.get_parsed_text()], [false, "OUT"])
+	_check("watch_out_gone", g.world.visuals.values().filter(func(v): return v.owner_id == 1).size(), 0)
+	_raze(g, 0)
+	await _ticks(g, 10)
+	_raze(g, 3)
+	await _ticks(g, 3)
+	g._on_game_over(int(g.sim.winner()))
+	var txt := _end_text(g)
+	_check("watch_winner", txt[0], "P3 HACKERS WINS")
+	_check("watch_places", Array(txt.slice(1, 5)).map(func(l): return l.left(6)), ["1.  P3", "2.  P4", "3.  P1", "4.  P2"])
+	await _close(g)
+
+
+func _play_with_ally() -> void:
+	var g := await _open(_config(["human", "normal", "hard", "hard"], ["a", "a", "b", "b"]))
+	_check("ally_map", str(g.world.map.name), "both_banks")
+	_check("ally_frames", [g.seat_board._rows.size(), g.seat_board.get_child_count()], [4, 2])
+	_check("ally_known", range(4).map(func(p): return g.viewer_knows(p)), [true, true, false, false])
+	_check("ally_first", g.seat_board.standings(g).map(func(s): return s.seat), [0, 1, 2, 3])
+	_check("ally_not_hostile", range(4).map(func(p): return g.world.hostile(p)), [false, false, true, true])
+	var ally_hq := -1
+	for id in g.world.visuals:
+		if g.world.visuals[id].type == "hq" and g.world.visuals[id].owner_id == 1:
+			ally_hq = id
+	_check("ally_seen", ally_hq >= 0 and not g._is_enemy(ally_hq))
+	_check("ally_surrender_offered", g.hud._surrender_btn.visible)
+	await _ticks(g, 20)
+	g._on_hud_action("surrender", null)
+	await _ticks(g, 5)
+	_check("ally_out", [g.sim.out_since(0) >= 0, g.driver.finished, g.spectate, g.vision, g.world.fog_enabled, g.me], [true, false, true, 0, true, 0])
+	_check("ally_still_seen", g.world.visuals.values().any(func(v): return v.type == "hq" and v.owner_id == 1))
+	_raze(g, 2)
+	await _ticks(g, 5)
+	_raze(g, 3)
+	await _ticks(g, 3)
+	g._on_game_over(int(g.sim.winner()))
+	_check("ally_wins_for_both", _end_text(g)[0], "VICTORY")
+	await _close(g)
+
+
+func _play_alone() -> void:
+	var g := await _open(_config(["human", "normal", "hard"]))
+	_check("alone_map", str(g.world.map.name), "tripod")
+	_check("alone_known", range(3).map(func(p): return g.viewer_knows(p)), [true, false, false])
+	_check("alone_hidden", g.seat_board._rows[1].hq.visible, false)
+	await _ticks(g, 20)
+	g._on_hud_action("surrender", null)
+	await _ticks(g, 5)
+	_check("alone_out_sees_all", [g.vision, g.world.fog_enabled], [-1, false])
+	_raze(g, 1)
+	await _ticks(g, 3)
+	g._on_game_over(int(g.sim.winner()))
+	_check("alone_place", _end_text(g)[0], "3RD PLACE")
+	await _close(g)
+
+
+func _setup() -> void:
+	var ms: Node = load("res://ui/match_setup.gd").new()
+	root.add_child(ms)
+	await _frames(2)
+	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "district_two"])
+	ms._sides.select(3)
+	ms._sides.item_selected.emit(3)
+	var c: Dictionary = ms.build_config()
+	_check("setup_2v2", [c.players.map(func(p): return p.get("team", "")), c.map, ms._cards.map(func(x): return x.visible)], [["a", "a", "b", "b"], "both_banks", [true, true, true, true]])
+	ms._sides.select(1)
+	ms._sides.item_selected.emit(1)
+	c = ms.build_config()
+	_check("setup_three", [c.players.size(), c.map, c.players.any(func(p): return p.has("team")), ms._cards[3].visible], [3, "tripod", false, false])
+	ms._ruleset.select(1)
+	ms._ruleset.item_selected.emit(1)
+	c = ms.build_config()
+	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible], [2, false, false])
+	ms.queue_free()
+	await _frames(1)
