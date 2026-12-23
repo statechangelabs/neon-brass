@@ -1,0 +1,11 @@
+The attached picture is a frame of our own game, Neon Brass, as it runs today: a real-time strategy game seen from a fixed high camera, about 60 degrees down, over a steampunk city at night. Make the frame this same moment becomes when a big studio has made all the art again from nothing.
+
+What stays exactly as it is: the camera angle and distance, the size of every unit and building in the picture, where each building stands, the fight in the middle, and which side is which. Units stay small, about as tall as they are here, because the player really sees them at this size.
+
+The two sides. Upper left, the base of the Hackers: a headquarters made from an old brick telegraph exchange with a radio mast and dishes, and two workshops; workers in canvas and leather with brass packs gather glowing brass ore. Center and right, the attacking army of the Suits: about fifteen armoured troopers in long black coats with brass helmets and heavy rifles, and two broad tracked tanks of brass and black steel with twin guns. A player tells the sides apart at a glance by shape and by the colour of their lights: the Hackers' lamps, cables and painted panels glow cyan, the Suits' glow magenta.
+
+The ground is a street of a living city: setts, tram rails, drains, manholes, kerbs, wet patches that mirror the lights, steam from grates. Around it stand city buildings with lit windows, pipes, chimneys and a few neon shop signs. Shells burst, tracers cross, sparks fly.
+
+Everything looks made by one hand. The picture has no words of an interface, no health bars, no frame. Format 16:9.
+
+The look of this version:

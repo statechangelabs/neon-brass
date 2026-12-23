@@ -1,0 +1,37 @@
+{
+ "items": [
+  {
+   "id": "hq_hackers",
+   "kind": "building",
+   "tiles": 4,
+   "prompt": "Seen by a high camera that looks down at sixty degrees, exactly from the front, not turned to either side: the front edge of the base runs level across the picture, the roof takes most of the picture and the front wall is seen below it, short. The headquarters of the Hackers, a gang of tinkerers: an old telegraph exchange of dark red brick on a square base. On its flat roof stands a tall lattice mast of riveted copper and iron with a glowing tube at its tip, two dishes made from beaten brass, coils, thick bundles of cable, a skylight and a small tank. Improvised, patched together, proud."
+  },
+  {
+   "id": "barracks_hackers",
+   "kind": "building",
+   "tiles": 3,
+   "prompt": "Seen by a high camera that looks down at sixty degrees, exactly from the front, not turned to either side: the front edge of the base runs level across the picture, the roof takes most of the picture and the front wall is seen below it, short. The rig shop of the Hackers, where their fighters are fitted out: a workshop of brick and corrugated iron on a square base, with a saw-tooth roof of slate and patched copper sheets, a large skylight, a round ventilator with fan blades, a short chimney, pipes along the edge and a wide roll-up door with light behind it."
+  },
+  {
+   "id": "infantry_hackers",
+   "kind": "character",
+   "prompt": "A single standing figure seen from the front and a little from above, whole from head to boots, in a relaxed A-pose: arms straight and held forty degrees away from the body, legs a little apart, open empty hands, head up. Sturdy, slightly shortened proportions, about five heads tall, with strong shoulders, large boots and large gloves. The Cutout, foot soldier of the Hackers: a wiry scavenger in a long patched canvas and leather coat, hood pushed back, brass goggles on the forehead, a scarf, copper wire wound round the forearms, and on the back a round brass pack with a glowing tube and a short antenna. Shoulder pads of beaten copper, one larger than the other."
+  },
+  {
+   "id": "infantry_suits",
+   "kind": "character",
+   "prompt": "A single standing figure seen from the front and a little from above, whole from head to boots, in a relaxed A-pose: arms straight and held forty degrees away from the body, legs a little apart, open empty hands, head up. Sturdy, slightly shortened proportions, about five heads tall, with strong shoulders, large boots and large gloves. The Enforcer, foot soldier of the Suits, a corporation: a heavy guard in a long double-breasted black lacquered armour coat with polished brass piping, a round brass helmet with a single glowing visor slit, broad matching brass shoulder plates with a glowing stripe, a tall collar and a square back plate with two glowing tubes. Perfectly symmetrical, spotless, expensive."
+  },
+  {
+   "id": "tank_suits",
+   "kind": "vehicle",
+   "prompt": "Seen by a high camera that looks down at forty-five degrees from the front left, so that the top, the front and one long side are all seen. The Brassback, heavy tank of the Suits: low and very broad, on two wide tracks, with a hull of thick polished brass plates over black steel, a flat round turret in the middle with two long parallel guns, a glowing round enamel seal on top of the turret, glowing strips along the fenders, two short exhaust stacks at the rear, rows of large rivets. Symmetrical, massive, expensive."
+  },
+  {
+   "id": "city_a",
+   "kind": "building",
+   "tiles": 5,
+   "prompt": "Seen by a high camera that looks down at sixty degrees, exactly from the front, not turned to either side: the front edge of the base runs level across the picture, the roof takes most of the picture and the front wall is seen below it, short. An ordinary house block of the city, three floors high, on a rectangular base a little wider than deep: soot-dark brick with brass-framed windows, some lit, a flat tarred roof with a parapet, a water tank on legs, a skylight, chimneys with caps, a bundle of pipes that runs over the edge and down the wall, a small hut with a door. It has no cyan parts at all."
+  }
+ ]
+}
