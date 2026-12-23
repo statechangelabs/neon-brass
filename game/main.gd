@@ -8,7 +8,7 @@ extends Node
 ##   --play                    quick battle: human (P1 hackers) vs scripted suits
 ##   --spectate                AI vs AI (scripted vs scripted unless --p0/--p1 given)
 ##   --match=<cfg.json>        rendered match when the config has "headless": false
-##   --replay=<replay.json>    rendered replay playback (thinking from the sidecar)
+##   --replay=<replay.json> [--replay-from=<tick>]   rendered replay playback (thinking from the sidecar)
 ##   --seed= --p0= --p1= --f0= --f1= --speed=   overrides (same syntax as runner/cli.gd)
 ##   --close-after=<sec>       with --match: quit this long after the match is decided (unattended Circuit matches,
 ##                             docs/circuit.md); without it the window stays on the result
@@ -79,6 +79,8 @@ func _ready() -> void:
 		_cam_override = [float(p[0]), float(p[1]), float(p[2]) if p.size() > 2 else -1.0]
 	if opts.has("replay"):
 		_start_replay(str(opts.replay))
+		if opts.has("replay-from") and _screen is GameScreen and _screen.driver.error == "":
+			(_screen as GameScreen).driver.seek(int(opts["replay-from"]))
 	elif opts.has("match"):
 		_start_match({}, _args)
 		if opts.has("close-after"):
