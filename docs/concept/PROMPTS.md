@@ -75,3 +75,29 @@ Prompts without STYLE:
 ## Motion test
 
 - **fight_motion.mp4**: Treg → MiniMax `MiniMax-Hailuo-2.3`, image-to-video, 768P, 6 s, first frame = paintover_fight.jpg. $0.28. Prompt: `Gameplay footage from a top-down real-time strategy game at night. The camera is completely locked: no pan, no zoom, no rotation. The buildings and streets stay perfectly still. In the fight at the upper middle, the small cyan and magenta units fire at each other: rapid bright muzzle flashes, glowing tracer rounds streaking between the groups, a fiery orange explosion blooming and fading into smoke with sparks and debris scattering across the wet cobblestones. Steam rises and drifts from the chimneys and street vents, neon signs flicker gently, light rain falls and puddles ripple and reflect the flashes. Crisp, readable game VFX.`
+
+## Three ideas for a third faction (docs/third-faction.md)
+
+Generated 2026-12-23 by Claude (Opus 5.6) at Ray Deck's request, through Codex CLI (`codex exec`, its built-in image tool, no reference picture).
+No charge beyond the existing subscription.
+
+### seats/breakers.jpg
+```
+A frame of a real-time strategy game seen from a fixed high camera, about 60 degrees down, over a steampunk city at night: setts, tram rails, brick workshops, pipes, chimneys, steam, wet stone that mirrors the lamps. Made to the standard of a big studio: aged brass, oiled black iron, soot, cast rivets, true reflections, deep shadows that still show detail. Units are small, about a fifteenth of the picture height, as a player sees them. There are no words, no interface, no health bars and no frame in the picture. Format 16:9. Original design; nothing in it repeats a known game, brand or artist.
+
+The subject is a third side of the war, the Breakers: the crews of the ship-breaking yards, who take dead machines apart. A battle between two other armies has just ended on this street. Three wrecked brass tanks and a dozen broken walkers lie smoking across the crossing. In the middle of the wrecks stands the Breakers' rolling smelter: a huge crawling furnace on six iron tracks, as wide as three carts, with a round glowing furnace mouth in front, a crane with a hook on its back and a short thick chimney. Small workers in heavy leather aprons and round welding masks cut the wrecks with bright torches and carry glowing scrap to the furnace mouth. Around them stand squat guards with short heavy cutting tools and shoulder plates made from ship steel. Lamps, stripes and painted panels on everything the Breakers own glow lime green. At the edge of the picture a few surviving enemy soldiers with magenta lamps fall back into the dark.
+```
+
+### seats/lamplighters.jpg
+```
+A frame of a real-time strategy game seen from a fixed high camera, about 60 degrees down, over a steampunk city at night: setts, tram rails, brick workshops, pipes, chimneys, steam, wet stone that mirrors the lamps. Made to the standard of a big studio: aged brass, oiled black iron, soot, cast rivets, true reflections, deep shadows that still show detail. Units are small, about a fifteenth of the picture height, as a player sees them. There are no words, no interface, no health bars and no frame in the picture. Format 16:9. Original design; nothing in it repeats a known game, brand or artist.
+
+The subject is a third side of the war, the Lamplighters: the old guild that lit the city before neon came. Their power is the ground they have lit. A chain of tall ornate iron street lamps runs across the picture from a domed gasworks in the lower left to the front line in the upper right, each lamp throwing a wide round pool of warm steady light, joined by glowing pipes in the street. Inside the light stand their people: lamplighters in long coats with tall poles, carrying a spare lamp to the next corner, guards with glass shields that shine, a tall walking lantern on three legs. Outside the light everything is dark blue shadow, and there enemy soldiers with magenta lamps gather to break the lamp that holds the chain together. Small panels and flags of the Lamplighters glow lime green.
+```
+
+### seats/caravan.jpg
+```
+A frame of a real-time strategy game seen from a fixed high camera, about 60 degrees down, over a steampunk city at night: setts, tram rails, brick workshops, pipes, chimneys, steam, wet stone that mirrors the lamps. Made to the standard of a big studio: aged brass, oiled black iron, soot, cast rivets, true reflections, deep shadows that still show detail. Units are small, about a fifteenth of the picture height, as a player sees them. There are no words, no interface, no health bars and no frame in the picture. Format 16:9. Original design; nothing in it repeats a known game, brand or artist.
+
+The subject is a third side of the war, the Caravan: people without a home base, whose whole town drives. The picture shows it on the move through a wide street: a headquarters like a small castle of brass and iron on eight great wheels in front, behind it workshops, a barracks and a watchtower, each a tall wagon of its own on heavy wheels, with folded cranes, awnings and lit windows, steam from every chimney, tracks and dust behind them. Small riders on light three-wheelers scout ahead, workers with packs of glowing ore run beside the wagons. Behind them the ore field they have just emptied lies dark. Enemy soldiers with magenta lamps chase the last wagon. Lamps, stripes and flags of the Caravan glow lime green.
+```
