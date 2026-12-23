@@ -1,0 +1,20 @@
+{
+  "game": "neon-brass",
+  "id": "local-models",
+  "seed": 11,
+  "rules": {
+    "ruleset": "v2",
+    "map": "pool",
+    "max_ticks": 12000
+  },
+  "seats": {
+    "p1": {
+      "role": "hackers",
+      "contestant": "../contestants/little-rusher.json"
+    },
+    "p2": {
+      "role": "suits",
+      "contestant": "../contestants/pocket-banker.json"
+    }
+  }
+}

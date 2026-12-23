@@ -1,0 +1,19 @@
+{
+  "game": "neon-brass",
+  "id": "bots",
+  "seed": 7,
+  "rules": {
+    "ruleset": "v2",
+    "map": "pool"
+  },
+  "seats": {
+    "p1": {
+      "role": "hackers",
+      "contestant": "../contestants/clockwork.json"
+    },
+    "p2": {
+      "role": "suits",
+      "contestant": "../contestants/tin-soldier.json"
+    }
+  }
+}

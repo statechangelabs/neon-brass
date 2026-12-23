@@ -1,0 +1,15 @@
+{
+  "game": "neon-brass",
+  "id": "play",
+  "seed": 7,
+  "seats": {
+    "p1": {
+      "role": "hackers",
+      "person": "You"
+    },
+    "p2": {
+      "role": "suits",
+      "contestant": "../contestants/tin-soldier.json"
+    }
+  }
+}

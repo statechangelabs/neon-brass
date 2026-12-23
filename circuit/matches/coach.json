@@ -1,0 +1,16 @@
+{
+  "game": "neon-brass",
+  "id": "coach",
+  "seed": 7,
+  "seats": {
+    "p1": {
+      "role": "hackers",
+      "contestant": "../contestants/little-rusher.json",
+      "coach": "person"
+    },
+    "p2": {
+      "role": "suits",
+      "contestant": "../contestants/tin-soldier.json"
+    }
+  }
+}

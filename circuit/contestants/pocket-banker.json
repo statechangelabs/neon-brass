@@ -1,0 +1,14 @@
+{
+  "name": "Pocket Banker",
+  "maker": "Neon Brass",
+  "version": "1",
+  "model": {
+    "vendor": "ollama",
+    "name": "qwen3.5:0.8b"
+  },
+  "prompt": "Economy first. Train workers until you have 12, all gathering brass. Then build two barracks, train infantry nonstop, and attack their hq once you have 12 infantry.",
+  "settings": {
+    "temperature": 0.4,
+    "max_think_ms": 20000
+  }
+}
