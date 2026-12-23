@@ -1,7 +1,7 @@
 extends SceneTree
 ## DEV: the screen in matches of more than two (docs/seats.md): the seat board, who is an enemy, surrender, endings, match
 ## setup. No window needed; prints one JSON line {"ok", "checks"} and exits 0 when all pass.
-##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd
+##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd [-- --only=watch|ally|alone|setup]
 
 var checks := {}
 
@@ -43,7 +43,7 @@ func _frames(n: int) -> void:
 ## Play on by n ticks at once, then let the screen catch up.
 func _ticks(g: Node, n: int) -> void:
 	var until: int = int(g.sim.tick) + n
-	while int(g.sim.tick) < until and not g.driver.finished:
+	while int(g.sim.tick) < until and not g.driver.runner.is_over():
 		await g.driver.runner.tick_once()
 	await _frames(3)
 	g._update_resources()
@@ -72,10 +72,14 @@ func _end_text(g: Node) -> PackedStringArray:
 
 func _run() -> void:
 	load("res://ui/audio_manager.gd").install(root)
-	await _watch()
-	await _play_with_ally()
-	await _play_alone()
-	await _setup()
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
+	var parts := {"watch": _watch, "ally": _play_with_ally, "alone": _play_alone, "setup": _setup}
+	for k in parts:
+		if only in ["", k]:
+			await parts[k].call()
 	var bad: Array = checks.keys().filter(func(k): return checks[k] is String)
 	print(JSON.stringify({"ok": bad.is_empty(), "checks": checks}))
 	quit(0 if bad.is_empty() else 1)
