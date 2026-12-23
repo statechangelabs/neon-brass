@@ -23,6 +23,11 @@ const FRICTION_LEVELS := ["off", "low", "medium", "high"]
 
 
 ## The configured friction level: config "friction" as a level name or {"level": ...}; "off" when missing.
+static func has_scenario(config: Dictionary) -> bool:
+	var s: Variant = config.get("scenario", null)
+	return s != null and not (s is String and s == "")
+
+
 static func friction_of(config: Dictionary) -> String:
 	var f: Variant = config.get("friction", null)
 	if f == null:

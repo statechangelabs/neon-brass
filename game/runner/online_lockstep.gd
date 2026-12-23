@@ -114,7 +114,7 @@ func receive(msg: Dictionary) -> String:
 
 
 ## The other seat's commands for tick `x`, in the order they were sent (removed from the queue).
-func take(x: int) -> Array:
+func take(x: int, _p: int = -1) -> Array:
 	var a: Array = _remote.get(x, [])
 	_remote.erase(x)
 	return a
