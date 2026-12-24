@@ -87,11 +87,48 @@ class Installed(unittest.TestCase):
             self.assertEqual(*[out[d][0]["players"][seat] for d in ("harness", "game")])
         self.assertEqual(out["harness"], out["game"])
 
+    def test_every_way_to_end_gives_the_same_result(self):
+        """From finished traces, because a short match is never decided."""
+        def decision(player, commands, results, **more):
+            return {"type": "decision", "player": player, "commands": commands, "results": results, "latency_ms": 100, **more}
+        four = {"winners": [2], "winner": 2, "places": [3, 2, 1, 3]}
+        ends = {
+            "hq": ("bots", {}, {"winner": 1}),
+            "mast": ("bots", {}, {"winner": 0}),
+            "surrender": ("bots", {}, {"winner": 0}),
+            "elimination": ("melee", {}, four),   # seats 0 and 3 went out together
+            "hq of a team": ("teams", {}, {"winners": [0, 1], "winner": 0, "places": [1, 1, 3, 3]}),
+            "tick_cap": ("bots", {}, {"winner": 2}),   # a draw
+        }
+        folders = {}
+        for name, (file, change, end) in ends.items():
+            folders[name] = self.dir / name.replace(" ", "-")
+            folders[name].mkdir()
+            f = self.match(file, **change)
+            n = len(json.loads(f.read_text(encoding="utf-8"))["seats"])
+            f.rename(folders[name] / "match.json")
+            rows = [{"type": "match_start", "map_name": "the map", "time_mode": "charged"},
+                    decision(0, [{"tool": "wait"}, {"tool": "train"}, {"tool": "move"}], [{"ok": True}, {"ok": True}, {"ok": False}]),
+                    decision(1, [], []),
+                    {"type": "match_end", "end_reason": name.split()[0], "ticks": 24680, "final_hash_hex": "ab12",
+                     "stats": {str(p): {k: p + 1 for k in circuit.GAME["measures"]} for p in range(n)}, **end}]
+            (folders[name] / "trace.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        p = subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", str(Path(__file__).with_name("build_result.gd")), "--",
+                            *map(str, folders.values())], capture_output=True, text=True, timeout=120)
+        self.assertNotIn("SCRIPT ERROR", p.stderr)
+        self.maxDiff = None
+        for name, d in folders.items():
+            with self.subTest(end=name):
+                there = circuit.build_result(circuit.load_match(d / "match.json"), list(read_jsonl(d / "trace.jsonl")))
+                self.assertEqual(there, json.loads((d / "built.json").read_text(encoding="utf-8")))
+                self.assertEqual(name != "tick_cap", " drew " not in there["headline"])
+
     def test_refusals_say_the_same_thing(self):
         two = json.loads((MATCHES / "bots.json").read_text(encoding="utf-8"))["seats"]
         for change in ({"game": "chess"}, {"seed": "7"}, {"seats": two[:1]}, {"rules": {"wind": 3}}, {"rules": {"max_ticks": 0}},
                        {"seats": [{**two[0], "role": "mages"}, two[1]]}, {"seats": [{**s, "team": "a"} for s in two]},
-                       {"rules": {"teams": "2v2"}}, {"seats": [{**two[0], "coach": "person"}, two[1]]}):
+                       {"rules": {"teams": "2v2"}}, {"seats": [{**two[0], "coach": "person"}, two[1]]},
+                       *({"seats": [{**two[0], "contestant": {k: v for k, v in two[0]["contestant"].items() if k != gone}}, two[1]]} for gone in ("id", "version", "name", "player"))):
             with self.subTest(change=change):
                 f = self.match("bots", **change)
                 self.assertEqual(circuit.main(["run", str(f), str(self.dir / "a")]), 1)
@@ -99,6 +136,7 @@ class Installed(unittest.TestCase):
                 self.assertEqual(p.returncode, 1, p.stdout[-500:])
                 self.assertIn("error: ", p.stderr)
                 self.assertNotIn("SCRIPT ERROR", p.stderr)
+                self.assertFalse((self.dir / "b" / "trace.jsonl").exists(), "it was played all the same")
 
 
 class Description(unittest.TestCase):

@@ -137,8 +137,8 @@ func load_match(path: String) -> Dictionary:
 			return m
 		if not need(s.get("contestant") is Dictionary and s.contestant.get("player") is Dictionary, "seat %d needs a contestant" % i):
 			return m
-		if not s.contestant.has("name"):
-			s.contestant.name = str(s.contestant.get("id", ""))
+		for k in ["id", "version", "name", "player"]:   # before the match is played, not when its result is written
+			need(true if s.contestant.get(k) else false, "seat %d: the contestant needs %s" % [i, k])
 		var role := str(s.get("role", ""))
 		need(role == "" or role in roles, "seat %d: there is no role %s (roles: %s)" % [i, role, ", ".join(PackedStringArray(roles))])
 	if problem != "":
