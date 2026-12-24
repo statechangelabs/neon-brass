@@ -44,6 +44,8 @@ var _rng := RandomNumberGenerator.new()
 var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frames_audible": {}}
 var meter := false
 var _duck := 0.0
+## Whether the new battle sounds play for someone who never touched the switch.
+const NEW_SOUNDS_DEFAULT := false
 ## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
 var _battle: BattleSound = null
 var _sfx_log := false
@@ -72,7 +74,7 @@ static func new_sounds_wanted() -> bool:
 	var args := OS.get_cmdline_user_args()
 	if "--sounds=new" in args or "--sounds=old" in args:
 		return "--sounds=new" in args
-	return bool(Settings.get_value("audio", "new_sounds", false))
+	return bool(Settings.get_value("audio", "new_sounds", NEW_SOUNDS_DEFAULT))
 
 static func use_new_sounds(on: bool) -> void:
 	if not is_live() or on == (_inst._battle != null):

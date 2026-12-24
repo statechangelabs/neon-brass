@@ -22,8 +22,8 @@ const SIGNAL_IDS := ["voice.", "sfx.alert", "sfx.alarm", "sfx.steam_whistle"]
 
 ## Events and weapons that only the new set has a sound for: airships and the Breakers. [event, unit type, faction or "", id]
 const OWN := [
-	["shot", "airship", "", "sfx.bomb_drop"], ["hit", "airship", "", "sfx.bomb_hit"], ["ignite", "airship", "", "sfx.airship_ignite"],
-	["death", "airship", "", "sfx.airship_fall"], ["crash", "airship", "", "sfx.airship_crash"],
+	["shot", "airship", "", "sfx.bomb_drop"], ["hit", "airship", "", "sfx.bomb_hit"], ["ignite", "", "", "sfx.airship_ignite"],
+	["fall", "", "", "sfx.airship_fall"], ["crash", "", "", "sfx.airship_crash"], ["land", "", "", "sfx.land"], ["flare", "", "", "sfx.flare"],
 	["shot", "infantry", "breakers", "sfx.torch"], ["shot", "antiarmor", "breakers", "sfx.shears"], ["shot", "tank", "breakers", "sfx.crusher"],
 	["shot", "siege", "breakers", "sfx.slinger"], ["grab", "", "", "sfx.grab"], ["seat_out", "", "", "sfx.seat_out"],
 ]
@@ -99,8 +99,9 @@ func _player() -> AudioStreamPlayer2D:
 
 ## The sound of an event that the old set has no word for, or "" (then AudioManager.event_sfx decides).
 func own_id(ev: Dictionary, faction: String) -> String:
+	var type := "fall" if ev.has("fall_ticks") else str(ev.get("type", ""))     # an airship, or a building shot down in the air
 	for o in OWN:
-		if ev.get("type") == o[0] and (o[1] == "" or ev.get("unit_type") == o[1]) and (o[2] == "" or faction == o[2]) and sounds.has(o[3]):
+		if type == o[0] and (o[1] == "" or ev.get("unit_type") == o[1]) and (o[2] == "" or faction == o[2]) and sounds.has(o[3]):
 			return o[3]
 	return ""
 
@@ -117,7 +118,7 @@ func on_view(entities: Array, focus: Vector2, dist: float, factions: Array) -> v
 		var near: Array = []
 		for e in entities:
 			var owner := int(e.get("owner", -1))
-			if str(e.get("type", "")) != spec.type or (spec.has("faction") and (owner < 0 or owner >= factions.size() or factions[owner] != spec.faction)):
+			if (spec.type != "" and str(e.get("type", "")) != spec.type) or (spec.has("faction") and (owner < 0 or owner >= factions.size() or factions[owner] != spec.faction)):
 				continue
 			if (spec.has("flag") and not bool(e.get(spec.flag, false))) or (spec.has("state") and e.get("state") != spec.state):
 				continue

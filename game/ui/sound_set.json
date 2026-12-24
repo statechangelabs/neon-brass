@@ -31,6 +31,8 @@
     "sfx.airship_ignite": {"files": ["airship_ignite_1.ogg", "airship_ignite_2.ogg"], "group": "airship", "gain": 0, "max": 1, "every_ms": 300, "reach": 1.6, "pitch_semis": 0.5, "level_var": 1},
     "sfx.airship_fall": {"files": ["airship_fall_1.ogg", "airship_fall_2.ogg"], "group": "airship", "gain": 0, "max": 1, "every_ms": 300, "reach": 1.6, "pitch_semis": 0, "level_var": 0.5},
     "sfx.airship_crash": {"files": ["airship_crash_1.ogg", "airship_crash_2.ogg"], "group": "blast", "gain": 5, "max": 1, "every_ms": 300, "reach": 3, "pitch_semis": 0.3, "level_var": 0.5, "ends": "sfx.airship_fall"},
+    "sfx.land": {"files": ["hit_heavy_2.ogg", "hit_heavy_4.ogg"], "group": "impact", "gain": -6, "max": 1, "every_ms": 300, "reach": 0.6, "pitch_semis": 1, "level_var": 1},
+    "sfx.flare": {"files": ["airship_ignite_1.ogg", "airship_ignite_2.ogg"], "group": "impact", "gain": -9, "max": 2, "every_ms": 300, "reach": 0.8, "pitch_semis": 2, "level_var": 1},
     "sfx.torch": {"files": ["torch_1.ogg", "torch_2.ogg", "torch_3.ogg", "torch_4.ogg"], "group": "rifle", "gain": -10, "max": 3, "every_ms": 90, "reach": 0.5, "pitch_semis": 1.5, "level_var": 2},
     "sfx.shears": {"files": ["shears_1.ogg", "shears_2.ogg", "shears_3.ogg", "shears_4.ogg"], "group": "gun", "gain": -7, "max": 3, "every_ms": 110, "reach": 0.7, "pitch_semis": 1, "level_var": 1.5},
     "sfx.crusher": {"files": ["crusher_1.ogg", "crusher_2.ogg", "crusher_3.ogg"], "group": "gun", "gain": -3, "max": 3, "every_ms": 130, "reach": 1, "pitch_semis": 0.8, "level_var": 1.5},
@@ -41,7 +43,9 @@
   "loops": {
     "loop.airship_suits": {"file": "airship_engine_suits.ogg", "type": "airship", "faction": "suits", "gain": -13, "max": 2, "reach": 1.0},
     "loop.airship_hackers": {"file": "airship_engine_suits.ogg", "pitch": 1.45, "type": "airship", "faction": "hackers", "gain": -17, "max": 2, "reach": 0.7},
-    "loop.airship_fire": {"file": "airship_fire_loop.ogg", "type": "airship", "flag": "burning", "gain": -11, "max": 2, "reach": 1.0},
+    "loop.airship_caravan": {"file": "airship_engine_suits.ogg", "pitch": 1.25, "type": "airship", "faction": "caravan", "gain": -16, "max": 2, "reach": 0.7},
+    "loop.building_aloft": {"file": "airship_engine_suits.ogg", "pitch": 0.9, "type": "", "flag": "aloft", "gain": -15, "max": 2, "reach": 0.8},
+    "loop.airship_fire": {"file": "airship_fire_loop.ogg", "type": "", "flag": "burning", "gain": -11, "max": 2, "reach": 1.0},
     "loop.crawler": {"file": "crawler_loop.ogg", "type": "crawler", "gain": -20, "moving_gain": 4, "max": 2, "reach": 0.4},
     "loop.saw": {"file": "saw_loop.ogg", "type": "worker", "faction": "breakers", "state": "gathering", "at": "wreck", "gain": -19, "max": 2, "reach": 0.3}
   }
