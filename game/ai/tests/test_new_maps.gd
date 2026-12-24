@@ -16,7 +16,7 @@ static func sim(map: String, n: int = 2, teams: bool = false) -> SimScript:
 		pl.append({"faction": "hackers" if i % 2 == 0 else "suits"})
 		if teams:
 			pl[i]["team"] = "ab"[i / 2]
-	return SimScript.new({"ruleset": "v2", "seed": 77, "map": map, "players": pl})
+	return SimScript.new({"ruleset": "v2", "seed": 765432, "map": map, "players": pl})
 
 
 func run(t) -> bool:
@@ -29,7 +29,7 @@ func _state(t) -> void:
 	var s := sim("new-medium-canals")
 	var name: String = s.map_name
 	var text := Prompt.state_text_v2(s.observe(0))
-	t.check(not text.contains(name) and not text.contains("canals") and not text.contains("77"), "the text has neither the map's name nor its seed")
+	t.check(not text.contains(name) and not text.contains("canals") and not text.contains("765432"), "the text has neither the map's name nor its seed")
 	t.check(text.contains("Ground plan") and text.contains("~") and text.contains("H") and text.contains("E"), "it has the plan with water and both headquarters")
 	t.check(text.contains("ways in:") and text.contains("On foot from your hq: the enemy hq"), "the gates and the way to the enemy")
 	t.check(text.contains("nobody has looked at yet"), "and where to look for brass")
