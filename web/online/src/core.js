@@ -193,10 +193,15 @@ export class RoomCore {
     return this.room.seats.map((s) => s.ticket);
   }
 
-  /** Match code: another player joins, in the first free seat. */
-  join(ws) {
+  /**
+   * Match code: another player joins, in the first free seat. `can` is how many seats their game can play. Games from
+   * before matches of three and four do not say it: they are told at the door, because once such a match began with
+   * them it would end for everybody.
+   */
+  join(ws, can = 2) {
     const r = this.room;
     if (!this.live() || r.lost) return this._refuse(ws, "no_such_code", "No match with that code. Codes expire 10 minutes after they are made.");
+    if (r.seats.length > can) return this._refuse(ws, "update_needed", `That match is for ${r.seats.length} players, and this copy of the game is too old for it. Update the game, then join again.`);
     const free = r.seats.findIndex((s, i) => i > 0 && !s.used);
     if (r.mode !== "code" || r.state !== "open" || free < 0) return this._refuse(ws, "match_full", this.many() ? "That match has all its players." : "That match already has two players.");
     this._attach(ws, free);

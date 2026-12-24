@@ -148,8 +148,9 @@ Whoever makes a match code may ask for three or four seats, or two against two (
 - The match is over when everybody still in the room has reported the same end. If some stay silent for 15 s, the end
   that more than half of them reported counts (of two, the one that was reported); a single report among more does not.
 - If everybody drops at once, or the last player does, the room keeps their 30 seconds.
-- A room of two sends exactly the messages it always did, so installed games keep working with a new server. A game that
-  does not know three seats can still take a seat in such a room by its code; it would then stop with a desync.
+- A room of two sends exactly the messages it always did, so installed games keep working with a new server.
+- A game says when it connects how many seats it can play (`&seats=4`). One from before three and four does not, and is told
+  at the door of such a match to update. Its seat stays free and the others do not notice.
 
 ## The server
 
