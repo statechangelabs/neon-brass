@@ -502,5 +502,6 @@ func _travel() -> void:
 		if tl.x < 0:
 			continue
 		_march_at = _t + 500
+		_walk_to = ""     # a refusal of this march says nothing about the field a base was last sent to
 		_add(PR_BUILD, {"tool": "use_ability", "unit": id, "ability": "walk", "x": tl.x, "y": tl.y}, "%s %d walks to the front at (%d,%d)" % [String(b.type), id, tl.x, tl.y])
 		return
