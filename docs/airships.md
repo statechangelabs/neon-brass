@@ -39,6 +39,8 @@ The rules a model reads are written from the same file (`AiGameRules.airships_re
 
 ## On the screen
 
+![On fire, going down over its ring, the crash, the wreck](screens/airships/fall_and_crash.jpg)
+
 The model is a stand-in. The fire rides with the ship (`EntityVisual.burning`): the skin chars, the ribs glow through,
 smoke stays behind. While it falls the simulation no longer has it; `WorldView._sink` draws it down from its `death` event
 in game time, over a ring that shows where it will hit and how far the crash reaches; it fills like a clock. The wreck lies glowing for 15 seconds
