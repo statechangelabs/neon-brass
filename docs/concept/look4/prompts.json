@@ -1,0 +1,380 @@
+{
+ "about": "What Google's image model was asked for, sheet by sheet (art/sheets.py). Each prompt is followed by the common part of its kind; \"like\" names the reference picture, pasted together from art/sources, docs/concept/seats and pictures of the game.",
+ "common": {
+  "thing": "One concept sheet for a dark game for adults, on an even mid-grey background, in even studio light: the very same design drawn three times side by side in one row at the same scale, whole and not overlapping: first from the front left and forty-five degrees above, second exactly from its left side, third from behind and sixty degrees above. It belongs to the same family as the things in the attached picture and has their realism, density of detail, materials, wear and grit. Built to kill, menacing, weapons in plain sight, scars, soot, rain streaks, field repairs, true weight. A few large shapes with a clear silhouette, so that it can be told apart when it is sixty pixels tall. It looks like a photograph of a real machine or person, with no drawn outline around forms, not like a comic or an illustration. Large worn fields on its upper side are painted one single pure bright cyan #14F0FF, about a sixth of the surface; nothing else is blue or green; where the attached picture has lime green, this has cyan. Windows and fire are amber. An invented design that copies no known film, game, brand or artist. No text, no letters, no numbers, no people beside it.",
+  "stages": "One concept sheet for a dark game for adults, on an even mid-grey background, in even studio light: the very same object drawn four times in one row, same size, same camera forty-five degrees above from the front left, not overlapping: whole; hit and scarred with torn plates and soot; broken open and burning; a black burnt-out wreck that still glows inside. What is missing in one stage is still missing in the next. The object is the one of the attached picture, with its design, materials and cyan painted fields. Realistic, heavy, detailed, like production art for a grim film. No people, no text, no letters, no numbers.",
+  "street": "A wide painting of a street for a dark strategy game for adults, seen by a high camera that looks down at fifty-five degrees. The upper half of the attached picture is the game as players know it: keep its center of gravity, blue-black wet stone, deep shadow, neon and lamp light standing in puddles, much darkness between small islands of light. The lower half shows the newer, more realistic drawing of the same game: keep its realism, its brick, iron and brass. Steampunk city of soot, neon and rain, realistic, grim, cinematic, with room in the middle where a battle can be read. An invented place that copies no known film, game, brand or artist. No frame, no interface, no watermark.",
+  "page": "A finished design for one screen of a dark steampunk neon strategy game for adults, exactly as it would look on a monitor, sixteen to nine. Blackened iron, worn brass, dark glass, a few thin neon tubes in cyan and magenta, rain on glass behind it, much quiet dark space, sharp clear hierarchy, large readable type with only the few words named here, spelled correctly. Realistic materials, no ornament without a purpose, no cartoon. An invented design that copies no known film, game, brand or artist.",
+  "portrait": "A portrait painting for a dark steampunk neon strategy game for adults, head and shoulders, landscape format with dark empty space on the right, realistic skin, cloth and metal, one hard light from the side and a neon light from behind, rain, scars, soot, a gaze that threatens. An invented adult person who resembles no real person and no known character. No text.",
+  "icons": "One sheet of icons for a dark steampunk neon strategy game for adults, on an almost black background, in an even grid of four columns and three rows with wide gaps, all in one style: a single clear shape each, readable at twenty-four pixels, cut from worn brass with one edge of cyan neon light, no frame, no text, no letters, no numbers. An invented design that copies no known game or brand.",
+  "mast": "One concept sheet for a dark game for adults, on an almost black background with a wet stone floor: the very same tower drawn three times side by side, seen forty-five degrees from above: standing dark and unowned with a pale cold light; being taken, half of its tubes flickering up in cyan; owned, blazing in cyan so that the wet stones around it shine. Realistic, tall, menacing iron and glass, readable at eighty pixels. An invented design that copies no known film, game, brand or artist. No people, no text."
+ },
+ "sheets": [
+  {
+   "name": "worker_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Wick, worker of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a wiry hard man in a scorched leather apron over black waxed cloth, iron cap with a small lamp on it painted cyan on top, a folding iron ladder and a gas pipe on his back, a heavy pipe wrench and a pick at the belt, open empty hands, standing in a relaxed A-pose."
+  },
+  {
+   "name": "antiarmor_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Limelighter, tank hunter of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a heavy fighter in a black greatcoat with a welder's mask, who carries on his shoulders and a hip frame a huge burning-lens in a brass ring with a limelight burner behind it and gas bottles on his back; the lens points forward like a cannon; cyan plates on helmet and shoulders."
+  },
+  {
+   "name": "raider_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Moth, night runner of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a lean fast hunter in close black leather with a short torn cape painted cyan like two wings, a mask with two round amber lenses, a blinding lantern on a long pole over the shoulder, a sawn-off gas gun in one hand, hooks and blades at the belt."
+  },
+  {
+   "name": "siege_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Flare Mortar, artillery of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a squat armoured gun carriage on four iron-shod wheels with ground spades folded out at the rear, a very wide short mortar barrel of blackened brass that points up steeply, a rack of glass shells full of burning white fire, a boiler and gas hoses, cyan mudguards."
+  },
+  {
+   "name": "barracks_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Guildhall, where soldiers of these are sworn in: the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a building on an exactly square base: a fortress-like hall of soot-black brick with iron buttresses, a steep roof of dark slate with cyan painted plates, a great iron lantern burning over the gate, slits for flame throwers, spiked battlements."
+  },
+  {
+   "name": "factory_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Retort House, war works of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a building on an exactly square base: a hall with a row of glowing coal retorts behind iron doors, two thick chimneys, a crane beam on the roof, heavy gas pipes that cross the roof, a wide iron gate for wagons, cyan painted roof plates."
+  },
+  {
+   "name": "lab_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Observatory, research house of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a building on an exactly square base: a round tower with an iron and glass dome that is half open, out of which a huge burning lens on a cradle looks like a cannon, brass machinery, coils of gas pipe, cyan plates on the dome."
+  },
+  {
+   "name": "depot_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Gasholder, store of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a building on an exactly square base: a round telescopic gas tank inside a guide frame of iron columns, its lid painted cyan and half sunk, valves and pressure gauges, a loading ramp for ore carts, a small armoured gun nest on a corner."
+  },
+  {
+   "name": "turret_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Searchlight, watch tower of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a gun tower on a square foot: a short thick iron tower with a turning ring and on it a giant armoured searchlight with shutters and two long rifles beside the lens, sandbags, ammunition, a cyan armoured hood."
+  },
+  {
+   "name": "bastion_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Arc Tower, tank killer of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a gun tower on a square foot: a heavy iron turret that turns, with two thick carbon rods in porcelain insulators between which a white electric arc burns and is thrown forward by magnets, armour skirts, thick cables, cyan armour plates."
+  },
+  {
+   "name": "lamp_lamplighters",
+   "kind": "thing",
+   "like": "lamplighters",
+   "prompt": "The Lamp, one link in the chain of the Lamplighters, the old guild that lit the city before neon and now takes it back with light and fire: soot-black riveted iron, brass, thick glass full of burning amber gas, waxed black cloth. It is a street lamp of war, twice as tall as a man: an iron column with a clawed foot bolted into the paving, a thick gas pipe, spikes against climbers, a big caged burning lantern with armoured shutters, its cap painted cyan."
+  },
+  {
+   "name": "worker_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Drover, worker of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a small tracked cart of iron and timber with one hard driver standing at its back, a toothed digging bucket at its front, a heaped ore box, a short crane arm, a cyan canvas over the driver."
+  },
+  {
+   "name": "antiarmor_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Harpooner, tank hunter of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a three-wheeled heavy motorcycle with a wide steel harpoon gun and a drum of steel cable on its frame, a gunner behind a small shield, barbed harpoons in a rack, spiked wheels, a cyan shield."
+  },
+  {
+   "name": "raider_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Swallow, raider of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a low light machine on three thin wheels with short folding wings of patched canvas painted cyan, a propeller at the rear, a pilot lying behind twin machine guns, a sharp ram at the nose; the fastest thing on the ground."
+  },
+  {
+   "name": "siege_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Trebuchet Wagon, artillery of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a long heavy six-wheeled wagon with a huge folding throwing arm of ship timber and iron, a counterweight made of an engine block, a sling with a burning bale of tar and wire, struts folded out against the ground, a cyan canvas over the winch."
+  },
+  {
+   "name": "airship_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Skiff, small bomber of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a short ragged airship on its way to kill: one patched gas bag under a net of ropes and iron hoops, half of it painted cyan, below it an open boat hull of scrap armour with a machine gun at bow and stern, a rack of finned bombs under the keel, a big propeller."
+  },
+  {
+   "name": "barracks_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Bunk Car, home of the riders of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a building on an exactly square base that can walk: a two-storey armoured car body of iron and ship timber on folded iron legs with clawed feet, gun ports, hammocks and rifles behind barred windows, a watch post on the roof, cyan canvas roof."
+  },
+  {
+   "name": "factory_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Wheelwright, rolling works of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a building on an exactly square base that can walk: an open smithy deck with a forge fire, a big wheel lathe, two crane arms, stacks of iron wheels and tyres, armour plates as walls, folded iron legs with clawed feet, cyan striped awning."
+  },
+  {
+   "name": "lab_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Chart Room, map room and research of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a building on an exactly square base that can walk: a ship's bridge of riveted iron with a lattice tower, a big brass range finder and radio horns on top, map tables under an armoured glass roof, folded iron legs with clawed feet, cyan roof plates."
+  },
+  {
+   "name": "depot_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Hold, store of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a building on an exactly square base that can walk: a deep armoured cargo hull full of glowing brass ore under half-open iron hatches, chain hoists, barrels and crates lashed on, a gun on each corner, folded iron legs with clawed feet, hatches painted cyan."
+  },
+  {
+   "name": "turret_caravan",
+   "kind": "thing",
+   "like": "caravan",
+   "prompt": "The Deck Gun, gun tower of the Caravan, people whose whole city rolls through the streets: iron plate, old ship timber, tyre tread, canvas, dust and mud, spiked ploughs, chains, everything lashed on. It is a gun tower on a square foot of timber and iron on short folded legs: a naval gun with twin long barrels on a turning ring behind a curved shield painted cyan, sandbags, shell racks, chains."
+  },
+  {
+   "name": "street_neon",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night, steady rain. A crossing between dark brick houses; three neon signs, cyan, magenta and amber, lie as long broken streaks in the wet setts; two gas lamps; every drop of rain is seen only where it falls through light."
+  },
+  {
+   "name": "street_storm",
+   "kind": "street",
+   "like": "both",
+   "prompt": "The height of a thunderstorm at night. Lightning lights the street hard from the left for a moment, long blue-white edges on roofs and stones; water runs along the tram rails into iron drains; the neon looks weak for that instant."
+  },
+  {
+   "name": "street_canal",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night after rain. A canal with iron bridges and stone quays between warehouses; thick low mist lies on the black water and creeps into the side streets; lamps on the bridges glow through it."
+  },
+  {
+   "name": "street_market",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Late night in the rain. A narrow market street with awnings, steam from cook stalls, many small signs, crates, wet tarpaulins, cables across the street, reflections everywhere, black above."
+  },
+  {
+   "name": "street_gasworks",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night, rain. A yard of gas tanks and pipes in deep blue darkness; one row of burning lamps cuts a warm road through it; beyond the last lamp almost nothing can be seen."
+  },
+  {
+   "name": "street_rooftops",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night, passing clouds. Wet slate roofs, chimneys, a lattice mast with a cyan light, a searchlight that sweeps through drifting cloud below the camera, the street deep down as a thin ribbon of neon."
+  },
+  {
+   "name": "street_aftermath",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night, rain, one hour after a battle on a street crossing: burnt tanks, craters full of water that mirror small fires, a half-fallen house with embers inside, smoke that leans with the wind, one neon sign still on."
+  },
+  {
+   "name": "street_battle",
+   "kind": "street",
+   "like": "both",
+   "prompt": "Night, heavy rain, the middle of a battle on a street: tracers in cyan and magenta, a tank whose turret has just been blown off, a burning gunship that lights the wet stones pink, sparks, soldiers in cover; the darkness around it holds."
+  },
+  {
+   "name": "street_dusk",
+   "kind": "street",
+   "like": "both",
+   "prompt": "The last minutes of dusk after rain: a thin line of dull red light between black clouds and roofs, violet shadows, the lamps have just been lit, the stones already dark and wet. Much closer to night than to day."
+  },
+  {
+   "name": "street_grey",
+   "kind": "street",
+   "like": "both",
+   "prompt": "A grey storm by day that is nearly night: slate-blue gloom, wind-driven rain in sheets, lamps burning at noon, neon still the strongest color, mist between the houses. No sun anywhere."
+  },
+  {
+   "name": "stages_tank_hackers",
+   "kind": "stages",
+   "like": "hackers",
+   "prompt": "The copper-brown scrap-built tank on the left of the attached picture. In the third stage its turret has been blown off and lies beside it upside down; in the fourth one track has come off and the hull is open."
+  },
+  {
+   "name": "stages_hq_hackers",
+   "kind": "stages",
+   "like": "hackers",
+   "prompt": "The copper-brown scrap-built headquarters on the right of the attached picture, seen from sixty degrees above. In the second stage a corner of the roof has fallen in; in the third half of the walls are down, beams and floors stand open and burn; the fourth is a mound of beams, bricks and bent iron inside low ragged stumps of wall."
+  },
+  {
+   "name": "stages_tank_suits",
+   "kind": "stages",
+   "like": "suits",
+   "prompt": "The black-lacquered corporate tank on the left of the attached picture. In the third stage its turret has been blown off and lies beside it upside down; in the fourth one track has come off and the hull is open."
+  },
+  {
+   "name": "stages_hq_suits",
+   "kind": "stages",
+   "like": "suits",
+   "prompt": "The black-lacquered corporate headquarters on the right of the attached picture, seen from sixty degrees above. In the second stage a corner of the roof has fallen in; in the third half of the walls are down, beams and floors stand open and burn; the fourth is a mound of beams, bricks and bent iron inside low ragged stumps of wall."
+  },
+  {
+   "name": "stages_tank_breakers",
+   "kind": "stages",
+   "like": "breakers",
+   "prompt": "The rusty torch-cut tank on the left of the attached picture. In the third stage its turret has been blown off and lies beside it upside down; in the fourth one track has come off and the hull is open."
+  },
+  {
+   "name": "stages_hq_breakers",
+   "kind": "stages",
+   "like": "breakers",
+   "prompt": "The rusty torch-cut headquarters on the right of the attached picture, seen from sixty degrees above. In the second stage a corner of the roof has fallen in; in the third half of the walls are down, beams and floors stand open and burn; the fourth is a mound of beams, bricks and bent iron inside low ragged stumps of wall."
+  },
+  {
+   "name": "stages_tank_lamplighters",
+   "kind": "stages",
+   "like": "lamplighters",
+   "prompt": "The war machine in the middle of the upper row of the attached picture. In the third stage its great weapon has been torn off and lies beside it; in the fourth the wheels are off and the hull is open."
+  },
+  {
+   "name": "stages_hq_lamplighters",
+   "kind": "stages",
+   "like": "lamplighters",
+   "prompt": "The headquarters on the right of the upper row of the attached picture, seen from sixty degrees above. In the second stage one corner has fallen in; in the third half of it is down, its inside stands open and burns; the fourth is a mound of beams, plates and bent iron."
+  },
+  {
+   "name": "stages_tank_caravan",
+   "kind": "stages",
+   "like": "caravan",
+   "prompt": "The war machine in the middle of the upper row of the attached picture. In the third stage its great weapon has been torn off and lies beside it; in the fourth the wheels are off and the hull is open."
+  },
+  {
+   "name": "stages_hq_caravan",
+   "kind": "stages",
+   "like": "caravan",
+   "prompt": "The headquarters on the right of the upper row of the attached picture, seen from sixty degrees above. In the second stage one corner has fallen in; in the third half of it is down, its inside stands open and burns; the fourth is a mound of beams, plates and bent iron."
+  },
+  {
+   "name": "stages_house_brick",
+   "kind": "stages",
+   "like": "houses",
+   "prompt": "A narrow city house of soot-black brick, three floors, slate roof, amber windows. It is made like the houses of the attached picture."
+  },
+  {
+   "name": "stages_house_shop",
+   "kind": "stages",
+   "like": "houses",
+   "prompt": "A corner shop with a neon sign over its door; in the later stages the sign hangs by one cable, then lies in the street, still flickering. It is made like the houses of the attached picture."
+  },
+  {
+   "name": "stages_house_works",
+   "kind": "stages",
+   "like": "houses",
+   "prompt": "A small factory hall with a saw-tooth glass roof and two chimneys; in the third stage a chimney has fallen through the roof. It is made like the houses of the attached picture."
+  },
+  {
+   "name": "stages_airship",
+   "kind": "stages",
+   "like": "ships",
+   "prompt": "The gunship on the right of the attached picture: whole in flight; torn cloth and a first fire; its back broken, both halves burning, bow down; the wreck on a street, only iron ribs and engines left, glowing."
+  },
+  {
+   "name": "stages_tower",
+   "kind": "stages",
+   "like": "breakers",
+   "prompt": "A gun tower of riveted iron on a square foot, twin guns in an armoured head, as tall as a tank is long, in the materials of the attached picture. In the third stage the head has been blown off; the fourth is a burst stump."
+  },
+  {
+   "name": "mast_lattice",
+   "kind": "mast",
+   "prompt": "A Neon Mast: a tall lattice tower of black iron with a crown of three rings of glass tube one above the other and thick cables that run into the paving."
+  },
+  {
+   "name": "mast_needle",
+   "kind": "mast",
+   "prompt": "A Neon Mast: a slender iron needle held upright by four chained buttresses, a spiral of glass tube climbs around it to a caged lamp at its tip."
+  },
+  {
+   "name": "mast_claw",
+   "kind": "mast",
+   "prompt": "A Neon Mast: three curved iron ribs rise from the paving like a claw and hold a great vertical glass cylinder full of glowing gas between them."
+  },
+  {
+   "name": "page_menu",
+   "kind": "page",
+   "like": "newgame",
+   "prompt": "The title page: on the left a column with the words PLAY, WATCH, ONLINE, SETTINGS, QUIT, above it the title NEON BRASS as worn brass letters with one neon tube; behind it a rainy street at night with a burning gunship far off."
+  },
+  {
+   "name": "page_setup",
+   "kind": "page",
+   "like": "newgame",
+   "prompt": "The page on which a match is set up: two large panels facing each other for two seats, each with a portrait, the name of a side and a color, between them a small map of a city, below it one large button with the word START."
+  },
+  {
+   "name": "page_hud",
+   "kind": "page",
+   "like": "newgame",
+   "prompt": "A match in progress in a rainy night street seen from above, with the interface around it: at the top a thin bar with amount of brass and people, at the lower left a small map in an iron frame, at the lower middle a panel for the selected tank with portrait and health, at the lower right a grid of nine command buttons with icons. The interface takes little room."
+  },
+  {
+   "name": "page_end",
+   "kind": "page",
+   "like": "newgame",
+   "prompt": "The page after a won match: the word VICTORY in brass and neon over a smoking ruin in the first light after rain, below it one calm row with four numbers and small icons and a button with the word AGAIN."
+  },
+  {
+   "name": "page_loading",
+   "kind": "page",
+   "like": "newgame",
+   "prompt": "The page while a match loads: a dark street in rain, in the foreground two banners, one cyan and one magenta, a thin brass bar that fills along the lower edge, the words TWO SIDES ONE CITY."
+  },
+  {
+   "name": "portrait_hackers",
+   "kind": "portrait",
+   "prompt": "Leader of the Hackers, telegraph pirates in copper and scrap: a woman of fifty with a shaved temple, headphones made of telegraph relays, brass-rimmed goggles pushed up, a coat hung with stolen insulators, cyan light behind her."
+  },
+  {
+   "name": "portrait_suits",
+   "kind": "portrait",
+   "prompt": "Leader of the Corporate Suits, who own the city on paper: a gaunt man in a black lacquered armoured tailcoat with a high steel collar, a monocle that is a gun sight, white gloves, magenta light behind him."
+  },
+  {
+   "name": "portrait_breakers",
+   "kind": "portrait",
+   "prompt": "Leader of the Breakers, who cut machines apart while they still run: a huge woman with a burnt face shield pushed up, a leather apron with chains, a gas torch over her shoulder, arms full of scars, sulphur-yellow light behind her."
+  },
+  {
+   "name": "portrait_lamplighters",
+   "kind": "portrait",
+   "prompt": "Leader of the Lamplighters, the old guild: a tall old man with an iron mask under a dented brass helmet like a lamp cap, two burning amber eyes, a cape scorched at its hem, violet light behind him."
+  },
+  {
+   "name": "portrait_caravan",
+   "kind": "portrait",
+   "prompt": "Leader of the Caravan, who has no home but the road: a woman of forty, wind-burnt, with a leather helmet, goggles, a collar of tyre tread and fur, a harpoon hook in place of her left hand, orange light behind her."
+  },
+  {
+   "name": "icons_commands",
+   "kind": "icons",
+   "prompt": "Twelve commands: move, attack, stop, hold, patrol, build, repair, retreat, set the place where new soldiers gather, bomb from the air, light a lamp, get up and walk."
+  },
+  {
+   "name": "icons_units",
+   "kind": "icons",
+   "prompt": "Twelve kinds of units: worker, rifleman, tank hunter, night runner, tank, artillery, gunship, drone, harpoon machine, motorcycle rider, crawler that eats wrecks, walking house."
+  },
+  {
+   "name": "icons_buildings",
+   "kind": "icons",
+   "prompt": "Twelve buildings: headquarters, barracks, factory, laboratory, store, gun tower, heavy gun tower, listening post, refinery, street lamp, gas tank, neon mast."
+  },
+  {
+   "name": "icons_signs",
+   "kind": "icons",
+   "prompt": "Twelve signs: brass ore, people, time, health, armor, damage, range, speed, fire, fog, warning, crown of the winner."
+  }
+ ]
+}
