@@ -12,6 +12,7 @@ const Pathfinder := preload("res://sim/pathfinder.gd")
 const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
 const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
+const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
 const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
 
@@ -51,7 +52,7 @@ const G_MINING := 1
 const G_TO_DROP := 2
 
 const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8, "airship": 9, "crawler": 25,
-	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18,
+	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18, "lamp": 19,
 	"brass_node": 20, "mast": 21, "wreck": 22}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
 const BUILD_TYPES := ["barracks", "factory"]
@@ -172,6 +173,7 @@ class Ent:
 	var of := ""               # wreck: the type it was; until: the tick it is gone
 	var until := 0
 	var wreck_ticks := 0       # Breakers' worker: time to fill at a wreck
+	var lit := false           # Lamplighters' lamp: the chain behind it stands
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -330,6 +332,9 @@ var obs_group_over := 30          # observe(): above this many own units, own.un
 # mechs prototype (docs/mechs.md): on only in a v2 match whose config has "mechs": true; v1 and plain v2 never touch it
 var mechs := false
 var breakers := false             # docs/breakers.md: one of the seats plays them
+var lamplighters := false         # docs/lamplighters.md: one of the seats plays them
+var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
+var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
 # Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
 # none of the code below draws from rng or changes state, so matches are bit for bit as before.
@@ -430,10 +435,14 @@ func _init(cfg: Dictionary = {}) -> void:
 		players.append(p)
 	if players.any(func(p): return p.faction == Breakers.FACTION):
 		_init_breakers()
+	if players.any(func(p): return p.faction == Lamplighters.FACTION):
+		_init_lamplighters()
 	if _scn != null:
 		_scn.setup(self)
 	else:
 		_setup_start()
+	if lamplighters:
+		_lamplighters_tick()   # the light burns from the first moment
 	_update_fog()
 
 
@@ -466,6 +475,8 @@ func step() -> void:
 		_burn()
 	if breakers:
 		_breakers_tick()
+	if lamplighters:
+		_lamplighters_tick()
 	if not _dead.is_empty():
 		_cleanup()
 	if _fr_wear > 0 and t > 0 and t % _fr_wear_every == 0:
@@ -685,6 +696,9 @@ func state_hash() -> int:
 		for p: Player in players:
 			hsh = _mix(hsh, _team[p.idx])
 			hsh = _mix(hsh, p.out_tick)
+	for fl in _flares:
+		for k in 4:
+			hsh = _mix(hsh, int(fl[k]))
 	return hsh
 
 
@@ -1006,6 +1020,120 @@ func _wrecks_obs(p: int) -> Array:
 
 func _is_wrecker(p: int) -> bool:
 	return players[p].faction == Breakers.FACTION
+
+
+## A match with Lamplighters (docs/lamplighters.md): the lamp, and the light their units live in.
+func _init_lamplighters() -> void:
+	lamplighters = true
+	bdata = bdata.duplicate()
+	bdata[Lamplighters.LAMP] = Lamplighters.lamp()
+	build_types = build_types + [Lamplighters.LAMP]
+
+
+func _is_lamplighter(p: int) -> bool:
+	return players[p].faction == Lamplighters.FACTION
+
+
+## How far a link of player p's chain may be from the one before, and how far one of their things lights the ground.
+func _lamp_reach(p: int) -> int:
+	return int(bdata[Lamplighters.LAMP].anchor_radius) + (int(tdata["long_chain"].reach_add) if _tech_done(p, "long_chain") else 0)
+
+
+func _light_radius(e: Ent) -> int:
+	var r := int(Lamplighters.data().light.get(e.type, 0))
+	return r + (int(tdata["long_chain"].light_add) if e.type == Lamplighters.LAMP and _tech_done(e.owner, "long_chain") else 0)
+
+
+## The chain, four times a second: from every finished headquarters and Gasholder outward, from lamp to lamp. A lamp nothing
+## reaches goes dark and hardly sees.
+func _light_chain() -> void:
+	for p: Player in players:
+		if p.faction != Lamplighters.FACTION:
+			continue
+		var from: Array = []
+		var dark: Array = []
+		for e: Ent in _order:
+			if e.alive and e.owner == p.idx and e.kind == K_BUILDING and e.done:
+				if e.type == "hq" or e.type == "depot":
+					from.append(e)
+				elif e.type == Lamplighters.LAMP:
+					dark.append(e)
+		var r := _lamp_reach(p.idx)
+		while not from.is_empty() and not dark.is_empty():
+			var a: Ent = from.pop_back()
+			var rest: Array = []
+			for l: Ent in dark:
+				if (l.x - a.x) * (l.x - a.x) + (l.y - a.y) * (l.y - a.y) <= r * r:
+					_set_lamp(l, true)
+					from.append(l)
+				else:
+					rest.append(l)
+			dark = rest
+		for l: Ent in dark:
+			_set_lamp(l, false)
+
+
+func _set_lamp(l: Ent, on: bool) -> void:
+	l.vision = _light_radius(l) if on else int(Lamplighters.data().dark_sight)
+	if l.lit != on:
+		l.lit = on
+		_event("lamp", l.x, l.y, {"to": l.id, "owner": l.owner, "unit_type": l.type, "on": on})
+
+
+## What burns this tick, and what the light does: their units mend in it, enemies burn where a flare lies.
+func _lamplighters_tick() -> void:
+	if tick % 5 == 0:
+		_light_chain()
+	var d := Lamplighters.data()
+	_flares = _flares.filter(func(f): return f[2] > tick)
+	_lights.clear()
+	for e: Ent in _order:
+		if e.alive and e.owner >= 0 and e.done and _is_lamplighter(e.owner) and (e.type != Lamplighters.LAMP or e.lit):
+			var r := _light_radius(e)
+			if r > 0:
+				_lights.append([e.x, e.y, r * r, _team[e.owner]])
+	var fr := int(d.flare.radius)
+	for f in _flares:
+		_lights.append([f[0], f[1], fr * fr, _team[f[3]]])
+	if tick % int(d.inside.mend_ticks) == 0:
+		for e: Ent in _order:
+			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.hp < e.max_hp and _is_lamplighter(e.owner) and _in_light(e):
+				e.hp = mini(e.max_hp, e.hp + int(d.inside.mend_hp) + (int(tdata["limelight"].mend_add) if _tech_done(e.owner, "limelight") else 0))
+	if tick % int(d.flare.burn_ticks) == 0:
+		for f in _flares:
+			for e: Ent in _order:
+				if e.alive and e.kind == K_UNIT and not e.flying and is_foe(f[3], e.owner) and (e.x - f[0]) * (e.x - f[0]) + (e.y - f[1]) * (e.y - f[1]) <= fr * fr:
+					_damage(e, int(d.flare.burn_hp) + e.armor, f[3], -1)
+
+
+## Whether e stands in light of its own side.
+func _in_light(e: Ent) -> bool:
+	var t := _team[e.owner]
+	return _lights.any(func(l): return l[3] == t and (e.x - l[0]) * (e.x - l[0]) + (e.y - l[1]) * (e.y - l[1]) <= l[2])
+
+
+## observe().light, for a seat that plays the Lamplighters: how far the next lamp may stand (tiles), and which are out.
+func _light_obs(p: int) -> Dictionary:
+	var lamps := _order.filter(func(e): return e.alive and e.done and e.owner == p and e.type == Lamplighters.LAMP)
+	return {"reach": _f1(_lamp_reach(p)), "lamps": lamps.size(), "dark": lamps.filter(func(e): return not e.lit).map(func(e): return e.id)}
+
+
+## Percent of its damage a Lamplighters' unit does from where it stands.
+func _light_pct(u: Ent) -> int:
+	var d := Lamplighters.data()
+	if not _in_light(u):
+		return 100 + int(d.outside.dmg_pct)
+	return 100 + int(d.inside.dmg_pct) + (int(tdata["limelight"].inside_dmg_pct) if _tech_done(u.owner, "limelight") else 0)
+
+
+## A finished Searchlight of p's side finds airships far beyond what it can shoot at.
+func _searched(p: int, e: Ent) -> bool:
+	var r := int(Lamplighters.data().air_sight)
+	for b: Ent in _order:
+		if b.alive and b.done and b.type == "turret" and b.owner >= 0 and _team[b.owner] == _team[p] and _is_lamplighter(b.owner) \
+				and (b.x - e.x) * (b.x - e.x) + (b.y - e.y) * (b.y - e.y) <= r * r:
+			return true
+	return false
 
 
 ## Airships (docs/airships.md): one more unit type and one more armour class.
@@ -1935,6 +2063,8 @@ func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
 	var ar := int(bd.get("anchor_radius", 0))
 	if ar <= 0:
 		return true
+	if type == Lamplighters.LAMP:
+		ar = _lamp_reach(p)
 	var at := _anchors(p, type)
 	var cx := tx * MT + int(bd["w"]) * MT / 2
 	var cy := ty * MT + int(bd["h"]) * MT / 2
@@ -3230,6 +3360,8 @@ func _fire(u: Ent, t: Ent) -> void:
 	var dmg := u.dmg
 	if jit > 0:
 		dmg = u.dmg * (100 - jit + rng.randi_range(0, 2 * jit)) / 100
+	if lamplighters and u.kind == K_UNIT and _is_lamplighter(u.owner):
+		dmg = dmg * _light_pct(u) / 100
 	if dmg < 1:
 		dmg = 1
 	var shot := {"from": u.id, "to": t.id, "tx": float(t.ox) / MT, "ty": float(t.oy) / MT,
@@ -3370,6 +3502,11 @@ func _impact(pr: Proj) -> void:
 		if pr.slow_pct > 0 and t.kind == K_UNIT:
 			t.slowed_until = tick + pr.slow_ticks
 			t.slowed_pct = pr.slow_pct
+	if lamplighters and pr.utype == "siege" and _is_lamplighter(pr.owner):   # a flare: light, sight and fire on that ground
+		var fd: Dictionary = Lamplighters.data().flare
+		_flares.append([ix, iy, tick + int(fd.ticks), pr.owner])
+		players[pr.owner].reveals.append([ix, iy, int(fd.radius), tick + int(fd.ticks)])
+		_event("flare", ix, iy, {"from": pr.src, "owner": pr.owner, "radius": float(fd.radius) / MT, "ticks": int(fd.ticks)})
 	if pr.splash > 0:
 		var sd := pr.dmg * pr.splash_pct / 100
 		var r := pr.splash
@@ -4463,6 +4600,10 @@ func _detect_sensors() -> void:
 				if multi:
 					for q in _members(_team[e.owner]):
 						det |= 1 << q
+		for l in _lights:   # nothing hides in the light
+			if l[3] != _team[s.owner] and (l[0] - s.x) * (l[0] - s.x) + (l[1] - s.y) * (l[1] - s.y) <= l[2]:
+				for q in _members(l[3]):
+					det |= 1 << q
 		s.det = det
 
 
@@ -4473,6 +4614,8 @@ func _vis(p: int, e: Ent) -> bool:
 		return true
 	if e.stealth > 0 and e.owner != p and ((e.det >> p) & 1) == 0:
 		return false
+	if lamplighters and airships and e.type == Airships.TYPE and _searched(p, e):
+		return true
 	var v: PackedByteArray = players[p].visible
 	if e.kind == K_UNIT:
 		return v[_tile_of_p(e.ox, e.oy, p)] != 0
@@ -4525,6 +4668,8 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["jammed"] = true
 			if e.stealth > 0:
 				d["stealth"] = true
+			if e.type == Lamplighters.LAMP:
+				d["lit"] = e.lit
 	elif e.kind == K_RESOURCE or e.kind == K_WRECK:
 		if e.kind == K_WRECK:
 			d["of"] = e.of
@@ -4620,6 +4765,8 @@ func _bld_obs(b: Ent) -> Dictionary:
 	var d := {"id": b.id, "type": b.type, "x": _f1(b.x), "y": _f1(b.y), "tile": [b.tx, b.ty], "hp": b.hp, "max_hp": b.max_hp, "done": b.done, "queue": q}
 	if not b.done:
 		d["progress"] = b.bprog * 100 / b.btotal
+	if b.type == Lamplighters.LAMP:
+		d["lit"] = b.lit
 	if b.rally_set:
 		d["rally"] = {"x": _f1(b.rally_x), "y": _f1(b.rally_y)}
 	if v2:
@@ -4664,6 +4811,8 @@ func _unit_obs(u: Ent) -> Dictionary:
 			d["flying"] = true
 		if u.alight_at >= 0:
 			d["burning"] = true
+	if lamplighters and _is_lamplighter(u.owner):
+		d["in_light"] = _in_light(u)
 	if not u.parts.is_empty():
 		d["loadout"] = u.parts.duplicate()
 	return d
@@ -4732,6 +4881,8 @@ func _observe(p: int) -> Dictionary:
 		elif is_foe(p, e.owner) and _vis(p, e):
 			var d := {"id": e.id, "type": e.type, "x": _f1(e.x), "y": _f1(e.y), "hp": e.hp, "max_hp": e.max_hp, "owner": e.owner}
 			if e.kind == K_BUILDING:
+				if e.type == Lamplighters.LAMP:
+					d["lit"] = e.lit
 				d["kind"] = "building"
 			if v2:
 				if e.doctrine != "":
@@ -4897,6 +5048,8 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 			om["seats"] = _seats_obs(p)
 		if k == "visible_resources" and _is_wrecker(p):
 			om["wrecks"] = _wrecks_obs(p)
+		if k == "own" and _is_lamplighter(p):
+			om["light"] = _light_obs(p)
 		if k == "own" and _members(_team[p]).size() > 1:
 			om["allies"] = _allies_obs(p)
 	return om
@@ -5147,6 +5300,13 @@ func _build_spots_v2(p: int, hq_ent: Ent, can_build: Array) -> Dictionary:
 			if e.alive and e.owner == p and e.done and at.has(e.type):
 				_spots_near(p, e, 2, 2, 3, 3, 8, hidden, "turret", lst)
 		out["2x2"] = lst
+	if can_build.has(Lamplighters.LAMP):   # from the newest link that burns, further out
+		var links: Array = _order.filter(func(e): return e.alive and e.owner == p and e.done and (e.lit or e.type == "hq" or e.type == "depot"))
+		links.reverse()
+		var at1: Array = []
+		for e: Ent in links:
+			_spots_near(p, e, 1, 1, 6, 4, 5, hidden, Lamplighters.LAMP, at1)
+		out["1x1"] = at1
 	return out
 
 

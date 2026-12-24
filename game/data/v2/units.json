@@ -51,6 +51,22 @@
    "dmg": 0,
    "range": 0,
    "cooldown": 0
+  },
+  "lamplighters": {
+   "name": "Wick",
+   "hp": 45,
+   "armor": 0,
+   "speed": 125,
+   "vision": 6000,
+   "radius": 300,
+   "pop": 1,
+   "cost": 50,
+   "train_ticks": 240,
+   "carry": 10,
+   "gather_ticks": 116,
+   "dmg": 0,
+   "range": 0,
+   "cooldown": 0
   }
  },
  "infantry": {
@@ -107,6 +123,22 @@
    "cooldown": 16,
    "projectile_ticks": 0,
    "weapon": "torch"
+  },
+  "lamplighters": {
+   "name": "Lampman",
+   "hp": 68,
+   "armor": 0,
+   "speed": 130,
+   "vision": 7000,
+   "radius": 320,
+   "pop": 1,
+   "cost": 58,
+   "train_ticks": 230,
+   "dmg": 8,
+   "range": 5000,
+   "cooldown": 16,
+   "projectile_ticks": 0,
+   "weapon": "rifle"
   }
  },
  "antiarmor": {
@@ -156,6 +188,22 @@
    "train_ticks": 290,
    "dmg": 36,
    "range": 1800,
+   "cooldown": 45,
+   "projectile_ticks": 0,
+   "weapon": "charge"
+  },
+  "lamplighters": {
+   "name": "Limelighter",
+   "hp": 60,
+   "armor": 0,
+   "speed": 115,
+   "vision": 7000,
+   "radius": 340,
+   "pop": 1,
+   "cost": 75,
+   "train_ticks": 260,
+   "dmg": 22,
+   "range": 5500,
    "cooldown": 45,
    "projectile_ticks": 0,
    "weapon": "charge"
@@ -224,6 +272,24 @@
    "splash": 800,
    "splash_pct": 30,
    "weapon": "cannon"
+  },
+  "lamplighters": {
+   "name": "Floodlight",
+   "hp": 310,
+   "armor": 1,
+   "speed": 95,
+   "vision": 8000,
+   "radius": 550,
+   "pop": 3,
+   "cost": 190,
+   "train_ticks": 560,
+   "dmg": 24,
+   "range": 5200,
+   "cooldown": 46,
+   "projectile_ticks": 6,
+   "splash": 800,
+   "splash_pct": 30,
+   "weapon": "cannon"
   }
  },
  "siege": {
@@ -282,6 +348,25 @@
    "min_range": 2500,
    "cooldown": 78,
    "projectile_ticks": 22,
+   "splash": 1200,
+   "splash_pct": 60,
+   "weapon": "blast"
+  },
+  "lamplighters": {
+   "name": "Flare Mortar",
+   "hp": 120,
+   "armor": 0,
+   "speed": 95,
+   "vision": 7000,
+   "radius": 500,
+   "pop": 3,
+   "cost": 165,
+   "train_ticks": 470,
+   "dmg": 28,
+   "range": 9500,
+   "min_range": 2500,
+   "cooldown": 85,
+   "projectile_ticks": 24,
    "splash": 1200,
    "splash_pct": 60,
    "weapon": "blast"
@@ -360,6 +445,22 @@
    "projectile_ticks": 0,
    "weapon": "rifle",
    "grabs": true
+  },
+  "lamplighters": {
+   "name": "Moth",
+   "hp": 50,
+   "armor": 0,
+   "speed": 205,
+   "vision": 7000,
+   "radius": 320,
+   "pop": 1,
+   "cost": 60,
+   "train_ticks": 190,
+   "dmg": 5,
+   "range": 4200,
+   "cooldown": 12,
+   "projectile_ticks": 0,
+   "weapon": "rifle"
   }
  }
 }
