@@ -96,6 +96,8 @@ chain, each within reach of the next, from the Gasworks outward. Inside the ligh
 and mend; outside it they are weak. They win by moving the light to your door, and lose when one lamp in the middle falls
 and everything beyond it goes dark. Very clear to watch: the light is the front line.
 
+As built: [lamplighters.md](lamplighters.md). Models of their own and the balance follow.
+
 | Id | Name | Radius or tiles | What it is |
 |---|---|---|---|
 | `worker` | Wick | 0.30, walks | carries a ladder on its back, digs brass and puts up lamps |

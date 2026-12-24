@@ -20,6 +20,7 @@ const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
 const _Airships = preload("res://sim/airships.gd")
 const _Breakers = preload("res://sim/breakers.gd")
+const _Lamplighters = preload("res://sim/lamplighters.gd")
 
 static var _cache: Dictionary = {}
 
@@ -358,7 +359,8 @@ const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "s
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 ## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
 const CLASSIC := ["hackers", "suits"]
-const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"]}
+const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"],
+	"lamplighters": ["long_chain", "limelight"]}
 
 
 static func _pct(v: float) -> String:
@@ -421,6 +423,8 @@ static func extras_of(obs: Variant) -> Array:
 	var out := ["airships"] if airships_of(obs) else []
 	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Breakers.FACTION):
 		out.append("breakers")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Lamplighters.FACTION):
+		out.append("lamplighters")
 	return out
 
 
@@ -479,6 +483,29 @@ static func breakers_reference() -> PackedStringArray:
 		int(c.max_count), int(c.pop_provided)])
 	L.append("- A raider of the Breakers that hits a loaded worker takes its load. Their infantry's torch does %d%% damage to light, %d%% to armoured, %d%% to structures, and sets an airship on fire at once." % [
 		int(t.light), int(t.armoured), int(t.structure)])
+	return L
+
+
+## A number of the Lamplighters' lamp ("cost", "hp", ...).
+static func lamp_stat(key: String) -> int:
+	return int(_Lamplighters.lamp()[_Lamplighters.FACTION].get(key, 0))
+
+
+## The LIGHT section, for a match one of whose sides is the Lamplighters: every number from data/v2/lamplighters.json.
+static func lamplighters_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var d := _Lamplighters.data()
+	var r: Dictionary = d.light
+	var l := _Lamplighters.lamp()
+	L.append("LAMPS AND LIGHT (Lamplighters only)")
+	L.append("- lamp (building, 1x1, hp %d, cost %d, build %s s, at most %d): may stand within %s tiles of a finished hq, depot or lamp of theirs, centre to centre. It burns while the chain of lamps behind it reaches a finished hq or depot. Destroy one in the middle and every lamp beyond it goes dark." % [
+		lamp_stat("hp"), lamp_stat("cost"), _secs(float(lamp_stat("build_ticks"))), int(l.max_count), _tiles(float(l.anchor_radius))])
+	L.append("- Light reaches %s tiles around an hq, %s around a depot, %s around a burning lamp, %s around a tank, %s around a raider. An ally's light counts as one's own." % [
+		_tiles(float(r.hq)), _tiles(float(r.depot)), _tiles(float(r.lamp)), _tiles(float(r.tank)), _tiles(float(r.raider))])
+	L.append("- In the light their units do %d%% more damage and mend %d hp every %s s. Outside it they do %d%% less. Buildings do the same damage everywhere. A sensor standing in the light is found." % [
+		int(d.inside.dmg_pct), int(d.inside.mend_hp), _secs(float(d.inside.mend_ticks)), -int(d.outside.dmg_pct)])
+	L.append("- Where a shell of their siege lands, the ground within %s tiles is lit for %s s, and enemy units on it lose %d hp every %s s. Their turret finds airships from %s tiles." % [
+		_tiles(float(d.flare.radius)), _secs(float(d.flare.ticks)), int(d.flare.burn_hp), _secs(float(d.flare.burn_ticks)), _tiles(float(d.air_sight))])
 	return L
 
 

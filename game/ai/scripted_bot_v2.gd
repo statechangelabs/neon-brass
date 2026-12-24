@@ -23,7 +23,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
-const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"]}
+const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
 const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
@@ -514,6 +514,8 @@ func _fac_of(e: Dictionary) -> String:
 
 
 func _cost(id: String) -> int:
+	if id == "lamp":   # not in buildings.json (docs/lamplighters.md)
+		return _Rules.lamp_stat("cost")
 	return maxi(_Rules.cost(id, faction, RS), int(_cost_floor.get(id, 0)))
 
 
@@ -530,6 +532,8 @@ func _tech_cost(id: String) -> int:
 
 
 func _fp(btype: String) -> Vector2i:
+	if btype == "lamp":
+		return Vector2i.ONE
 	return _Rules.footprint(btype, faction, RS)
 
 
@@ -676,6 +680,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	if _brk:
 		_drive_crawlers()
 		_salvage()
+	if _lam:
+		_carry_the_light()
 	_gather()
 	_rebalance()
 	_research(false)
@@ -727,6 +733,7 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_grouped = _units.any(func(u): return u.has("grouped"))
 	_bld = own_buildings(obs)
 	_brk = faction == "breakers"
+	_lam = faction == "lamplighters"
 	if _brk:
 		_crawlers = _units.filter(func(u): return String(u.type) == "crawler")
 		for c in _crawlers:   # to the economy a Crawler is a depot that moves
@@ -1075,6 +1082,10 @@ func _compute_staging() -> void:
 	var dir := d.normalized() if d.length() > 0.5 else Vector2(1, 1).normalized()
 	var s := front + dir * float(P.get("stage_fwd", 7.0))
 	_staging = Vector2(clampf(s.x, 1.0, _mw - 2.0), clampf(s.y, 1.0, _mh - 2.0))
+	if _lam:   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
+		var lamp := _front_light(18.0)
+		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
+			_staging = lamp + (lamp - _estart).normalized() * 1.5
 
 
 ## Results of our previous decision (ctx.last_results): forget failed placements, learn costs and gates.
@@ -1345,7 +1356,9 @@ func _doctrine_for(want: String) -> String:
 	var ok: Array = DOCTRINES.get(faction, [])
 	if want == "none" or want == "":
 		return ""
-	if want == "auto" or (_brk and not ok.has(want)):
+	if want == "auto" or (faction in ["breakers", "lamplighters"] and not ok.has(want)):
+		if faction == "lamplighters":
+			return "limelight" if float(P.comp.get("infantry", 0)) >= float(P.comp.get("tank", 0)) else "long_chain"
 		if faction == "breakers":
 			return "patchwork" if float(P.comp.get("tank", 0)) >= float(P.comp.get("infantry", 0)) else "strip_crews"
 		var c: Dictionary = P.comp
@@ -3387,6 +3400,103 @@ func _produce() -> void:
 		_pop += _upop(best) if mech.is_empty() else _Rules.pop(String(mech.unit), faction, RS)
 		have[best] = float(have[best]) + c
 		total += c
+
+
+# ---------------------------------------------------------------------------
+# Lamplighters (docs/lamplighters.md): a chain of lamps toward the enemy, kept whole.
+# ---------------------------------------------------------------------------
+
+const CHAIN_STOP := 11.0       # tiles from the enemy's start: nearer than that their guns take every lamp
+const LAMP_CLEAR := 9.0        # no worker walks to a lamp with enemies this near and no army of ours beside it
+
+var _lam := false
+
+
+## The burning link (or base) nearest to the enemy's start and at least `least` tiles from it; home when there is none.
+func _front_light(least: float = 0.0) -> Vector2:
+	var best := _home
+	for l in _links():
+		var d: float = _v(l).distance_to(_estart)
+		if d >= least and d < best.distance_to(_estart) - 0.01:
+			best = _v(l)
+	return best
+
+
+## What a new lamp may stand beside: finished bases, and lamps that burn.
+func _links() -> Array:
+	return _bld.filter(func(b): return bool(b.get("done", true)) and (String(b.type) in ["hq", "depot"] or bool(b.get("lit", false))))
+
+
+## One lamp at a time: first close a gap in the chain, then make it longer. Beyond the middle of the map only when the army
+## can come along.
+func _carry_the_light() -> void:
+	var c := _cost("lamp")
+	if _brass - _reserve < c or not _bld.any(func(b): return String(b.type) == "barracks") or _pending.any(func(p): return String(p.type) == "lamp"):
+		return
+	if _bld.any(func(b): return String(b.type) == "lamp" and not bool(b.get("done", true)) and not _abandoned.has(int(b.id))):
+		return   # the next one stands beyond the one that is going up
+	if not Array(_o.get("available", {}).get("build", [])).has("lamp"):
+		return
+	var reach := float(_o.get("light", {}).get("reach", 6.0)) - 0.2
+	var links := _links()
+	var tl := _gap_spot(links, reach)
+	var why := "a lamp to close the chain"
+	if tl.x < 0:
+		var front := _front_light()
+		var way := _home.distance_to(_estart)
+		var done := 1.0 - front.distance_to(_estart) / maxf(1.0, way)
+		if front.distance_to(_estart) <= CHAIN_STOP or (done > 0.45 and _army_all.size() < maxi(4, _wave_size / 2)):
+			return
+		tl = _lamp_spot(front, _estart, reach)
+		why = "a lamp further out"
+	if tl.x < 0:
+		return
+	var at := Vector2(tl.x + 0.5, tl.y + 0.5)
+	if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(at) < LAMP_CLEAR) \
+			and _army_all.filter(func(u): return _v(u).distance_to(at) < LAMP_CLEAR).size() < 4:
+		return
+	var w := _pick_builder(_free(_workers), at)
+	if w < 0:
+		return
+	_issue_build(w, "lamp", tl)
+	_why.append("%s at (%d,%d) with worker %d" % [why, tl.x, tl.y, w])
+
+
+## The place from which the nearest dark lamp burns again: within reach of a burning link and of it.
+func _gap_spot(links: Array, reach: float) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := 2.0 * reach
+	for d in _bld:
+		if String(d.type) != "lamp" or not bool(d.get("done", true)) or bool(d.get("lit", false)):
+			continue
+		for l in links:
+			var dist: float = _v(l).distance_to(_v(d))
+			if dist < bd:
+				var tl := _near_tile(_v(l).lerp(_v(d), 0.5), func(q): return q.distance_to(_v(l)) <= reach and q.distance_to(_v(d)) <= reach)
+				if tl.x >= 0:
+					bd = dist
+					best = tl
+	return best
+
+
+## The tile that brings the light from `from` furthest toward `goal`: straight ahead when the ground allows, else to a side.
+func _lamp_spot(from: Vector2, goal: Vector2, reach: float) -> Vector2i:
+	var dir := (goal - from).normalized()
+	for turn in [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]:
+		for r in [reach - 0.3, reach - 1.3, reach - 2.3]:
+			var tl := _near_tile(from + dir.rotated(turn) * r, func(q): return q.distance_to(from) <= reach and q.distance_to(goal) < from.distance_to(goal) - 1.0)
+			if tl.x >= 0:
+				return tl
+	return Vector2i(-1, -1)
+
+
+## The free tile at p or beside it whose centre `ok` accepts.
+func _near_tile(p: Vector2, ok: Callable) -> Vector2i:
+	for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		var tl: Vector2i = Vector2i(floori(p.x), floori(p.y)) + o
+		if ok.call(Vector2(tl.x + 0.5, tl.y + 0.5)) and not _bad_spots.has(_spot_key("lamp", tl)) and _is_explored(tl.x, tl.y) and _spot_ok(tl, Vector2i.ONE, 1.0, true):
+			return tl
+	return Vector2i(-1, -1)
 
 
 # ---------------------------------------------------------------------------

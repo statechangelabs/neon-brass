@@ -413,6 +413,29 @@ func blast(pos: Vector3, size: float) -> void:
 	_once(p, pos + Vector3(0, 0.35 * size, 0))
 	sparks(pos + Vector3(0, 0.3, 0), Color(1.0, 0.62, 0.22), int(16 * size * quality) + 3, 7.0)
 
+## Ground a Flare Mortar has lit (docs/lamplighters.md): white fire in the middle of a bright disc, for `life` seconds.
+func flare(pos: Vector3, radius: float, life: float) -> void:
+	var f := _fx(pos + Vector3(0, 0.06, 0), life)
+	var disc := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * radius * 2.0
+	disc.mesh = pm
+	var m := ground_ring_mat(Color(1.0, 0.9, 0.7, 0.8), 0.04, 0.4)
+	disc.material_override = m
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(disc)
+	var fire := fire_emitter(Vector3(radius * 0.3, 0.05, radius * 0.3), 0.7)
+	f.add_child(fire)
+	var l := _flash_light(f, Color(1.0, 0.92, 0.75), 3.0, radius * 2.4)
+	if l:
+		l.position.y = 1.4
+	f.on_update = func(n: Fx, k: float, _d: float) -> void:
+		var a := (1.0 - smoothstep(0.8, 1.0, k)) * (0.9 + 0.1 * sin(n.age * 17.0))
+		m.set_shader_parameter("base", Color(1.0, 0.9, 0.7, 0.8 * a))
+		fire.emitting = k < 0.85
+		if l:
+			l.light_energy = 3.0 * a
+
 ## One flat ring that runs out over the street.
 func _shockwave(pos: Vector3, reach: float, life: float) -> void:
 	var f := _fx(pos + Vector3(0, 0.06, 0), life)

@@ -209,5 +209,29 @@
   "mend_ticks": 20,
   "mend_radius": 5000,
   "text": "units within 5 tiles of a crawler mend 2 hp a second"
+ },
+ "long_chain": {
+  "name": "Long Chain",
+  "faction": "lamplighters",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "reach_add": 2000,
+  "light_add": 1000,
+  "text": "lamps may stand 2 tiles further apart and light 1 tile more"
+ },
+ "limelight": {
+  "name": "Limelight",
+  "faction": "lamplighters",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "inside_dmg_pct": 15,
+  "mend_add": 1,
+  "text": "in the light, their units hit 15% harder still and mend twice as fast"
  }
 }

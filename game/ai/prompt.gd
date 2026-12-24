@@ -358,6 +358,9 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if extras.has("breakers"):
 		lines.append("")
 		lines.append_array(_Rules.breakers_reference())
+	if extras.has("lamplighters"):
+		lines.append("")
+		lines.append_array(_Rules.lamplighters_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -645,6 +648,12 @@ static func state_text_v2(obs: Dictionary) -> String:
 		ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
 		L.append("Wrecks you can gather: " + ("; ".join(PackedStringArray(ws.slice(0, 10).map(func(w): return "%s %d at %s, %d brass, gone in %d ticks" % [
 			String(w.of), int(w.id), _pos(w), int(w.amount), int(w.gone_in)]))) if not ws.is_empty() else "none") + ".")
+	if obs.has("light"):   # docs/lamplighters.md
+		var li: Dictionary = obs.light
+		var out: Array = units.filter(func(u): return not u.get("in_light", true) and String(u.get("type", "")) != "worker")
+		L.append("Your light: %d lamps%s. A new lamp may stand within %s tiles of the chain (1x1 spots below).%s" % [int(li.lamps),
+			", dark: " + ",".join(PackedStringArray(li.dark.map(func(i): return str(int(i))))) if not li.dark.is_empty() else (", all burn" if int(li.lamps) > 0 else ""),
+			str(li.reach).trim_suffix(".0"), " Outside your light: %d units [ids %s]." % [out.size(), _ids_text(out)] if not out.is_empty() else ""])
 	# What can be done now.
 	var tl := PackedStringArray()
 	var tr: Variant = av.get("train", {})

@@ -1387,6 +1387,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"flare":   # docs/lamplighters.md
+			vfx.flare(p, float(ev.get("radius", 2.5)), float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25))
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
 			vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
 		"crash":
