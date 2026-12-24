@@ -21,9 +21,8 @@ func setup(w: WorldView) -> void:
 	_splash = _cards(SPLASHES, preload("res://render/foundry/splash.gdshader"))
 	_mist = _sheet(0.42, {"scale": 21.0, "drift": Vector2(0.011, 0.004), "high": 0.0})
 	_bank = _sheet(6.2, {"scale": 34.0, "drift": Vector2(0.020, 0.006), "high": 1.0, "over_water": 0.0})
-	var water := _water()
-	if water:
-		_mist.set_shader_parameter("water_tex", water)
+	if Foundry.canals:
+		_mist.set_shader_parameter("water_tex", Foundry.canals)
 
 func _cards(n: int, shader: Shader) -> MultiMeshInstance3D:
 	var rng := RandomNumberGenerator.new()
@@ -65,17 +64,6 @@ func _material(shader: Shader) -> ShaderMaterial:
 	world._register_fog(m)
 	_mats.append(m)
 	return m
-
-## Where a map has water ("=" on the generated ones), as one texel per tile.
-func _water() -> ImageTexture:
-	var img := Image.create(world.W, world.H, false, Image.FORMAT_R8)
-	var any := false
-	for y in world.H:
-		for x in world.W:
-			if world._tile(x, y) == "=":
-				img.set_pixel(x, y, Color.WHITE)
-				any = true
-	return ImageTexture.create_from_image(img) if any else null
 
 ## The numbers of the hour (Hours.lay).
 func lay(l: Dictionary, air: Color, sky: Color) -> void:
