@@ -4,8 +4,8 @@
 at night, the two sides, mining, building, the army, the fight, a model thinking), the seats,
 playing online, a "take part" section and the Download buttons, plus a `/get-started` page
 built from [get-started.md](get-started.md). It is served by Cloudflare Pages. A push to `main`
-updates production, and every pull request that touches `web/` or the get-started doc gets its
-own preview URL in a comment. Since #82 the page opens on a fight and every scene of the match
+updates production. Pull requests get no preview by themselves; `scripts/web_deploy.sh` makes one
+by hand (below). Since #82 the page opens on a fight and every scene of the match
 plays its own short loop recorded in the game ([Clips and posters](#clips-and-posters)).
 
 The online section (#84) is a scene of its own after the seats, in the same form: a card over
@@ -61,7 +61,7 @@ scripts/web_deploy.sh --branch=main      # production
 | `scripts/web_clips.sh` | records the clips and their posters from the game (#82): not part of a deploy, run it by hand ([Clips and posters](#clips-and-posters)) |
 | `scripts/web_clips_menu.gd` | opens a page of the game's menus under Movie Maker for `web_clips.sh` (#84): the Play Online page with a match code. Not part of the game |
 | `scripts/web_deploy.sh` | copies `web/site/` and `web/functions/` into `web/.deploy/`, builds `/get-started`, creates the project and bucket on first use, runs `wrangler pages deploy`, prints the URL |
-| `.github/workflows/web.yml` | on a push to `main` or a pull request that touches `web/`, `docs/get-started.md` or the two scripts: stage, deploy, and post the preview URL on the pull request |
+| `.github/workflows/web.yml` | on a push to `main` that touches `web/`, `docs/get-started.md` or the two scripts, or by hand: stage and deploy |
 
 The landing page needs no build: edit the files in `web/site/` and deploy. To change
 `/get-started`, edit `docs/get-started.md`. The script `main.js` plays the clips (below),
