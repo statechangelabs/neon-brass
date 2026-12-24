@@ -88,7 +88,8 @@ through the rival's fog nor into its thoughts.
 - **Orders** are seen by the seat that gave them. In the fog of war the rival sees only what comes of an order, so what
   happens on the map is told separately, as a `fact`: a building finished, a unit lost, a mast taken. Who could
   see it is asked of the simulation at that moment.
-- **There is no speech.** The two players cannot talk to each other. A coach's order is a fact, `coach`.
+- **There is no speech.** The two players cannot talk to each other. A coach's order is a fact, `coach`,
+  with the coach's own words in `data.note`.
 - **A turn without a usable answer** is marked `"by": "game"`: the last orders stand. In the result it counts as `missed`,
   and as `excused` too when the model could not be reached or its service failed.
 - **When a person plays or coaches,** the file is written after the match, because reading it would lift the fog.

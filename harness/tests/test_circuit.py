@@ -242,7 +242,8 @@ class GodotCircuitTest(Tmp):
         self.assertEqual([r["ended_by"], r["seats"][0]["missed"], r["seats"][0]["coached"]], ["tick_cap", 0, False], "coaching before is not coaching during")
         self.assertGreater(r["seats"][0]["tokens"]["in"], 0)
         self.assertTrue(all("- Strategy: Be bold. Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
-        self.assertEqual([(e["t"], e["sees"], e["text"]) for e in ev if e.get("do") == "coach"], [(0.0, [0], "Ada's coach says: Attack now.")])
+        self.assertEqual([(e["t"], e["sees"], e["text"], e["data"]) for e in ev if e.get("do") == "coach"],
+                         [(0.0, [0], "Ada's coach says: Attack now.", {"note": "Attack now."})])
         circuit.verify(m, self.out, GODOT)
 
     def test_a_dead_server_is_missed_and_excused(self):
@@ -285,7 +286,7 @@ class GodotCircuitTest(Tmp):
         subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}",
                         "--order=Attack now."], capture_output=True, text=True, timeout=170)
         told = [e for e in read_jsonl(self.out / "events.jsonl") if e.get("do") == "coach"]
-        self.assertEqual([(e["type"], e["sees"], e["text"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.")])
+        self.assertEqual([(e["type"], e["sees"], e["text"], e["data"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.", {"note": "Attack now."})])
         self.assertGreaterEqual(told[0]["t"], 2)
         self.assertNotIn("Attack now.", str(MockModel.requests[0]))
         self.assertIn("Attack now.", str(MockModel.requests[-1]))
