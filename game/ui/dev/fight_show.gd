@@ -3,12 +3,13 @@ extends SceneTree
 ## The sim plays it; this script only places the armies, gives the order to attack and moves the camera.
 ##   scripts/godot_offscreen.py --fixed-fps 30 --path game -s res://ui/dev/fight_show.gd -- --look=foundry \
 ##       --out=/abs/folder [--seconds=12] [--every=1] [--lapse=30]
-## --lapse makes the hours of the match pass faster: 12 seconds at 26 go from dusk through the night to dawn.
+## The gunship over them is only laid into the picture by this script: this branch's sim knows no airships yet.
+## --lapse makes the hours of the match pass faster: 14 seconds at 22 go from dusk through the night to dawn.
 const FPS := 30.0
 var sim: Sim
 var world: WorldView
 var out := ""
-var seconds := 12.0
+var seconds := 14.0
 var every := 1
 var lapse := 1.0
 var frame := 0
@@ -16,6 +17,8 @@ var t := 0.0
 var acc := 0.0
 var seen := 0
 var army: Array = []
+var ship: Airship
+var bombs := [[4.6, Vector2(12.2, 12.2)], [5.0, Vector2(10.7, 13.0)], [5.4, Vector2(9.4, 13.9)]]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -53,6 +56,36 @@ func _initialize() -> void:
 	seen = sim.tick + 1
 	_look()
 
+## The Dividend follows its soldiers, bombs the riflemen, burns through the night and falls before the sun is up.
+func _ship(delta: float) -> void:
+	var at := t - 1.8
+	if at < 0.0:
+		return
+	if ship == null and at < 1.0:
+		ship = Airship.make("airship_suits", Art.team_color(1), world.vfx, world.marks)
+		world.add_child(ship)
+		ship.rotation.y = PI - 0.42
+	if not is_instance_valid(ship):
+		return
+	if ship._fall.is_empty():
+		var p := Vector2(24.5, 5.8) + Vector2(-0.914, 0.407) * 2.7 * at
+		ship.global_position = Vector3(p.x, Airship.ALT, p.y)
+		if at > 3.8 and not ship.burning():
+			ship.ignite()
+		if ship.burning():
+			ship.front = minf(ship.front + 0.055 * delta, 0.42)
+		if at > 5.6:
+			ship.fall(Vector3(6.4, 0, 17.6), 3.4)
+	for b in bombs:
+		if b[0] > 0.0 and t >= float(b[0]):
+			b[0] = -1.0
+			Airship.bomb(world.vfx, world.marks, ship.global_position - Vector3(0, 0.8, 0), Vector3(b[1].x, 0, b[1].y), 0.6)
+	if at > 1.6 and at < 5.5 and frame % 4 == 0:
+		for e in sim.view(-1).entities:
+			if e.kind == "unit" and int(e.owner) == 0 and (int(e.id) + frame / 4) % 3 == 0 and world.visuals.has(int(e.id)):
+				var from: Vector3 = (world.visuals[int(e.id)] as Node3D).global_position + Vector3(0, 1.0, 0)
+				world.vfx.bolt(from, ship.global_position + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.3, 0.3)), Art.team_color(0))
+
 func _look() -> void:
 	var k := smoothstep(0.0, 1.0, clampf(t / seconds, 0.0, 1.0))
 	var d := lerpf(21.0, 16.5, k)
@@ -74,6 +107,7 @@ func _process(_delta: float) -> bool:
 		world.play_events(sim.events_since(seen), 1.0)
 		seen = sim.tick + 1
 	world.alpha = acc * Sim.TICKS_PER_SEC
+	_ship(1.0 / FPS)
 	_look()
 	if frame % every == 0:
 		root.get_viewport().get_texture().get_image().save_jpg("%s/%04d.jpg" % [out, frame], 0.92)

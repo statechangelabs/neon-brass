@@ -60,7 +60,8 @@ def make(item, check):
     N = np.asarray(m.vertex_normals).copy()
     rim = v[:, 2].__abs__() < 1e-4
     N[rim, 2] = 0                      # the rim is seen from above: its light comes from there
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
+    N[np.linalg.norm(N, axis=1) < 1e-4] = [0, 1, 0]
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
     uv = np.stack([v[:, 0] + .5, .5 - v[:, 1] * LONG / h], 1)
     lift = v[:, 1].min()
     v = v - [0, lift, 0]

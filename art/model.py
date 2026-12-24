@@ -150,7 +150,7 @@ def picture(path):
     return im[..., :3], im[..., 3]
 
 
-def fit(p, t, c, rgb, a, asked, back=False, known=False):
+def fit(p, t, c, rgb, a, asked, back=False, known=False, shape=None):
     """Finds the camera a picture was seen from, by outline and color."""
     H, W = a.shape
     fs = min(1.0, 30000 / len(t))
@@ -159,7 +159,7 @@ def fit(p, t, c, rgb, a, asked, back=False, known=False):
     ys, xs = np.nonzero(a > .5)
     box = np.array([xs.min(), xs.max(), ys.min(), ys.max()], float)
 
-    def level(n):
+    def level(n, by_color=.35):
         k = W / n
         A = cv2.resize(a, (n, n), interpolation=cv2.INTER_AREA) > .5
         R = cv2.resize(rgb * a[..., None], (n, n), interpolation=cv2.INTER_AREA)
@@ -174,7 +174,7 @@ def fit(p, t, c, rgb, a, asked, back=False, known=False):
             x, y = col[i[both]], R[both]
             x, y = x - x.mean(0), y - y.mean(0)
             r = (x * y).sum() / np.sqrt((x * x).sum() * (y * y).sum() + 1e-9)
-            return 1 - both.sum() / (A | B).sum() + .35 * (1 - r)
+            return (.03 * max(0, abs(v[0] - asked[0]) - 9) if known else 0) + 1 - both.sum() / (A | B).sum() + by_color * (1 - r)
         return loss
 
     def start(up, turn, d):
@@ -185,11 +185,6 @@ def fit(p, t, c, rgb, a, asked, back=False, known=False):
         u = cam.project(p)
         return [up, turn, d, s, (box[0] + box[1]) / 2 - (u[:, 0].min() + u[:, 0].max()) / 2, (box[2] + box[3]) / 2 - (u[:, 1].min() + u[:, 1].max()) / 2]
 
-    first = level(56)
-    # a raw form may lie on any of four sides; the picture from behind is looked for where the front one leaves it
-    turns = [asked[1] + 180] if back else ([asked[1]] if known else [asked[1] + q for q in (0, 90, 180, 270)])
-    tries = [start(max(2, asked[0] + e), z + y, d) for e in (-14, 0, 9) for z in turns for y in (-14, 0, 14) for d in (2.2, 5)]
-    tries = sorted(tries, key=first)[:5]
     size = np.array([6, 6, .8, .06 * W, .03 * W, .03 * W])
 
     def polish(f, v, k, n):
@@ -197,6 +192,28 @@ def fit(p, t, c, rgb, a, asked, back=False, known=False):
         sim = np.vstack([x0] + [x0 + size * k * e for e in np.eye(6)])
         r = minimize(f, x0, method="Nelder-Mead", options=dict(initial_simplex=sim, maxfev=n, xatol=.01, fatol=1e-5))
         return r.x, r.fun
+
+    first = level(56)
+    # a raw form may lie on any of four sides; the picture from behind is looked for where the front one leaves it
+    turns = [asked[1] + 180] if back else ([asked[1]] if known else [asked[1] + q for q in (0, 90, 180, 270)])
+    tries = [start(max(2, asked[0] + e), z + y, d) for e in (-14, 0, 9) for z in turns for y in (-14, 0, 14) for d in (2.2, 5)]
+    if not known and not back:
+        # A raw form may face any of four ways. People are wider than they are deep, vehicles longer than wide; among what
+        # is left, the outline and the colors together decide, each heading at its best.
+        judge, found = level(128, 1.0), []
+        for q in (0, 90, 180, 270):
+            wide, long_ = np.ptp(p[:, 0]), np.ptp(p[:, 2])
+            if q % 180:
+                wide, long_ = long_, wide
+            if (shape == "wide" and wide < .87 * long_) or (shape == "long" and long_ < .87 * wide):
+                continue
+            here = sorted((v for v in tries if abs((v[1] - asked[1] - q + 180) % 360 - 180) < 45), key=first)[:2]
+            v = min((polish(first, v, 1, 90) for v in here), key=lambda r: r[1])[0]
+            found.append((judge(v), v))
+        found.sort(key=lambda r: r[0])
+        print("   headings " + ", ".join(f"{v[1]:.0f}: {e:.3f}" for e, v in found))
+        tries = [found[0][1]]
+    tries = sorted(tries, key=first)[:6 if known else 5]
     best = min((polish(first, v, 1, 160) for v in tries), key=lambda r: r[1])[0]
     best = polish(level(128), best, .35, 160)[0]
     best, err = polish(level(224), best, .12, 160)
@@ -230,7 +247,7 @@ def marks(rgb, warm=True, least=0, paint=False):
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     team = smooth(155, 168, h) * (1 - smooth(196, 212, h)) * smooth(.38, .6, s) * smooth(.3, .6, v)
     if paint:
-        team = smooth(152, 164, h) * (1 - smooth(204, 214, h)) * smooth(.24, .42, s) * smooth(.07, .20, v)
+        team = smooth(152, 164, h) * (1 - smooth(204, 214, h)) * (smooth(.30, .45, s) * smooth(.20, .32, v) if paint == "guess" else smooth(.24, .42, s) * smooth(.07, .20, v))
     glow = smooth(16, 24, h) * (1 - smooth(46, 56, h)) * smooth(.80, .93, v) * smooth(.30, .5, s) if warm else 0 * v
     if least:   # a window is an area, a glint on brass is a dot
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (least, least))
@@ -333,6 +350,13 @@ def cut(p, t, c, ray, cam, parts):
     left, out = np.ones(len(t), bool), []
     mid = p[t].mean(1)
     for q in parts:
+        if "half" in q:         # a leg: everything below `below` (share of the height) on the side of `half` (1 = its left)
+            y0, H = lo[1] + q["below"] * (hi[1] - lo[1]), hi[1] - lo[1]
+            inside = left & (mid[:, 1] < y0) & (mid[:, 0] * q["half"] > .02 * H)
+            left &= ~inside
+            top = mid[inside & (mid[:, 1] > y0 - .06 * H)]
+            out.append(dict(q, pivot=np.array([top[:, 0].mean(), y0, top[:, 2].mean()]), tris=t[inside]))
+            continue
         o = hit(ray, cam, q["at"])
         z = -((o - cam.eye) @ cam.back)
         r = q["r"] * z / (cam.s * cam.d)
@@ -355,10 +379,19 @@ def cut(p, t, c, ray, cam, parts):
     return p, t[left], c, out
 
 
+def true_colors(c):
+    """The form maker's colors are weak and mixed up: cyan comes out orange, brown pale blue. This mix of its three
+    channels was measured against a picture at 33,000 places and brings blue and green from no likeness to 0.6."""
+    L = np.log(np.clip(c, 1e-4, 1) / np.clip(1 - c, 1e-4, 1))
+    W = np.array([[-.015, .167, .187], [.034, .235, .251], [.073, -.453, -.504]])
+    return np.clip(L @ W + [.231, .217, .188], 0, 1)
+
+
 def finish(item, raw, check):
     id, kind, t0 = item["id"], item["kind"], time.time()
     say = lambda s: print(f"{id}: {s} [{time.time() - t0:.0f} s]", flush=True)
     p, t, c = load_raw(os.path.join(raw, id + ".glb"))
+    c = true_colors(c)
     say(f"{len(t)} triangles")
     pics, src = [], os.path.join(ROOT, "art", "sources", id)
     dense_tri_color = c[t].mean(1)
@@ -369,7 +402,8 @@ def finish(item, raw, check):
             asked = item.get("seen", ASKED[kind])
             if "high" in end:       # as the game sees it
                 asked = (58, item.get("high_turn", asked[1]))
-            cam, err = fit(p, t, c, rgb, a, asked, back, bool(end) or kind in ("character", "vehicle"))
+            cam, err = fit(p, t, c, rgb, a, asked, back, bool(end),
+                           item.get("shape", {"character": "wide", "vehicle": "long"}.get(kind)))
             if not end:
                 q = 90 * round((cam.v[1] - asked[1]) / 90)
                 if q % 360:         # turn the form so that its front looks toward +Z
@@ -430,7 +464,7 @@ def finish(item, raw, check):
             ok = (xy > 2).all(1) & (xy < rgb.shape[1] - 3).all(1)
             g = smooth(.12, .5, face) * free * ok * look(inside, xy)
             # one picture wins each place: the first where both see it, a mirrored one only where nothing else does
-            g = g ** 3 * (1 if flip[0] > 0 else .01) * ((1 if "high" in end else .1) if high else (1 if not end else .12))
+            g = g ** 3 * (1 if flip[0] > 0 else .01) * (((.06 if "high" in end else 1) if kind == "vehicle" else (1 if "high" in end else .1)) if high else (1 if not end else .12))
             total += g
             paint += look(rgb, xy) * g[:, None]
             mask += look(mk, xy) * g[:, None]
@@ -444,8 +478,17 @@ def finish(item, raw, check):
                 base[:, ch] = (base[:, ch] - bm) * np.clip(gs / max(bs, 1e-3), .7, 1.6) + gm
     gray = base.mean(1, keepdims=True)
     base = np.clip(gray + (base - gray) * .55 + (np.median(base, 0) - np.median(gray)) * .45, 0, 1)
+    if (total > .02).sum() > 2000:     # what no picture shows looks like the nearest place that is like it: color, side and direction
+        like = np.c_[base * 1.2, np.abs(P[:, :1]), P[:, 1:], N * .12]
+        shown = np.nonzero(total > .02)[0]
+        shown = shown[::max(1, len(shown) // 60000)]
+        gone = np.nonzero(total < .02)[0]
+        near = cKDTree(like[shown]).query(like[gone], k=3)[1]
+        base[gone] = got[shown][near].mean(1)
     color = base * (1 - sure) + got * sure
-    rest = marks(base[None], warm=kind == "building", paint="like" in item)[0]
+    rest = marks(base[None], warm=kind == "building", paint="like" in item and "guess")[0]
+    if (total > .02).sum() > 2000:
+        rest[gone] = (mask / np.maximum(total, 1e-9)[:, None])[shown][near].mean(1)
     mk = rest * (1 - sure) + mask / np.maximum(total, 1e-9)[:, None] * sure
     # a guess in the owner's color that is not an owner's place turns gray
     hsv = cv2.cvtColor(np.clip(color, 0, 1).astype(np.float32)[None], cv2.COLOR_RGB2HSV)[0]

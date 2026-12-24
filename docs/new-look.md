@@ -39,23 +39,35 @@ Each frame repaints the same moment of today's game ([today](concept/look2/today
 
 GPT's frames change the materials of everything. Gemini kept today's boxes and only lit them better, so the source pictures come from GPT.
 
+## One war, five sides
+
+Ray saw the first scene and a burning airship on December 23: the direction is right, but the airship looked like a dirigible and not like a threat, and the two older sides looked cartoony beside the pictures of the three new ones. So everything was drawn again from one brief, [`art/style.md`](../art/style.md): built to kill, has already fought, true proportions, dense detail held together by a few large shapes.
+
+GPT's and Google's image models each drew the Hackers and the Suits ([concept/look3](concept/look3), prompts beside them). The designs follow GPT's pictures, which are more dangerous and inventive; the light and the city follow Gemini's, which are damp, sooty and restrained.
+
+**The test for everything new** is the picture of all five sides next to each other at the size of the game (`game/ui/dev/five.gd`): the same density of detail, wear and light on each, and each known by its outline.
+
+## Hours and weather
+
+A match moves through dusk, night, dawn and a grey day in eight minutes, with showers and lightning in between, and the sun rises when somebody wins. `game/render/foundry/hours.gd` works it out from the tick and the match's seed, so a replay looks the same and the simulation knows nothing of it. The numbers of each light are in `game/data/light.json`. The setting `render` / `hours`, or `--hours=night` on the command line, holds one light still.
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
 
-[`art/set.json`](../art/set.json) says in words what each thing is, [`art/style.md`](../art/style.md) what they share. `art/picture.sh <id>` has the GPT image model draw it.
+[`art/set.json`](../art/set.json) says in words what each thing is, and which picture of its side it follows (`like`); `art/style.md` says what all share. `art/picture.sh <id>` has the GPT image model draw it.
 
-| | Buildings | People, vehicles, single pieces |
-|---|---|---|
-| Pictures | `art/picture.sh --plan <id>`: the roof straight from above, the front wall straight on | `art/picture.sh --back <id>`: the same thing from behind |
-| Form | `art/building.py`: walls, gables, vaults, chimneys and fans at true edges, described in `set.json` | TRELLIS, a free program that turns pictures into 3D forms, 3 to 5 minutes each on the graphics processor of a Mac |
-| Surface | the two pictures, laid on without distortion | `art/model.py` finds the camera the picture was drawn from and lays its own pixels on |
-| Movement | fans spin, dishes turn, chimneys smoke, walls rise from the ground, soot and embers show damage | `art/person.py` gives people a skeleton and walks, aims, fires and digs; turrets are cut free and aim |
-| Size | 70 to 350 triangles | 4,500 for a person, 7,000 for a tank |
+| | Pictures | Form | Movement |
+|---|---|---|---|
+| **Buildings** of the five sides | one, from the front and sixty degrees above, as the game sees them | `art/stage.py`: simple blocks, drums, domes and cut-outs, measured in the picture, which is then laid over them from the place it was drawn from | chimneys smoke, walls rise from the ground, soot and embers show damage |
+| **Gunships** | `--views`: straight from above and straight from the side | `art/airship.py`: a hull with ribs and gas inside that can burn, and iron parts measured in the two pictures | turrets search, a searchlight sweeps, fire eats the cloth and leaves the iron |
+| **People and vehicles** | `--high`: also from above, front and back | TRELLIS, a free program that turns a picture into a 3D form in about 5 minutes; `art/model.py` finds the cameras of the pictures and lays their own pixels on | `art/person.py` gives people a skeleton and walks, aims, fires and digs; turrets are cut free and aim |
+| **Weapons** in their hands | one, from the side | `art/gun.py`: the outline, given thickness | go with the hands |
+| **City houses** | `--plan`: the roof straight from above, the front wall straight on | `art/building.py`: walls, gables and chimneys at true edges | |
 
-**Why two ways:** the converter is good at coats, boilers and tracks, and melts straight walls. Tried on the workshop and the headquarters, it gave wobbly eaves and holes in the skylight. Because the camera never turns, a plan and a front wall show nearly all a player ever sees of a building, at full sharpness.
+**Why so many ways:** the converter is good at coats, boilers and tracks, and melts straight walls. For buildings the camera that never turns is a gift: one picture, drawn from where the camera stands, shows nearly all a player ever sees, and no pixel of it is bent.
 
-The lamps and enamel panels in every picture are one pure cyan. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
+Paint and lamps of the owner are one pure cyan in every picture. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
 
 ## Where things are
 
@@ -68,11 +80,11 @@ The lamps and enamel panels in every picture are one pure cyan. The tools turn t
 | Models and what the game must know of them | `game/assets/models/foundry/`, `models.json` |
 | Tools that make them | `art/*.py`, `art/picture.sh`; Python packages in `art/requirements.txt` |
 
-**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `lineup.gd` (four seats side by side without rings).
+**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `gunships.gd` (both gunships up close), `lineup.gd` (four seats side by side without rings), `five.gd` (all five sides).
 
-**To add a building:** describe it in `art/set.json`, draw it (`art/picture.sh <id>`, then `--plan <id>`), look at the two plans, write down what stands up from the roof as `forms`, run `art/building.py <id> --check=<folder>` and look at the sheet.
+**To add a building:** describe it in `art/set.json`, draw it with `art/picture.sh <id>`, read the places of its walls (`stage`) and of what stands on its roof (`forms`) off the picture in hundredths, run `art/stage.py <id> --check=<folder>` and look at the sheet.
 
-**To add a figure or a vehicle:** describe it, draw it, then `--high` and `--back`. Make its form with TRELLIS from the first picture, as a `.glb` with colors at its corners, and run `art/model.py <id> --raw=<folder of forms> --check=<folder>`.
+**To add a figure or a vehicle:** describe it, draw it, then `--high`. Make its form with TRELLIS from the first picture, as a `.glb` with colors at its corners, and run `art/model.py <id> --raw=<folder of forms> --check=<folder>`.
 
 ## What we learned
 

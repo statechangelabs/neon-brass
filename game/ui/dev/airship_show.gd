@@ -11,13 +11,15 @@ var world: WorldView
 var out := ""
 var ships: Array = []             # [Airship, start Vector2, direction, delay, crash point]
 var ship_id := "airship_suits"
-var seconds := 11.0
+var seconds := 14.0
 var every := 1
 var three := false
 var frame := 0
 var t := 0.0
 var seen := 0
-var bombs := [[1.35, Vector2(17.3, 9.2)], [1.85, Vector2(15.2, 9.6)]]
+var bombs := [[2.5, Vector2(17.6, 9.2)], [2.9, Vector2(16.0, 9.5)], [3.3, Vector2(14.4, 9.8)]]
+const ALIGHT := 4.0                 # when the riflemen have it burning, and when it can no longer stay up
+const DOWN := 7.6
 var shots := 0
 
 func _initialize() -> void:
@@ -40,17 +42,23 @@ func _initialize() -> void:
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
 	world.cam.edge_scroll = false
 	world.cam.keys_enabled = false
-	world.cam.dist = 18.0
-	world.cam._target_dist = 18.0
-	world.cam.focus(Vector2(13.0, 11.5))
+	_look()
 	seen = sim.tick + 1
-	ships.append([null, Vector2(24.0, 9.0), Vector2(-1.0, 0.10).normalized(), 0.0, Vector2(9.6, 15.4)])
+	ships.append([null, Vector2(25.5, 8.9), Vector2(-1.0, 0.10).normalized(), 0.0, Vector2(9.6, 15.4)])
 	if three:
 		ships.append([null, Vector2(23.0, 4.5), Vector2(-1.0, 0.05).normalized(), 0.8, Vector2(14.8, 17.0)])
 		ships.append([null, Vector2(25.0, 14.0), Vector2(-1.0, -0.05).normalized(), 1.5, Vector2(5.0, 7.0)])
 
+## Close while it comes over the roofs, wider when it falls.
+func _look() -> void:
+	var k := smoothstep(2.2, 7.5, t)
+	var d := lerpf(14.0, 18.0, k)
+	world.cam.dist = d
+	world.cam._target_dist = d
+	world.cam.focus(Vector2(17.5, 9.8).lerp(Vector2(13.0, 11.5), k))
+
 func _place(s: Array, at: float) -> Vector3:
-	var p: Vector2 = s[1] + s[2] * 2.55 * at
+	var p: Vector2 = s[1] + s[2] * 1.95 * at
 	return Vector3(p.x, Airship.ALT, p.y)
 
 func _process(delta: float) -> bool:
@@ -59,6 +67,7 @@ func _process(delta: float) -> bool:
 		world.sync(sim.view(-1))
 		return false
 	t += 1.0 / FPS
+	_look()
 	if frame % 2 == 0:
 		sim.step()
 	world.sync(sim.view(-1))
@@ -78,11 +87,11 @@ func _process(delta: float) -> bool:
 			continue
 		if a._fall.is_empty():
 			a.global_position = _place(s, at)
-		if at > 2.1 and not a.burning():
+		if at > ALIGHT and not a.burning():
 			a.ignite()
-		if a.burning() and a._fall.is_empty() and at < 5.6:
+		if a.burning() and a._fall.is_empty() and at < DOWN + 0.2:
 			a.front = minf(a.front + 0.055 * delta, 0.42)     # the clip shows in 3 seconds what a match shows in 12
-		if at >= 5.4 and a._fall.is_empty():
+		if at >= DOWN and a._fall.is_empty():
 			var c: Vector2 = s[4]
 			a.fall(Vector3(c.x, 0, c.y), 3.3)
 	for b in bombs:
@@ -90,7 +99,7 @@ func _process(delta: float) -> bool:
 			b[0] = -1.0
 			var from := _place(ships[0], t)
 			Airship.bomb(world.vfx, world.marks, from - Vector3(0, 0.8, 0), Vector3(b[1].x, 0, b[1].y), 0.6)
-	if t > 0.9 and t < 5.2 and frame % 3 == 0:                # rifles fire up at it
+	if t > 1.4 and t < DOWN - 0.2 and frame % 3 == 0:                # rifles fire up at it
 		shots += 1
 		var target := _place(ships[0], t) if ships[0][0]._fall.is_empty() else (ships[0][0] as Node3D).global_position
 		var who := Vector3(9.4 + (shots * 5 % 4) * 1.15, 0.9, 13.6 + (shots * 3 % 2) * 1.2)

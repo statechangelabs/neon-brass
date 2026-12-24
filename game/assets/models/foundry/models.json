@@ -14,12 +14,14 @@
   "hq_hackers": {"size": [1.0, 1.1916, 1.0037], "triangles": 2620, "relief": true, "cut": true, "parts": {}, "smoke": [[-0.3579, 0.5369, -0.3954]]},
   "hq_lamplighters": {"size": [1.0, 0.9453, 0.9763], "triangles": 2518, "relief": true, "cut": true, "parts": {}},
   "hq_suits": {"size": [1.0, 0.5923, 1.0019], "triangles": 2256, "relief": true, "cut": false, "parts": {}},
-  "infantry_hackers": {"size": [0.8047, 0.9999, 0.4382], "triangles": 4499, "parts": {}, "stride": 0.6467},
-  "infantry_suits": {"size": [0.8462, 0.999, 0.37], "triangles": 4498, "parts": {}, "stride": 0.6488},
+  "infantry_hackers": {"size": [0.6185, 0.9972, 0.4684], "triangles": 4495, "parts": {}, "stride": 0.6321},
+  "infantry_suits": {"size": [0.7182, 1.0097, 0.3663], "triangles": 4491, "parts": {}, "stride": 0.6774},
   "lamp": {"size": [0.2661, 1.0044, 0.2557], "triangles": 1199, "parts": {}},
   "mast_hackers": {"size": [0.3806, 1.0688, 0.3796], "triangles": 2999, "parts": {}},
+  "rifle_breakers": {"size": [0.9941, 0.3281, 0.1], "triangles": 1298, "parts": {}},
   "rifle_hackers": {"size": [0.9977, 0.2352, 0.1003], "triangles": 1300, "parts": {}},
+  "rifle_lamplighters": {"size": [0.9961, 0.2609, 0.0699], "triangles": 1300, "parts": {}},
   "rifle_suits": {"size": [0.9979, 0.3734, 0.1001], "triangles": 1296, "parts": {}},
-  "tank_suits": {"size": [0.6137, 0.4253, 1.0023], "triangles": 6995, "parts": {"Turret": "aim"}},
+  "tank_suits": {"size": [0.6494, 0.4184, 1.0002], "triangles": 6999, "parts": {"Turret": "aim"}},
   "worker_hackers": {"size": [0.7164, 1.0015, 0.6465], "triangles": 4499, "parts": {}, "stride": 0.6427}
 }

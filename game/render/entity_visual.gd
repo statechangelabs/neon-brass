@@ -211,7 +211,7 @@ func _walk_legs(delta: float) -> void:
 	var a := deg_to_rad(float(_leg_spec.get("swing", 25.0))) * _leg_amp
 	for i in _legs.size():
 		var leg: Node3D = _legs[i]
-		leg.rotation.z = sin(_leg_phase + PI * i) * a
+		leg.rotation[int(_leg_spec.get("axis", 2))] = sin(_leg_phase + PI * i) * a
 	if _body:
 		_body.position.y = absf(cos(_leg_phase)) * 0.035 * _leg_amp
 
@@ -447,6 +447,11 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 		tn.transform = Transform3D(xf.basis, Vector3.ZERO)
 		var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
 		_muzzle = Vector3(b.end.x, b.get_center().y, 0)
+	for leg in ["LegL", "LegR"]:                      # a walking machine: stiff legs that swing about the hip
+		var l := _foundry.find_child(leg, true, false) as Node3D
+		if l:
+			_legs.append(l)
+			_leg_spec = {"stride": 1.9, "max_rate": 1.5, "swing": 17.0, "axis": 0}
 	var aps := _foundry.find_children("*", "AnimationPlayer", true, false)
 	if aps.size() > 0:
 		_anim = aps[0]
