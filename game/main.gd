@@ -231,6 +231,8 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 		out.erase("map")   # three or four seats (docs/seats.md): the sim picks a map with room for them
 	if opts.has("mechs") and not str(opts.mechs) in ["false", "0", "off"]:
 		out["mechs"] = true
+	if opts.has("airships") and not str(opts.airships) in ["false", "0", "off"]:   # docs/airships.md
+		out["airships"] = true
 	return out
 
 func _set_cursor() -> void:

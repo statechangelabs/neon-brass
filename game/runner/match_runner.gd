@@ -97,6 +97,7 @@ var finished: bool = false
 var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
 var mechs := false                # config "mechs": the v2 mechs prototype (docs/mechs.md); recorded only when on
+var airships := false             # config "airships" (docs/airships.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
 var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
@@ -134,6 +135,9 @@ func setup(cfg: Dictionary) -> String:
 	mechs = bool(config.get("mechs", false))
 	if mechs and ruleset != "v2":
 		return "\"mechs\" needs ruleset v2 (docs/mechs.md)"
+	airships = bool(config.get("airships", false))
+	if airships and ruleset != "v2":
+		return "\"airships\" needs ruleset v2 (docs/airships.md)"
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err
@@ -187,6 +191,8 @@ func setup(cfg: Dictionary) -> String:
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
 	if mechs:
 		start_extra["mechs"] = true
+	if airships:
+		start_extra["airships"] = true
 	if multi:
 		start_extra["teams"] = teams()
 	if sim.has_method("friction_level"):
@@ -777,6 +783,8 @@ func finish() -> Dictionary:
 	summary.merge(sides)
 	if mechs:
 		summary["mechs"] = true
+	if airships:
+		summary["airships"] = true
 	if reason != null:
 		summary["end_reason"] = reason
 	if friction != "off":

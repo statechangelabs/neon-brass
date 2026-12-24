@@ -413,6 +413,11 @@ static func airships_of(obs: Variant) -> bool:
 	return typeof(obs) == TYPE_DICTIONARY and bool(obs.get("airships", false))
 
 
+## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
+static func airship_stat(f: String, key: String) -> int:
+	return int(_Airships.unit()[f].get(key, 0)) if _Airships.flown_by(f) else 0
+
+
 ## The AIRSHIPS section of the v2 rules prompt, every number from data/v2/airships.json. `facs`: whose ships to describe.
 static func airships_reference(facs: Array = CLASSIC) -> PackedStringArray:
 	var L := PackedStringArray()

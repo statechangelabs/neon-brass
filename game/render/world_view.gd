@@ -1292,6 +1292,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 						cam.add_shake(0.06)
 				"worker":
 					vfx.impact(b, col, 0.3)
+				"airship":
+					var drop := clampf(float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.2, 1.2)
+					vfx.mortar(a, dst.global_position if dst else b, Color(1.0, 0.7, 0.3), col, drop)
 				"siege":
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
@@ -1329,6 +1332,18 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"ignite":
+			vfx.burn(p + Vector3(0, 3.0, 0), 1.6, 10.0)
+		"crash":
+			vfx.explosion(p, float(ev.get("radius", 2.5)) * 1.3, col)
+			vfx.burn(p, 2.2, 6.0)
+			vfx.burn(p + Vector3(1.2, 0, 0.6), 1.5, 5.0)
+			cam.add_shake(0.5)
+			if marks:
+				marks.scorch(p, 4.5, 1.0)
+				marks.debris(p, 16, 2.2, col)
+		"death" when str(ev.get("unit_type", "")) == "airship":
+			vfx.burn(p + Vector3(0, 2.2, 0), 2.4, 3.4)   # it sinks; "crash" follows (docs/airships.md)
 		"death":
 			var ut := str(ev.get("unit_type", ""))
 			var size := 0.7

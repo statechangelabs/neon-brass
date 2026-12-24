@@ -88,16 +88,22 @@ DEFAULT_TOOL_FILES_V2 = (GAME_DIR / "ai" / "tools_v2.json",)
 DEFAULT_TOOL_FILES_V2_MECHS = (GAME_DIR / "ai" / "tools_v2_mechs.json",)
 # A v2 match with more than two seats, or with allies (docs/seats.md): plain v2 plus surrender.
 DEFAULT_TOOL_FILES_V2_SEATS = (GAME_DIR / "ai" / "tools_v2_seats.json",)
+# A v2 match with airships (docs/airships.md, match config "airships": true), of two and of more.
+DEFAULT_TOOL_FILES_V2_AIR = (GAME_DIR / "ai" / "tools_v2_air.json",)
+DEFAULT_TOOL_FILES_V2_SEATS_AIR = (GAME_DIR / "ai" / "tools_v2_seats_air.json",)
 
 
-def load_tools(path: str | Path | None = None, ruleset: str = "v1", mechs: bool = False, seats: bool = False) -> list[dict]:
+def load_tools(path: str | Path | None = None, ruleset: str = "v1", mechs: bool = False, seats: bool = False,
+               air: bool = False) -> list[dict]:
     """`mechs` (v2 only): the schema of a match with the mechs setting on; without its export, plain v2.
-    `seats` (v2 only): the schema of a match with more than two seats, or with allies."""
+    `seats` (v2 only): the schema of a match with more than two seats, or with allies. `air` (v2 only): with airships."""
     if ruleset not in ("v1", "v2"):
         raise ValueError(f"unknown ruleset {ruleset!r}")
     files = DEFAULT_TOOL_FILES if ruleset == "v1" else DEFAULT_TOOL_FILES_V2
     if ruleset == "v2" and mechs:
         files = DEFAULT_TOOL_FILES_V2_MECHS + DEFAULT_TOOL_FILES_V2
+    elif ruleset == "v2" and air:
+        files = (DEFAULT_TOOL_FILES_V2_SEATS_AIR if seats else DEFAULT_TOOL_FILES_V2_AIR) + DEFAULT_TOOL_FILES_V2
     elif ruleset == "v2" and seats:
         files = DEFAULT_TOOL_FILES_V2_SEATS + DEFAULT_TOOL_FILES_V2
     for p in ([Path(path)] if path else files):
@@ -115,10 +121,11 @@ def tool_names(ruleset: str = "v1", path: str | Path | None = None) -> set[str]:
     return {t["function"]["name"] for t in load_tools(path, ruleset)}
 
 
-def tool_enums(ruleset: str = "v1", path: str | Path | None = None, mechs: bool = False) -> dict[str, set]:
+def tool_enums(ruleset: str = "v1", path: str | Path | None = None, mechs: bool = False,
+               air: bool = False) -> dict[str, set]:
     """{"tool.arg": allowed values} for every string-enum argument of the ruleset's tool schema."""
     out = {}
-    for t in load_tools(path, ruleset, mechs):
+    for t in load_tools(path, ruleset, mechs, air=air):
         fn = t.get("function", {})
         for arg, spec in ((fn.get("parameters") or {}).get("properties") or {}).items():
             if isinstance(spec, dict) and isinstance(spec.get("enum"), list):

@@ -155,6 +155,7 @@ func _begin() -> void:
 	var rs: Variant = sim.get("ruleset") if sim != null and "ruleset" in sim else null
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
+	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
@@ -1060,6 +1061,7 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"research": _research(str(arg))           # v2: arg "<building id>:<tech>"
 		"sweep": _enter_mode("sweep")             # v2 Suits HQ
 		"jam": _enter_mode("jam")                 # v2 Hackers tank (Overclock)
+		"crash": _crash_airships()                # Hackers airship (docs/airships.md)
 		"cancel":
 			var b := _own_selected().filter(func(i): return world.visuals[i].kind == "building")
 			if not b.is_empty():
@@ -1634,6 +1636,8 @@ func _update_command_card_v2() -> void:
 					"tooltip": "Jam an enemy turret or HQ: it can't fire for %d s (range %d tiles, %d s cooldown)." % [_secs(int(GameData.stat("tank", fac, "jam_ticks", 200))),
 						int(GameData.stat("tank", fac, "ability_range", 7000)) / 1000, _secs(int(GameData.stat("tank", fac, "ability_cooldown", 900)))]
 						+ ("" if jb.is_empty() else "\n" + str(jb.long))})
+			if types.has("airship") and str(GameData.stat("airship", fac, "ability", "")) == "crash":
+				cmds.append({"id": "crash", "label": "Let it fall", "hotkey": "J", "tooltip": "The crew jumps: it falls on what is right below, yours too"})
 		if kinds.has("building"):
 			title = "STRUCTURE"
 			var seen := {}
@@ -1725,6 +1729,9 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 	var rt := GameData.unit_requires_tech(ut, fac)
 	if rt != "" and not rt in o.get("tech", {}).get("done", []):
 		return {"short": "needs " + GameData.tech_name(rt), "long": "Research %s at your %s first" % [GameData.tech_name(rt), GameData.display_name("lab", fac)]}
+	var rb := GameData.unit_requires_building(ut, fac)
+	if rb != "" and not _has_own_building(rb):
+		return {"short": "needs " + GameData.display_name(rb, fac), "long": "Requires a finished %s" % GameData.display_name(rb, fac)}
 	var mq := int(GameData.rules().get("max_queue", 5))
 	if (_own_building_obs(bid).get("queue", []) as Array).size() >= mq:
 		return {"short": "queue full", "long": "Queue is full (%d)" % mq}
@@ -1857,6 +1864,9 @@ func _key_v2(kc: int) -> bool:
 				_enter_mode("sweep")
 			return true
 		KEY_J:
+			if not _own_units_selected("airship").is_empty() and str(GameData.stat("airship", fac, "ability", "")) == "crash":
+				_crash_airships()
+				return true
 			if _own_units_selected("tank").is_empty() or str(GameData.stat("tank", fac, "ability", "")) != "jam":
 				return false
 			var jb := _jam_block()
@@ -1867,6 +1877,10 @@ func _key_v2(kc: int) -> bool:
 				_enter_mode("jam")
 			return true
 	return false
+
+func _crash_airships() -> void:
+	for id in _own_units_selected("airship"):
+		_submit({"tool": "use_ability", "unit": id, "ability": "crash"})
 
 ## Turret anchor rings while placing (lime = this spot is inside), sweep circle under the cursor.
 func _update_rings(mp: Vector2) -> void:
@@ -2008,6 +2022,14 @@ func _on_events_v2(evs: Array) -> void:
 			"sweep":
 				if owner == local_player and not spectate:
 					hud.minimap.ping(pos, Art.team_color(owner))
+			"ignite":
+				var mine := not spectate and owner == local_player
+				hud.alert("%s is on fire and will fall: choose where!" % GameData.display_name("airship", factions[owner]) if mine else
+					"%s%s is on fire!" % [("P%d " % (owner + 1)) if spectate or multi() else "Enemy ", GameData.display_name("airship", factions[owner])],
+					V2_RED if mine else Art.AMBER, 3.0)
+				hud.minimap.ping(pos, V2_RED if mine else Art.AMBER)
+			"crash":
+				hud.minimap.ping(pos, V2_RED)
 			"seat_out":
 				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":

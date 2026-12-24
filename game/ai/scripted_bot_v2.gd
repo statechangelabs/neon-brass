@@ -87,6 +87,8 @@ const DEFAULTS := {
 	"all_in": false, "hijack": true, "value_compare": true, "counter_attack": false,
 	# micro
 	"focus_fire": false,
+	# airships (docs/airships.md, only in a match that has them): how many at a time, and from when
+	"airships": 1, "airship_at": 7200,
 }
 
 const LEVELS := {
@@ -96,7 +98,7 @@ const LEVELS := {
 		"turrets": 0, "defend_radius": 10.0, "lab_at": -1, "upgrades": [], "doctrine": "none", "jam": false,
 		"mast_squad": 0, "scout_at": -1, "rescout": 0, "sweeps": false, "sensors": 0,
 		"attack_after": 7200, "first_wave": 8, "wave_growth": 2, "advantage": 0.0, "retreat_frac": 0.0,
-		"regroup": false, "focus_hq": false, "hijack": false, "value_compare": false, "hold_home": false},
+		"regroup": false, "focus_hq": false, "hijack": false, "value_compare": false, "hold_home": false, "airships": 0},
 	"normal": {},
 	# Measured against normal (docs/ai.md): pop is capped at 60, so more workers shrink the maxed army, but
 	# a node takes one miner at a time, so the same workers over three bases mine more; early tech delays the
@@ -108,7 +110,7 @@ const LEVELS := {
 	# (Adaptive and turrets lost games against normal once normal held at home.)
 	"hard": {"reissue": 60, "expand_at": 2400, "max_bases": 3, "safe_expand": true, "turrets": 0, "lab_at": 7200,
 		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
-		"rescout": 2400, "counter_attack": true, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}},
+		"rescout": 2400, "counter_attack": true, "airships": 2, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}},
 }
 
 ## Style overlays on a level: {"level": "hard", "preset": "turtle"}. Each one leans on one mechanic.
@@ -654,6 +656,9 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	if _knob_bool("adaptive"):
 		_adapt()
 	_roles()
+	if _air_on:
+		_bring_down()
+		_fly()
 	_defend()
 	if _multi:
 		_help_ally()
@@ -715,6 +720,7 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_mech_on = _Rules.mechs_of(obs)
 	if _mech_on:
 		_units = _units.map(_as_tank)
+	_air_on = _Rules.airships_of(obs)
 	_grouped = _units.any(func(u): return u.has("grouped"))
 	_bld = own_buildings(obs)
 	_hq = {}
@@ -3248,6 +3254,9 @@ func _comp_weights() -> Dictionary:
 		w[t] = float(w[t]) / tot
 	var k := _counter_k()
 	var s := _enemy_shares()
+	if _air_on and _t - _e_air_seen < 3600:   # rifles are what brings an airship down
+		for t in ARMY:
+			w[t] = float(w[t]) * 0.7 + (0.3 if t == "infantry" else 0.0)
 	if k <= 0.0 or (float(s["_value"]) < 2.0 * _ecost("infantry") and _e_turrets.is_empty()):
 		return w
 	var tur := minf(4.0, float(_e_turrets.size())) * 0.25
@@ -3292,6 +3301,8 @@ func _mech_for(b: Dictionary, unit: String, avail_train: Variant) -> Dictionary:
 
 func _produce() -> void:
 	var w := _comp_weights()
+	if _air_on:
+		_build_airship()
 	var have := {}
 	for t in ARMY:
 		have[t] = 0.0
@@ -3363,6 +3374,134 @@ func _produce() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Airships (docs/airships.md): only in a match that has them.
+# ---------------------------------------------------------------------------
+
+const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well
+
+var _air_on := false
+var _e_air_seen := -100000     # tick an enemy airship was last seen
+var _air_to := {}              # own airship -> [target id, tick ordered]
+
+
+func _ships(list: Array) -> Array:
+	return list.filter(func(u): return String(u.get("type", "")) == "airship")
+
+
+## Enemy airships near our buildings or our army: the nearest rifles shoot at them, as many as it takes. One that burns
+## already is lost and needs no more shots.
+func _bring_down() -> void:
+	var foes := _ships(_enemies)
+	if not foes.is_empty():
+		_e_air_seen = _t
+	foes = foes.filter(func(e): return not bool(e.get("burning", false)))
+	for e in foes:
+		var p := _v(e)
+		if not (_bld + _army_all).any(func(b): return _v(b).distance_to(p) <= 14.0):
+			continue
+		var pool: Array = _free(_army_all).filter(func(u): return String(u.type) in RIFLES and _v(u).distance_to(p) <= 30.0)
+		pool.sort_custom(func(a, b): return _v(a).distance_to(p) < _v(b).distance_to(p))
+		var want := ceili(float(e.get("hp", 200)) / 25.0)
+		var ids := _ids(pool.slice(0, want))
+		if ids.is_empty():
+			continue
+		if not _fresh("air%d" % int(e.id), p, ids, 60):
+			for id in ids:
+				_claim(int(id))
+			continue
+		_order(PR_DEFEND, "attack", ids, {"target": int(e.id)}, "airship over us: %d rifles on %d" % [ids.size(), int(e.id)])
+
+
+## How badly rifles and guns would hurt an airship at p: 1.0 is about what brings a Dividend down in fifteen seconds.
+func _flak(p: Vector2) -> float:
+	var v := 0.0
+	for e in _enemies:
+		if String(e.get("kind", "unit")) != "building" and String(e.get("type", "")) in RIFLES and _v(e).distance_to(p) <= 9.0:
+			v += 0.25
+	for b in _o.get("known_enemy_buildings", []):
+		if String(b.get("type", "")) in ["hq", "turret"] and _v(b).distance_to(p) <= 7.0:
+			v += 0.12
+	return v
+
+
+## Own airships. One that burns goes for the best thing it can still reach, so that it falls on them and not on us. A
+## sound one bombs what is worth the way and badly guarded, or goes behind the army and takes the guns it meets. A
+## Moonshiner that will not live long is let fall on what it is over.
+func _fly() -> void:
+	var marks: Array = _foe_known().filter(func(b): return String(b.get("type", "")) != "sensor")
+	for u in _ships(_units):
+		var id := int(u.id)
+		var p := _v(u)
+		var burning := bool(u.get("burning", false))
+		var frac := float(u.get("hp", 1)) / maxf(1.0, float(u.get("max_hp", 1)))
+		var under: Array = marks.filter(func(b): return _v(b).distance_to(p) <= 2.2)
+		if faction == "hackers" and not under.is_empty() and (burning or frac < 0.65) \
+				and not _bld.any(func(b): return _v(b).distance_to(p) <= 4.0):
+			_add(PR_ABILITY, {"tool": "use_ability", "unit": id, "ability": "crash"}, "airship %d: let it fall on the %s" % [id, String(under[0].type)])
+			_claim(id)
+			continue
+		var reach := 18.0 if burning else 200.0
+		var ac := _body_center(_main_army())
+		var best: Dictionary = {}
+		var bs := -INF
+		for b in marks:
+			var bp := _v(b)
+			var d := bp.distance_to(p)
+			if d > reach:
+				continue
+			var worth := _ecost(String(b.type)) if String(b.type) != "hq" else 400.0
+			if String(b.type) in ["turret", "bastion"]:
+				worth += 80.0
+			var guard := 0.0 if burning else _flak(bp)
+			if _attack_active and bp.distance_to(ac) < 12.0:
+				guard *= 0.3   # our soldiers are there too
+			var s := worth * (1.0 - guard) - 3.0 * d
+			if s > bs:
+				bs = s
+				best = b
+		if best.is_empty() or (bs <= 0.0 and not burning):
+			# nothing worth it: wait at home, out of reach
+			if _fresh("fly%d" % id, _staging, [id], 200):
+				_order(PR_SQUAD, "move", [id], _sp(_staging))
+			else:
+				_claim(id)
+			continue
+		var last: Array = _air_to.get(id, [-1, -1000])
+		if int(last[0]) == int(best.id) and _t - int(last[1]) < 200:
+			_claim(id)
+			continue
+		_air_to[id] = [int(best.id), _t]
+		var seen := _enemies.any(func(e): return int(e.id) == int(best.id))
+		var why := "airship %d%s -> %s (%d,%d)" % [id, " on fire" if burning else "", String(best.type), _v(best).x, _v(best).y]
+		if seen:
+			_order(PR_SQUAD, "attack", [id], {"target": int(best.id)}, why)
+		else:
+			_order(PR_SQUAD, "attack_move", [id], _sp(_v(best)), why)
+
+
+## The next airship: once the army stands and nothing presses, brass is put aside for it.
+func _build_airship() -> void:
+	if int(P.airships) <= 0 or _t < int(P.airship_at) or _defending or _Rules.airship_stat(faction, "cost") <= 0:
+		return
+	var n := _ships(_units).size()
+	var at := -1
+	for b in _bld:
+		n += _queued_of(b, "airship")
+		var can: Array = Array(_o.get("available", {}).get("train", {}).get(str(int(b.id)), []))
+		if can.has("airship") and _queue_len(b) < 2:
+			at = int(b.id)
+	if at < 0 or n >= int(P.airships) or _pop + _Rules.airship_stat(faction, "pop") > _cap or _value(_army_all, faction) < 700.0:
+		return
+	var c := _Rules.airship_stat(faction, "cost")
+	if _brass - _reserve < c:
+		_reserve += c / 2   # saved up over a few decisions, while the barracks go on with the rest
+		return
+	_add(PR_TRAIN, {"tool": "train", "building": at, "unit": "airship", "count": 1}, "build an airship")
+	_brass -= c
+	_pop += _Rules.airship_stat(faction, "pop")
+
+
+# ---------------------------------------------------------------------------
 # Finish
 # ---------------------------------------------------------------------------
 
@@ -3385,7 +3524,7 @@ func _finish(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 			var bt := String(c.building)
 			_pending = _pending.filter(func(p): return not (String(p.type) == bt and p.tl == tl))
 	raw.append({"tool": "wait", "ticks": int(P.every)})
-	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS, _mech_on)
+	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS, _mech_on, false, _air_on)
 	var out: Array = batch.commands
 	var base_n := 0
 	for B in _bases:
