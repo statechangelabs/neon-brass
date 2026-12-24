@@ -55,10 +55,10 @@ void fragment() {
 	vec3 c = vec3(0.030, 0.028, 0.030) * (0.5 + n);
 	vec2 lean = vec2(0.0);
 	float open = 1.0;                                                   // where no piece lies, the fire below is seen
-	vec4 q = pieces(t * 5.1 + 2.0, vec2(0.34, 0.20), 1.0);               // bricks and slates
+	vec4 q = pieces(t * 5.1 + 2.0, vec2(0.42, 0.27), 1.0);               // bricks and slates
 	c = mix(c, mix(vec3(0.085, 0.050, 0.040), vec3(0.075, 0.082, 0.095), step(0.5, q.z)) * (0.5 + 1.1 * fract(q.z * 9.0)), q.w);
 	lean = mix(lean, q.xy, q.w); open *= 1.0 - q.w;
-	q = pieces(t * 3.3 + 7.7, vec2(0.38, 0.24), 5.0);                    // broken walls
+	q = pieces(t * 3.3 + 7.7, vec2(0.45, 0.32), 5.0);                    // broken walls
 	c = mix(c, vec3(0.095, 0.080, 0.078) * (0.4 + 1.0 * fract(q.z * 5.0)), q.w * step(0.45, q.z));
 	lean = mix(lean, q.xy, q.w * step(0.45, q.z)); open *= 1.0 - q.w * step(0.45, q.z);
 	q = pieces(t * 1.25 + 4.1, vec2(0.62, 0.035), 11.0);                  // beams
@@ -67,7 +67,10 @@ void fragment() {
 	q = pieces(t.yx * 1.05 + 9.4, vec2(0.60, 0.030), 17.0);
 	c = mix(c, vec3(0.060, 0.045, 0.030), q.w);
 	lean = mix(lean, q.xy, q.w); open *= 1.0 - q.w;
-	float hearth = smoothstep(0.46, 0.66, m);                             // it burns in some places and not in others
+	float hearth = smoothstep(0.50, 0.74, m);                             // it burns in some places and not in others
+	float hot = texture(noise_tex, t * 1.9 + vec2(0.0, -TIME * 0.03)).r * 0.6 + texture(noise_tex, t * 4.3 + 0.7).r * 0.4;
+	hot = smoothstep(0.42, 0.78, hot);                                    // mostly dull red, bright only in small spots
+	vec3 embers = mix(vec3(0.10, 0.008, 0.001), vec3(1.5, 0.46, 0.07), hot * hot);
 	float beat = 0.70 + 0.30 * sin(TIME * 2.3 + m * 50.0) * sin(TIME * 5.1 + n * 30.0);
 	vec4 pool = texture(light_tex, wpos.xz / map_size);
 	float fog = mix(1.0, texture(fog_tex, wpos.xz / map_size).r, fog_enabled);
@@ -76,5 +79,5 @@ void fragment() {
 	ALBEDO = c * 2.2 * vis;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.08 * vis;
-	EMISSION = ((vec3(1.0, 0.27, 0.04) * open * 1.5 + c * vec3(1.6, 0.5, 0.1)) * hearth * beat * ember + c * pool.rgb * 0.7 * lamps) * vis;
+	EMISSION = ((embers * open + c * vec3(1.3, 0.35, 0.06)) * hearth * beat * ember + c * pool.rgb * 0.7 * lamps) * vis;
 }
