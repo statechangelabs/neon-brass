@@ -3,13 +3,13 @@ extends RefCounted
 ## Integers only, its own random numbers, no clock and no files. A recipe is {seed, seats, teams, size, character}.
 ##
 ##     var r := MapGen.make({"seed": 7, "seats": 2, "teams": false, "size": "medium", "character": "canals"})
-##     r.map       # the map JSON of docs/maps.md, plus "gen" (the recipe), "base" (what stands round the homes), "exits" (per start: the gates to the outside,
-##                 # [x, y, width, side]) and what the renderer makes a city of: districts, landmarks, rails, walls, gates
+##     r.map       # the map JSON of docs/maps.md, plus "gen" (the recipe), "base" (what stands round the homes), "exits"
+##                 # (per start: the gates to the outside, [x, y, width, side]) and what the renderer makes a city of
 ##     r.report    # attempts, what was thrown away and why, the fairness numbers
 ##
-## How: homes and naturals first (walled, with gates), then streets and blocks by cutting the ground in two again and
-## again, then the fields further out and the masts, picked so that every seat gets ones equally far from itself and from
-## its enemies. What misses the limits of LIMITS is thrown away and the next attempt starts from the seed's next numbers.
+## How: homes and naturals first, then the one large thing the map is about (CHARACTERS), then streets and houses by cutting
+## the ground in two again and again, then the fields further out and the masts, picked so that every seat gets ones equally
+## far from itself and from its enemies. What misses LIMITS is thrown away, and the next attempt goes on from the same seed.
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
@@ -53,7 +53,8 @@ var character := ""
 var seed_value := 0
 var foes: Array = []                # per seat the seats against it
 var loose := false                  # tests only: take fields as they come, fair or not
-var _st := 1                        # state of the random numbers
+var _st := 1                        # the random numbers' two states
+var _st2 := 0
 var g := PackedByteArray()          # padded grid: 0 open, 1 built, 2 water, 3 the edge of the world, 4 a node, mast or HQ
 var land: Array = []                # [x, y, w, h]: the map without the harbour's water
 var core: Array = []                # [x, y, w, h]: the homes stand along its edges; on large maps there is land behind them
@@ -142,21 +143,28 @@ static func title(map: Dictionary) -> String:
 	return "%s %s" % [TITLE_A[sd % TITLE_A.size()], TITLE_B[(sd / TITLE_A.size()) % TITLE_B.size()]]
 
 
-# ---------------------------------------------------------------- random numbers (xorshift32, integers below 2^63)
+# ---------------------------------------------------------------- random numbers (integers below 2^63)
+# Two states of 32 bits, an xorshift and a linear one, added up. One alone would not do: among some 100,000 maps two
+# seeds would meet in the same state, and a map kept for testing could turn up in training under another seed.
 
 func _seed(v: int) -> void:
-	_st = (v ^ (v >> 32)) & 0xFFFFFFFF
+	_st = (v >> 32) & 0xFFFFFFFF
+	_st2 = v & 0xFFFFFFFF
 	for i in 3:
-		_st = (_st * 1664525 + 1013904223) & 0xFFFFFFFF
+		_st = ((_st ^ 0x5BD1E995) * 1664525 + 1013904223) & 0xFFFFFFFF
 	if _st == 0:
 		_st = 0x9E3779B9
+	for i in 8:          # neighbouring seeds part
+		var x := _next()
+		_st = (_st ^ x) if _st != x else 0x9E3779B9
 
 
 func _next() -> int:
 	_st ^= (_st << 13) & 0xFFFFFFFF
 	_st ^= _st >> 17
 	_st ^= (_st << 5) & 0xFFFFFFFF
-	return (_st * 0x2545F491) >> 16 & 0x7FFFFFFF
+	_st2 = (_st2 * 1664525 + 1013904223) & 0xFFFFFFFF
+	return ((((_st + _st2) & 0xFFFFFFFF) * 0x2545F491) >> 16) & 0x7FFFFFFF
 
 
 ## A whole number from a to b, both included.
@@ -188,7 +196,7 @@ func _make(recipe: Dictionary, opts: Dictionary) -> Dictionary:
 	seats = clampi(int(recipe.get("seats", 2)), 2, 4)
 	teams = bool(recipe.get("teams", false)) and seats == 4
 	size = str(recipe.get("size", "medium"))
-	character = str(recipe.get("character", "streets"))
+	character = str(recipe.get("character", CHARACTERS[0]))
 	loose = bool(opts.get("loose", false))
 	foes = range(seats).map(func(p): return range(seats).filter(func(q): return _side(q) != _side(p)))
 	if not size in SIZES or not character in CHARACTERS:
@@ -461,7 +469,6 @@ func _with_natural(home: Array, hq: Array, nx: int, ny: int, sides: Array, si: i
 	for o in homes:
 		if _meet(_grow(nat, 10), o.rect) or _meet(_grow(nat, 10), o.nat) or _meet(_grow(home, 10), o.rect) or _meet(_grow(home, 10), o.nat):
 			return {}
-	var ways: Array = []
 	# the way between the two yards
 	var iw := _rr(9, 11) if base == "court" else _rr(4, 6)
 	var wide := 6 if loose else 0      # for the study of what a wide gate costs

@@ -62,3 +62,49 @@ The mining itself needs no number: every home is one of eight turns of the same 
 
 The column on the right adds the numbers up to one `score`. Between allies the mean counts, and with three or four sides the best and the worst are compared. A map is thrown away when two sides differ by more than 3 tiles in the score, or by more than `LIMITS` in one number alone: 3 tiles to the natural or on average to the thirds, 6 to the centre field, 3 tiles of gates, 18 % of the land. So no single way of playing should find a great advantage on one side, even if the weights are wrong for it.
 
+## Does the measure predict who wins?
+
+<!-- PROOF -->
+
+**What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, once from each side, so what is left between them is the ground. That makes a small advantage visible: two equal machines repeat it every time, where two people would not. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
+
+**Not tested:** maps for three and four seats and for teams. There the same numbers are compared, with the walks between the homes kept even, but no match has been counted. Nor has it been shown that a map which passes the limits is fair, only whether maps that fail them badly are not.
+
+## How a map is made
+
+`MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers (xorshift32), no clock and no files:
+
+1. **Homes.** Places on a ring, evenly spread and then pushed, drawn again until everybody is about as far from the others. Each home gets its yard, the natural beside it, and gates. On large maps the ring lies further in, with land behind the homes.
+2. **The large thing** of the map's kind.
+3. **Streets and houses.** The ground is cut in two by a street, the halves again, until plots are left; a plot is built up or stays a square, more or less often by the kind of district.
+4. **Brass fields**, picked together for all seats: of all places where one fits, a set that is about as far from each home and from each home's enemies. Then the masts the same way, one of them nobody's.
+5. **Narrow gaps are closed**, and it is checked that a square of three by three tiles, the room an army needs, can go from everywhere to everywhere.
+6. **The numbers** are taken from the finished ground, and the map is kept or thrown away.
+
+A thrown-away map costs only time: the next attempt goes on from the same seed. `make_maps.gd` prints how many attempts a map took and why the others went.
+
+`check_maps.py` reads finished maps with code of its own (format, brass, reach, gates against the narrowest cut, room to build, the pathfinder's steps). `game/sim/made_maps_lock.json` holds digests of nine maps; a change to what the maker makes needs a new `MapGen.VERSION`, because a map's name stands for one map for ever.
+
+## Sizes
+
+<!-- SIZES -->
+
+## What a match records
+
+**The wish is short, the record is whole.** A config, an online match or a match file of The Circuit asks for a map by a few words or a seed. When the simulation has made it, it puts the map itself into the config, so the trace's first line and the replay hold every tile (10 to 60 KB).
+
+Why not the seed and the maker's version alone? Then every replay ever saved would need every version of the maker to stay in the game, unchanged, and a mistake in one could never be put right. With the map inside, a replay plays without the maker. Why not the whole map in the wish as well? Because then nobody could write it down, say it, or type it in to play it again. A full name (`gen1-...`) is refused by a game with another version of the maker, with a message, and never answered with a different map.
+
+Online, both machines make the map from the same name; the first exchange compares the state of the match at tick 0, so a difference shows before anybody moves.
+
+## Models
+
+A model that plays a made map is told, each turn, in its state text: the size; a plan in letters, at most 26 across, with water, headquarters and masts; the ways into its base and how wide they are; the length of the walk to every other headquarters with points on the way; and open ground near its base that nobody has looked at yet. It is not told the map's name or seed: they say nothing about the ground, and a model that had met the same seed in training could only recite by them.
+
+**What still knows the hand-made maps by name:** the scripted bot, which reads their fields, streets and sites from the map file (`game_rules.gd` `map_data`), and any model trained on `district_two`, `canal_cross`, `long_haul` or `district_one`, whose state text begins with that name. On made maps neither helps.
+
+**Maps kept for testing.** Map seeds 900000 to 909999 are never used in training: `run_batch.py` skips them unless a batch says `"purpose": "eval"`, whatever the match's own seed is, and `halo_export.py` drops matches played on them. The game does not offer them by itself. `python3 harness/map_sets.py list` shows the sets, `new` opens the next one. A set is spent once results on it have steered a choice; from then on a claim about new ground needs a new set.
+
+```sh
+python3 harness/profiles.py match qwen3-rusher scripted:hard --ruleset v2 --held-out --seeds 10    # 10 unseen maps, both factions, both sides
+```
