@@ -128,6 +128,7 @@ hiding the fog for real would need a server that runs the simulation.
 | A connected player sends nothing for 20 seconds | The server counts them as dropped (games ping every 2 s). |
 | A player leaves (Surrender, Quit, Exit, closing the game) | The other player wins, reason `forfeit`. |
 | Both players are gone | The match is aborted with no result. |
+| The match server restarts (a new version of it goes live) | It no longer has the orders, so the match has no result. Everybody who comes back within the window is told so. |
 | Your game cannot reach the server for the whole window | Your game ends the match as a loss, reason `disconnect`. |
 | One game reports the end and the other does not within 15 s | The server records the reported result. |
 | Both report the end | The server compares the two (winner, tick, state hash) and records `finished` with `agree: true`, or `desync`. |

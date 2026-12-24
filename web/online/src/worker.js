@@ -35,7 +35,7 @@ function refuseSocket(error, message) {
   const [client, server] = Object.values(pair);
   server.accept();
   server.send(JSON.stringify({ t: "error", error, message }));
-  server.close(4001, closeNote({ t: "error", error }));
+  server.close(4001, closeNote({ t: "error", error, message }));
   return new Response(null, { status: 101, webSocket: client });
 }
 
