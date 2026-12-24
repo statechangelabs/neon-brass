@@ -18,7 +18,7 @@ import building as B  # noqa: E402
 import model as M  # noqa: E402
 
 HIGH = 2.62                     # to the top of the ribs
-TUBE = (0.165, 0.46, 2.02)      # radius, foot and head of the glass
+TUBE = (0.225, 0.50, 2.02)      # radius, foot and head of the glass
 # the parts in the drawing: left, top, right, bottom, in pixels of the sheet
 RIB, CAP, RING, BASE = (27, 9, 557, 1245), (584, 108, 1126, 579), (613, 653, 1092, 708), (499, 791, 1220, 1225)
 
@@ -33,8 +33,8 @@ def main(check):
 
     # a rib: its outline is cut out of two flat faces, and the way round is iron too
     x0, y0, x1, y1 = RIB
-    wide, thick = .60, .085
-    R = lambda x: .13 + (x1 - x) / (x1 - x0) * wide          # how far from the axis
+    wide, thick = .56, .085
+    R = lambda x: .19 + (x1 - x) / (x1 - x0) * wide          # how far from the axis
     Y = lambda y: (y1 - y) / (y1 - y0) * HIGH
     solid = np.zeros((n, n), np.uint8)
     solid[y0:y1, x0:x1] = (a[y0:y1, x0:x1] > .5) * 255
@@ -89,9 +89,9 @@ def main(check):
             for w0, w1 in zip(ang[:-1], ang[1:]):
                 b.face([at(y, r, w0), at(y, r, w1), at(y, 0, 0)][::1], uv([tx(y + 6, r, w0), tx(y + 6, r, w1), (cx, y + 14)]))
 
-    s = .50 / 355
+    s = .55 / 355
     lathe(BASE, 859, [(836, 158), (838, 188), (890, 192), (892, 210), (918, 212), (922, 182), (985, 184), (1000, 176), (1080, 180), (1104, 206), (1160, 212), (1168, 300), (1174, 340), (1216, 345)], s, 0.0)
-    c = .235 / 165
+    c = .295 / 165
     top = TUBE[2] - (579 - 577) * c
     lathe(CAP, 855, [(238, 24), (262, 44), (316, 56), (330, 44), (376, 58), (420, 124), (424, 134), (486, 140), (490, 158), (514, 158), (520, 100), (545, 96), (550, 78), (577, 76)], c, top)
     for w in range(4):                                        # insulators round the cap

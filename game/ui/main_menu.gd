@@ -190,6 +190,7 @@ func _show_version() -> void:
 func _back_button() -> Button:
 	var b := UiTheme.button("‹ Back", func(): _build_main())
 	b.custom_minimum_size = Vector2(130, 42)
+	BrassPlate.dress(b, false)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
@@ -212,7 +213,7 @@ func _open_online(first: String) -> void:
 func _open_credits() -> void:
 	_clear_page()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	p.offset_left = 140
 	p.offset_right = -140
@@ -221,7 +222,7 @@ func _open_credits() -> void:
 	_pages.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label("CREDITS", 34, Art.CYAN))
+	v.add_child(BrassPlate.heading("Credits", 34, Art.CYAN))
 	var txt := RichTextLabel.new()
 	txt.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	txt.add_theme_font_size_override("normal_font_size", UiTheme.FS_MONO)
@@ -242,7 +243,7 @@ func _set_rain(on: bool) -> void:
 func _open_settings() -> void:
 	_clear_page()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	# sized by its content (grows both ways from the centre)
 	p.custom_minimum_size = Vector2(580, 0)
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -252,7 +253,7 @@ func _open_settings() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label("SETTINGS", 30, Art.CYAN))
+	v.add_child(BrassPlate.heading("Settings", 30, Art.CYAN))
 	for bus in ["Master", "Music", "SFX", "Ambience"]:
 		var h := HBoxContainer.new()
 		var l := UiTheme.label(bus, UiTheme.FS_BODY)

@@ -181,7 +181,7 @@ func _ready() -> void:
 	_catalog = SimFactory.model_choices()
 	_load_profiles()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.offset_left = -560
 	p.offset_right = 560
@@ -191,7 +191,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
+	v.add_child(BrassPlate.heading(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
 	var slots := GridContainer.new()   # two seats side by side, four in two rows
 	slots.columns = 2
 	slots.add_theme_constant_override("h_separation", 20)
@@ -261,6 +261,7 @@ func _ready() -> void:
 	v.add_child(row)
 	var bk := UiTheme.button("‹ Back", func(): back.emit())
 	bk.custom_minimum_size = Vector2(140, 44)
+	BrassPlate.dress(bk, false)
 	row.add_child(bk)
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -268,6 +269,7 @@ func _ready() -> void:
 	var go := UiTheme.button(ONLINE_START.get(online, "START MATCH ›"), func(): _start())
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
+	BrassPlate.dress(go, true)
 	row.add_child(go)
 	_show_seats()
 	_refresh()
@@ -305,7 +307,7 @@ func _show_seats() -> void:
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
-		_cards[i].custom_minimum_size.y = (300 + (178 if _all_slots[i].banner else 0)) if n == 2 else 270
+		_cards[i].custom_minimum_size.y = (300 + (182 if _all_slots[i].banner else 0)) if n == 2 else 270
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
 	_slots = _all_slots.slice(0, n)
 
@@ -845,7 +847,7 @@ func _refresh() -> void:
 	var humans := 0
 	for s in _slots:
 		if s.banner:
-			(s.banner as FactionBanner).show_side(slot_faction(s), 168.0 if seats() == 2 else 92.0)
+			(s.banner as FactionBanner).show_side(slot_faction(s), 268.0 if seats() == 2 else 92.0)
 		var t := slot_type(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)

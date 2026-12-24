@@ -37,6 +37,7 @@ Sound effects
   thimras — Cannon fire, Cannon hit, Battle at sea — CC0 1.0
   Bart Kelsey — Steam release sounds, Steam whistle, Steam boiler loop — CC0 1.0
   Spring Spring — Steamboat Engine Sound — CC0 1.0
+  Battle sounds — generated with OpenAI's sound model; the packs above are the earlier set
 
 Ambience
   ylmir — Rain (loopable) — CC0 1.0

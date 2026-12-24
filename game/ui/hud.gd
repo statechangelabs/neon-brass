@@ -443,7 +443,7 @@ func _build_overlays() -> void:
 	hv.add_theme_constant_override("separation", 8)
 	_help.add_child(hv)
 	var hh := HBoxContainer.new()
-	hh.add_child(UiTheme.neon_label("CONTROLS", UiTheme.FS_HEADING, Art.CYAN))
+	hh.add_child(BrassPlate.heading("Controls", UiTheme.FS_HEADING, Art.CYAN))
 	var hint := UiTheme.label("   F1 / Esc to close", UiTheme.FS_SMALL, Art.TEXT_DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hint)
@@ -474,7 +474,7 @@ func _build_overlays() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 10)
 	_menu.add_child(mv)
-	mv.add_child(UiTheme.neon_label("MENU", UiTheme.FS_HEADING, Art.MAGENTA))
+	mv.add_child(BrassPlate.heading("Menu", UiTheme.FS_HEADING, Art.MAGENTA))
 	mv.add_child(UiTheme.button("Resume", func(): toggle_menu()))
 	mv.add_child(UiTheme.button("Controls", func(): _menu.visible = false; toggle_help()))
 	_surrender_btn = UiTheme.button("Surrender and keep watching", func(): _menu.visible = false; action.emit("surrender", null))
@@ -486,7 +486,7 @@ func _build_overlays() -> void:
 
 func _center_panel(w: float, h: float) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.offset_left = -w * 0.5
 	p.offset_right = w * 0.5
@@ -518,7 +518,8 @@ func close_modals() -> bool:
 		return true
 	return false
 
-func show_end(title: String, color: Color, lines: Array) -> void:
+## `table` is for the page of the new look: one row for each seat, [place, name, color, [gathered, built, lost, kills]].
+func show_end(title: String, color: Color, lines: Array, table: Array = []) -> void:
 	for c in _end_panel.get_children():
 		c.queue_free()
 	var v := VBoxContainer.new()
@@ -533,6 +534,8 @@ func show_end(title: String, color: Color, lines: Array) -> void:
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(t)
 	var under: Container = _end_plate(v) if painted else v
+	if painted and not table.is_empty():
+		_end_table(under, table)
 	for l in lines:
 		var ll := UiTheme.label(str(l), UiTheme.FS_END_LINE, Art.TEXT)
 		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -540,10 +543,20 @@ func show_end(title: String, color: Color, lines: Array) -> void:
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
-	hb.add_child(UiTheme.button("Keep watching", hide_end))
-	if allow_rematch:
-		hb.add_child(UiTheme.button("Rematch", func(): action.emit("rematch", null)))
-	hb.add_child(UiTheme.button("Main menu", func(): action.emit("quit_to_menu", null)))
+	var again := UiTheme.button("Rematch", func(): action.emit("rematch", null)) if allow_rematch else null
+	if again:                              # what most want next is the largest, and stands first on the painted page
+		if painted:
+			BrassPlate.dress(again, true)
+			hb.add_child(again)
+	for q in [["Keep watching", hide_end], ["Rematch", Callable()], ["Main menu", func(): action.emit("quit_to_menu", null)]]:
+		if q[0] == "Rematch":
+			if again and not painted:
+				hb.add_child(again)
+			continue
+		var b := UiTheme.button(q[0], q[1])
+		if painted:
+			BrassPlate.dress(b, false)
+		hb.add_child(b)
 	v.add_child(hb)
 	_end_panel.visible = true
 	_end_panel.modulate.a = 0.0
@@ -577,18 +590,34 @@ func _paint_end(v: VBoxContainer, title: String, color: Color) -> void:
 	sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(sign)
 
-## The dark plate on which the numbers of the match stand, edged with brass above and below.
+## What every seat did, in columns.
+func _end_table(under: Container, table: Array) -> void:
+	var g := GridContainer.new()
+	var placed := str(table[0][0]) != ""
+	g.columns = 6 if placed else 5
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 6)
+	under.add_child(g)
+	for h: String in (["", ""] if placed else [""]) + ["GATHERED", "BUILT", "LOST", "KILLS"]:
+		var l := UiTheme.label(h, 13, Art.TEXT_DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		g.add_child(l)
+	for row: Array in table:
+		if placed:
+			g.add_child(UiTheme.label(str(row[0]), 22, Art.AMBER))
+		var who := UiTheme.label(str(row[1]), 22, (row[2] as Color).lightened(0.15))
+		who.custom_minimum_size.x = 210
+		g.add_child(who)
+		for n: int in row[3]:
+			var l := UiTheme.label(str(n), 22, Art.TEXT)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			l.custom_minimum_size.x = 84
+			g.add_child(l)
+
+## The framed plate on which the numbers of the match stand.
 func _end_plate(v: VBoxContainer) -> VBoxContainer:
 	var p := PanelContainer.new()
-	var b := StyleBoxFlat.new()
-	b.bg_color = Color(0.006, 0.010, 0.018, 0.80)
-	b.border_color = Art.BRASS_DARK
-	b.border_width_top = 2
-	b.border_width_bottom = 2
-	b.set_content_margin_all(18.0)
-	b.content_margin_left = 44.0
-	b.content_margin_right = 44.0
-	p.add_theme_stylebox_override("panel", b)
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(p)
 	var inner := VBoxContainer.new()

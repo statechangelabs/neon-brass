@@ -47,7 +47,7 @@
   "lab_lamplighters": {"size": [1.0, 1.1682, 1.0027], "triangles": 2104, "relief": true, "cut": false, "parts": {}, "eaves": 0.865, "roof": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbrttrbbbbbbbbbsuvvusbbbbbbbruwxxwuqbbbbbbsvxyyxvsbbbbbbsvxyyxvsbbbbbbquwxxwuqbbbbbbbruvvurbbbbbbbbbqssqbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
   "lab_suits": {"size": [1.0, 0.6176, 0.9992], "triangles": 2140, "relief": true, "cut": false, "parts": {}, "eaves": 0.736, "roof": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiipiiiiiiiipiiiiiiiiiiiiiiiiiiiilllllliiiiiiiilquuqliiiiiiiiluxxuliiiiiiilqvxxvqliiiiiiiltwwtliiiiiiiiilssliiiiiiiiiiilliiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"},
   "lamp": {"size": [0.2576, 1.0004, 0.2688], "triangles": 1199, "parts": {}},
-  "mast": {"size": [1.0925, 2.6253, 1.0925], "triangles": 2096, "cut": true, "tube": [0.165, 0.46, 2.02], "parts": {}},
+  "mast": {"size": [1.1208, 2.7798, 1.1208], "triangles": 2096, "cut": true, "tube": [0.225, 0.5, 2.02], "parts": {}},
   "mast_hackers": {"size": [0.3806, 1.0688, 0.3796], "triangles": 2999, "parts": {}},
   "raider_breakers": {"size": [0.3742, 0.7073, 1.032], "triangles": 6991, "parts": {}},
   "raider_hackers": {"size": [0.4271, 0.5453, 0.9997], "triangles": 7000, "parts": {}},

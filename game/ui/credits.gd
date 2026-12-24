@@ -16,4 +16,15 @@ static func text() -> String:
 	if out == "" and FileAccess.file_exists("res://ui/credits.txt"):
 		out = FileAccess.get_file_as_string("res://ui/credits.txt").strip_edges()
 	var head := "NEON BRASS — an original steampunk + neon RTS.\nGame code: the Neon Brass contributors.\n\n"
-	return head + (out if out != "" else "(credits file missing)")
+	return head + (out if out != "" else "(credits file missing)") + "\n\n" + engine()
+
+## The engine and what it is made of, as its license asks: its own notice in full, its parts with their licenses by name.
+static func engine() -> String:
+	var parts: PackedStringArray = []
+	for c: Dictionary in Engine.get_copyright_info():
+		var kinds: PackedStringArray = []
+		for p: Dictionary in c.parts:
+			if not kinds.has(str(p.license)):
+				kinds.append(str(p.license))
+		parts.append("  %s — %s" % [c.name, ", ".join(kinds)])
+	return "BUILT WITH GRATITUDE WITH GODOT\ngodotengine.org\n\n%s\n\nGodot Engine is made of these parts; their notices are at godotengine.org/license:\n%s" % [Engine.get_license_text().strip_edges(), "\n".join(parts)]

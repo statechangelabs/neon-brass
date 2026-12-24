@@ -2,7 +2,7 @@
 
     python art/page.py
 
-Reads art/sources/title_street.webp, title_airship.webp, end_street.webp, brass_plate.webp and docs/concept/look4/portrait_*_a.webp,
+Reads art/sources/title_street.webp, title_airship.webp, end_street.webp, brass_plate.webp, ui_frame.webp, ui_plate.webp and docs/concept/look4/portrait_*_a.webp,
 writes game/assets/ui/foundry/. <page>_sky.webp is white where the sky is, so that clouds can drift and a ship can sink behind the
 roofs. No picture carries words: they are set as text in the game (game/ui/foundry/brass_title.gd).
 """
@@ -55,6 +55,20 @@ if __name__ == "__main__":
     save(ship.crop(ship.getbbox()).resize((1280, round(1280 * ship.getbbox()[3] / ship.getbbox()[2])), Image.LANCZOS), "title_airship", 90)
     if os.path.exists(os.path.join(SRC, "brass_plate.webp")):
         save(Image.open(os.path.join(SRC, "brass_plate.webp")).convert("RGB").resize((512, 512), Image.LANCZOS), "brass_plate", 88)
+    # a frame and a plate for panels and buttons: cut to their outline and small enough that their rims are drawn pixel by pixel;
+    # the empty middle of the frame becomes dark glass
+    f = Image.open(os.path.join(SRC, "ui_frame.webp")).convert("RGBA")
+    f = np.array(f.crop(f.getchannel("A").point(lambda v: 255 * (v > 127)).getbbox()).resize((560, 560), Image.LANCZOS)).astype(np.float32) / 255
+    y, x = np.mgrid[:560, :560]
+    room = ((np.minimum(x, 559 - x) >= 8) & (np.minimum(y, 559 - y) >= 8)).astype(np.float32)[..., None] * .93
+    a = f[..., 3:]
+    back = np.float32([.016, .021, .030])
+    all_ = a + room * (1 - a)
+    f = np.dstack([(f[..., :3] * a + back * room * (1 - a)) / np.maximum(all_, 1e-4), all_])
+    save(Image.fromarray((f * 255 + .5).astype(np.uint8)), "ui_frame", 92)
+    p = Image.open(os.path.join(SRC, "ui_plate.webp")).convert("RGBA")
+    p = p.crop(p.getchannel("A").point(lambda v: 255 * (v > 127)).getbbox())
+    save(p.resize((round(72 * p.width / p.height), 72), Image.LANCZOS), "ui_plate", 92)
     # the leaders of the five sides stand on the left of their drawings; the empty right side takes a name, set as text
     for side in ("suits", "hackers", "breakers", "lamplighters", "caravan"):
         im = Image.open(os.path.join(ROOT, "docs", "concept", "look4", f"portrait_{side}_a.webp")).convert("RGB")

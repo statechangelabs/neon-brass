@@ -24,6 +24,7 @@ Graphics
 Fonts
   Orbitron — Matt McInerney & The Orbitron Project Authors — SIL Open Font License 1.1
   Audiowide — Brian J. Bonislawsky (Astigmatic) — SIL Open Font License 1.1
+  Staatliches — Brian LaRossa, Erica Carras & The Staatliches Authors — SIL Open Font License 1.1
   Chakra Petch — Cadson Demak & The Chakra Petch Project Authors — SIL Open Font License 1.1
   JetBrains Mono — JetBrains & The JetBrains Mono Project Authors — SIL Open Font License 1.1
   Share Tech Mono — Carrois Type Design, Ralph du Carrois — SIL Open Font License 1.1
@@ -164,7 +165,7 @@ Prompts are files in the repository. Neither tool says which version of its imag
 | `game/assets/models/foundry/airship_suits.glb`, `airship_hackers.glb`, `airship_caravan.glb` with `_color`, `_mask.webp` | Our own form, built by `art/airship.py`; its surface is the source pictures `<ship>_top` and `<ship>_flank` | 2026-12-23, 2026-12-24 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
 | `game/assets/models/foundry/mast.glb` with `_color`, `_mask.webp` | Our own form, built by `art/mast.py`; its surface is the source picture `mast`, a sheet of its parts | 2026-12-24 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
 | `game/assets/models/foundry/brass_node.glb` with `_color`, `_mask.webp` | Our own form, built by `art/ore.py`; its surface is cut from the source picture `brass_node` | 2026-12-23 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
-| `game/assets/ui/foundry/{title_street,end_street,title_airship,brass_plate}.webp`, `*_sky.webp` | The source pictures of the same names (OpenAI's GPT image model, see `art/sources/*.webp`), cut by `art/page.py`; `_sky` is a mask worked out from the picture. No picture carries words: they are set as text | 2026-12-24 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
+| `game/assets/ui/foundry/{title_street,end_street,title_airship,brass_plate,ui_frame,ui_plate}.webp`, `*_sky.webp` | The source pictures of the same names (OpenAI's GPT image model, see `art/sources/*.webp`), cut by `art/page.py`; `_sky` is a mask worked out from the picture. No picture carries words: they are set as text | 2026-12-24 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
 | `game/assets/ui/foundry/portrait_{suits,hackers,breakers,lamplighters,caravan}.webp` | `docs/concept/look4/portrait_*_a.webp` (Google's Gemini image model, see that row), made smaller by `art/page.py` | 2026-12-24 | `docs/concept/look4/prompts.json` | Claude (Opus 5.6) for Ray Deck |
 | `game/assets/terrain/foundry/{street,pavement,far_city}.webp`, `{street,pavement}_relief.webp` | `art/surface.py` from the source pictures of the same names: made to repeat, evened out, relief worked out from brightness | 2026-12-23 | `art/set.json` | Claude (Opus 5.6) for Ray Deck |
 

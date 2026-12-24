@@ -31,11 +31,6 @@ func show_side(side: String, tall: float) -> void:
 		a.atlas = load(pic)
 		_face.texture = a
 	_side = side
-	if _name:
-		_name.queue_free()
-	var words := str(GameData.faction_info(side).get("title", side.to_upper())).replace(" ", "\n")
-	_name = BrassTitle.make(words, 50 if tall > 120.0 else 34, Art.CYAN, Art.MAGENTA, false, false)
-	add_child(_name)
 	_fit()
 
 ## The head stays in the picture, whatever the banner's shape.
@@ -46,5 +41,18 @@ func _fit() -> void:
 	var full: Vector2 = a.atlas.get_size()
 	var h := minf(full.y, full.x * size.y / size.x)
 	a.region = Rect2(0, minf(full.y * 0.05, full.y - h), full.x, h)
-	if _name:
-		_name.position = Vector2(size.x * 0.55, (size.y - _name.size.y) * 0.5)
+	# the name takes the empty right side of the drawing, as large as it fits
+	var words := str(GameData.faction_info(_side).get("title", _side.to_upper())).replace(" ", "\n")
+	var tall_letters := 60 if _tall > 120.0 else 34
+	var room := size.x * 0.44
+	var wide := 0.0
+	for w in words.split("\n"):
+		wide = maxf(wide, (Art.font("font.sign") as Font).get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, tall_letters).x)
+	var letters := int(tall_letters * minf(1.0, room / maxf(wide, 1.0)))
+	if _name == null or _name.name != StringName("%s_%d" % [_side, letters]):
+		if _name:
+			_name.queue_free()
+		_name = BrassTitle.make(words, letters, Art.CYAN, Art.MAGENTA, false, false)
+		_name.name = "%s_%d" % [_side, letters]
+		add_child(_name)
+	_name.position = Vector2(size.x * 0.54, (size.y - _name.size.y) * 0.5)
