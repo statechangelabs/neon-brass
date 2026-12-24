@@ -14,6 +14,7 @@ const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only wi
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
 const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
+const MapGen := preload("res://sim/mapgen.gd")   # maps made from a seed (docs/generated-maps.md)
 
 const TICK_MS := 50
 const TICKS_PER_SEC := 20
@@ -73,6 +74,12 @@ const FRAME_HALF_TURN := 6
 
 const DATA_DIR := "res://data/"
 const PATH_BUDGET_PER_TICK := 4    # A* searches per player per tick (per player, so id order gives no side an edge)
+const PATH_STEPS := 5000           # one A* search gives up after this many tiles; on maps made from a seed after three
+								   # fifths of the map, if that is more
+const PATH_TILES := 8000           # made maps: tiles that all searches of one tick may open, shared out evenly among the seats; a
+								   # search that needs more goes on in the next tick, and the unit waits for it
+const PATH_LOOK := 4000            # made maps: after so many tiles a search asks whether its goal can be reached at all
+const POCKET := 1500               # made maps: open ground of fewer tiles with no way out is a pocket: a yard shut by buildings
 const NOPATH_WAIT := 20            # v2: ticks a unit waits before searching again after A* found no step
 
 
@@ -292,7 +299,10 @@ var _projs: Array = []
 var _dead: Array = []
 var _winner := -1
 var pf: Pathfinder
+var _path_steps := PATH_STEPS
 var _budget := PackedInt32Array([0, 0])
+var _tiles := PackedInt32Array([0, 0])   # made maps: what is left of PATH_TILES in this tick, per seat
+var _search := {}                        # made maps: seat -> the search it has under way: {pf, unit, st, goal, asked, t: tick it last went on}
 # seats (docs/seats.md): _team[p] is the lowest seat of p's team, so a seat alone is its own team
 var _team := PackedInt32Array([0, 1])
 var multi := false                # more than two seats, or allies: observe/stats/hash then name every seat
@@ -310,6 +320,8 @@ var _ch := 1
 var _circles := {}
 var _all_visible := PackedByteArray()
 var _map_data := {}
+var _where: Array = []            # seat -> which of the map's starts it has
+var _ground := {}                 # a made map as everybody knows it (_new_ground), worked out once
 # ruleset v2 (docs/spec-v2.md). Every v2 behaviour is gated on `v2` or on v2-only data fields.
 var ruleset := "v1"
 var v2 := false
@@ -401,8 +413,13 @@ func _init(cfg: Dictionary = {}) -> void:
 	var m = cfg.get("map", "res://data/maps/district_one.json")
 	if v2:
 		m = _v2_map_choice(cfg)
+	elif m is String and MapGen.asks(m):
+		setup_error = "a map made from a seed needs ruleset v2 (docs/generated-maps.md)"
+		m = "district_one"
 	if m is Dictionary:
 		_map_data = m
+		if m.has("gen"):
+			MapGen.known[String(m.get("name", ""))] = m   # a made map has no file: bots look its ground up here
 	else:
 		var path := String(m)
 		if not path.begins_with("res://") and not path.begins_with("user://") and not path.begins_with("/"):
@@ -451,6 +468,7 @@ func step() -> void:
 	_apply_due(t)
 	_build_cells()
 	_budget.fill(PATH_BUDGET_PER_TICK)
+	_tiles.fill(PATH_TILES / _tiles.size())
 	var n := _order.size()
 	for i in n:
 		var e: Ent = _order[i]
@@ -1022,7 +1040,8 @@ func _init_airships() -> void:
 		dmg_table[wk] = [int(d[wk].light), int(d[wk].armoured), int(d[wk].structure), int(d[wk].gasbag)]
 
 
-## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)].
+## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)]; "new" -> made from the seed
+## (docs/generated-maps.md).
 ## With three or four seats both come from rules.seat_maps, which knows the maps with that many starts.
 func _v2_map_choice(cfg: Dictionary) -> Variant:
 	var m = cfg.get("map", null)
@@ -1035,18 +1054,34 @@ func _v2_map_choice(cfg: Dictionary) -> Variant:
 			m = String(pool[posmod(seed_value, pool.size())])
 		else:
 			m = String(rules.get("default_map", "district_two"))
+	if m is String and MapGen.asks(m):
+		var pl: Variant = cfg.get("players", [])
+		var n := clampi(pl.size() if pl is Array else 2, 2, MAX_SEATS)
+		var made := MapGen.grant(m, seed_value, n, n == 4 and _by_team(pl).values() == [2, 2])
+		if made.has("error"):
+			setup_error = made["error"]
+			push_error("Sim: " + setup_error)
+			return String(rules.get("default_map", "district_two"))
+		m = made["map"]
+		cfg["map"] = m    # whoever records this match (trace, replay) records the map itself, not how it was made
 	return m
+
+
+## How many seats each named team has.
+static func _by_team(pcfg: Variant) -> Dictionary:
+	var by_team := {}
+	for p in pcfg if pcfg is Array else []:
+		var t := str(p.get("team", "")) if p is Dictionary else ""
+		if t != "":
+			by_team[t] = int(by_team.get(t, 0)) + 1
+	return by_team
 
 
 ## rules.seat_maps for these players: [] for two seats. A two against two has its own order of preference.
 static func _seat_maps(r: Dictionary, pcfg: Variant) -> Array:
 	if not (pcfg is Array) or pcfg.size() < 3:
 		return []
-	var by_team := {}
-	for p in pcfg:
-		var t := str(p.get("team", "")) if p is Dictionary else ""
-		if t != "":
-			by_team[t] = int(by_team.get(t, 0)) + 1
+	var by_team := _by_team(pcfg)
 	var sm: Dictionary = r.get("seat_maps", {})
 	if pcfg.size() == 4 and by_team.values() == [2, 2] and sm.has("2v2"):
 		return sm["2v2"]
@@ -1066,12 +1101,13 @@ func _load_map(m: Dictionary) -> void:
 		var row := String(rows[y])
 		for x in mini(W, row.length()):
 			var c := row[x]
-			if c == "#":
+			if c == "#" or c == "=":   # built over, or water: nothing on the ground goes there
 				block[y * W + x] = 1
 			elif c == "~":
 				deco[y * W + x] = 1
 	pf = Pathfinder.new()
 	pf.setup(W, H)
+	_path_steps = maxi(PATH_STEPS, W * H * 3 / 5) if m.has("gen") else PATH_STEPS
 	_cw = (W + 7) / 8
 	_ch = (H + 7) / 8
 	_cells.clear()
@@ -1104,6 +1140,7 @@ func _init_teams(pcfg: Array, n: int) -> void:
 	# a newer faction is told to models in the "seats" block, so its matches of two have one as well
 	multi = n > 2 or _team[n - 1] != n - 1 or pcfg.any(func(p): return v2 and p is Dictionary and factions.has(str(p.get("faction", ""))) and not CLASSIC.has(str(p.faction)))
 	_budget.resize(n)
+	_tiles.resize(n)
 
 
 ## Which of the map's starts each seat takes: players[].start when every seat names its own, else the map's "layouts"
@@ -1142,6 +1179,7 @@ func _setup_start() -> void:
 	var hh := int(bdata["hq"]["h"])
 	var hqs := []
 	var where := _seat_starts(starts.size())
+	_where = where
 	_init_frames(where)
 	for i in players.size():
 		var s: Dictionary = starts[where[i]]
@@ -2905,9 +2943,16 @@ func _compute_path(u: Ent) -> void:
 		u.path = PackedInt32Array([u.gx, u.gy])
 		u.path_i = 0
 		return
-	var fr := _frame[u.owner]
-	var tiles := pf.find(block, st % W, st / W, u.rx0, u.ry0, u.rx1, u.ry1, 5000, fr == FRAME_HALF_TURN,
-		_to_rel.get(fr, PackedInt32Array()), _to_abs.get(fr, PackedInt32Array()))
+	var tiles: PackedInt32Array
+	if _map_data.has("gen"):
+		if not _search_on(u, st):
+			u.need_path = true
+			return
+		tiles = _search[u.owner].pf.way()
+	else:
+		var fr := _frame[u.owner]
+		tiles = pf.find(block, st % W, st / W, u.rx0, u.ry0, u.rx1, u.ry1, _path_steps, fr == FRAME_HALF_TURN,
+			_to_rel.get(fr, PackedInt32Array()), _to_abs.get(fr, PackedInt32Array()))
 	var wp := PackedInt32Array()
 	var n := tiles.size()
 	var no_step := false
@@ -2945,6 +2990,113 @@ func _compute_path(u: Ent) -> void:
 		wp.append(u.gy)
 	u.path = wp
 	u.path_i = 0
+
+
+## Made maps are large, so a search there may take several ticks: every seat has one under way at a time, and what it may
+## open in a tick is limited. The hand-made maps keep the search they had, tick for tick.
+## Must this unit wait: for the search of another unit of its side, or for the next tick?
+func _search_waits(u: Ent) -> bool:
+	if not _map_data.has("gen"):
+		return false
+	var s: Dictionary = _search.get(u.owner, {})
+	# one that did not go on in the last tick is given up: its unit is dead or has something else to do
+	return _tiles[u.owner] <= 0 or (not s.is_empty() and s.unit >= 0 and s.unit != u.id and s.t >= tick - 1)
+
+
+## Goes on with the unit's search, or starts it. True when it is over; the way is then in _search[owner].pf.
+##
+## A goal that cannot be reached (a tile built over since the order, a yard shut by buildings) would have the search open
+## three fifths of the map to walk a few steps. So that is seen first, and the way leads to the nearest tile there is a way to.
+func _search_on(u: Ent, st: int) -> bool:
+	var p := u.owner
+	if not _search.has(p):
+		var own := Pathfinder.new()
+		own.setup(W, H)
+		_search[p] = {"pf": own, "unit": -1, "st": 0, "goal": [], "asked": false, "t": 0}
+	var s: Dictionary = _search[p]
+	var goal := [u.rx0, u.ry0, u.rx1, u.ry1]
+	if s.unit != u.id or s.st != st or s.goal != goal:
+		s.unit = u.id
+		s.st = st
+		s.goal = goal
+		s.asked = not _any_open(goal)
+		_search_begin(s, _way_in(st, goal, p) if s.asked else goal, p)
+	s.t = tick
+	while true:
+		var had: int = s.pf.opened
+		var stop: int = had + _tiles[p]
+		var over: bool = s.pf.go(block, stop if s.asked else mini(stop, PATH_LOOK), _path_steps)
+		_tiles[p] -= s.pf.opened - had
+		pf.expansions_total += s.pf.opened - had
+		if over:
+			s.unit = -1
+			return true
+		if not s.asked and s.pf.opened >= PATH_LOOK:
+			s.asked = true
+			var to := _way_in(st, goal, p)
+			if to != goal:
+				_search_begin(s, to, p)
+		if _tiles[p] <= 0:
+			return false
+	return false
+
+
+func _search_begin(s: Dictionary, to: Array, owner: int) -> void:
+	var fr := _frame[owner]
+	s.pf.begin(s.st % W, s.st / W, to[0], to[1], to[2], to[3], fr == FRAME_HALF_TURN,
+		_to_rel.get(fr, PackedInt32Array()), _to_abs.get(fr, PackedInt32Array()))
+
+
+func _any_open(r: Array) -> bool:
+	for y in range(maxi(0, r[1]), mini(H - 1, r[3]) + 1):
+		for x in range(maxi(0, r[0]), mini(W - 1, r[2]) + 1):
+			if block[y * W + x] == 0:
+				return true
+	return false
+
+
+## The goal itself if there is a way from st to one of its tiles, else the nearest tile there is a way to, as a goal of one
+## tile. Of equally near ones the one nearest to st, then the first as this side counts them.
+func _way_in(st: int, goal: Array, owner: int) -> Array:
+	var shut := {}               # tiles of pockets already seen
+	var near := []               # [estimate to the goal, distance to st squared, tile as this side counts, tile]
+	for k in maxi(W, H):
+		for y in range(maxi(0, goal[1] - k), mini(H - 1, goal[3] + k) + 1):
+			var edge: bool = k == 0 or y == goal[1] - k or y == goal[3] + k
+			var x: int = goal[0] - k
+			while x <= goal[2] + k:
+				if x >= 0 and x < W and block[y * W + x] == 0:
+					var t := y * W + x
+					var dx := x - st % W
+					var dy := y - st / W
+					near.append([Pathfinder._heur(x, y, goal[0], goal[1], goal[2], goal[3]), dx * dx + dy * dy, _midx(owner, t), t])
+				x += 1 if edge else maxi(1, goal[2] - goal[0] + 2 * k)
+		near.sort()
+		while not near.is_empty() and near[0][0] < 10 * (k + 1):      # nothing further out is nearer than this
+			var t: int = near.pop_front()[3]
+			if not shut.has(t) and _leads_to(t, st, shut):
+				return goal if k == 0 else [t % W, t / W, t % W, t / W]
+	return goal
+
+
+## Is there a way from tile t to st? No, if the open ground round t ends before POCKET tiles; these then go into shut.
+## (A step over a corner needs both sides open, so what four neighbours do not join, eight do not either.)
+func _leads_to(t: int, st: int, shut: Dictionary) -> bool:
+	var seen := {t: true}
+	var todo := PackedInt32Array([t])
+	var i := 0
+	while i < todo.size():
+		var c := todo[i]
+		i += 1
+		if c == st or i >= POCKET:
+			return true
+		var x := c % W
+		for n in [c - W if c >= W else -1, c + 1 if x < W - 1 else -1, c + W if c < W * (H - 1) else -1, c - 1 if x > 0 else -1]:
+			if n >= 0 and block[n] == 0 and not seen.has(n):
+				seen[n] = true
+				todo.append(n)
+	shut.merge(seen)
+	return false
 
 
 ## True when the unit's tile lies inside its goal rect (pf.find would return an empty path).
@@ -2985,11 +3137,14 @@ func _advance(u: Ent) -> bool:
 			if v2 and u.nopath_until > tick:
 				u.state = S_MOVING
 				return false
-			if _budget[u.owner] <= 0:
+			if _budget[u.owner] <= 0 or _search_waits(u):
 				u.state = S_MOVING
 				return false
 			_budget[u.owner] -= 1
 			_compute_path(u)
+			if u.need_path:           # a long search, not over yet
+				u.state = S_MOVING
+				return false
 	if u.path_i >= u.path.size():
 		return true
 	u.state = S_MOVING
@@ -4879,6 +5034,8 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		"available": o["available"],
 		"events": o["events"],
 	}
+	if _map_data.has("gen"):
+		o2["map"]["new"] = _new_ground(p)
 	if _fr_on:
 		o2["friction"] = friction_info()
 	if not mechs and not multi and not airships:
@@ -4900,6 +5057,55 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		if k == "own" and _members(_team[p]).size() > 1:
 			om["allies"] = _allies_obs(p)
 	return om
+
+
+## What everybody knows of a map made for this match (docs/generated-maps.md): its streets, as on a city plan. Brass is
+## not on it: that has to be found. {cell, plan: rows of letters (sim/mapgen.gd plan), base: what stands round the homes ("walled", "court", "moat", "open"), gates: [[x, y, width, side]] of
+## the seat's own base, ways: [{seat, tiles: the walk to that seat's hq, by: [[x, y], ..]}], unseen: [[x, y], ..] open
+## ground near its base that nobody on its side has looked at, nearest first}
+func _new_ground(p: int) -> Dictionary:
+	if _ground.is_empty():
+		_ground = MapGen.plan(_map_data)
+		_ground["ways"] = {}
+	if not _ground["ways"].has(p):
+		_ground["ways"][p] = _ways_from(p)
+	var pl: Player = players[p]
+	var g: Array = _map_data.get("exits", [])
+	var unseen: Array = []
+	var best: Array = []
+	for y in range(6, H - 6, 12):
+		for x in range(6, W - 6, 12):
+			if pl.explored[y * W + x] != 0 or block[y * W + x] != 0:
+				continue
+			var dx := x - pl.start_x
+			var dy := y - pl.start_y
+			best.append([dx * dx + dy * dy, y * W + x])
+	best.sort()
+	for b in best.slice(0, 6):
+		unseen.append([b[1] % W, b[1] / W])
+	return {"cell": _ground["cell"], "plan": _ground["rows"], "base": String(_map_data.get("base", "")), "gates": g[_where[p]] if _where[p] < g.size() else [], "ways": _ground["ways"][p], "unseen": unseen}
+
+
+## The walk from seat p's hq to every other seat's at the start of the match: its length in tiles and points on the way.
+func _ways_from(p: int) -> Array:
+	var out: Array = []
+	var a: Player = players[p]
+	var from := _nearest_open(a.start_x + 2, a.start_y, -1, -1, p)
+	for q: Player in players:
+		if q.idx == p:
+			continue
+		var path := pf.find(block, from.x, from.y, q.start_x - 3, q.start_y - 3, q.start_x + 2, q.start_y + 2, W * H)
+		var cost := 0
+		var last := from
+		var by: Array = []
+		for i in path.size():
+			var t := Vector2i(path[i] % W, path[i] / W)
+			cost += 14 if t.x != last.x and t.y != last.y else 10
+			last = t
+			if i % maxi(8, path.size() / 6) == maxi(8, path.size() / 6) - 1 and by.size() < 5:
+				by.append([t.x, t.y])
+		out.append({"seat": q.idx, "tiles": cost / 10, "by": by})
+	return out
 
 
 ## The enemy still in the match whose start is nearest to seat p's (ties: lower seat). In a match of two: the other one.

@@ -29,10 +29,14 @@ carry "config": {...}, match-config overrides for its games only (e.g. {"map": "
 Seats (docs/seats.md, v2 only): a pairing may name "players": [2 to 4 controllers] instead of p0 and p1, with "teams":
 ["a", "a", "b", "b"] for allies. Its "factions" then has one faction per seat in each entry (and must be given, here or on
 the batch, unless there are two seats). stats.json adds by_seat, and its win counts follow each match's "winners".
+Sides (v2 only): "starts": [[0, 1], [1, 0]] plays every game once for each entry, seat by seat at these starts of the map, so
+that nobody owes a win to the better side of a map that is no mirror image (match ids gain "_at10").
 Friction (docs/friction.md, v2 only): "friction_levels": ["off", "low", "medium", "high"] plays every pairing at each
 level (match ids gain "__<level>", the job records "friction"); --friction-levels off,low,... sets it from the command
 line. stats.json then adds by_friction: per level, the matches, draws, seat and per-controller win rates and length.
 Batches without friction_levels and without friction in their summaries keep their exact stats.
+Maps made from a seed (docs/generated-maps.md, v2 only): "map": "new" gives every match a map of its own, from the match's
+seed; "new-large", "new-canals" narrow it down; a full name plays one map. Held-out ones are skipped like eval seeds.
 Seeds reserved for evaluation (harness/eval_split.json) are skipped unless "purpose" is "eval";
 an eval batch must use only those seeds.
 llama_servers are started before the matches with the game's flags (--jinja, same as
@@ -67,7 +71,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import (CLI_SCRIPT, GAME_DIR, TRACES_DIR, controller_label, endpoint_key,  # noqa: E402
-                    find_godot, git_sha, host_info, is_eval_seed, local_model_path)
+                    find_godot, git_sha, host_info, is_eval_seed, is_held_out_map, local_model_path, map_seed)
 
 ALL_FACTIONS = [["hackers", "suits"], ["suits", "hackers"], ["hackers", "hackers"], ["suits", "suits"]]
 DEFAULT_BASE = {
@@ -221,6 +225,8 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
     levels = batch.get("friction_levels")   # docs/friction.md: every pairing at each level
     pairings = batch.get("pairings") or [{"name": "scripted_vs_scripted", "p0": {"type": "scripted"}, "p1": {"type": "scripted"}}]
     factions = batch.get("factions") or ALL_FACTIONS
+    held_out = 0
+    starts = batch.get("starts")
     seeds = split_seeds(batch, expand_seeds(batch.get("seeds", [1])))
     repeats = int(batch.get("repeats", 1))
     jobs = []
@@ -235,8 +241,9 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
         teams = pairing.get("teams") or [None] * len(ctls)
         if any(len(f) != len(ctls) for f in p_factions) or len(teams) != len(ctls):
             raise ValueError(f"pairing {pname}: {len(ctls)} players need as many factions and teams per entry")
-        for fl, facs, seed, rep in itertools.product(levels or [None], p_factions, p_seeds, range(repeats)):
-            mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + "".join(f[0] for f in facs) + f"__s{seed}" + (f"_r{rep}" if repeats > 1 else "")
+        for fl, facs, seed, rep, where in itertools.product(levels or [None], p_factions, p_seeds, range(repeats), starts or [None]):
+            mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + "".join(f[0] for f in facs) + f"__s{seed}" + (f"_r{rep}" if repeats > 1 else "") \
+                + ("_at" + "".join(map(str, where)) if where else "")
             cfg = json.loads(json.dumps(p_base)) if not levels else with_friction(p_base, fl)
             cfg.update({
                 "seed": seed,
@@ -246,6 +253,11 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
                 "trace_path": str(out_dir / f"{mid}.jsonl"),
                 "replay_path": str(out_dir / "replays" / f"{mid}.replay.json"),
             })
+            for k, at in enumerate(where or []):
+                cfg["players"][k]["start"] = at
+            if batch.get("purpose") != "eval" and is_held_out_map(cfg.get("map"), seed):
+                held_out += 1      # a map kept for testing, asked for by its own name or seed
+                continue
             endpoints = sorted({e for e in map(endpoint_key, ctls) if e})
             jobs.append({
                 "match_id": mid, "pairing": pname, "factions": list(facs), "seed": seed, "repeat": rep,
@@ -256,6 +268,8 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
             })
             if levels:
                 jobs[-1]["friction"] = friction_label(fl)
+    if held_out:
+        print(f"skipping {held_out} matches on held-out maps (harness/eval_split.json map_sets)", file=sys.stderr)
     return jobs
 
 
@@ -495,10 +509,11 @@ def _v2_aggregates(ok: list[dict]) -> dict:
             reasons[str(r["summary"]["end_reason"])] += 1
     if reasons:
         out["end_reasons"] = dict(sorted(reasons.items()))
-    by_map = defaultdict(list)
+    by_map = defaultdict(list)     # made maps (docs/generated-maps.md) by their kind: each is played only a few times
     for r in ok:
         if r["summary"].get("map"):
-            by_map[str(r["summary"]["map"])].append(int(r["summary"].get("ticks", 0)))
+            name = str(r["summary"]["map"])
+            by_map[name if map_seed(name, 0) is None else name.rsplit("-", 1)[0]].append(int(r["summary"].get("ticks", 0)))
     if by_map:
         out["by_map"] = {m: {"matches": len(t), "avg_minutes": round(sum(t) / len(t) / 1200.0, 2)}
                          for m, t in sorted(by_map.items())}

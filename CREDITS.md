@@ -41,6 +41,14 @@ Zhelanov are the original Ogg files, renamed. Nothing was trimmed or remixed.
 The Particle Pack's filter templates are by Indigo Ray, Craig Nisbet, Zoltan Erdokovy, Heliagon,
 ThreeDee, Killst4r and Tim2501, as its own license file records.
 
+## The new look
+
+The soldiers, machines, buildings and airships of the new look are our own designs, drawn with AI image models
+(OpenAI's GPT image model, Google's Nano Banana) from descriptions in `art/set.json`, and made into 3D models by our
+own tools in `art/`. The bodies of people and vehicles come from [TRELLIS](https://github.com/microsoft/TRELLIS)
+(Microsoft, MIT), which sees through [DINOv2](https://github.com/facebookresearch/dinov2) (Meta, Apache 2.0). Neither
+program is part of the game.
+
 ## App icon
 
 The Neon Brass app icon (`game/icon.png`, `game/icons/`) is our own artwork, drawn from the game's palette
@@ -116,6 +124,10 @@ portraits made from it, and the Blender models (first two bullets below) are rel
   (portraits).
 - Models built by Blender scripts in `game/assets/models/neon_brass/` (the scripts are in
   `game/assets/tools/blender/`).
+- The battle track `game/assets/audio/music/neon_brass_generated/battle_brass.ogg`, generated with OpenAI's sound model. Nobody performed it.
+- The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
+  `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
+  sounds" is off in the settings.
 - **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.

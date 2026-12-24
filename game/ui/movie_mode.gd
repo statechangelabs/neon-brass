@@ -212,7 +212,7 @@ func _intro_card() -> Control:
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 40)
 	v.add_child(gap2)
-	var map_name := str(g.world.map.get("name", "map")).replace("_", " ").capitalize()
+	var map_name := SimFactory.map_title(g.world.map)
 	var src := "replay" if g.driver.replay_mode else "live"
 	var foot := "%s  ·  seed %d  ·  %s  ·  %sx speed" % [map_name, int(g.config.get("seed", 0)), src, Hud._fmt_speed(_speed).trim_suffix("x")]
 	if _start_tick > 0:

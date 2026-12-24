@@ -178,6 +178,7 @@ func _begin() -> void:
 	hud.allies = has_allies()
 	hud.faction = factions[local_player] if local_player >= 0 else ""
 	hud.build(world, spectate)
+	SlowCard.watch(self, driver, func(text: String) -> void: hud.alert(text, Art.AMBER, 14.0))
 	hud.offer_surrender(multi() and not spectate and not hotseat)
 	hud.action.connect(_on_hud_action)
 	intent = IntentOverlay.new()
@@ -453,7 +454,7 @@ func _on_events(evs: Array) -> void:
 	world.play_events(evs, driver.speed)
 	Perf.add("events_vfx", pt)
 	pt = Perf.t0()
-	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions)
+	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions, 26.0, world.cam.dist)
 	Perf.add("events_audio", pt)
 	# Spectating one agent's seat: announce only that side's events (the others would tell it what its fog hides).
 	var told := evs if agent_lock < 0 else evs.filter(func(e): return int(e.get("owner", -1)) == agent_lock)
@@ -600,6 +601,7 @@ func scenario_obs() -> Dictionary:
 	return sc if sc is Dictionary else {}
 
 func _on_game_over(w: int) -> void:
+	world.match_won()
 	if _ended:
 		return
 	_ended = true
@@ -692,7 +694,7 @@ func _update_resources() -> void:
 			for p in factions.size():
 				sides[team_of(p)] = (sides.get(team_of(p), []) as Array) + ["P%d" % (p + 1)]
 			how = " against ".join(PackedStringArray(sides.values().map(func(x): return " + ".join(PackedStringArray(x)))))
-		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [str(world.map.get("name", "")).replace("_", " ").capitalize(), how]])
+		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [SimFactory.map_title(world.map), how]])
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
 	if seat_board:
@@ -1155,9 +1157,18 @@ func _placement_ok(tile: Vector2i) -> bool:
 			return false
 	return true
 
+const HOVER_EVERY := 100        # ms between two looks at what is under a mouse that rests: it takes the outline of every house
+var _hover_at := Vector2.INF
+var _hover_ms := 0
+
 func _update_hover() -> void:
 	var mp := get_viewport().get_mouse_position()
-	world.hovered_id = world.entity_at_screen(mp) if mode != "build" else -1
+	if mode == "build":
+		world.hovered_id = -1
+	elif mp != _hover_at or Time.get_ticks_msec() - _hover_ms >= HOVER_EVERY or (world.hovered_id >= 0 and not world.visuals.has(world.hovered_id)):
+		_hover_at = mp
+		_hover_ms = Time.get_ticks_msec()
+		world.hovered_id = world.entity_at_screen(mp)
 	var cur := "ui.cursor.default"
 	match mode:
 		"attack_move": cur = "ui.cursor.attack"

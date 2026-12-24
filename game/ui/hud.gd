@@ -166,9 +166,22 @@ func _build_bottom(world: WorldView) -> void:
 	mm_panel.add_theme_stylebox_override("panel", UiTheme.panel())
 	bottom.add_child(mm_panel)
 	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(212, 212)
+	minimap.custom_minimum_size = Vector2(world.W, world.H) * (212.0 / maxi(world.W, world.H))   # as long and as wide as the map is
+	minimap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	minimap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mm_panel.custom_minimum_size = Vector2(228, 0)
 	mm_panel.add_child(minimap)
 	minimap.setup(world)
+	if world.map.has("gen"):      # a map made for this match: its name and seed, to play it again (docs/generated-maps.md)
+		var l := UiTheme.label(SimFactory.map_title(world.map), 14, Art.TEXT)
+		l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		l.offset_left = 16
+		l.offset_top = -278
+		l.offset_bottom = -256
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		l.add_theme_constant_override("outline_size", 5)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(l)
 	_sel_panel = PanelContainer.new()
 	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel())
 	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL

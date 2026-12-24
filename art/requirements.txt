@@ -1,0 +1,9 @@
+# art/model.py. Licenses: BSD, MIT, Apache 2.0 or MIT-CMU, all free to use.
+numpy==2.2.6
+scipy==1.17.1
+pillow==13.0.0
+trimesh==5.2.6
+embreex==4.4.0.post1
+fast-simplification==0.2.0
+xatlas==0.0.11
+opencv-python-headless==5.1.0.95

@@ -80,7 +80,7 @@ class MatchFileTest(Tmp):
         for f in MATCHES:
             circuit.load_match(f)
         self.assertEqual([circuit.GAME["seats"], circuit.GAME["teams"]], [{"min": 2, "max": 4}, True])
-        maps = {p.stem for p in (GAME_DIR / "data" / "maps").glob("*.json")}
+        maps = {p.stem for p in (GAME_DIR / "data" / "maps").glob("*.json")} | {"new", "new-small", "new-large", "new-huge"}   # made from the seed
         self.assertLessEqual(set(circuit.GAME["rules"]["map"]["values"]) - {"pool"}, maps)
         orders = (GAME_DIR / "ai" / "orders.gd").read_text()
         self.assertIn(f"const ORDER_MAX_CHARS := {circuit.COACHING_LIMIT}\n", orders)

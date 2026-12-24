@@ -37,7 +37,8 @@ func run(t) -> bool:
 	# --- free space and the margin check
 	var free: int = Downloader.free_bytes("user://")
 	t.check(free > 0, "free_bytes(user://) > 0 (%d)" % free)
-	t.check(Downloader.free_bytes(ProjectSettings.globalize_path("user://models/does/not/exist")) == free, "free_bytes walks up to an existing dir")
+	# not to the byte: other programs write to the same disk between the two readings (#135)
+	t.check(absi(Downloader.free_bytes(ProjectSettings.globalize_path("user://models/does/not/exist")) - free) < 1 << 30, "free_bytes walks up to an existing dir")
 	t.check(d.check_space(1 << 20, "user://").ok, "1 MB fits")
 	var big: Dictionary = d.check_space(HUGE, "user://")
 	t.check(not big.ok and String(big.error).contains("not enough disk space") and String(big.error).contains("safety margin"), "huge download refused: " + String(big.error))
