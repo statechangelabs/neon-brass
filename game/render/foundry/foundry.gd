@@ -23,7 +23,7 @@ static func on() -> bool:
 ## A new world: materials are made afresh, because each belongs to one world's light.
 ## Has everything the sides of this match may bring onto the field read in the background, so that the first gunship does
 ## not make the picture stand still while its textures come from the disk.
-static func _warm(sides: Array) -> void:
+static func warm(sides: Array) -> void:
 	if not on():
 		return
 	facts("")                      # reads the list
@@ -37,7 +37,7 @@ static func _warm(sides: Array) -> void:
 static func begin(w: WorldView) -> void:
 	world = w
 	_mats.clear()
-	_warm(w.factions)
+	warm(w.factions)
 
 static func facts(id: String) -> Dictionary:
 	if _facts.is_empty():
@@ -118,7 +118,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 				m.set_shader_parameter("lift", 1.55)              # what belongs to a side stands out from the dark city
 			var size: Array = facts(id).size
 			m.set_shader_parameter("body", Vector3(float(size[0]), float(size[1]) * float(facts(id).get("eaves", 1.0)), float(size[2])))
-		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
+		elif not id in ["lamp", "mast", "mast_hackers", "dish_hackers", "brass_node"]:
 			var tower: bool = id.get_slice("_", 0) in ["turret", "bastion", "sensor"]      # buildings: dark against the street like the others
 			m.set_shader_parameter("tower", 1.0 if tower else 0.0)
 			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else (1.3 if tower else 2.15))

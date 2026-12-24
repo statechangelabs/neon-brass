@@ -287,6 +287,7 @@ func _begin() -> void:
 	AudioManager.ambience(["city"])   # rain + neon_buzz beds removed (#33): too loud, masked gameplay sfx
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
+		card.add_to_group("objective_card")
 		hud.root.add_child(card)
 		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies())
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
@@ -603,6 +604,7 @@ func _on_game_over(w: int) -> void:
 	if _ended:
 		return
 	_ended = true
+	get_tree().call_group("objective_card", "close")       # a match given up at once ends under its first page of advice
 	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
 	if not sr.is_empty():
 		_scenario_over(sr)

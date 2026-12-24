@@ -215,6 +215,9 @@ func set_cinematic(on: bool) -> void:
 
 func hide_end() -> void:
 	_end_panel.visible = false
+	if _end_art:
+		_end_art.queue_free()
+		_end_art = null
 
 func set_engine_note(t: String) -> void:
 	_engine_note.text = t
@@ -522,24 +525,76 @@ func show_end(title: String, color: Color, lines: Array) -> void:
 	v.add_theme_constant_override("separation", 10)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_end_panel.add_child(v)
-	var t := UiTheme.neon_label(title, 52, color)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
+	var painted := TitleArt.there()
+	if painted:
+		_paint_end(v, title, color)
+	else:
+		var t := UiTheme.neon_label(title, 52, color)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+	var under: Container = _end_plate(v) if painted else v
 	for l in lines:
 		var ll := UiTheme.label(str(l), UiTheme.FS_END_LINE, Art.TEXT)
 		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(ll)
+		under.add_child(ll)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
-	hb.add_child(UiTheme.button("Keep watching", func(): _end_panel.visible = false))
+	hb.add_child(UiTheme.button("Keep watching", hide_end))
 	if allow_rematch:
 		hb.add_child(UiTheme.button("Rematch", func(): action.emit("rematch", null)))
 	hb.add_child(UiTheme.button("Main menu", func(): action.emit("quit_to_menu", null)))
 	v.add_child(hb)
 	_end_panel.visible = true
 	_end_panel.modulate.a = 0.0
-	_end_panel.create_tween().tween_property(_end_panel, "modulate:a", 1.0, 0.8)
+	var tw := _end_panel.create_tween()
+	if painted:                            # first one sees the last headquarters come down
+		tw.tween_interval(END_WAIT)
+	tw.tween_property(_end_panel, "modulate:a", 1.0, 0.8)
+
+const END_WAIT := 2.2
+var _end_art: TitleArt
+
+## The last page of the new look (docs/new-look.md, "Pages"): the square after the battle, and the word in brass over it.
+func _paint_end(v: VBoxContainer, title: String, color: Color) -> void:
+	if _end_art:
+		_end_art.queue_free()
+	_end_art = TitleArt.make("end_street", false)
+	_end_art.rain = bool(Settings.get_value("render", "rain", true))
+	_end_art.mouse_filter = Control.MOUSE_FILTER_STOP       # what lies under the page gets no clicks
+	root.add_child(_end_art)
+	root.move_child(_end_art, _end_panel.get_index())
+	_end_art.modulate.a = 0.0
+	var tw := _end_art.create_tween()
+	tw.tween_interval(END_WAIT)
+	tw.tween_property(_end_art, "modulate:a", 1.0, 1.4)
+	_end_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	v.add_theme_constant_override("separation", 18)
+	if color == Art.LIME:                                   # won: the two colors of the city; anything else keeps its own
+		color = Art.CYAN
+	var other := Art.MAGENTA if color == Art.CYAN else color
+	var sign := BrassTitle.make(title, 150 if title.length() < 11 else 92, color, other, true)
+	sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(sign)
+
+## The dark plate on which the numbers of the match stand, edged with brass above and below.
+func _end_plate(v: VBoxContainer) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(0.006, 0.010, 0.018, 0.80)
+	b.border_color = Art.BRASS_DARK
+	b.border_width_top = 2
+	b.border_width_bottom = 2
+	b.set_content_margin_all(18.0)
+	b.content_margin_left = 44.0
+	b.content_margin_right = 44.0
+	p.add_theme_stylebox_override("panel", b)
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(p)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 8)
+	p.add_child(inner)
+	return inner
 
 static func _fmt_speed(s: float) -> String:
 	return ("%dx" % int(s)) if is_equal_approx(s, roundf(s)) else ("%.2fx" % s).replace("0x", "x").replace(".50x", ".5x")

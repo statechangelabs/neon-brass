@@ -305,7 +305,7 @@ func _show_seats() -> void:
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
-		_cards[i].custom_minimum_size.y = 300 if n == 2 else 270
+		_cards[i].custom_minimum_size.y = (300 + (178 if _all_slots[i].banner else 0)) if n == 2 else 270
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
 	_slots = _all_slots.slice(0, n)
 
@@ -370,6 +370,9 @@ func _slot_card(i: int) -> Control:
 	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col)
 	v.add_child(head)
 	var slot := {}
+	var banner: FactionBanner = FactionBanner.make() if TitleArt.there() else null   # new look: who leads the side one picks
+	if banner:
+		v.add_child(banner)
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
 	var fac := OptionButton.new()
@@ -514,7 +517,7 @@ func _slot_card(i: int) -> Control:
 	rb.add_child(ks)
 	rb.add_child(UiTheme.label("A pasted key lives only in this game process; configs, traces and replays store just the env var name.", 11, Art.TEXT_DIM))
 	v.add_child(rb)
-	slot = {"title": head, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
+	slot = {"title": head, "banner": banner, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
@@ -841,6 +844,8 @@ func _lbl(t: String) -> Label:
 func _refresh() -> void:
 	var humans := 0
 	for s in _slots:
+		if s.banner:
+			(s.banner as FactionBanner).show_side(slot_faction(s), 168.0 if seats() == 2 else 92.0)
 		var t := slot_type(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)
