@@ -4,7 +4,7 @@ extends Node3D
 ## brass ribs glow through, breaks, sinks and crashes. Made by art/airship.py; its nose looks toward
 ## +X here, like every unit. Only a picture: the sim decides when it burns, where it falls and whom it hurts.
 
-const LONG := {"airship_suits": 6.4, "airship_hackers": 4.6}   # length in tiles
+const LONG := {"airship_suits": 6.4, "airship_hackers": 4.6, "airship_caravan": 3.4}   # length in tiles
 const ALT := 3.0                                                # how high the middle of the hull floats
 const BURN_ALIVE := 0.034                                       # how fast the fire runs along the hull, in lengths a second
 
@@ -69,8 +69,8 @@ static func _mat(p_id: String, part: String) -> ShaderMaterial:
 			m.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
 		else:
 			m.shader = preload("res://render/foundry/airship_skin.gdshader")
-			m.set_shader_parameter("color_tex", load(Foundry.DIR + p_id + "_color.webp"))
-			m.set_shader_parameter("mask_tex", load(Foundry.DIR + p_id + "_mask.webp"))
+			m.set_shader_parameter("color_tex", load(Foundry.DIR + Foundry.real(p_id) + "_color.webp"))
+			m.set_shader_parameter("mask_tex", load(Foundry.DIR + Foundry.real(p_id) + "_mask.webp"))
 		m.set_shader_parameter("noise_tex", Foundry.noise())
 		_mats[key] = m
 	return _mats[key]
@@ -84,7 +84,7 @@ func _build() -> void:
 	_aft = Node3D.new()
 	_ship.add_child(_fore)
 	_ship.add_child(_aft)
-	var src := (load(Foundry.DIR + id + ".glb") as PackedScene).instantiate()
+	var src := (load(Foundry.DIR + Foundry.real(id) + ".glb") as PackedScene).instantiate()
 	for c in src.find_children("*", "MeshInstance3D", true, false):
 		var m := MeshInstance3D.new()
 		m.name = c.name

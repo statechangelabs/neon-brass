@@ -15,8 +15,9 @@ func _initialize() -> void:
 		if a.begins_with("--out="): out = a.substr(6)
 	GameData.set_ruleset("v2")
 	var known := ["hackers", "suits"]
-	if FileAccess.get_file_as_string("res://data/v2/units.json").contains("\"breakers\""):
-		known.append("breakers")
+	for s in ["breakers", "lamplighters", "caravan"]:
+		if FileAccess.get_file_as_string("res://data/v2/units.json").contains("\"%s\"" % s):
+			known.append(s)
 	sides = known
 	_next()
 
