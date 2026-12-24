@@ -45,7 +45,7 @@ var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frame
 var meter := false
 var _duck := 0.0
 ## Whether the new battle sounds play for someone who never touched the switch.
-const NEW_SOUNDS_DEFAULT := false
+const NEW_SOUNDS_DEFAULT := true
 ## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
 var _battle: BattleSound = null
 var _sfx_log := false
