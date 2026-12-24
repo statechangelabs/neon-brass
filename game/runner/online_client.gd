@@ -25,6 +25,7 @@ signal failed(error: String, message: String)
 ## A match of three or four (docs/online.md) uses the same calls: rules.seats says how many, frames then carry their
 ## sender's seat ("s"), and whoever leaves is taken out by a surrender the server adds to their frames.
 const PROTO := 1
+const MAX_SEATS := 4       # said to the server when connecting: a game that does not say it can play two
 const CONFIG_PATH := "res://data/online.json"
 const PING_MS := 2000
 const CONNECT_TIMEOUT_MS := 10000
@@ -197,7 +198,7 @@ func _url(path: String) -> String:
 		base = "ws://" + base.substr(7)
 	elif not (base.begins_with("ws://") or base.begins_with("wss://")):
 		base = "wss://" + base
-	return "%s%s%sproto=%d" % [base, path, "&" if "?" in path else "?", PROTO]
+	return "%s%s%sproto=%d&seats=%d" % [base, path, "&" if "?" in path else "?", PROTO, MAX_SEATS]
 
 
 func _connect_to(path: String) -> void:
