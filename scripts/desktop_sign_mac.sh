@@ -77,6 +77,8 @@ echo "desktop_sign_mac: unpacking $(basename "$zip")"
 ditto -x -k "$zip" "$work/in"
 app="$work/in/Neon Brass.app"
 [[ -d "$app" ]] || { echo "desktop_sign_mac: no 'Neon Brass.app' in the package" >&2; exit 1; }
+# How State Change Circuit opens the installed game (docs/circuit.md). It has to be inside before the signature is.
+python3 "$ROOT/scripts/circuit_installed.py" "$app"
 
 # Inside out, then the bundle: nested code first (the export has only the main executable, but a
 # later one with helpers or libraries stays correct), the app last. --force replaces Godot's ad-hoc signature.

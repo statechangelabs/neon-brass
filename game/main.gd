@@ -48,6 +48,7 @@ extends Node
 ##        [--movie-hud=cinematic|full|none]   combine with Godot --write-movie <out.avi>
 
 const Cli := preload("res://runner/cli.gd")
+const CircuitScript := preload("res://runner/circuit.gd")
 
 var _screen: Node
 var _args: PackedStringArray
@@ -57,6 +58,11 @@ var _shot_t := 0.0
 var _cam_override: Variant = null
 
 func _ready() -> void:
+	if CircuitScript.wanted(OS.get_cmdline_user_args()):   # The Circuit starts an installed game this way (docs/circuit.md)
+		var circuit := CircuitScript.new()
+		circuit.args = OS.get_cmdline_user_args()
+		add_child(circuit)
+		return
 	if Runner.run_from_args(OS.get_cmdline_user_args()):
 		return
 	_args = OS.get_cmdline_user_args()

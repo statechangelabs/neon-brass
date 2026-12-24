@@ -27,6 +27,20 @@ error says why, and `result.json` says `"state": "stopped"`.
 `circuit/matches/hosted.json` seats a paid model. A match file that names one is the order to spend the money, so run it
 only when somebody asked for that match.
 
+## An installed copy
+
+The Mac app answers the same commands itself, without Python or a checkout:
+
+```sh
+"Neon Brass.app/Contents/MacOS/Neon Brass" --headless -- circuit run|window|verify|replay <match.json> <folder>
+```
+
+`game/runner/circuit.gd` does there what `harness/circuit.py` does here, and starts the app a second time to play. **A
+change to one belongs in the other:** `harness/tests/test_installed.py` plays the same match files through both and
+compares every line. `scripts/circuit_installed.py` puts a `circuit.json` with these commands into the app at export, and
+State Change Circuit finds it there. One difference: the installed copy starts no llama.cpp server of its own. A
+`llama_server` seat needs its `base_url`.
+
 ## Who can sit down
 
 Two, three or four contestants, each in any seat, as Hackers or Suits. When the match file names no roles, the seed deals
