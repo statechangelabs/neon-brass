@@ -1,0 +1,68 @@
+extends RefCounted
+## The Breakers (docs/breakers.md) on the AI side: tools, rules text, state text, and the bot that plays them.
+
+const Tools = preload("res://ai/tools.gd")
+const Prompt = preload("res://ai/prompt.gd")
+const Rules = preload("res://ai/game_rules.gd")
+const BotV2 = preload("res://ai/scripted_bot_v2.gd")
+const SimScript = preload("res://sim/sim.gd")
+
+
+func sim(f1: String = "suits") -> SimScript:
+	return SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": "breakers"}, {"faction": f1}]})
+
+
+func run(t) -> bool:
+	var x := ["breakers"]
+	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
+	t.check(not JSON.stringify(Tools.table("v2")).contains("crawler"), "plain v2 tools do not mention them")
+	for c in [{"tool": "train", "building": 5, "unit": "crawler"}, {"tool": "research", "building": 5, "tech": "patchwork"}]:
+		t.check(Tools.validate(c, 64, 64, "v2", false, true, x).ok and not Tools.validate(c, 64, 64, "v2").ok, "%s only in a match with Breakers" % c.tool)
+
+	var s := sim()
+	var o: Dictionary = s.observe(0)
+	t.eq([Rules.extras_of(o), Rules.extras_of(s.observe(1))], [x, x], "both seats are told that Breakers play")
+	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, Rules.seats_of(o), x)
+	for part in ["WRECKS AND CRAWLERS", "Breakers' workers gather it like brass", "at most 4", "Cutter", "Magpie", "strip_crews", "patchwork", "50% more brass"]:
+		t.check(sys.contains(part), "the rules say: %s" % part)
+	t.check(sys.contains("Enforcer") and not sys.contains("Cutout"), "only the two sides in the match are described")
+	var classic: String = Prompt.system_prompt_rules(false, false, 6, true, "v2")
+	t.check(not classic.contains("Breaker") and not classic.contains("torch"), "a match of Hackers and Suits is not told of them")
+	s.debug_spawn(0, "infantry", 30.5, 30.5)
+	s.debug_spawn(0, "crawler", 26.5, 30.5)
+	s._leave_wreck("tank", 210, 40, 31500, 31500)
+	s._update_fog()
+	o = s.observe(0)
+	var user: String = Prompt.user_message_rules(o, {}, [], "breakers")
+	t.check(user.begins_with("You play the BREAKERS."), "the state names the side")
+	t.check(user.contains("Wrecks you can gather: tank %d at (31,31), 84 brass, gone in 1200 ticks." % int(o.wrecks[0].id)), "it lists the wrecks")
+	t.check(user.contains("Your crawler: 1"), "and the Crawlers")
+	t.check(not Prompt.user_message_rules(s.observe(1), {}, [], "suits").contains("Wrecks"), "the other side's state has no wrecks")
+
+	# the bot: no depot, a Crawler instead, and workers on a wreck beside its base
+	var bot = BotV2.new(0, {"level": "hard"}, "breakers")
+	var m := sim()
+	var built := {}
+	var salvaged := false
+	var refused := 0
+	for i in 4200:
+		if i % 20 == 0:
+			for c in bot.decide(m.observe(0), {"tick": m.tick}).commands:
+				if c.tool in ["wait", "note"]:
+					continue
+				var r: Dictionary = m.submit(0, c)
+				refused += 0 if r.ok else 1
+				if c.tool == "train":
+					built[c.unit] = true
+				elif c.tool == "build":
+					built[c.building] = true
+				elif c.tool == "gather" and r.ok and m.ents[int(c.node)].type == "wreck":
+					salvaged = true
+		if i == 2000:
+			var h: Array = m.observe(0).map.your_start
+			m._leave_wreck("tank", 210, 40, int(float(h[0]) * 1000) + 5000, int(float(h[1]) * 1000) + 5000)
+		m.step()
+	t.check(built.has("crawler") and built.has("barracks") and built.has("infantry") and not built.has("depot"), "the bot builds Crawlers and no depot: %s" % str(built.keys()))
+	t.check(salvaged, "it sends Pickers to a wreck near its base")
+	t.check(refused <= 3, "its commands are accepted (%d refused)" % refused)
+	return true
