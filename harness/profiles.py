@@ -24,7 +24,8 @@ unless --allow-paid is given. Run one only when the person you work for asked fo
 
 Options: --dir <folder> (repeatable) reads profiles from these folders instead of the game's (game/ai/profiles and
 the game's user://profiles); --seeds N (default 1) seeds from --seed-start (default 1); --ruleset v1|v2;
---max-ticks (default 36000); --map; --parallel; --out (default traces/); --batch-id; --dry-run (write the batch and
+--max-ticks (default 36000); --map (new, new-large, new-canals, ...: a map made from each seed, played from both sides);
+--held-out (v2: on made maps that no training match may use, --seed-start counts from the first of them); --parallel; --out (default traces/); --batch-id; --dry-run (write the batch and
 list its games); --no-import; --godot.
 """
 from __future__ import annotations
@@ -39,7 +40,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import GAME_DIR, REPO_ROOT, TRACES_DIR, find_godot  # noqa: E402
+from common import GAME_DIR, REPO_ROOT, TRACES_DIR, find_godot, map_seed, open_map_set  # noqa: E402
 
 TOOL = "res://ai/dev/profiles_tool.gd"
 SCRIPTED_LEVELS = ("easy", "normal", "hard")
@@ -130,8 +131,14 @@ def assign_servers(seats: list[dict], first_port: int = FIRST_PORT) -> list[dict
 
 
 def build_batch(seats: list[dict], *, batch_id: str, seeds: int = 1, seed_start: int = 1, ruleset: str = "v1",
-                max_ticks: int = 36000, map_: str | None = None, allow_paid: bool = False) -> dict:
-    """A run_batch batch: every pair of seats (round robin), both faction orders, `seeds` seeds each."""
+                max_ticks: int = 36000, map_: str | None = None, allow_paid: bool = False, held_out: bool = False) -> dict:
+    """A run_batch batch: every pair of seats (round robin), both faction orders, `seeds` seeds each. On maps made from
+    the seed (docs/generated-maps.md) every game is played from both sides. held_out: on maps kept out of training."""
+    if held_out:
+        if map_ and map_seed(map_, 0) is None:
+            raise ProfileError(f"--held-out plays on made maps (new, new-large, ...), not on {map_}")
+        map_, first = map_ or "new", int(open_map_set()["start"])
+        seed_start = first + (seed_start - 1 if seed_start < first else seed_start - first)
     if len(seats) < 2:
         raise ProfileError("name at least two seats")
     names = [s["name"] for s in seats]
@@ -157,6 +164,10 @@ def build_batch(seats: list[dict], *, batch_id: str, seeds: int = 1, seed_start:
              "_doc": f"bot profiles (harness/profiles.py): {', '.join(names)}; round robin, both faction orders.",
              "base_config": base, "pairings": pairings, "seeds": {"start": int(seed_start), "count": int(seeds)},
              "factions": FACTION_ORDERS}
+    if map_ and map_seed(map_, 0) is not None:
+        batch["starts"] = [[0, 1], [1, 0]]
+    if held_out:
+        batch["purpose"] = "eval"
     if servers:
         batch["llama_servers"] = servers
     return batch
@@ -218,13 +229,13 @@ def cmd_play(a) -> int:
     seats = [seat(n, loaded) for n in names]
     batch_id = a.batch_id or ("profiles_" + time.strftime("%Y%m%d_%H%M%S"))
     batch = build_batch(seats, batch_id=batch_id, seeds=a.seeds, seed_start=a.seed_start, ruleset=a.ruleset,
-                        max_ticks=a.max_ticks, map_=a.map, allow_paid=a.allow_paid)
+                        max_ticks=a.max_ticks, map_=a.map, allow_paid=a.allow_paid, held_out=a.held_out)
     out_root = Path(a.out).resolve()
     out_dir = out_root / batch_id
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / "batch.json"
     path.write_text(json.dumps(batch, indent=1))
-    print(f"batch {path}: {len(batch['pairings'])} pairing(s) x {a.seeds} seed(s) x 2 faction orders", file=sys.stderr)
+    print(f"batch {path}: {len(batch['pairings'])} pairing(s) x {a.seeds} seed(s) x 2 faction orders" + (" x 2 sides" if "starts" in batch else ""), file=sys.stderr)
     import run_batch   # noqa: E402  (after sys.path is set; keeps `list` / `validate` light)
     argv = [str(path), "--out", str(out_root), "--godot", godot]
     if a.parallel:
@@ -259,6 +270,7 @@ def main(argv=None) -> int:
         pp.add_argument("--ruleset", default="v1", choices=["v1", "v2"])
         pp.add_argument("--max-ticks", type=int, default=36000)
         pp.add_argument("--map", default=None)
+        pp.add_argument("--held-out", action="store_true", help="play on maps kept out of training (docs/generated-maps.md)")
         pp.add_argument("--parallel", type=int, default=None)
         pp.add_argument("--out", default=str(TRACES_DIR))
         pp.add_argument("--batch-id", default=None)

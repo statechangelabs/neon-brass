@@ -52,7 +52,7 @@ python3 -m unittest discover -s harness/tests -t harness/tests
 | change the code (agents and people) | [AGENTS.md](AGENTS.md), [docs/HANDOFF.md](docs/HANDOFF.md) |
 | the interfaces between the parts | [docs/spec.md](docs/spec.md), [docs/spec-v2.md](docs/spec-v2.md) (ruleset v2) |
 | matches of two to four, teams | [docs/seats.md](docs/seats.md) |
-| the simulation and its rules | [docs/sim.md](docs/sim.md), [docs/maps.md](docs/maps.md), [docs/depth.md](docs/depth.md), [docs/friction.md](docs/friction.md) (seeded late orders, failures and wear) |
+| the simulation and its rules | [docs/sim.md](docs/sim.md), [docs/maps.md](docs/maps.md), [docs/generated-maps.md](docs/generated-maps.md) (a new map for every match), [docs/depth.md](docs/depth.md), [docs/friction.md](docs/friction.md) (seeded late orders, failures and wear) |
 | bots, model players, prompts, the model catalog | [docs/ai.md](docs/ai.md), [docs/orders.md](docs/orders.md), [docs/profiles.md](docs/profiles.md) (bot profiles: a bot as a text file), [docs/voice.md](docs/voice.md) (speak live orders in a coached match) |
 | small tactical drills to test and train bots | [docs/scenarios.md](docs/scenarios.md) |
 | play someone on another computer, the match server | [docs/online.md](docs/online.md) |

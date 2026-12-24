@@ -295,6 +295,14 @@ var _hijack_tries := 0
 var _terrain: Dictionary = {}
 var _map_sites: Array = []
 var _map_nodes: Array = []       # node tiles from the public map data (Vector2i)
+var _new_map := false            # a map made from a seed (docs/generated-maps.md): sites and nodes only once seen
+var _far := Vector2i.ZERO        # and how our home lies on it (the map's "frames"): 1 where its own corner is to the right, at the bottom
+var _swap := false               # x and y change places
+var _hand := 1.0                 # -1 where the home is a mirror image: "to the left" then means the same as for the other
+var _looker := -1                # the worker looking for brass on such a map
+var _look_at := Vector2(-1, -1)
+var _look_until := 0
+var _looked := {}                # points it went to or gave up
 var _site_builder: Dictionary = {} # construction site id -> the worker we sent to build it
 var _site_resumes: Dictionary = {} # construction site id -> resume orders sent for it
 var _crowd_retry: Dictionary = {} # building type -> tick before which the crowded-base search does not run again
@@ -544,15 +552,15 @@ func _tile_of(b: Dictionary) -> Vector2i:
 
 
 ## Round to 0.1 tile from this player's side of the map, so mirrored positions stay mirrored (as v1).
-func _snap(v: float, size: int) -> float:
-	if player == 1 and not _multi:
+func _snap(v: float, size: int, far: bool = false) -> float:
+	if far or (player == 1 and not _multi and not _new_map):
 		return float(size) - snappedf(float(size) - v + 0.0001, 0.1)
 	return snappedf(v + 0.0001, 0.1)
 
 
 func _sp(p: Vector2) -> Dictionary:
 	var q := Vector2(clampf(p.x, 1.0, _mw - 2.0), clampf(p.y, 1.0, _mh - 2.0))
-	return {"x": _snap(q.x, _mw), "y": _snap(q.y, _mh)}
+	return {"x": _snap(q.x, _mw, _far.x == 1), "y": _snap(q.y, _mh, _far.y == 1)}
 
 
 func _value(list: Array, fac: String) -> float:
@@ -669,6 +677,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_home_guard()
 	_escort()
 	_drones()
+	if _new_map:
+		_look_for_brass()
 	_scout()
 	_army()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
@@ -757,6 +767,8 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	if _exp_worker >= 0:
 		_builders.append(_exp_worker)
 	_mark_explored()
+	if _new_map:
+		_learn_ground()
 	_compute_bases()
 	_compute_staging()
 
@@ -973,6 +985,16 @@ func _load_map() -> void:
 	_terrain = _Rules.map_terrain(_map_name)
 	_map_sites = []
 	var md := _Rules.map_data(_map_name)
+	_new_map = md.has("gen")
+	if _new_map:   # made for this match: its streets are known, its brass has to be found like everybody else's
+		var ys: Array = _o.get("map", {}).get("your_start", [0, 0])
+		for i in md.starts.size():
+			if int(md.starts[i].x) == int(ys[0]) and int(md.starts[i].y) == int(ys[1]):
+				var f: Array = md.frames[i]
+				_swap = int(f[0]) == 1
+				_far = Vector2i(int(f[1]), int(f[2]))
+				_hand = -1.0 if (int(f[0]) + _far.x + _far.y) % 2 == 1 else 1.0
+		md = {}
 	for s in md.get("sites", []):
 		if typeof(s) == TYPE_DICTIONARY:
 			_map_sites.append({"x": int(s.get("x", 0)), "y": int(s.get("y", 0)), "kind": String(s.get("kind", ""))})
@@ -986,9 +1008,78 @@ func _load_map() -> void:
 	_explored.resize(_cw * _ch)
 
 
+# ---------------------------------------------------------------------------
+# A map made for this match (docs/generated-maps.md): streets, water, masts and homes are known to everybody, brass
+# fields only once somebody of the side has seen them.
+# ---------------------------------------------------------------------------
+
+## Sites and nodes come from what has been seen, and stay known.
+func _learn_ground() -> void:
+	for e in _o.get("available", {}).get("expansions", []):
+		if not _map_sites.any(func(s): return int(s.x) == int(e.x) and int(s.y) == int(e.y)):
+			_map_sites.append({"x": int(e.x), "y": int(e.y), "kind": String(e.get("kind", "third"))})
+	for n in _nodes:
+		var t := Vector2i(int(float(n.x)), int(float(n.y)))
+		if not _map_nodes.has(t):
+			_map_nodes.append(t)
+
+
+## How many fields to know of before the looking stops: what the plan wants, and one to choose from.
+func _fields_wanted() -> int:
+	return maxi(1, int(P.max_bases)) if int(P.expand_at) >= 0 else 0
+
+
+## One worker goes round the unseen ground near home, nearest first, until enough fields are known. It starts early
+## enough for the first expansion, and it stays on this side's half of the map.
+func _look_for_brass() -> void:
+	if _looker >= 0 and not _workers.any(func(u): return int(u.id) == _looker):
+		_looker = -1
+	var found := _map_sites.filter(func(s): return String(s.kind) != "home" and not (String(s.kind) == "remote" and int(P.remote_at) < 0) \
+		and Vector2(s.x + 1.5, s.y + 1.5).distance_to(_home) < _enemy_dist(Vector2(s.x + 1.5, s.y + 1.5))).size()
+	if found >= _fields_wanted() or _t < int(P.expand_at) - LOOK_AHEAD or (_looker < 0 and _workers.size() < 6):
+		if _looker >= 0:
+			_add(PR_SCOUT, {"tool": "stop", "units": [_looker]}, "worker %d has found enough brass (%d fields)" % [_looker, found])
+			_looker = -1
+		return
+	if _looker >= 0 and not _is_explored(int(_look_at.x), int(_look_at.y)) and _t < _look_until:
+		_claim(_looker)
+		return
+	_looked[Vector2i(_look_at)] = true
+	var at := _v(_workers.filter(func(u): return int(u.id) == _looker)[0]) if _looker >= 0 else _home
+	var best := Vector2(-1, -1)
+	var bs := INF
+	for v in range(5, (_mw if _swap else _mh) - 4, 5):
+		for u in range(5, (_mh if _swap else _mw) - 4, 5):
+			var x: int = v if _swap else u
+			var y: int = u if _swap else v
+			x = _mw - 1 - x if _far.x == 1 else x
+			y = _mh - 1 - y if _far.y == 1 else y
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d := p.distance_to(_home)
+			if d > LOOK_R or _is_explored(x, y) or _looked.has(Vector2i(p)) or _Rules.tile_blocked(_terrain, x, y) or d > _enemy_dist(p) - 4.0:
+				continue
+			var sc := d + 0.8 * p.distance_to(at)
+			if sc < bs:
+				bs = sc
+				best = p
+	if best.x < 0.0:
+		_looker = -1
+		return
+	if _looker < 0:
+		_looker = _pick_builder(_free(_workers), best)
+		if _looker < 0:
+			return
+	_look_at = best
+	_look_until = _t + 700
+	_order(PR_SCOUT, "move", [_looker], _sp(best), "worker %d looks for brass at (%d,%d)" % [_looker, best.x, best.y])
+	_claim(_looker)
+
+
 ## Explored memory at CELL-tile resolution: a cell counts as seen when all of it lies within SEEN tiles of an
 ## own unit or building (every vision radius in v2 is at least 6). Used where the observation has no explored grid.
 const SEEN := 5.5
+const LOOK_AHEAD := 1000         # ticks before its first expansion a bot starts to look for brass on a new map
+const LOOK_R := 46.0             # and how far from home it looks
 
 func _mark_explored() -> void:
 	for e in _units:
@@ -998,6 +1089,10 @@ func _mark_explored() -> void:
 
 
 func _mark_cells(p: Vector2) -> void:
+	if _far.x == 1:
+		p.x = _mw - p.x
+	if _far.y == 1:
+		p.y = _mh - p.y
 	var cx := int(p.x) / CELL
 	var cy := int(p.y) / CELL
 	for gy in range(maxi(0, cy - 1), mini(_ch, cy + 2)):
@@ -1014,6 +1109,10 @@ func _mark_cells(p: Vector2) -> void:
 func _is_explored(x: int, y: int) -> bool:
 	if x < 0 or y < 0 or x >= _mw or y >= _mh:
 		return false
+	if _far.x == 1:
+		x = _mw - 1 - x
+	if _far.y == 1:
+		y = _mh - 1 - y
 	return _explored[(y / CELL) * _cw + x / CELL] != 0
 
 
@@ -1638,7 +1737,7 @@ func _sweep() -> void:
 			why = "sweep (%d,%d) to look at the enemy" % [tgt.x, tgt.y]
 	if tgt.x < 0:
 		return
-	_add(PR_ABILITY, {"tool": "use_ability", "unit": int(_hq.id), "ability": "sweep", "x": _snap(tgt.x, _mw), "y": _snap(tgt.y, _mh)}, why)
+	_add(PR_ABILITY, {"tool": "use_ability", "unit": int(_hq.id), "ability": "sweep", "x": _snap(tgt.x, _mw, _far.x == 1), "y": _snap(tgt.y, _mh, _far.y == 1)}, why)
 	_brass -= cost
 	_last_sweep = _t
 
@@ -2831,6 +2930,10 @@ func _exp_tl(site: Dictionary) -> Vector2i:
 ## Where this player's own right and down point on the map, so that every side searches in the same order as seen from
 ## its own start: player 1 of a two-player map sees it half turned, other maps say it in "frames" (docs/maps.md).
 func _turn() -> Array:
+	if _new_map:
+		var u := Vector2i(1 - 2 * _far.x, 0)
+		var v := Vector2i(0, 1 - 2 * _far.y)
+		return [v, u] if _swap else [u, v]
 	if not _multi:
 		return [Vector2i(-1, 0), Vector2i(0, -1)] if player == 1 else [Vector2i(1, 0), Vector2i(0, 1)]
 	var md := _Rules.map_data(_map_name)
@@ -3044,7 +3147,7 @@ func _home_spot(bt: String) -> Vector2i:
 	var angles := [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.1, -2.1, 2.7, -2.7, 3.14]
 	for r in [5.0, 6.5, 8.0, 9.0, 10.5, 12.0]:
 		for a in angles:
-			var p: Vector2 = _home + Vector2.from_angle(base_ang + float(a)) * float(r)
+			var p: Vector2 = _home + Vector2.from_angle(base_ang + _hand * float(a)) * float(r)
 			var tl2 := Vector2i(roundi(p.x - fp.x / 2.0), roundi(p.y - fp.y / 2.0))
 			if _bad_spots.has(_spot_key(bt, tl2)):
 				continue
@@ -3136,7 +3239,7 @@ func _turret_spot(B: Variant, bt: String = "turret") -> Vector2i:
 	var base_ang := d.angle() if d.length() > 0.5 else 0.785
 	for r in [4.0, 5.0, 6.0, 7.0]:
 		for a in [0.0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0]:
-			var p: Vector2 = bp + Vector2.from_angle(base_ang + float(a)) * float(r)
+			var p: Vector2 = bp + Vector2.from_angle(base_ang + _hand * float(a)) * float(r)
 			var tl := Vector2i(roundi(p.x - fp.x / 2.0), roundi(p.y - fp.y / 2.0))
 			var c := Vector2(tl.x + fp.x / 2.0, tl.y + fp.y / 2.0)
 			if c.distance_to(bp) > anchor - 0.5 or _bad_spots.has(_spot_key(bt, tl)):
@@ -3155,7 +3258,7 @@ func _turret_spot(B: Variant, bt: String = "turret") -> Vector2i:
 	# a crowded base: a narrower gap, any direction, rather than no turret
 	for r in [4.0, 5.0, 6.0, 7.0]:
 		for a in [0.0, 0.45, -0.45, 0.9, -0.9, 1.4, -1.4, 2.0, -2.0, 2.6, -2.6, 3.14]:
-			var p3: Vector2 = bp + Vector2.from_angle(base_ang + float(a)) * float(r)
+			var p3: Vector2 = bp + Vector2.from_angle(base_ang + _hand * float(a)) * float(r)
 			var tl3 := Vector2i(roundi(p3.x - fp.x / 2.0), roundi(p3.y - fp.y / 2.0))
 			var c3 := Vector2(tl3.x + fp.x / 2.0, tl3.y + fp.y / 2.0)
 			if c3.distance_to(bp) <= anchor - 0.5 and not _bad_spots.has(_spot_key(bt, tl3)) and _spot_ok(tl3, fp, 1.0, true):
@@ -3168,7 +3271,7 @@ func _turret_spot(B: Variant, bt: String = "turret") -> Vector2i:
 func _sensor_spot() -> Vector2i:
 	var d := _estart - _home
 	var pts: Array = [_staging + (_estart - _staging).normalized() * 6.0, _home + d * 0.35, _center - d.normalized() * 4.0,
-		_home + d * 0.6, _home + d * 0.5 + d.orthogonal().normalized() * 8.0]
+		_home + d * 0.6, _home + d * 0.5 + d.orthogonal().normalized() * 8.0 * _hand]
 	for p in pts:
 		if _bld.any(func(b): return String(b.type) == "sensor" and _v(b).distance_to(p) < 6.0):
 			continue
@@ -3178,6 +3281,10 @@ func _sensor_spot() -> Vector2i:
 					if maxi(absi(ox), absi(oy)) != r:
 						continue
 					var tl := Vector2i(int(p.x) + ox, int(p.y) + oy)
+					if _new_map:   # the same tiles in the same order as seen from the home's own corner
+						var u := oy if _swap else ox
+						var v := ox if _swap else oy
+						tl = Vector2i(_mw - 1 - (int(_mw - p.x) + u) if _far.x == 1 else int(p.x) + u, _mh - 1 - (int(_mh - p.y) + v) if _far.y == 1 else int(p.y) + v)
 					if not _is_explored(tl.x, tl.y) or _bad_spots.has(_spot_key("sensor", tl)):
 						continue
 					if _spot_ok(tl, Vector2i(1, 1), 1.5, false):

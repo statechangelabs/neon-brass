@@ -115,6 +115,10 @@ player only what they can see. Lockstep was chosen instead because:
 **The cost is fog of war.** Each machine holds the whole state, so a modified game could show
 the opponent's units, buildings and resources, seeing through the fog. The game as shipped
 shows each player only their own side, but nothing on the server can stop a modified build.
+Quick matches always use the default map. A map made from a seed is an experiment (not shown to be fair,
+[generated-maps.md](generated-maps.md)) and comes up only when somebody picks it for a match by code; both players see
+the word beside its name.
+
 Play people you trust. Nothing here keeps ratings or rankings that cheating would distort, and
 hiding the fog for real would need a server that runs the simulation.
 

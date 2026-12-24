@@ -13,6 +13,12 @@ static func map_path(m: Variant) -> String:
 		path = "res://data/maps/" + path + ("" if path.ends_with(".json") else ".json")
 	return path
 
+## What a map is called on screen: a made one by its title and seed, the others by their file's name.
+static func map_title(m: Dictionary) -> String:
+	if m.has("gen"):
+		return "%s (seed %d, experiment)" % [preload("res://sim/mapgen.gd").title(m), int(m.gen.seed)]
+	return str(m.get("name", "map")).replace("_", " ").capitalize()
+
 ## Map JSON for rendering: the dict the sim loaded, else the file named in config.
 static func load_map(config: Dictionary, sim: Object = null) -> Dictionary:
 	if sim and "_map_data" in sim and sim._map_data is Dictionary and not sim._map_data.is_empty():

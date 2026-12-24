@@ -73,7 +73,7 @@ func write_start(config: Dictionary, controllers: Array, git_sha: String, extra:
 	var line := {
 		"type": "match_start", "config": config, "seed": int(config.get("seed", 0)),
 		"factions": factions, "controllers": controllers, "git_sha": git_sha,
-		"map": str(config.get("map", "")), "time_mode": str(config.get("time_mode", "fast")),
+		"map": str(config["map"].get("name", "")) if config.get("map") is Dictionary else str(config.get("map", "")), "time_mode": str(config.get("time_mode", "fast")),
 		"tick_ms": U.TICK_MS,
 	}
 	line.merge(extra)
