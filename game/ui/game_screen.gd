@@ -288,7 +288,7 @@ func _begin() -> void:
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		hud.root.add_child(card)
-		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies())
+		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "")
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
 		for p in (_human_seats() if hotseat else [local_player]):
 			_start_economy(p)
@@ -1847,14 +1847,15 @@ func _key_v2(kc: int) -> bool:
 			if b in GameData.buildable(fac) and not _own_units_selected("worker").is_empty():
 				_enter_build(b)
 			return true
-		KEY_V:
+		KEY_V, KEY_C:   # the second and the third unit a building trains (V2_TRAIN_KEYS)
+			var nth := 1 if kc == KEY_V else 2
 			for id in _own_selected():
 				var v: EntityVisual = world.visuals[id]
 				var tl: Array = GameData.trains(v.type, fac)
-				if v.kind == "building" and tl.size() > 1:
-					_train_selected(str(tl[1]))
+				if v.kind == "building" and tl.size() > nth:
+					_train_selected(str(tl[nth]))
 					return true
-			return true
+			return kc == KEY_V   # with nothing to train, C is the camera's key
 		KEY_X:
 			if str(GameData.stat("hq", fac, "ability", "")) != "sweep":
 				return false

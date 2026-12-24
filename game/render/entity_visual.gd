@@ -1032,6 +1032,11 @@ const CHARGE_COL := Color(1.0, 0.4, 0.1)
 var flying := false
 var alt := FLY_ALT              # how high it flies
 var _hull: MeshInstance3D       # airship
+var _hull_size := Vector2.ZERO  # its length and width
+var _hull_col := Color.BLACK
+var _ribs: Array = []           # MeshInstance3D: they glow through when the skin burns
+var _flames: CPUParticles3D     # they ride with the ship (burning)
+var _fire_light: OmniLight3D
 ## Jammed building (Hackers tank `jam`): its neon stutters and its head twitches. WorldView
 ## sets it from jam events (or a view `jammed` flag) and adds the static sparks.
 var jammed := false
@@ -1434,11 +1439,13 @@ func _build_airship() -> void:
 	var skin := Mats.metal(Color(0.16, 0.16, 0.2), 0.45, 0.6) if faction == "suits" else Mats.matte(Color(0.42, 0.33, 0.24), 0.9)
 	_hull = _sphere(_body, 0.5, skin, Vector3.ZERO)
 	_hull.scale = Vector3(l, w * 0.85, w)
+	_hull_size = Vector2(l, w)
+	_hull_col = Color(0.16, 0.16, 0.2) if faction == "suits" else Color(0.42, 0.33, 0.24)
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	for i in 3:
 		var x := (i - 1) * l * 0.24
 		var r := w * 0.5 * sqrt(1.0 - pow(2.0 * x / l, 2.0))
-		_torus(_body, r - 0.01, r + 0.04, brass if i != 1 else Mats.glow(_team, 2.6), Vector3(x, 0, 0), Vector3(0, 0, PI / 2))
+		_ribs.append(_torus(_body, r - 0.01, r + 0.04, brass if i != 1 else Mats.glow(_team, 2.6), Vector3(x, 0, 0), Vector3(0, 0, PI / 2)))
 	_box(_body, Vector3(l * 0.3, 0.24, 0.34), brass, Vector3(0.1 * l, -w * 0.5, 0))
 	_box(_body, Vector3(l * 0.26, 0.06, 0.36), Mats.glow(Art.AMBER, 1.6), Vector3(0.1 * l, -w * 0.47, 0), true)
 	_box(_body, Vector3(l * 0.16, w * 0.7, 0.06), Mats.glow(_team, 1.2), Vector3(-l * 0.45, 0.1, 0))
@@ -1447,11 +1454,46 @@ func _build_airship() -> void:
 	footprint = 1.8
 	_team_base(footprint)
 
+## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars, the ribs glow through, flames spread
+## along the hull and smoke stays behind in the air.
+func burning(k: float) -> void:
+	k = clampf(k, 0.0, 1.0)
+	if _flames == null:
+		_flames = Vfx.fire_emitter(Vector3(_hull_size.x * 0.34, 0.12, _hull_size.y * 0.26), _hull_size.y)
+		_flames.position.y = _hull_size.y * 0.3
+		_body.add_child(_flames)
+		var smoke := Vfx.smoke_emitter(Vector3(_hull_size.x * 0.25, 0.1, 0.2), _hull_size.y)
+		smoke.position.y = _hull_size.y * 0.5
+		_body.add_child(smoke)
+		_fire_light = OmniLight3D.new()
+		_fire_light.light_color = Color(1.0, 0.5, 0.2)
+		_fire_light.omni_range = 7.0
+		_fire_light.shadow_enabled = false
+		_fire_light.position.y = -0.9
+		_body.add_child(_fire_light)
+	var step := roundf(k * 4.0) / 4.0   # few steps: Mats keeps one material per colour
+	_hull.material_override = Mats.matte(_hull_col.lerp(Color(0.05, 0.035, 0.03), 0.35 + 0.65 * step), 0.95)
+	for i in _ribs.size():
+		if i != 1:   # the middle one keeps the colour of its side
+			(_ribs[i] as MeshInstance3D).material_override = Mats.glow(Color(1.0, 0.36, 0.08), 0.8 + 1.4 * step)
+	_flames.scale_amount_max = 0.8 + 0.9 * k
+	_flames.scale_amount_min = 0.45 + 0.5 * k
+	_fire_light.light_energy = (1.6 + 2.4 * k) * (0.8 + 0.2 * sin(_t * 23.0) * sin(_t * 7.0))
+
+## A lost airship on its way down (WorldView._sink): k = 0 .. 1 of the fall. The nose goes first.
+func sink(k: float, delta: float) -> void:
+	_t += delta
+	_model_root.rotation.y = -_facing
+	_body.position.y = lerpf(alt, 0.35, k * k)
+	_body.rotation.z = -0.62 * smoothstep(0.0, 0.7, k)
+	_body.rotation.x = 0.4 * k * sin(1.0 + k * 4.0)
+	burning(1.0)
+
 ## Hover: bob around FLY_ALT, lean into the flight direction, spin the rotors.
 func _fly(delta: float) -> void:
 	var speed := _prev.distance_to(_cur) * Sim.TICKS_PER_SEC
 	if _hull and bool(data.get("burning", false)):   # docs/airships.md: lost, and everybody sees it
-		_hull.material_override = Mats.glow(Color(1.0, 0.42, 0.1), 1.2 + 0.5 * roundf(absf(sin(_t * 9.0))))
+		burning(1.0 - 2.0 * float(data.get("hp", 0)) / maxf(1.0, float(data.get("max_hp", 1))))
 	_body.position.y = alt + sin(_t * 2.3 + id * 0.7) * 0.07
 	_body.rotation.z = lerpf(_body.rotation.z, -clampf(speed * 0.06, 0.0, 0.3), minf(1.0, delta * 4.0))
 	for i in _rotors.size():
