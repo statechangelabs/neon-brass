@@ -1,0 +1,53 @@
+# Battle sounds
+
+The game has two sets of world sounds. **The old set** (Kenney's packs and others, `game/ui/art_manifest.json`) is what everybody
+hears. **The new set** is made with OpenAI's sound model and is on trial behind a switch that is off:
+
+- in the game: Settings, "New battle sounds";
+- for one run: `scripts/play.sh --spectate --sounds=new` (or `--sounds=old`).
+
+Music, voices and the sounds of the interface are the same in both.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `game/ui/sound_set.json` | the new set: which files play for which sound id, and the whole mix as numbers |
+| `game/ui/battle_sound.gd` | plays it: place on the screen, limits, variants |
+| `game/ui/audio_manager.gd` | the switch; which game event asks for which sound (`event_sfx`), the same for both sets |
+| `game/assets/audio/sfx/neon_brass_generated/` | the files, Ogg Vorbis, one loudness |
+| `game/assets/tools/sound/` | `PROMPTS.md` (what the model was asked), `recipe.json` and `make_set.py` (cutting and levelling), `measure.py` |
+
+A sound id that is not in `sound_set.json`, or whose files are missing, keeps its old sound.
+
+## How the mix works
+
+- **One loudness.** Every file is brought to -16 in its loudest 0.2 seconds (K-weighted, peaks under -1.5 dB). So `gain` in the
+  table is all there is to turn.
+- **Never the same twice running.** All takes of a sound play once in random order before any returns, each a little different in
+  pitch and level.
+- **A tick is spread.** The game steps 20 times a second and all shots of a step arrive together. They start at random moments
+  within that step, as a volley does, not as one.
+- **Limits.** Each sound (`max`) and each kind (`groups`) has a number of voices. At the limit a nearer sound takes the place of the
+  one that matters least by then; a farther one is dropped. Twice as many shots at once get louder by about 1.5 dB, not 3.
+- **Place.** Left and right follow the screen. The edge of the screen is 3 dB quieter than its middle; beyond it a sound falls off
+  fast and is muffled; `reach` says how far it carries. Zooming out makes everything a little quieter.
+- **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
+- Everything still runs through the SFX volume slider.
+
+## Making or changing a sound
+
+1. Write what is wanted into `PROMPTS.md`, several takes to a file with silence between them, and generate it with the Sound plugin of
+   Codex. The raw WAVs stay out of the repository.
+2. Add it to `recipe.json`, run `make_set.py <raw folder>`, and look at `measure.py` for clicks, loudness, and takes that are too alike
+   (over about 0.8 is the same recording twice).
+3. Put the files into `sound_set.json`, a row into `ASSETS.md`, and import.
+4. Check, and then **listen**: numbers find clicks and wrong levels, not a sound that is dull or wrong.
+
+```sh
+godot --headless --path game -s res://ui/dev/sound_test.gd      # switch, files, limits, placing
+godot --headless --path game -s res://ui/dev/audio_audit.gd     # the old set and the music, unchanged
+```
+
+`--sfx-log` prints every world sound a match asks for (`[sfx?]`) and every one that starts (`[sfx]`). `--no-music` mutes the music for
+one run. With `--movie` they make films that compare the two sets ([video.md](video.md)).
