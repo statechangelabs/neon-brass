@@ -29,7 +29,7 @@ only when somebody asked for that match.
 
 ## Who can sit down
 
-Two, three or four contestants, each in any seat, as Hackers or Suits. When the match file names no roles, the seed deals
+Two, three or four contestants, each in any seat, as Hackers, Suits or Breakers. When the match file names no roles, the seed deals
 them. **Teams:** seats with the same `team` (a short text) are allies; a seat without one is alone. If no seat names one,
 the rule `teams` decides: `none`, or `2v2` for the first two against the last two. A file whose seats and rule contradict
 each other is refused. How allies, places and the end work is in [seats.md](seats.md).

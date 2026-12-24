@@ -12,6 +12,7 @@ extends RefCounted
 
 const U := preload("res://runner/rutil.gd")
 const Airships := preload("res://sim/airships.gd")
+const Breakers := preload("res://sim/breakers.gd")
 
 ## What a commentator would mention. Shots, hits, single brass trips and wear are left to the replay.
 const HAPPENINGS := {
@@ -20,6 +21,7 @@ const HAPPENINGS := {
 	"research_done": "%s finished researching %s.", "ability": "%s used %s.", "sweep": "%s swept the map with sensors.",
 	"jam": "%s jammed a building.", "mast_capture": "%s took a Neon Mast.", "mast_victory": "%s held the masts long enough to win.",
 	"ignite": "%s's %s caught fire.", "crash": "%s's %s crashed.",
+	"grab": "%s's Magpie grabbed a worker's load.",
 	"hq_destroyed": "%s's headquarters fell.", "seat_out": "%s is out of the match.",
 }
 ## Announced to every player whatever their fog shows.
@@ -47,6 +49,7 @@ func open(cfg: Dictionary, config: Dictionary) -> String:
 		if d is Dictionary:
 			_labels.merge(d)
 	_labels[Airships.TYPE] = Airships.unit()
+	_labels[Breakers.CRAWLER] = Breakers.crawler()
 	var path := str(cfg.get("events", ""))
 	if path == "":
 		return ""

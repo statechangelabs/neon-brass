@@ -53,8 +53,10 @@ class Tmp(unittest.TestCase):
 class MatchFileTest(Tmp):
     def test_roles_and_seed(self):
         roles = lambda *s, **k: [x["role"] for x in circuit.load_match(self.match(script("A", "hard"), script("B", "easy"), *s, **k))["seats"]]
-        self.assertEqual(roles({"role": "suits"}), ["suits", "hackers"], "one role named leaves the other")
-        self.assertEqual({tuple(roles(seed=s)) for s in ("0" * 32, "1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32)}, {("hackers", "suits"), ("suits", "hackers")}, "the seed deals them")
+        self.assertEqual(roles({"role": "suits"})[0], "suits", "a role named stays")
+        self.assertNotIn("suits", roles({"role": "suits"})[1:], "and the other seat gets another one")
+        dealt = {tuple(roles(seed=f"{s:032x}")) for s in range(60)}
+        self.assertEqual(dealt, {(a, b) for a in circuit.ROLES for b in circuit.ROLES if a != b}, "the seed deals every pairing, either way round")
         self.assertEqual(roles({"role": "suits"}, {"role": "suits"}), ["suits", "suits"])
         f = self.match(script("A", "hard"), script("B", "easy"))
         m = json.loads(f.read_text())
