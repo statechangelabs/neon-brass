@@ -1,6 +1,6 @@
 # What the sound model was asked
 
-The files in `game/assets/audio/sfx/neon_brass_generated/` come from these recordings, made on 2026-12-23 with OpenAI's sound model (the
+The files in `game/assets/audio/sfx/neon_brass_generated/` come from these recordings, made on 2026-12-23 and 2026-12-24 with OpenAI's sound model (the
 Sound plugin, `audiogen` 1.0.24, in Codex 0.180.0; the plugin does not name the model's version). Codex (`gpt-6.3-astra`) turned each line
 into the plugin's `caption` with a silent stretch between the takes. Nobody played or recorded them, and no person had listened to them when
 they were added. `recipe.json` says which takes are used and `make_set.py` cuts them.
@@ -85,3 +85,32 @@ What the listening model could not tell for what it is, asked for once more:
 - bomb_drop_b.wav, 6 seconds: three separate falling bombs, one every 2 seconds, each exactly 0.6 seconds: only the whistle of a heavy iron bomb rushing down through the air, its pitch falling, stopping abruptly. No latch, no click, no impact, no toy slide whistle.
 - crusher_b.wav, 12 seconds: four separate bites of the iron jaws of a scrapyard car crusher, one every 3 seconds. Each about one and a half seconds: a slow heavy crunch of a car body folding, thick sheet metal groaning and buckling, a deep final clamp. No electricity, no glass, no shot.
 - airship_crash_b.wav, 18 seconds: two separate crashes of a huge burning airship into a city street, at 0 and at 9 seconds, each about seven seconds. Each: at once an enormous ground-shaking impact, two more slams at 0.5 and 0.86 seconds, one giant gas explosion, then a steel skeleton collapsing, bricks and glass raining down, crackling fire. Natural sounds only: no brass instruments, no chord, no note at the start.
+
+## Electricity, and the workers
+
+Asked for once more on 2026-12-24: an arc that is heard as electricity, and more takes for the rifles. Alone, `arc_zap` and `arc_buzz` are:
+the listener hears electricity in a buzz and not in a crackle. In a fight they lost. The same twelve seconds with them were compared blind
+with the sounds the game has, eight times with the order changed, and lost six; more rifle takes (`gunfire_c`, `laser_d`) did not win
+either. So the guns stay, and these recordings are not used. What is used: `gather`, `deposit`, `construction` and `construction_b` for the
+workers, a dull blow of `gather_b` (its other pickaxes were taken for rifle shots), and one crackle of `arc_bolt`, which was taken for
+splintering stone and is the crunch of a pickaxe.
+
+A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings, as described take by take.
+
+- arc_zap.wav, 12 seconds: four separate electric shocks from a huge high-voltage weapon, one every 3 seconds, each under one second. Everybody must think of electricity: a loud, low, harsh mains buzz like "bzzzzt", as when a high power line shorts out, with bright crackling sparks on top, cut off with a snap. Take one: one long steady buzz. Take two: two short buzzes. Take three: a stuttering buzz that breaks up. Take four: a buzz that ends in a bang.
+- arc_short.wav, 12 seconds: four separate short circuits in a transformer station, one every 3 seconds, each about one second: a deep electric thud, then a violent humming and buzzing arc with flying sparks, dying in a few crackles. Different length and rhythm each time. Film-like, big, dangerous.
+- arc_bolt.wav, 12 seconds: four separate strikes of an electric bolt between two metal poles ten metres apart, one every 3 seconds, each about 0.8 seconds: an ear-splitting whip crack, at once followed by fast crackling, fizzing electric discharge that jumps about. Different each time. No thunder, no gunshot, no steam, no fire.
+- gunfire_c.wav, 12 seconds: seven separate single gunshots of a heavy large-bore military rifle outdoors in a stone street, one every 1.6 seconds, each under half a second, a full powder blast with weight. Take one: bright and very sharp. Take two: darker and heavier. Take three: with a clear slap from a wall on the left. Take four: a little farther away. Take five: very dry and hard. Take six: with a double echo. Take seven: short and barking.
+- laser_d.wav, 12 seconds: seven separate single shots of a high-velocity coil rifle outdoors, one every 1.6 seconds, each under half a second, a hard supersonic crack with a punch below it and a trace of electric sizzle. Take one: very sharp. Take two: deeper. Take three: with a longer sizzle. Take four: farther away. Take five: dry and short. Take six: with a slap from a wall. Take seven: a heavier charge.
+
+A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings, not the same again. This is hard manual work in a war, heard often, so nothing shrill or ringing.
+
+- gather.wav, 10 seconds: six separate blows of a heavy pickaxe into rocky metal ore, one every 1.6 seconds, each about half a second: the pick bites with a dull crunch, a few stones and bits of ore break off and roll. Different strength and debris each time. Close, dry.
+- deposit.wav, 8 seconds: four separate loads of rough ore tipped from a sack into an iron hopper, one every 2 seconds, each about 0.8 seconds: a rattling rush of heavy lumps on iron plate. Different amount each time. Close, dry.
+- construction.wav, 12 seconds: five separate bits of heavy building work, one every 2.4 seconds, each about one second. First: two hard hammer blows on a hot rivet. Second: an iron beam is dropped into place with a boom. Third: a chain hoist rattles and stops. Fourth: a pneumatic riveter gives a short heavy burst, slow and dull so that it is not taken for a gun. Fifth: a big spanner tightens a bolt, a creak and a clank. Close, dry.
+
+A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings, as described take by take.
+
+- arc_buzz.wav, 14 seconds: six separate electric shocks from a huge high-voltage weapon, one every 2.3 seconds, each between 0.5 and 0.9 seconds. Everybody must think of electricity: a loud, harsh, low mains buzz, "bzzzzt", as when a high power line shorts out, the buzz clearly to be heard all through, with bright sparks on top, cut off with a snap. Never a hiss, never a flame, never a gun. Take one: one steady buzz. Take two: two short buzzes. Take three: three quick buzzes. Take four: a buzz that starts with a hard snap. Take five: a deep, slow, growling buzz. Take six: a short, very bright buzz.
+- gather_b.wav, 12 seconds: six separate blows of a miner's pickaxe into rock, one every 2 seconds, each about half a second: the iron point bites into stone with a gritty crunch, then stones crumble and roll. Take one: a full blow. Take two: a glancing blow, stones skitter. Take three: a lump breaks off. Take four: a deep bite, gravel trickles. Take five: a light quick blow. Take six: a blow and one stone rolling away. No thump, no gunshot.
+- construction_b.wav, 12 seconds: five separate bits of building work by hand, one every 2.4 seconds, each about one second, calm and slow, never a fast row of blows, so that nobody takes it for a gun. Take one: a blacksmith's hammer strikes iron twice, half a second apart. Take two: a heavy plank and an iron bar are laid down. Take three: a big spanner turns a bolt, it creaks and gives. Take four: a hand saw cuts wood, two strokes. Take five: a chain is pulled through a pulley, slowly.

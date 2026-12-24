@@ -7,6 +7,7 @@
     "impact": {"max": 3},
     "gun": {"max": 4},
     "blast": {"max": 5},
+    "work": {"max": 3},
     "signal": {"max": 2},
     "airship": {"max": 3}
   },
@@ -20,6 +21,9 @@
     "sfx.bang": {"files": ["bang_1.ogg", "bang_2.ogg", "bang_3.ogg", "bang_4.ogg"], "group": "gun", "gain": -6, "max": 3, "every_ms": 100, "reach": 1.0, "pitch_semis": 1.2, "level_var": 1.5},
     "sfx.explosion": {"files": ["explosion_1.ogg", "explosion_2.ogg", "explosion_3.ogg", "explosion_4.ogg"], "group": "blast", "gain": -3, "max": 3, "every_ms": 120, "reach": 1.2, "pitch_semis": 1.5, "level_var": 1.5},
     "sfx.explosion_big": {"files": ["explosion_big_1.ogg", "explosion_big_2.ogg", "explosion_big_3.ogg", "explosion_big_4.ogg"], "group": "blast", "gain": 1, "max": 2, "every_ms": 250, "reach": 2.0, "pitch_semis": 1, "level_var": 1},
+    "sfx.gather": {"files": ["gather_1.ogg", "gather_2.ogg", "gather_3.ogg"], "group": "work", "gain": -16, "max": 2, "every_ms": 180, "reach": 0.1, "pitch_semis": 1.5, "level_var": 2.5},
+    "sfx.deposit": {"files": ["deposit_1.ogg", "deposit_2.ogg", "deposit_3.ogg", "deposit_4.ogg", "deposit_5.ogg", "deposit_6.ogg"], "group": "work", "gain": -17, "max": 2, "every_ms": 220, "reach": 0.1, "pitch_semis": 1.5, "level_var": 2.5},
+    "sfx.construction": {"files": ["construction_1.ogg", "construction_2.ogg", "construction_3.ogg"], "group": "work", "gain": -13, "max": 2, "every_ms": 250, "reach": 0.3, "pitch_semis": 1.5, "level_var": 2},
     "sfx.train_done": {"files": ["train_done_1.ogg", "train_done_2.ogg"], "group": "signal", "gain": -10, "max": 1, "every_ms": 700, "reach": 0.3, "pitch_semis": 0.8, "level_var": 1},
     "sfx.build_done": {"files": ["build_done_1.ogg", "build_done_2.ogg"], "group": "signal", "gain": -8, "max": 1, "every_ms": 700, "reach": 0.3, "pitch_semis": 0.8, "level_var": 1},
     "sfx.bomb_drop": {"files": ["bomb_drop_1.ogg", "bomb_drop_2.ogg"], "group": "airship", "gain": -12, "max": 2, "every_ms": 120, "reach": 0.4, "pitch_semis": 1, "level_var": 1.5},

@@ -24,5 +24,8 @@
   "airship_engine_suits": {"loop": true, "from": [{"raw": "airship_engine_suits_b"}]},
   "airship_fire_loop": {"loop": true},
   "crawler_loop": {"loop": true},
-  "saw_loop": {"loop": true}
+  "saw_loop": {"loop": true},
+  "gather": {"from": [{"raw": "gather", "use": [0], "plain": true}, {"raw": "arc_bolt", "use": [1]}, {"raw": "gather_b", "use": [1], "plain": true}], "under": {"raw": "gather_b", "use": [1, 2, 3], "high_cut_hz": 1200, "db": -4}, "max_s": 0.7, "fade_s": 0.2, "gap_s": 0.4, "low_cut_hz": 70},
+  "deposit": {"max_s": 1.0, "fade_s": 0.3, "gap_s": 0.5, "low_cut_hz": 70, "from": [{"raw": "deposit"}, {"raw": "construction_b", "use": [4]}, {"raw": "construction", "use": [2]}]},
+  "construction": {"from": [{"raw": "construction_b", "use": [0, 1]}, {"raw": "construction", "use": [4]}], "max_s": 1.3, "fade_s": 0.4, "gap_s": 0.6, "low_cut_hz": 60}
 }
