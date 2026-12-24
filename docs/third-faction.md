@@ -1,10 +1,10 @@
-# A third faction, and maps for two, three and four
+# A third faction, airships, and maps for two, three and four
 
 A page to choose from (2026-12-23). The pictures show the idea; the final art is made later. Nothing here changes the
-game yet, except that the four maps already exist as files and can be played on.
+game yet, except that the four maps can be played on and three or four can play.
 
-**To decide:** which of the three factions we build, and whether a map should go. The recommendation is the Breakers
-and all four maps.
+**To decide:** which of the three factions we build, which sides fly, and whether a map should go. The recommendation is
+the Breakers, airships for the Hackers and the Suits, and all four maps.
 
 ## Today
 
@@ -69,6 +69,35 @@ People without a home. **Only they can do this: drive the whole base.** They str
 enemy arrives. They win by never being where the blow lands, and lose when they are caught on the road. The best
 picture of the three. But it plays hide and seek, "destroy the headquarters" becomes a chase, and it takes the longest
 to build. The Breakers' Crawler brings a part of it in.
+
+## Airships
+
+**The rule, the same for every airship.** It is slow and dear, flies over houses and walls, and bombs only what lies
+under it. Guns and tanks hardly reach it; soldiers with rifles hit it well. **At half its strength it catches fire, and
+nothing puts that fire out.** About twelve seconds later it comes down, and the crash hurts everything under it, its own
+side too. Until then it flies and bombs on. Flames set it alight at once: a torch, or another airship crashing beside it.
+
+So there is always something to decide, and to watch:
+
+- **Whoever sends one** needs soldiers ahead of it to keep the riflemen away. Once it burns, they have twelve seconds to
+  choose where it falls.
+- **Whoever is bombed** needs soldiers at home, not only guns. They have to bring it down early: over their own factory
+  is the worst place.
+
+| | The Dividend, Suits | The Moonshiner, Hackers |
+|---|---|---|
+| What it is | a large bomber with the company's name in neon on its side | a patched balloon on bootleg gas |
+| Why it fits them | weight and a long purse: one dear blow that breaks a line of guns | speed and tricks: their weak point becomes the weapon |
+| Only this one | hits hardest, and comes home again if nobody stops it | the crew can let it crash on purpose, as a flying bomb |
+| A waste when | eight riflemen stand where it arrives | it is shot down half way, over nothing |
+
+**The third side.** The Breakers get none, and that is their part in it. Their torches set an airship alight at once, but
+they have to stand under it. And what comes down is the largest wreck on the map, which only they can eat. That makes
+the case for them stronger. The Lamplighters would find airships from far away with their light. **If the third side
+should be the one that flies,** it is the Caravan: its whole base would hang under airships. That would be the finest
+picture of all, and the longest to build.
+
+Airships are a rule of the match, on for new ones. Matches recorded before stay what they were.
 
 ## Maps
 
