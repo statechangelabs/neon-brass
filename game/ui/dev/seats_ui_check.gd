@@ -186,4 +186,11 @@ func _setup() -> void:
 	c = ms.build_config()
 	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible, c.has("airships")], [2, false, false, false])
 	ms.queue_free()
+	var om: Node = load("res://ui/match_setup.gd").new()
+	om.online = "create"
+	root.add_child(om)
+	await _frames(2)
+	var sides: OptionButton = om._slots[0].faction
+	_check("online_has_the_first_two_sides", range(sides.item_count).map(func(k): return sides.is_item_disabled(k)), range(sides.item_count).map(func(k): return k > 1))
+	om.queue_free()
 	await _frames(1)
