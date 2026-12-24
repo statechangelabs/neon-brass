@@ -361,6 +361,9 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if extras.has("lamplighters"):
 		lines.append("")
 		lines.append_array(_Rules.lamplighters_reference())
+	if extras.has("caravan"):
+		lines.append("")
+		lines.append_array(_Rules.caravan_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -648,6 +651,14 @@ static func state_text_v2(obs: Dictionary) -> String:
 		ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
 		L.append("Wrecks you can gather: " + ("; ".join(PackedStringArray(ws.slice(0, 10).map(func(w): return "%s %d at %s, %d brass, gone in %d ticks" % [
 			String(w.of), int(w.id), _pos(w), int(w.amount), int(w.gone_in)]))) if not ws.is_empty() else "none") + ".")
+	# docs/caravan.md: what is in the air, and where it will set down
+	var mine: Dictionary = obs.get("own", {})
+	var aloft: Array = (([mine.hq] if mine.get("hq", null) is Dictionary else []) + mine.get("buildings", [])).filter(func(b): return b.get("aloft", false))
+	if not aloft.is_empty():
+		var fl := PackedStringArray()
+		for b in aloft:
+			fl.append("%s %d at %s, sets down at (%d,%d)%s" % [String(b.type), int(b.id), _pos(b), int(b.lands_at[0]), int(b.lands_at[1]), ", ON FIRE" if b.get("burning", false) else ""])
+		L.append("In the air: " + "; ".join(fl) + ".")
 	if obs.has("light"):   # docs/lamplighters.md
 		var li: Dictionary = obs.light
 		var out: Array = units.filter(func(u): return not u.get("in_light", true) and String(u.get("type", "")) != "worker")

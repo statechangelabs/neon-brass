@@ -1,8 +1,8 @@
 extends SceneTree
-## DEV: airships (docs/airships.md), Breakers (docs/breakers.md) and Lamplighters (docs/lamplighters.md) played by hand: every order is a click, a key or a
+## DEV: airships (docs/airships.md), Breakers (docs/breakers.md) Lamplighters (docs/lamplighters.md) and the Caravan (docs/caravan.md) played by hand: every order is a click, a key or a
 ## button. Units and buildings are put on the map with the sim's test helpers. No window needed; prints one JSON line
 ## {"ok", "checks"} and exits 0 when all pass.
-##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner|breakers|lamplighters]
+##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner|breakers|lamplighters|caravan]
 
 var checks := {}
 var g: Node
@@ -20,7 +20,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
-	var parts := {"dividend": _dividend, "moonshiner": _moonshiner, "breakers": _breakers, "lamplighters": _lamplighters}
+	var parts := {"dividend": _dividend, "moonshiner": _moonshiner, "breakers": _breakers, "lamplighters": _lamplighters, "caravan": _caravan}
 	for k in parts:
 		if only in ["", k]:
 			await parts[k].call()
@@ -359,3 +359,53 @@ func _put_lamp(from: Vector2, side: Vector2, offs: Array) -> int:
 			var now := _mine("lamp").filter(func(id): return not id in had)
 			return now[0] if not now.is_empty() else -1
 	return -1
+
+
+## The Caravan's Flagship is sent off with J and a click, floats, sets down, and burns when it is shot at in the air.
+func _caravan() -> void:
+	await _open("caravan", "suits")
+	var hq: int = _mine("hq")[0]
+	var v: Node3D = g.world.visuals[hq]
+	var at := Vector2(v.position.x, v.position.z)
+	var side := Vector2(1 if at.x < 32 else -1, 1 if at.y < 32 else -1)
+	for i in g.sim.players[0].explored.size():
+		g.sim.players[0].explored[i] = 1
+	await _look(at.x + side.x * 4, at.y + side.y * 3)
+	await _click(_at(hq))
+	_check("fly_offered", [g.selection, _button("fly").get("hotkey", "")], [[hq], "J"])
+	_check("bags_folded", v._bags != null and v.lift < 0.01)
+	sent.clear()
+	await _key(KEY_J)
+	_check("fly_mode", [g.mode, g.build_type], ["fly", "hq"])
+	var goal := at
+	for off in [Vector2(9, 3), Vector2(8, 5), Vector2(6, 7), Vector2(10, 0), Vector2(7, 2)]:
+		var sp: Vector2 = g.world.cam.tile_to_screen(at + Vector2(off.x * side.x, off.y * side.y))
+		_move(sp)
+		await _frames(2)
+		var gt = g._ghost_tile(sp)
+		if gt != null and g._landing_why(gt) == "":
+			goal = Vector2(gt) + Vector2(2, 2)
+			await _click(sp)
+			break
+	_check("sent_off", [sent, g.mode], [["use_ability:ok"], ""])
+	await _ticks(30)
+	await create_timer(1.2).timeout
+	_check("it_floats", [v.data.get("aloft", false), v.lift > 2.0], [true, true])
+	await _ticks(300)
+	await create_timer(1.2).timeout
+	_check("it_set_down_there", [v.data.get("aloft", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
+	await _ticks(210)
+	var hut: int = g.sim.debug_spawn(0, "barracks", int(goal.x + side.x * 5), int(goal.y + side.y * 3))
+	await _ticks(3)
+	g.sim.submit(0, {"tool": "use_ability", "unit": hut, "ability": "fly", "x": int(goal.x + side.x * 14), "y": int(goal.y + side.y * 3)})
+	await _ticks(20)
+	var h: Node3D = g.world.visuals[hut]
+	g.sim._damage(g.sim.ents[hut], 230, 1, -1)
+	await _ticks(4)
+	_check("it_burns_in_the_air", [h.data.get("burning", false), h._flames.is_empty()], [true, false])
+	g.sim._damage(g.sim.ents[hut], 9999, 1, -1)
+	await _ticks(5)
+	_check("it_falls_where_all_can_see", g.world._sinking.has(hut))
+	await _ticks(80)
+	_check("and_is_gone", [g.world._sinking.has(hut), g.world.visuals.has(hut)], [false, false])
+	await _close()

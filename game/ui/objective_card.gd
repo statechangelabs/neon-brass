@@ -16,6 +16,10 @@ var _closing := false
 ## `sides`: who plays, for somebody who watches: what is special about the newer sides among them.
 static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "", sides: Array = []) -> Array:
 	var r := _rules_rows(spectate, seats, allies)
+	if spectate and sides.has("caravan"):
+		r.insert(1, ["ui.icon.build", "The CARAVAN's whole base can FLY. In the air a building does nothing, and rifles set it on fire; it saves itself by setting down in time."])
+	if faction == "caravan":   # docs/caravan.md
+		r.insert(1, ["ui.icon.build", "All your buildings can FLY: select one, press J and click where it sets down. In the air it does nothing, and rifles set it on fire; setting it down puts the fire out."])
 	if spectate and sides.has("breakers"):
 		r.insert(1, ["ui.icon.resource.brass", "The BREAKERS have no depots: they cut up whatever dies, and their CRAWLER, a smelter on wheels, rolls to where the brass is."])
 	if spectate and sides.has("lamplighters"):

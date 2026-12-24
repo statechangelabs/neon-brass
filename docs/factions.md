@@ -120,6 +120,8 @@ People without a home. **Only they can do this: move the whole base.** Every bui
 off, drift and set down again; in the air it does nothing, and it burns like every airship. They strip a brass field and
 leave before the enemy arrives. They win by never being where the blow lands, and lose when they are caught in the air.
 
+As built: [caravan.md](caravan.md). Models of their own and the balance follow.
+
 | Id | Name | Radius or tiles | What it is |
 |---|---|---|---|
 | `worker` | Drover | 0.32, a small cart | digs fast, carries much, builds nothing: buildings are bought at the Flagship |

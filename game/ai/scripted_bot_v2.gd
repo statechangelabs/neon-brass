@@ -23,7 +23,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
-const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"]}
+const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"], "caravan": ["tailwind", "fireproof"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
 const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
@@ -682,6 +682,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_salvage()
 	if _lam:
 		_carry_the_light()
+	if faction == "caravan":
+		_travel()
 	_gather()
 	_rebalance()
 	_research(false)
@@ -1356,7 +1358,9 @@ func _doctrine_for(want: String) -> String:
 	var ok: Array = DOCTRINES.get(faction, [])
 	if want == "none" or want == "":
 		return ""
-	if want == "auto" or (faction in ["breakers", "lamplighters"] and not ok.has(want)):
+	if want == "auto" or (faction in ["breakers", "lamplighters", "caravan"] and not ok.has(want)):
+		if faction == "caravan":
+			return "tailwind"
 		if faction == "lamplighters":
 			return "limelight" if float(P.comp.get("infantry", 0)) >= float(P.comp.get("tank", 0)) else "long_chain"
 		if faction == "breakers":
@@ -2385,6 +2389,8 @@ func _worker_target() -> int:
 
 
 func _train_workers() -> void:
+	if bool(_hq.get("aloft", false)):   # docs/caravan.md: in the air it trains nobody
+		return
 	if _hq.is_empty():
 		return
 	if bool(P.all_in) and _waves_sent >= 1:
@@ -3497,6 +3503,56 @@ func _near_tile(p: Vector2, ok: Callable) -> Vector2i:
 		if ok.call(Vector2(tl.x + 0.5, tl.y + 0.5)) and not _bad_spots.has(_spot_key("lamp", tl)) and _is_explored(tl.x, tl.y) and _spot_ok(tl, Vector2i.ONE, 1.0, true):
 			return tl
 	return Vector2i(-1, -1)
+
+
+# ---------------------------------------------------------------------------
+# Caravan (docs/caravan.md): when a field is dug out, the base flies to the next one.
+# ---------------------------------------------------------------------------
+
+const FIELD_DONE := 250        # brass left at a base below which it moves on
+var _flight_at := -100000
+
+
+## One building at a time: a drop-off whose field is nearly empty goes to the next free field, when no enemy waits there.
+func _travel() -> void:
+	if _defending or _t - _flight_at < 200:
+		return
+	var all: Array = _bld.filter(func(b): return b.get("aloft", false))
+	if not all.is_empty():
+		return
+	for B in _bases:
+		var left := 0
+		for n in B.nodes:
+			left += int(n.get("amount", 0))
+		if left >= FIELD_DONE:
+			continue
+		var b: Dictionary = _bld.filter(func(x): return int(x.id) == int(B.id))[0]
+		if String(b.get("ability", "")) != "fly" or int(b.get("ability_ready_in", 0)) > 0:
+			continue
+		var site := _pick_site()
+		if site.is_empty() or not bool(site.get("explored", false)):
+			return
+		var tl := _set_down(site, _fp(String(B.type)))
+		if tl.x < 0:
+			return
+		_flight_at = _t
+		_add(PR_BUILD, {"tool": "use_ability", "unit": int(B.id), "ability": "fly", "x": tl.x, "y": tl.y},
+			"%s %d leaves its field (%d brass left) for (%d,%d)" % [String(B.type), int(B.id), left, tl.x, tl.y])
+		return
+
+
+## Where a building of size fp can set down at a site, as near to its middle as it goes; (-1,-1) when nowhere.
+func _set_down(site: Dictionary, fp: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var tl := Vector2i(int(site.x) + dx, int(site.y) + dy)
+			var d := Vector2(dx, dy).length()
+			if d < bd and _drop_spot_ok(tl, fp) and range(fp.y).all(func(y): return range(fp.x).all(func(x): return _is_explored(tl.x + x, tl.y + y))):
+				bd = d
+				best = tl
+	return best
 
 
 # ---------------------------------------------------------------------------

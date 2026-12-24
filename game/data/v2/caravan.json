@@ -1,0 +1,5 @@
+{
+ "_doc": "What only a match with the Caravan has (docs/caravan.md). Every building of theirs can fly (ability fly, its fly_speed in milli-tiles per tick is in buildings.json). air: what counts while one is in the air: crash_dmg and crash_radius (milli-tiles, plus half its width) where it comes down; landing: how far around a taken place it looks for a free one (tiles). damage: percent each weapon does to a gasbag, as in airships.json, for matches without airships.",
+ "air": {"crash_dmg": 120, "crash_radius": 1500, "landing": 6},
+ "damage": {"rifle": 100, "bolt": 50, "charge": 25, "cannon": 25, "blast": 25}
+}

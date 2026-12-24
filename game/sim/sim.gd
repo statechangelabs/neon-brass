@@ -13,6 +13,7 @@ const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md)
 const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
 const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
+const Caravan := preload("res://sim/caravan.gd")     # docs/caravan.md; only in a match one of them plays in
 const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
 
@@ -174,6 +175,11 @@ class Ent:
 	var until := 0
 	var wreck_ticks := 0       # Breakers' worker: time to fill at a wreck
 	var lit := false           # Lamplighters' lamp: the chain behind it stands
+	var fly_speed := 0         # Caravan's building: how fast it drifts; aloft: it is in the air, on its way to a top-left tile
+	var aloft := false
+	var land_tx := 0
+	var land_ty := 0
+	var drive_by := false      # Caravan's Outrider: fires while it drives
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -333,6 +339,7 @@ var obs_group_over := 30          # observe(): above this many own units, own.un
 var mechs := false
 var breakers := false             # docs/breakers.md: one of the seats plays them
 var lamplighters := false         # docs/lamplighters.md: one of the seats plays them
+var caravan := false              # docs/caravan.md: one of the seats plays them
 var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
 var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
@@ -437,6 +444,8 @@ func _init(cfg: Dictionary = {}) -> void:
 		_init_breakers()
 	if players.any(func(p): return p.faction == Lamplighters.FACTION):
 		_init_lamplighters()
+	if players.any(func(p): return p.faction == Caravan.FACTION):
+		_init_caravan()
 	if _scn != null:
 		_scn.setup(self)
 	else:
@@ -471,8 +480,10 @@ func step() -> void:
 			_update_building(e)
 	if not _projs.is_empty():
 		_update_projectiles()
-	if airships:
+	if airships or caravan:
 		_burn()
+	if caravan:
+		_drift()
 	if breakers:
 		_breakers_tick()
 	if lamplighters:
@@ -653,9 +664,11 @@ func state_hash() -> int:
 			hsh = _hash_ent_v2(hsh, e)
 		if mechs:
 			hsh = _hash_ent_mech(hsh, e)
-		if airships and e.type == Airships.TYPE:
+		if (airships and e.type == Airships.TYPE) or e.fly_speed > 0:
 			hsh = _mix(hsh, e.alight_at)
 			hsh = _mix(hsh, e.lit_by)
+			if e.aloft:
+				hsh = _mix(hsh, e.land_ty * W + e.land_tx)
 	for p: Player in players:
 		hsh = _mix(hsh, p.brass)
 		hsh = _mix(hsh, p.resources_gathered)
@@ -1034,6 +1047,139 @@ func _is_lamplighter(p: int) -> bool:
 	return players[p].faction == Lamplighters.FACTION
 
 
+## A match with the Caravan (docs/caravan.md): buildings that fly are gasbags while they do.
+func _init_caravan() -> void:
+	caravan = true
+	if not airships:
+		for wk in dmg_table:
+			dmg_table[wk] = dmg_table[wk].slice(0, 3) + [int(Caravan.data().damage.get(wk, 100))]
+
+
+## Whether e burns and falls as an airship does: one, or a building in the air.
+func _is_gasbag(e: Ent) -> bool:
+	return e.aloft or e.type == Airships.TYPE
+
+
+## The strength (percent) at which a gasbag of player p's catches fire.
+func _alight_pct(p: int) -> int:
+	return int(tdata["fireproof"].alight_pct) if p >= 0 and v2 and _tech_done(p, "fireproof") else Airships.rule("alight_pct")
+
+
+## Why building b may not be sent to have its top-left at (tx, ty), "" when it may: the place must be known and free, its own
+## ground counts as free.
+func _landing_error(p: int, b: Ent, tx: int, ty: int) -> String:
+	if tx < 0 or ty < 0 or tx + b.w > W or ty + b.h > H:
+		return "off the map"
+	for yy in range(ty, ty + b.h):
+		for xx in range(tx, tx + b.w):
+			var own := not b.aloft and xx >= b.tx and xx < b.tx + b.w and yy >= b.ty and yy < b.ty + b.h
+			if players[p].explored[yy * W + xx] == 0:
+				return "you have not seen that ground"
+			if block[yy * W + xx] != 0 and not own:
+				return "that ground is taken"
+	return ""
+
+
+func _set_block(b: Ent, v: int) -> void:
+	for yy in range(b.ty, b.ty + b.h):
+		for xx in range(b.tx, b.tx + b.w):
+			block[yy * W + xx] = v
+
+
+## Building b lifts off toward (tx, ty), or turns there when it is in the air already.
+func _lift(b: Ent, tx: int, ty: int) -> void:
+	b.land_tx = tx
+	b.land_ty = ty
+	if b.aloft:
+		return
+	_set_block(b, 0)
+	b.aloft = true
+	b.flying = true
+	b.acls = ARMOR_CODES.gasbag
+	b.target = -1
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+	_event("lift", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type, "tx": float(tx) + b.w * 0.5, "ty": float(ty) + b.h * 0.5})
+
+
+## Everything of the Caravan's that is in the air drifts on; what has arrived sets down, on the nearest free ground when its
+## place was taken meanwhile. Setting down puts a fire out.
+func _drift() -> void:
+	for b: Ent in _order:
+		if not b.aloft or not b.alive:
+			continue
+		var gx := b.land_tx * MT + b.w * MT / 2
+		var gy := b.land_ty * MT + b.h * MT / 2
+		var dx := gx - b.x
+		var dy := gy - b.y
+		var d := isqrt(dx * dx + dy * dy)
+		var spd := b.fly_speed * (100 + (int(tdata["tailwind"].fly_pct) if _tech_done(b.owner, "tailwind") else 0)) / 100
+		if d > spd:
+			b.x += dx * spd / d
+			b.y += dy * spd / d
+			b.fx = dx
+			b.fy = dy
+		else:
+			b.x = gx
+			b.y = gy
+		b.tx = clampi((b.x - b.w * MT / 2 + MT / 2) / MT, 0, W - b.w)
+		b.ty = clampi((b.y - b.h * MT / 2 + MT / 2) / MT, 0, H - b.h)
+		if d <= spd:
+			_land(b)
+
+
+func _land(b: Ent) -> void:
+	var at := _free_ground(b, b.land_tx, b.land_ty)
+	if at.x < 0:
+		return    # no room anywhere near: it hangs there and tries again
+	if at != Vector2i(b.land_tx, b.land_ty):
+		b.land_tx = at.x
+		b.land_ty = at.y
+		return    # a little further
+	b.tx = at.x
+	b.ty = at.y
+	b.aloft = false
+	b.flying = false
+	b.acls = ARMOR_CODES.structure
+	b.alight_at = -1
+	b.lit_by = -1
+	b.ab_ready = tick + (0 if _tech_done(b.owner, "tailwind") else b.ab_cd)
+	_set_block(b, 2)
+	_evict_units(b)
+	_event("land", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type})
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+		for u: Ent in _order:   # those who had nowhere to bring their brass go back to work
+			if u.alive and u.owner == b.owner and u.carry_cap > 0 and u.order == O_IDLE:
+				var n := _free_node(u, -1)
+				if n != null:
+					_start_gather(u, n.id)
+
+
+## The free ground for b nearest to a top-left tile, (-1,-1) when there is none within the landing distance.
+func _free_ground(b: Ent, tx: int, ty: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := 1 << 62
+	var r := int(Caravan.data().air.landing)
+	for y in range(maxi(0, ty - r), mini(H - b.h, ty + r) + 1):
+		for x in range(maxi(0, tx - r), mini(W - b.w, tx + r) + 1):
+			var d := (x - tx) * (x - tx) + (y - ty) * (y - ty)
+			if d >= bd:
+				continue
+			var free := true
+			for yy in range(y, y + b.h):
+				for xx in range(x, x + b.w):
+					if block[yy * W + xx] != 0:
+						free = false
+						break
+				if not free:
+					break
+			if free:
+				bd = d
+				best = Vector2i(x, y)
+	return best
+
+
 ## How far a link of player p's chain may be from the one before, and how far one of their things lights the ground.
 func _lamp_reach(p: int) -> int:
 	return int(bdata[Lamplighters.LAMP].anchor_radius) + (int(tdata["long_chain"].reach_add) if _tech_done(p, "long_chain") else 0)
@@ -1407,6 +1553,7 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 		u.wpn = String(st.get("weapon", ""))
 		u.min_rng = int(st.get("min_range", 0))
 		u.flying = bool(st.get("flying", false))
+		u.drive_by = bool(st.get("drive_by", false))
 		u.wreck_ticks = int(st.get("wreck_ticks", 0))
 		u.dropoff = bool(st.get("dropoff", false))
 		u.pop_prov = int(st.get("pop_provided", 0))
@@ -1495,6 +1642,7 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 	b.ab_range = int(st.get("ability_range", 0))
 	b.sweep_r = int(st.get("sweep_radius", 0))
 	b.sweep_t = int(st.get("sweep_ticks", 0))
+	b.fly_speed = int(st.get("fly_speed", 0))
 	if b.owner >= 0 and not players[b.owner].fx.is_empty():
 		_recompute(b, false)
 		b.hp = b.max_hp if b.done else maxi(1, b.max_hp / 10)
@@ -2069,7 +2217,7 @@ func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
 	var cx := tx * MT + int(bd["w"]) * MT / 2
 	var cy := ty * MT + int(bd["h"]) * MT / 2
 	for e: Ent in _order:
-		if e.alive and e.owner == p and e.done and at.has(e.type):
+		if e.alive and e.owner == p and e.done and at.has(e.type) and not e.aloft:
 			var dx := e.x - cx
 			var dy := e.y - cy
 			if dx * dx + dy * dy <= ar * ar:
@@ -2531,6 +2679,8 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var ut: String = c["unit"]
 	if not b.done:
 		return _err("requires_building", "%s %d is still under construction" % [b.type, b.id])
+	if b.aloft:
+		return _err("requires_building", "%s %d is in the air: it works again when it has set down" % [b.type, b.id])
 	if not b.trains.has(ut):
 		return _err("bad_args", "%s cannot train %s (trains %s)" % [b.type, ut, b.trains])
 	var st: Dictionary = udata[ut][b.faction]
@@ -2749,6 +2899,15 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			return _err("cant_afford", "sweep costs %d, have %d" % [u.ab_cost, avail])
 		if ex:
 			_do_sweep(u, sx, sy)
+		return {"ok": true}
+	if ab == "fly":
+		if not c.has("x") or not c.has("y"):
+			return _err("bad_args", "fly needs x,y (the tile where its top-left corner sets down)")
+		var le := _landing_error(p, u, int(c["x"]), int(c["y"]))
+		if le != "":
+			return _err("bad_placement", "%s %d cannot set down at (%d,%d): %s" % [u.type, uid, int(c["x"]), int(c["y"]), le])
+		if ex:
+			_lift(u, int(c["x"]), int(c["y"]))
 		return {"ok": true}
 	if ab == "crash":
 		if ex:   # the crew lets it fall on what is right below
@@ -3247,6 +3406,10 @@ func _update_unit(u: Ent) -> void:
 			return
 	match u.order:
 		O_MOVE, O_AMOVE:
+			if u.drive_by and u.cd <= 0 and u.order == O_MOVE:
+				var prey := _acquire(u, u.rng)
+				if prey != null:
+					_fire(u, prey)
 			if _advance(u):
 				_clear_orders(u)
 		O_GATHER:
@@ -3330,7 +3493,7 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 			for e: Ent in _cells[cy * _cw + cx]:
 				if _team[e.owner] == team or not e.alive:
 					continue
-				if units_only and e.kind != K_UNIT:
+				if units_only and e.kind != K_UNIT and not e.aloft:
 					continue
 				if vis[_tile_of_p(e.ox, e.oy, u.owner)] == 0:
 					continue
@@ -3342,10 +3505,10 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 				var prio := 2
 				if e.kind == K_UNIT:
 					prio = 0 if e.dmg > 0 else 1
-				if airships:
+				if airships or caravan:
 					if u.type == Airships.TYPE:   # bombs are for guns, then for buildings
 						prio = 2 if e.kind == K_UNIT else (0 if e.dmg > 0 else 1)
-					elif e.type == Airships.TYPE and _dmg_pct(u.wpn, e.acls) < 50:
+					elif _is_gasbag(e) and _dmg_pct(u.wpn, e.acls) < 50:
 						prio = 3   # whoever hardly reaches it shoots at everything else first
 				var score := prio * 1000000000 + d * 4096 + (e.id & 4095)
 				if score < best_score:
@@ -3404,7 +3567,7 @@ func _burn() -> void:
 	for e: Ent in _order:
 		if e.alight_at < 0 or not e.alive:
 			continue
-		var total := e.max_hp * Airships.rule("alight_pct") / 100
+		var total := e.max_hp * _alight_pct(e.owner) / 100
 		var n := Airships.rule("burn_ticks")
 		var k := tick - e.alight_at + 1
 		e.hp -= total * k / n - total * (k - 1) / n
@@ -3419,7 +3582,7 @@ func _ignite(e: Ent, by: int) -> void:
 	e.alight_at = tick
 	e.lit_by = by
 	_event("ignite", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type})
-	_note(e.owner, "airship %d is on fire at (%d,%d): it will fall, choose where" % [e.id, e.x / MT, e.y / MT])
+	_note(e.owner, ("airship %d is on fire at (%d,%d): it will fall, choose where" if not e.aloft else "building %d is on fire in the air at (%d,%d): set it down or it falls") % [e.id, e.x / MT, e.y / MT])
 
 
 ## A dead airship sinks for a while, gliding on if it was flying, and then crashes. Adds what the screen needs to `d`.
@@ -3435,8 +3598,8 @@ func _fall(e: Ent, d: Dictionary) -> void:
 	if e.state == S_MOVING and far > 0:
 		pr.x = clampi(e.x + e.fx * Airships.rule("glide") / far, 0, W * MT - 1)
 		pr.y = clampi(e.y + e.fy * Airships.rule("glide") / far, 0, H * MT - 1)
-	pr.dmg = int(udata[e.type][e.faction]["crash_dmg"])
-	pr.splash = Airships.rule("crash_radius")
+	pr.dmg = int(Caravan.data().air.crash_dmg) if e.aloft else int(udata[e.type][e.faction]["crash_dmg"])
+	pr.splash = int(Caravan.data().air.crash_radius) + e.w * MT / 2 if e.aloft else Airships.rule("crash_radius")
 	pr.wpn = "crash"
 	pr.utype = e.type
 	_projs.append(pr)
@@ -3463,12 +3626,13 @@ func _crash(pr: Proj) -> void:
 					continue
 				var by := pr.owner if is_foe(pr.owner, e.owner) else -1
 				if e.flying:
-					if e.type == Airships.TYPE and e.alight_at < 0:
+					if _is_gasbag(e) and e.alight_at < 0:
 						_ignite(e, by)
 					continue
 				total += _damage(e, pr.dmg * _dmg_pct(pr.wpn, e.acls) / (100 if d * 2 <= pr.splash else 200), by, pr.src)
 	if breakers:
-		_leave_wreck(pr.utype, int(udata[pr.utype][players[pr.owner].faction]["cost"]), Breakers.wreck("unit_pct"), pr.x, pr.y)
+		var unit := udata.has(pr.utype)
+		_leave_wreck(pr.utype, int((udata if unit else bdata)[pr.utype][players[pr.owner].faction]["cost"]), Breakers.wreck("unit_pct" if unit else "building_pct"), pr.x, pr.y)
 	_event("crash", pr.x, pr.y, {"from": pr.src, "owner": pr.owner, "unit_type": pr.utype, "radius": float(pr.splash) / MT, "damage": total})
 
 
@@ -3493,7 +3657,7 @@ func _impact(pr: Proj) -> void:
 			dm = dm * pr.bld_pct / 100
 		total += _damage(t, dm, pr.owner, pr.src)
 		if breakers:
-			if pr.wpn == "torch" and t.alive and t.type == Airships.TYPE and t.alight_at < 0:
+			if pr.wpn == "torch" and t.alive and _is_gasbag(t) and t.alight_at < 0:
 				_ignite(t, pr.owner)
 			if t.carrying > 0 and t.type == "worker" and pr.utype == "raider" and _is_wrecker(pr.owner):
 				players[pr.owner].brass += t.carrying   # a Magpie grabs what the worker carries
@@ -3558,7 +3722,7 @@ func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 		if a != null and a.alive:
 			e.target = by_id
 			e.chase_tile = -1
-	if airships and e.alive and e.type == Airships.TYPE and e.alight_at < 0 and e.hp * 100 <= e.max_hp * Airships.rule("alight_pct"):
+	if (airships or caravan) and e.alive and _is_gasbag(e) and e.alight_at < 0 and e.hp * 100 <= e.max_hp * _alight_pct(e.owner):
 		_ignite(e, by_owner)
 	return d
 
@@ -3575,18 +3739,17 @@ func _cleanup() -> void:
 		if e.kind == K_WRECK:
 			ents.erase(e.id)
 			continue
-		if breakers and e.cost > 0 and e.type != Airships.TYPE:   # an airship's lies where it crashes
+		if breakers and e.cost > 0 and not _is_gasbag(e):   # an airship's lies where it crashes
 			_leave_wreck(e.type, e.cost, Breakers.wreck("unit_pct" if e.kind == K_UNIT else "building_pct"), e.x, e.y, e.fx, e.fy)
 		var death := {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]}
-		if airships and e.type == Airships.TYPE:
+		if _is_gasbag(e):
 			_fall(e, death)
 		_event("death", e.x, e.y, death)
 		if e.kind == K_RESOURCE:
 			block[e.ty * W + e.tx] = 0
 		elif e.kind == K_BUILDING:
-			for yy in range(e.ty, e.ty + e.h):
-				for xx in range(e.tx, e.tx + e.w):
-					block[yy * W + xx] = 0
+			if not e.aloft:   # in the air it stands on nobody's ground
+				_set_block(e, 0)
 			var pl: Player = players[e.owner]
 			pl.buildings_lost += 1
 			pl.value_lost += e.cost
@@ -3649,10 +3812,8 @@ func _scuttle(p: int) -> void:
 		if not e.alive or e.owner != p:
 			continue
 		e.alive = false
-		if e.kind == K_BUILDING:
-			for yy in range(e.ty, e.ty + e.h):
-				for xx in range(e.tx, e.tx + e.w):
-					block[yy * W + xx] = 0
+		if e.kind == K_BUILDING and not e.aloft:
+			_set_block(e, 0)
 		_event("scuttled", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": p, "kind": KIND_NAMES[e.kind]})
 		ents.erase(e.id)
 	_order = _order.filter(func(x): return x.alive)
@@ -3947,12 +4108,12 @@ func _nearest_node(u: Ent, from_x: int, from_y: int) -> Ent:
 func _nearest_drop_v2(u: Ent) -> Ent:
 	if u.drop != -1:
 		var d: Ent = ents.get(u.drop)
-		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff:
+		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff and not d.aloft:
 			return d
 	var best: Ent = null
 	var bd := 1 << 62
 	for e: Ent in _order:
-		if e.alive and e.owner == u.owner and e.dropoff and e.done:
+		if e.alive and e.owner == u.owner and e.dropoff and e.done and not e.aloft:
 			var d := _dist_to(u, e)
 			if d < bd:
 				bd = d
@@ -4246,6 +4407,9 @@ func _ability_jam(u: Ent) -> void:
 func _update_building(b: Ent) -> void:
 	if not b.done:
 		b.state = S_CONSTRUCTING
+		return
+	if b.aloft:   # in the air it does nothing
+		b.state = S_MOVING
 		return
 	if b.dmg > 0 and b.jammed_until <= tick:
 		_turret(b)
@@ -4670,6 +4834,12 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["stealth"] = true
 			if e.type == Lamplighters.LAMP:
 				d["lit"] = e.lit
+			if e.aloft:
+				d["aloft"] = true
+				d["flying"] = true
+				d["facing"] = atan2(float(e.fy), float(e.fx))
+				if e.alight_at >= 0:
+					d["burning"] = true
 	elif e.kind == K_RESOURCE or e.kind == K_WRECK:
 		if e.kind == K_WRECK:
 			d["of"] = e.of
@@ -4767,6 +4937,11 @@ func _bld_obs(b: Ent) -> Dictionary:
 		d["progress"] = b.bprog * 100 / b.btotal
 	if b.type == Lamplighters.LAMP:
 		d["lit"] = b.lit
+	if b.aloft:
+		d["aloft"] = true
+		d["lands_at"] = [b.land_tx, b.land_ty]
+		if b.alight_at >= 0:
+			d["burning"] = true
 	if b.rally_set:
 		d["rally"] = {"x": _f1(b.rally_x), "y": _f1(b.rally_y)}
 	if v2:
@@ -4847,7 +5022,7 @@ func _observe(p: int) -> Dictionary:
 				else:
 					blds.append(_bld_obs(e))
 				if v2:
-					if e.done and not e.trains.is_empty():
+					if e.done and not e.aloft and not e.trains.is_empty():
 						var tl := _trainable(p, e)
 						if not tl.is_empty():
 							train[str(e.id)] = tl
@@ -5198,7 +5373,7 @@ func _bases(p: int, omni: bool) -> Array:
 			per_node[e.gnode] = a
 	var out: Array = []
 	for b: Ent in _order:
-		if not (b.alive and b.owner == p and b.dropoff and b.done):
+		if not (b.alive and b.owner == p and b.dropoff and b.done and not b.aloft):
 			continue
 		var nodes := 0
 		var left := 0

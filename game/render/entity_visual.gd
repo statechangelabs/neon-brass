@@ -91,6 +91,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 		for gi in find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_light(GameData.light_radius(type, faction))
+	if kind == "building" and str(GameData.stat(type, faction, "ability", "")) == "fly":
+		_build_bags()
 	_build_ring()
 	if _ring:
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -187,6 +189,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 		_aim_turret(delta, target_pos)
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
+	if _bags:
+		_float(delta)
 	if _cap_mat:
 		_mast_pulse()
 	if _ping:
@@ -1039,7 +1043,10 @@ var flying := false
 var alt := FLY_ALT              # how high it flies
 var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
 var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
-var _hull: MeshInstance3D       # airship
+var _bags: Node3D               # Caravan's building: the gas bags on its roof, folded on the ground (docs/caravan.md)
+var _shade: MeshInstance3D      # its shadow while it flies
+var lift := 0.0                 # how high it is drawn above the street
+var _hull: MeshInstance3D       # airship, or the bags of a building that flies
 var _hull_size := Vector2.ZERO  # its length and width
 var _hull_col := Color.BLACK
 var _ribs: Array = []           # MeshInstance3D: they glow through when the skin burns
@@ -1463,30 +1470,70 @@ func _build_airship() -> void:
 	footprint = 1.8
 	_team_base(footprint)
 
+const FLOAT_ALT := 2.4
+
+func _build_bags() -> void:
+	var f := footprint
+	_bags = Node3D.new()
+	add_child(_bags)
+	_hull = _sphere(_bags, 0.5, Mats.matte(Color(0.3, 0.42, 0.5), 0.9), Vector3.ZERO)
+	_hull.scale = Vector3(f * 1.2, f * 0.62, f * 0.9)
+	_hull_size = Vector2(f * 1.2, f * 0.9)
+	_hull_col = Color(0.3, 0.42, 0.5)
+	_torus(_bags, f * 0.43, f * 0.46, Mats.glow(_team, 2.2), Vector3.ZERO, Vector3(0, 0, PI / 2))
+	for x in [-1, 1]:
+		for z in [-1, 1]:
+			_strut(_bags, Vector3(x * f * 0.36, -f * 0.62, z * f * 0.3), Vector3(x * f * 0.3, -f * 0.1, z * f * 0.24), 0.03, Mats.metal(Art.BRASS_DARK, 0.4, 0.85))
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * f * 1.25
+	_shade = _mesh(self, pm, Mats.unit_base(Color.BLACK, 0.0, 0.75), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+	_settle(0.0)
+
+## 0 = on the ground with the bags folded on the roof, 1 = in the air under full bags.
+func _settle(k: float) -> void:
+	lift = FLOAT_ALT * k
+	_model_root.position.y = lift + (0.06 * sin(_t * 1.7 + id) * k)
+	_bags.position.y = _model_root.position.y + height + footprint * lerpf(0.06, 0.42, k)
+	_bags.scale = Vector3(lerpf(0.72, 1.0, k), lerpf(0.16, 1.0, k), lerpf(0.72, 1.0, k))
+	_shade.visible = k > 0.03
+
+func _float(delta: float) -> void:
+	_settle(move_toward(lift / FLOAT_ALT, 1.0 if bool(data.get("aloft", false)) else 0.0, delta * 1.1))
+	_bags.visible = float(data.get("progress", 1.0)) >= 1.0
+	if bool(data.get("burning", false)):
+		burning(1.0 - 2.0 * float(data.get("hp", 0)) / maxf(1.0, float(data.get("max_hp", 1))))
+	elif not _flames.is_empty():   # it set down in time
+		for c in _bags.get_children():
+			if c is CPUParticles3D or c is OmniLight3D:
+				c.queue_free()
+		_flames.clear()
+		_hull.material_override = Mats.matte(_hull_col.darkened(0.45), 0.95)
+
 ## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
 ## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
 func burning(k: float) -> void:
 	k = clampf(k, 0.0, 1.0)
 	var l := _hull_size.x
 	var w := _hull_size.y
+	var on := _bags if _bags else _body
 	if _flames.is_empty():
 		for spec in [[0.2, 0.09, 1.15], [-0.17, 0.12, 0.85], [0.0, 0.38, 0.45]]:   # where, how long, how big
 			var fire := Vfx.fire_emitter(Vector3(l * spec[1], 0.12, w * 0.24), w * spec[2])
 			fire.position = Vector3(l * spec[0], w * 0.34, 0)
-			_body.add_child(fire)
+			on.add_child(fire)
 			_flames.append(fire)
 		var smoke := Vfx.smoke_emitter(Vector3(l * 0.25, 0.1, 0.2), w)
 		var embers := Vfx.ember_emitter(Vector3(l * 0.3, 0.1, w * 0.3))
 		smoke.position.y = w * 0.55
 		embers.position.y = w * 0.4
-		_body.add_child(smoke)
-		_body.add_child(embers)
+		on.add_child(smoke)
+		on.add_child(embers)
 		_fire_light = OmniLight3D.new()
 		_fire_light.light_color = Color(1.0, 0.5, 0.2)
 		_fire_light.omni_range = 7.0
 		_fire_light.shadow_enabled = false
 		_fire_light.position.y = -0.9
-		_body.add_child(_fire_light)
+		on.add_child(_fire_light)
 		_hull_fire = Mats.matte(_hull_col, 0.95).duplicate()
 		_hull_fire.emission_enabled = true
 		_hull.material_override = _hull_fire
@@ -1505,6 +1552,15 @@ func burning(k: float) -> void:
 ## A lost airship on its way down (WorldView._sink): k = 0 .. 1 of the fall. The nose goes first.
 func sink(k: float, delta: float) -> void:
 	_t += delta
+	if _bags:   # a building: it tips over under bags that go flat
+		_settle(1.0)
+		var y := lerpf(FLOAT_ALT, 0.1, pow(k, 1.7))
+		_bags.position.y += y - FLOAT_ALT
+		_model_root.position.y = y
+		_model_root.rotation = Vector3(0.28 * k, 0, -0.34 * k)
+		_bags.rotation = _model_root.rotation
+		burning(1.0)
+		return
 	_model_root.rotation.y = -_facing
 	_body.position.y = lerpf(alt, 0.5, pow(k, 1.7))
 	_body.rotation.z = -0.95 * smoothstep(0.0, 0.8, k)

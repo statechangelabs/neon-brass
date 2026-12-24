@@ -233,5 +233,27 @@
   "inside_dmg_pct": 15,
   "mend_add": 1,
   "text": "in the light, their units hit 15% harder still and mend twice as fast"
+ },
+ "tailwind": {
+  "name": "Tailwind",
+  "faction": "caravan",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "fly_pct": 60,
+  "text": "buildings fly 60% faster and may lift off again at once"
+ },
+ "fireproof": {
+  "name": "Fireproof Bags",
+  "faction": "caravan",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "alight_pct": 25,
+  "text": "buildings in the air and airships catch fire at 25% of their hp, not at 50%"
  }
 }

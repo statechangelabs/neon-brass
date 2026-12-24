@@ -48,6 +48,7 @@ static var airships := false
 const _Airships = preload("res://sim/airships.gd")
 const _Breakers = preload("res://sim/breakers.gd")
 const _Lamplighters = preload("res://sim/lamplighters.gd")
+const _Caravan = preload("res://sim/caravan.gd")
 
 static func set_ruleset(r: String) -> void:
 	var want := "v2" if r == "v2" else "v1"
@@ -267,6 +268,10 @@ static func stat(type: String, faction: String, key: String, fallback: Variant =
 ## How far a thing of the Lamplighters lights the ground, in tiles (0: it does not). docs/lamplighters.md
 static func light_radius(type: String, faction: String) -> float:
 	return float(_Lamplighters.data().light.get(type, 0)) / 1000.0 if faction == _Lamplighters.FACTION else 0.0
+
+## How far around the crash of a building that fell from the air things are hurt, in tiles (docs/caravan.md).
+static func building_crash_radius(type: String) -> float:
+	return float(_Caravan.data().air.crash_radius) / 1000.0 + footprint(type) * 0.5
 
 ## What gives a side population and takes in brass away from the headquarters: a depot, for the Breakers a Crawler.
 static func supply_type(faction: String) -> String:
