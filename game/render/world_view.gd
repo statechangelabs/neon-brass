@@ -61,6 +61,7 @@ var hours: Hours              # the light of the match as it moves (new look); n
 var rain_on := true
 var _seconds := 0.0           # since the start of the match, by the sim's tick
 var _after := 0.0             # and since its end, by the clock
+var crowd: Crowd              # a place of its own for each in a crowd (new look)
 var _falling := {}            # entity id -> [Airship that has just left the view, tick]: shot down, or only out of sight
 var _moon: DirectionalLight3D
 
@@ -1091,6 +1092,8 @@ func _process_inner(delta: float) -> void:
 		var tid := int(v.data.get("target", -1))
 		if tid >= 0 and visuals.has(tid):
 			tp = visuals[tid].global_position
+		if crowd and v.kind == "unit":
+			crowd.glide(v, id, delta)
 		v.interpolate(alpha, delta, tp)
 	_sink_all(alpha, delta, us)
 
@@ -1226,8 +1229,16 @@ func sync(view: Dictionary) -> void:
 			if gone.airship:                    # it falls for some seconds yet, see the "death" event
 				gone.airship.reparent(self)
 				_falling[id] = [gone.airship, _now]
+			if crowd:
+				crowd.leave(id, gone.drift)
 			gone.queue_free()
 			visuals.erase(id)
+	if Foundry.on():
+		if crowd == null:
+			crowd = Crowd.new(self)
+		var ct := Perf.t0()
+		crowd.solve()
+		Perf.add("crowd", ct)
 	_sync_v2(int(view.get("tick", 0)))
 	_update_lightmap()
 	if fog_enabled:
@@ -1420,6 +1431,8 @@ func play_events(events: Array, sim_speed: float = 1.0) -> void:
 			Perf.add("vfx." + str(ev.type), pe)
 
 func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
+	if crowd and str(ev.type) in ["death", "hit"]:
+		p += crowd.drift_of(int(ev.get("to", -1)))      # it falls where it was drawn
 	match str(ev.type):
 		"shot":
 			var src: EntityVisual = visuals.get(int(ev.get("from", -1)))

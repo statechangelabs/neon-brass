@@ -524,6 +524,11 @@ def finish(item, raw, check):
         color = color * (1 - cy) + (color.max(1, keepdims=True) * [1, .72, .32]) * cy
         mk[:, 0] = 0
     open_sky = shade(own, P, N)
+    for q in parts:
+        if q.get("lid") == "outline":       # the floor of the cut comes to light when the part above it turns: plain worn iron, not the dark under it
+            floor = (np.abs(P[:, 1] - q["pivot"][1]) < .006 * np.ptp(p[:, 1])) & (N[:, 1] > .9)
+            grain = np.random.default_rng(5).normal(0, .02, floor.sum())[:, None]
+            color[floor], mk[floor], open_sky[floor] = np.clip([[.27, .235, .20]] + grain, 0, 1), 0, 1
     color = color * (1 - .55 * (1 - open_sky[:, None]) * (1 - mk[:, :2].max(1, keepdims=True)))
     have = np.zeros((side, side), bool)
     have[y, x] = True

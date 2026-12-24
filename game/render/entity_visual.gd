@@ -105,7 +105,7 @@ func _to_world(e: Dictionary) -> Vector3:
 
 func update_from(e: Dictionary) -> void:
 	data = e
-	_prev = position
+	_prev = position - Vector3(drift.x, 0, drift.y)
 	_cur = _to_world(e)
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
@@ -146,9 +146,11 @@ func update_from(e: Dictionary) -> void:
 			var s := clampf(0.45 + amt / 4000.0, 0.45, 1.2)
 			_model_root.scale = Vector3(s, s, s)
 
+var drift := Vector2.ZERO       # how far from its real place it is drawn, so that a crowd can be read (Crowd)
+
 func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 	_t += delta
-	position = _prev.lerp(_cur, clampf(alpha, 0.0, 1.0))
+	position = _prev.lerp(_cur, clampf(alpha, 0.0, 1.0)) + Vector3(drift.x, 0, drift.y)
 	if kind == "unit":
 		var want := -_facing
 		_model_root.rotation.y = lerp_angle(_model_root.rotation.y, want, minf(1.0, delta * 12.0))
@@ -526,10 +528,6 @@ func _free_turret() -> void:
 	var tn := _foundry.find_child("Turret", true, false) as Node3D
 	if tn == null:
 		return
-	if kind == "building":
-		# Gun towers stand still for now: their upper part was cut out of one piece, and turned it leaves holes in the lower one.
-		height = maxf(height, 1.0)
-		return
 	var home := _foundry.get_parent() as Node3D
 	var xf := _foundry.transform * Models._rel(tn, _foundry)
 	_turret = Node3D.new()
@@ -541,6 +539,7 @@ func _free_turret() -> void:
 	tn.transform = Transform3D(xf.basis, Vector3.ZERO)
 	if kind == "building":                     # buildings are placed with their front toward the camera
 		tn.transform = Transform3D(Basis(Vector3.UP, PI / 2.0) * xf.basis, Vector3.ZERO)
+		_turret.rotation.y = -PI / 2.0         # it begins as it was drawn, looking at the camera
 	var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
 	_muzzle = Vector3(b.end.x, b.get_center().y, 0)
 
