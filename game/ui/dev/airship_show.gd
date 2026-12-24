@@ -99,12 +99,11 @@ func _process(delta: float) -> bool:
 			b[0] = -1.0
 			var from := _place(ships[0], t)
 			Airship.bomb(world.vfx, world.marks, from - Vector3(0, 0.8, 0), Vector3(b[1].x, 0, b[1].y), 0.6)
-	if t > 1.4 and t < DOWN - 0.2 and frame % 3 == 0:                # rifles fire up at it
+	if t > 1.4 and t < DOWN - 0.2 and frame % 7 == 0:                # rifles fire up at it
 		shots += 1
 		var target := _place(ships[0], t) if ships[0][0]._fall.is_empty() else (ships[0][0] as Node3D).global_position
 		var who := Vector3(9.4 + (shots * 5 % 4) * 1.15, 0.9, 13.6 + (shots * 3 % 2) * 1.2)
-		world.vfx.muzzle(who, Art.team_color(0), 0.4)
-		world.vfx.bolt(who, target + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.2, 0.3)), Art.team_color(0))
+		Foundry.volley(world.vfx, who, target + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.2, 0.3)), Art.team_color(0))
 	if frame % every == 0:
 		root.get_viewport().get_texture().get_image().save_jpg("%s/%04d.jpg" % [out, frame], 0.92)
 	if t >= seconds:

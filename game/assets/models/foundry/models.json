@@ -6,6 +6,8 @@
   "barracks_breakers": {"size": [1.0, 0.6038, 0.9721], "triangles": 1954, "relief": true, "cut": true, "parts": {}, "smoke": [[0.3491, 0.5707, -0.3839]]},
   "barracks_hackers": {"size": [1.0, 0.6511, 1.0085], "triangles": 2070, "relief": true, "cut": false, "parts": {}, "smoke": [[0.3579, 0.6511, 0.195]]},
   "barracks_suits": {"size": [1.0, 0.7588, 1.0014], "triangles": 2006, "relief": true, "cut": true, "parts": {}},
+  "bastion_hackers": {"size": [0.6752, 0.8892, 1.0307], "triangles": 6998, "parts": {"Turret": "aim"}},
+  "bastion_suits": {"size": [0.6242, 0.6643, 1.0017], "triangles": 6996, "parts": {"Turret": "aim"}},
   "brass_node": {"size": [1.1172, 0.92, 0.9478], "triangles": 424, "parts": {}},
   "city_a": {"size": [1.0, 0.915, 0.9424], "triangles": 164, "relief": true, "parts": {}, "smoke": [[-0.21, 0.805, -0.3864]]},
   "city_b": {"size": [1.0, 1.4809, 1.0654], "triangles": 68, "relief": true, "parts": {}, "smoke": [[-0.3, 1.4909, -0.3409]]},
@@ -15,6 +17,7 @@
   "depot_hackers": {"size": [1.0, 0.87, 0.9568], "triangles": 1878, "relief": true, "cut": true, "parts": {}, "smoke": [[0.2261, 0.4658, 0.0174]]},
   "depot_suits": {"size": [1.0, 0.5033, 1.0074], "triangles": 1808, "relief": true, "cut": false, "parts": {}},
   "dish_hackers": {"size": [0.9995, 0.8629, 0.9986], "triangles": 2491, "parts": {}},
+  "drone_suits": {"size": [0.6469, 0.2929, 0.9978], "triangles": 6996, "parts": {}},
   "factory_breakers": {"size": [1.0, 0.6454, 1.0009], "triangles": 1806, "relief": true, "cut": true, "parts": {}, "smoke": [[0.391, 0.5343, -0.4575]]},
   "factory_hackers": {"size": [1.0, 0.5727, 1.0084], "triangles": 2136, "relief": true, "cut": false, "parts": {}, "smoke": [[-0.239, 0.5727, -0.4314]]},
   "factory_suits": {"size": [1.0, 0.6082, 1.014], "triangles": 2298, "relief": true, "cut": false, "parts": {}, "smoke": [[-0.1332, 0.4692, -0.0692], [0.1705, 0.4692, -0.0692]]},
@@ -48,6 +51,8 @@
   "tank_hackers": {"size": [0.8692, 0.8508, 1.0533], "triangles": 6997, "parts": {"LegL": "step", "LegR": "step"}, "turn": 30},
   "tank_lamplighters": {"size": [0.4867, 0.669, 1.0032], "triangles": 6993, "parts": {}},
   "tank_suits": {"size": [0.6494, 0.4184, 1.0049], "triangles": 6999, "parts": {"Turret": "aim"}},
+  "turret_hackers": {"turn": -90, "size": [0.9986, 0.9091, 0.8147], "triangles": 6997, "parts": {"Turret": "aim"}},
+  "turret_suits": {"size": [0.6023, 0.6471, 0.9986], "triangles": 6998, "parts": {"Turret": "aim"}},
   "worker_hackers": {"size": [0.6182, 1.0005, 0.4573], "triangles": 4493, "parts": {}, "stride": 0.6733},
   "worker_suits": {"size": [0.7201, 0.9998, 0.6228], "triangles": 4497, "parts": {}, "stride": 0.6939}
 }

@@ -78,6 +78,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("calm", 1.0)
 		var side := id.get_slice("_", id.get_slice_count("_") - 1)
 		if GRADE.has(side) and not id.begins_with("rifle"):
+			m.set_shader_parameter("owned", 1.0)
 			var g: Vector3 = GRADE[side]
 			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
 		if is_instance_valid(world):
@@ -475,3 +476,53 @@ static func fire(fx: Vfx, pos: Vector3, size: float, life: float) -> void:
 		if wait[1] <= 0.0 and k < 0.9:
 			wait[1] = 0.5
 			puff(fx, pos + Vector3(0, 0.8 * size, 0), size * 1.8, 2.4, 0.0, Color(0.05, 0.05, 0.06, 0.45), 1.0, Vector3(0.3, 0, -0.1))
+
+## A burst from a rifle or the shot of a big gun: flash at the muzzle, tracers with the owner's color behind them, and a
+## hit that throws sparks. `heavy`: one shell with smoke and a burst where it lands.
+static func volley(fx: Vfx, a: Vector3, b: Vector3, team: Color, heavy := false) -> void:
+	var hot := Color(1.0, 0.72, 0.36)
+	var way := b - a
+	var far := way.length()
+	if far < 0.1:
+		return
+	var dir := way / far
+	fx.muzzle(a, hot, 1.9 if heavy else 0.85)
+	if heavy:
+		puff(fx, a + dir * 0.3, 1.3, 0.8, 0.25, Color(0.16, 0.14, 0.13, 0.6), 0.6, dir * 0.8)
+	var shots := 1 if heavy else maxi(1, int(round(3.0 * fx.load_scale())))
+	for i in shots:
+		var wait := 0.075 * i
+		var fly := far / (30.0 if heavy else 36.0)
+		var side := dir.cross(Vector3.UP) * randf_range(-0.22, 0.22) * (0.0 if heavy else 1.0)
+		var to := b + side + Vector3(0, randf_range(-0.15, 0.2), 0) * (0.0 if heavy else 1.0)
+		var f := fx._fx(a, wait + fly)
+		var core := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(0.9 if heavy else 1.15, 0.13 if heavy else 0.055, 0.13 if heavy else 0.055)
+		core.mesh = box
+		core.material_override = Mats.glow(hot.lerp(Color.WHITE, 0.45), 4.0)
+		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.add_child(core)
+		var tail := MeshInstance3D.new()
+		var tb := BoxMesh.new()
+		tb.size = Vector3(2.0, 0.26, 0.26) if heavy else Vector3(1.9, 0.13, 0.13)
+		tail.mesh = tb
+		tail.material_override = Mats.additive(Color(team.r, team.g, team.b, 0.55))
+		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tail.position.x = -0.95
+		core.add_child(tail)
+		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
+		core.rotate_object_local(Vector3.UP, PI / 2)
+		core.visible = i == 0
+		f.on_update = func(n: Vfx.Fx, k: float, _d: float) -> void:
+			var s := (k * (wait + fly) - wait) / fly
+			core.visible = s >= 0.0
+			n.global_position = a.lerp(to, clampf(s, 0.0, 1.0))
+		var last := i == shots - 1
+		f.on_done = func(_n: Vfx.Fx) -> void:
+			if heavy:
+				fx.explosion(to, 0.8)
+			else:
+				fx.sparks(to, hot, 6 if last else 3, 3.4)
+				if last:
+					fx.impact(to, team, 0.45)

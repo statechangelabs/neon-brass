@@ -14,6 +14,7 @@ uniform float team_energy = 1.7;
 uniform float warm_energy = 1.25;
 uniform float edge = 0.0;               // light in the owner's color around people and vehicles
 uniform float calm = 0.0;               // small things: duller metal and coarser detail, so that they do not glitter
+uniform float owned = 0.0;              // 1 = a thing of a side: whatever is cyan in its drawing is its owner's paint
 uniform vec3 grade = vec3(1.0);        // a side's own cast: black lacquer, rust, dust; brass, paint and lamps are left out
 uniform float lift = 1.0;               // people and vehicles are small and take a little more light
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -49,6 +50,7 @@ void fragment() {
 	vec3 c = texture(color_tex, UV, calm * 0.9).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
 	c *= COLOR.r * COLOR.r;                      // what lies low between other things is darker
+	m.r = max(smoothstep(0.05, 0.50, m.r), smoothstep(0.05, 0.16, min(c.g, c.b) - c.r)) * owned + m.r * (1.0 - owned);
 	c = mix(c * grade, c * 1.12, max(m.b, max(m.r, m.g)));
 	if (relief > 0.0) {
 		vec2 s = (texture(relief_tex, UV).rg - 0.5) * relief;
@@ -70,9 +72,10 @@ void fragment() {
 	float metal = m.b * mix(0.55, 0.35, calm);
 	c = mix(c, c * vec3(0.95, 0.86, 0.72), m.b * calm);
 	if (hurt > 0.0) {   // soot that grows, with embers in its cracks
-		float n = noise3(lpos * 5.0) * 0.6 + noise3(lpos * 13.0) * 0.4;
+		vec3 q = lpos * (relief > 0.0 ? 3.4 : 1.0);         // a building is one unit wide, however many tiles it covers
+		float n = noise3(q * 5.0) * 0.6 + noise3(q * 13.0) * 0.4;
 		float soot = smoothstep(0.75 - hurt * 0.55, 1.0 - hurt * 0.55, n);
-		float ember = smoothstep(0.03, 0.0, abs(n - (0.92 - hurt * 0.55))) * smoothstep(0.35, 0.9, hurt);
+		float ember = smoothstep(0.018, 0.0, abs(n - (0.92 - hurt * 0.55))) * smoothstep(0.35, 0.9, hurt) * smoothstep(0.42, 0.68, noise3(q * 2.3 + 7.0));
 		c *= mix(1.0, 0.16, soot);
 		m.rg *= 1.0 - soot;
 		metal *= 1.0 - soot;
@@ -80,7 +83,7 @@ void fragment() {
 		glow += vec3(1.0, 0.32, 0.06) * ember * (1.2 + 0.8 * sin(TIME * 3.0 + n * 40.0));
 	}
 	vec3 lamp = team.rgb * lum * mix(0.42, team_energy, smoothstep(0.90, 0.99, lum)) * m.r + c * m.g * warm_energy * vec3(1.12, 0.90, 0.70);
-	c = mix(c, team.rgb * mix(0.65, 0.80, calm) * lum, m.r);
+	c = mix(c, team.rgb * 0.62 * lum * lum, m.r);      // paint: worn places stay dark
 	// light pools of the street reach up the walls and onto whatever stands in them
 	vec4 pool = texture(light_tex, (wpos.xz + wnorm.xz * 0.6) / map_size);
 	vec3 bounce = pool.rgb * exp(-wpos.y * 0.75) * (0.55 + 0.45 * clamp(0.6 - wnorm.y, 0.0, 1.0));

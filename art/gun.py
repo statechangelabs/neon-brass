@@ -67,7 +67,7 @@ def make(item, check):
     v = v - [0, lift, 0]
     os.makedirs(M.OUT, exist_ok=True)
     B.write(os.path.join(M.OUT, id + ".glb"), {"Body": [v, N, uv, np.ones(len(v)), t]}, {"Body": np.zeros(3)})
-    mk = M.marks(rgb, least=4, paint=True)
+    mk = M.marks(rgb, least=4)
     b8 = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
     b8(rgb).save(os.path.join(M.OUT, id + "_color.webp"), quality=92, method=6)
     b8(mk).save(os.path.join(M.OUT, id + "_mask.webp"), quality=90, method=6)

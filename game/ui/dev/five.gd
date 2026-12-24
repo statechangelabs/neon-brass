@@ -89,9 +89,9 @@ func _put(id: String, team: Color, at: Vector3, turn: float, wide: float, tall: 
 
 func _process(_d: float) -> bool:
 	frames += 1
-	if frames == 12 + shot * 14 and shot < lights.size() and world.hours:
+	if frames == 48 + shot * 14 and shot < lights.size() and world.hours:
 		world.hours.hold = lights[shot]
-	if frames == 24 + shot * 14:
+	if frames == 60 + shot * 14:
 		root.get_viewport().get_texture().get_image().save_png("%s/five_%s.png" % [out, lights[shot]])
 		shot += 1
 		if shot >= lights.size():

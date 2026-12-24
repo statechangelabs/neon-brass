@@ -414,9 +414,9 @@ func _build_resource_sprite() -> bool:
 # --------------------------------------------------------------- the new look (docs/new-look.md)
 ## How tall the people and how long the vehicles stand, in tiles.
 # how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
-const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.8), "tank": Vector2(2.7, 0),
-	"antiarmor": Vector2(0, 1.95), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0),
-	"infantry_breakers": Vector2(0, 1.9), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.4),
+const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.68), "tank": Vector2(2.7, 0),
+	"antiarmor": Vector2(0, 1.85), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0), "crawler": Vector2(3.6, 0),
+	"infantry_breakers": Vector2(0, 1.78), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.4),
 	"tank_breakers": Vector2(2.9, 0), "tank_lamplighters": Vector2(2.5, 0), "tank_caravan": Vector2(3.0, 0)}
 
 static func foundry_size(id: String) -> Vector2:
@@ -575,7 +575,7 @@ func _foundry_tick(delta: float) -> void:
 
 # --------------------------------------------------------------- CC0 models (#16)
 ## Default unit footprints (selection ring / team base) when the manifest gives none.
-const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9}
+const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9, "antiarmor": 1.1, "raider": 1.3, "siege": 1.8, "crawler": 2.6}
 
 ## Unit from a manifest model: skinned character (workers, infantry) or vehicle + turret (tanks).
 ## `as_type` draws another type's model (v2 anti-armour on the faction's rifleman).
@@ -1269,6 +1269,9 @@ func _no_shadows(n: Node) -> void:
 
 # ---- units
 func _build_v2_unit() -> void:
+	if type != "drone" and type != "mech" and Foundry.has("%s_%s" % [type, faction]):
+		_build_foundry_unit("%s_%s" % [type, faction], type)      # the new look has a model of its own for it
+		return
 	match type:
 		"antiarmor":
 			_build_antiarmor()

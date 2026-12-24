@@ -1334,6 +1334,11 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
+			if Foundry.on() and (ut in ["infantry", "raider", "tank"] or (ut == "turret" and fac != "hackers")):
+				Foundry.volley(vfx, a, b, col, ut == "tank" or ut == "turret")
+				if ut == "tank":
+					cam.add_shake(0.06)
+				return
 			match ut:
 				"tank":
 					if fac == "hackers":

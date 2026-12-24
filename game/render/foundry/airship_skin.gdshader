@@ -31,6 +31,7 @@ void fragment() {
 	}
 	vec3 c = t.rgb * COLOR.r;
 	vec3 m = texture(mask_tex, UV).rgb;
+	m.r = max(smoothstep(0.05, 0.50, m.r), smoothstep(0.05, 0.16, min(c.g, c.b) - c.r));   // only its owner's paint is cyan
 	float lum = max(c.r, max(c.g, c.b));
 	float scorch = smoothstep(-0.16, -0.02, b);
 	float seam = smoothstep(-0.045, 0.0, b) * step(b, 0.0) + (b > 0.0 && COLOR.g > 0.5 ? 0.8 * (1.0 - smoothstep(0.0, 0.05, rag)) : 0.0);

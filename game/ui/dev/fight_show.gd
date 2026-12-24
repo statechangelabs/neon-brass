@@ -4,12 +4,12 @@ extends SceneTree
 ##   scripts/godot_offscreen.py --fixed-fps 30 --path game -s res://ui/dev/fight_show.gd -- --look=foundry \
 ##       --out=/abs/folder [--seconds=12] [--every=1] [--lapse=30]
 ## The gunship over them is only laid into the picture by this script: this branch's sim knows no airships yet.
-## --lapse makes the hours of the match pass faster: 14 seconds at 22 go from dusk through the night to dawn.
+## --lapse makes the hours of the match pass faster: 15 seconds at 24 go from dusk through the night to dawn.
 const FPS := 30.0
 var sim: Sim
 var world: WorldView
 var out := ""
-var seconds := 14.0
+var seconds := 15.0
 var every := 1
 var lapse := 1.0
 var frame := 0
@@ -17,6 +17,7 @@ var t := 0.0
 var acc := 0.0
 var seen := 0
 var army: Array = []
+var defenders: Array = []
 var ship: Airship
 var bombs := [[4.6, Vector2(12.2, 12.2)], [5.0, Vector2(10.7, 13.0)], [5.4, Vector2(9.4, 13.9)]]
 
@@ -32,11 +33,13 @@ func _initialize() -> void:
 	sim.debug_set_brass(0, 3000)
 	sim.debug_spawn(0, "barracks", 14, 5)
 	for p in [[9.2, 13.6], [10.6, 14.3], [8.5, 15.0], [11.9, 13.3], [10.0, 15.6], [12.6, 14.6], [7.4, 13.8], [13.4, 13.2]]:
-		sim.debug_spawn(0, "infantry", p[0], p[1])
+		defenders.append(sim.debug_spawn(0, "infantry", p[0], p[1]))
 	for p in [[21.6, 11.6], [22.9, 12.4], [21.9, 10.2], [23.6, 11.2], [24.6, 12.2], [22.8, 9.0], [24.9, 10.3], [26.0, 11.4], [25.8, 9.2], [27.2, 12.4]]:
 		army.append(sim.debug_spawn(1, "infantry", p[0], p[1]))
-	for p in [[20.6, 9.0], [23.9, 7.4]]:
-		army.append(sim.debug_spawn(1, "tank", p[0], p[1]))
+	for p in [["tank", 20.6, 9.0], ["tank", 23.9, 7.4], ["antiarmor", 22.2, 13.4], ["antiarmor", 24.2, 13.6], ["raider", 20.4, 12.9], ["raider", 21.2, 14.2], ["siege", 27.6, 8.0]]:
+		army.append(sim.debug_spawn(1, p[0], p[1], p[2]))
+	for p in [["tank", 13.2, 11.8], ["tank", 11.4, 16.6], ["antiarmor", 12.2, 15.8], ["antiarmor", 14.2, 14.2], ["siege", 7.8, 13.9], ["raider", 14.6, 12.4]]:
+		defenders.append(sim.debug_spawn(0, p[0], p[1], p[2]))
 	var hq := -1
 	var works := -1
 	for e in sim.view(-1).entities:
@@ -46,6 +49,7 @@ func _initialize() -> void:
 	if works >= 0:
 		sim.submit(0, {"tool": "train", "building": works, "unit_type": "infantry"})
 	sim.submit(1, {"tool": "attack_move", "units": army, "x": 11.0, "y": 13.0})
+	sim.submit(0, {"tool": "attack_move", "units": defenders, "x": 17.0, "y": 11.6})
 	world = WorldView.new()
 	root.add_child(world)
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
@@ -53,8 +57,26 @@ func _initialize() -> void:
 	world.cam.keys_enabled = false
 	if world.hours:
 		world.hours.lapse = lapse
+		_clear_sky()
 	seen = sim.tick + 1
 	_look()
+
+## A match's weather comes from its seed. For this clip: one with a clear dusk, some rain at night and a clear dawn.
+func _clear_sky() -> void:
+	var h: Hours = world.hours
+	var best := 1e9
+	var pick := h.seed
+	for s in 600:
+		h.seed = s
+		var bad := 0.0
+		for i in 15:
+			var l := h.at(float(i))
+			bad += (float(l.rain) + 0.7 * float(l.cloud)) if i < 4 or i > 9 else 0.4 * absf(float(l.rain) - 0.6)
+		if bad < best:
+			best = bad
+			pick = s
+	h.seed = pick
+	print("weather of seed %d" % pick)
 
 ## The Dividend follows its soldiers, bombs the riflemen, burns through the night and falls before the sun is up.
 func _ship(delta: float) -> void:
@@ -75,23 +97,23 @@ func _ship(delta: float) -> void:
 		if ship.burning():
 			ship.front = minf(ship.front + 0.055 * delta, 0.42)
 		if at > 5.6:
-			ship.fall(Vector3(6.4, 0, 17.6), 3.4)
+			ship.fall(Vector3(9.0, 0, 16.2), 3.4)
 	for b in bombs:
 		if b[0] > 0.0 and t >= float(b[0]):
 			b[0] = -1.0
 			Airship.bomb(world.vfx, world.marks, ship.global_position - Vector3(0, 0.8, 0), Vector3(b[1].x, 0, b[1].y), 0.6)
-	if at > 1.6 and at < 5.5 and frame % 4 == 0:
+	if at > 1.6 and at < 5.5 and frame % 8 == 0:
 		for e in sim.view(-1).entities:
-			if e.kind == "unit" and int(e.owner) == 0 and (int(e.id) + frame / 4) % 3 == 0 and world.visuals.has(int(e.id)):
+			if e.kind == "unit" and int(e.owner) == 0 and (int(e.id) + frame / 8) % 3 == 0 and world.visuals.has(int(e.id)):
 				var from: Vector3 = (world.visuals[int(e.id)] as Node3D).global_position + Vector3(0, 1.0, 0)
-				world.vfx.bolt(from, ship.global_position + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.3, 0.3)), Art.team_color(0))
+				Foundry.volley(world.vfx, from, ship.global_position + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.3, 0.3)), Art.team_color(0))
 
 func _look() -> void:
 	var k := smoothstep(0.0, 1.0, clampf(t / seconds, 0.0, 1.0))
-	var d := lerpf(21.0, 16.5, k)
+	var d := lerpf(20.0, 17.0, k)
 	world.cam.dist = d
 	world.cam._target_dist = d
-	world.cam.focus(Vector2(15.5, 9.8).lerp(Vector2(13.0, 12.6), k))
+	world.cam.focus(Vector2(16.6, 10.0).lerp(Vector2(12.4, 13.2), k))
 
 func _process(_delta: float) -> bool:
 	frame += 1
