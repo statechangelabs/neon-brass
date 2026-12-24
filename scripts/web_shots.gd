@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ## The plan is a list of shots. Each names a replay, a tick, a place to look at, and who looks:
 ##   {"name": "build", "replay": "<file>", "tick": 4080, "at": [58, 60], "dist": 20, "seat": 1, "pick": "worker"}
-## (without "replay" the one from the command line). "light" is one of the shared lights or a mix: ["dusk", "night", 0.5].
+## (without "replay" the one from the command line). "match" names a replay kept beside the plan. "light" is one of the shared lights or a mix: ["dusk", "night", 0.5].
 ## "seat" 0 or 1 shows the screen the person in that seat has: their fog, their command card, their picks.
 ## The orders come from the replay, so the match on the screen is the one that was played. Without "seat" it
 ## is the replay screen a spectator sees. "pick" selects units: a type, or "army" for all who fight and are near.
@@ -59,6 +59,8 @@ func _run() -> void:
 		for shot in (plan.shots if plan is Dictionary else plan):
 			if shot.has("live"):
 				continue   # taken in the match with a model (--live)
+			if shot.has("match"):   # another match than the plan's, kept beside it
+				shot["replay"] = str(o.plan).get_base_dir().path_join(str(shot.match))
 			if not shot.has("replay"):
 				shot["replay"] = str(o.get("replay", ""))
 			await _shot(shot)

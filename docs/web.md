@@ -71,6 +71,8 @@ to it. That match runs in real time and never twice the same, so its pictures ar
 `plan.json` names them under `live`. A scripted bot plays the opening of that match at high speed and
 then hands its side to the model, so that the model decides over two armies and not over an empty street.
 From there on every plan, command and second on the screen is the model's own.
+The match on the page is kept as `web/flight/coached.replay.json`, and the replay stop shows it again:
+what became of the order.
 
 | Piece | What |
 |---|---|

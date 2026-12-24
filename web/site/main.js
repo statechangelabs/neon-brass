@@ -16,7 +16,14 @@ if (NAMES[os]) {
 	document.querySelector(`.dl[data-os="${os}"]`).classList.add("is-you");
 	hero.textContent = "Download for " + NAMES[os];
 	hero.href = "/download/" + os;
-} else if (os === "phone") document.querySelector(".mobile-note").hidden = false;
+} else if (os === "phone") {
+	document.querySelector(".mobile-note").hidden = false;
+	if (navigator.share) { // the phone cannot run the game: its button hands the link on to a computer
+		hero.textContent = "Send link to your computer";
+		hero.addEventListener("click", (e) => { e.preventDefault(); navigator.share({ title: "Neon Brass", url: location.origin + "/" }).catch(() => { /* closed again */ }); });
+		document.querySelector(".phone-note").hidden = false;
+	}
+}
 
 // The buttons always lead to the newest release; this says which one that is and when it came out.
 fetch("/download/latest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((m) => {
@@ -61,9 +68,9 @@ if (root.dataset.flight) {
 	const rail = document.querySelector(".rail"), links = [...rail.querySelectorAll("a")], sections = links.map((a) => document.getElementById(a.dataset.rail));
 	const landed = document.querySelector(".landed");
 	const mark = () => {
-		const y = innerHeight * 0.6, now = sections.reduce((a, el, i) => (el.getBoundingClientRect().top < y ? i : a), -1);
+		const y = innerHeight * 1.5, now = sections.reduce((a, el, i) => (el.getBoundingClientRect().top < y ? i : a), -1);
 		links.forEach((a, i) => (i === now ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
-		const on = scrollY > innerHeight * 0.5 && landed.getBoundingClientRect().top > innerHeight * 0.5;
+		const on = scrollY > innerHeight * 0.5 && landed.getBoundingClientRect().top > innerHeight * 1.7; // gone before the closing picture
 		rail.style.setProperty("--rail", on ? 1 : 0); rail.toggleAttribute("data-off", !on);
 	};
 	addEventListener("scroll", mark, { passive: true });

@@ -62,6 +62,10 @@ try {
 		await Promise.all(["Page", "Runtime", "Log"].map((d) => cdp(d + ".enable", {}, s)));
 		const phone = w < 600;
 		await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: phone ? 2 : 1, mobile: phone }, s);
+		if (phone) { // a phone says so, and can share
+			await cdp("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1", platform: "iPhone" }, s);
+			await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "navigator.share ||= async () => {};" }, s);
+		}
 		await cdp("Page.bringToFront", {}, s);
 		if (still) await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, s);
 		if (opt("slow", false)) { await cdp("Network.enable", {}, s); await cdp("Network.emulateNetworkConditions", { offline: false, latency: 80, downloadThroughput: 5e5, uploadThroughput: 2e5 }, s); }
