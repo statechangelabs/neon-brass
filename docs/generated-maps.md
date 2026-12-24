@@ -64,7 +64,23 @@ The column on the right adds the numbers up to one `score`. Between allies the m
 
 ## Does the measure predict who wins?
 
-<!-- PROOF -->
+**Not the first one.** The weights in the table above were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played from both sides: 40 matches of two equal scripted bots, both factions, four ways of playing, up to 15 game minutes.
+
+| | |
+|---|---|
+| Matches decided | 32 of 40 |
+| Won by the side the measure favours | 14 of 32 (44 %; a coin gives 50 %) |
+| Maps on which the same start won both matches | 14 of 20 |
+| of those, the favoured start | 6 |
+| Favoured side had more brass after six minutes | 23 of 40 |
+
+So the ground decides a good deal, since a start that wins once mostly wins again, but not by these numbers in this mix. With 40 matches one can say no more than that the guess is wrong; which numbers would be right cannot be read from so few. Two leads from the same matches, found by looking for them and therefore to be tested on new ones: the walk to the *nearest* third (rank correlation 0.60 with winning, over 20 maps), and a bias of the bot itself, below.
+
+**The bias.** Homes whose back corner lies at the lower right had 10 % less brass than their opponents by the fifth minute, those at the upper left 5 % more, no matter which seat played there. That is not the ground. `game/sim/dev/turned.gd` plays one map turned and mirrored in all eight ways, which must come out the same each time.
+
+<!-- BIAS -->
+
+Until a measure has passed such a test, a made map is *even by construction* (each side's fields, enemies and masts are about equally far) and not *shown to be fair*. The next test is planned as: the new measure written down first, 60 maps at random, not picked, both sides, 240 matches; about 50 minutes of one processor.
 
 **What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, once from each side, so what is left between them is the ground. That makes a small advantage visible: two equal machines repeat it every time, where two people would not. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
 
