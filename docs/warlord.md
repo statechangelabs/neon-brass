@@ -16,7 +16,7 @@ scripts/play.sh --spectate --menu-page=bots     # the menu, with both already pi
 `game/ai/scripted_bot_war.gd` builds on the Depth bot (`scripted_bot_v2.gd`): economy, building and senses are shared.
 Under Rush (v1) it plays as the hard bot does.
 
-- **Groups, not a crowd.** Whoever stands at the staging point leaves as soon as the group is worth about two tanks. Up to three
+- **Groups, not a crowd.** Whoever stands at the staging point leaves as soon as the group is worth about two tanks (340 brass). Up to three
   groups are out at a time, each with a goal at least 14 tiles from the others': walls, what feeds the enemy, or a mast. Those
   who come later follow the weakest group.
 - **Heavy first.** The factory comes before anything but the first barracks, the laboratory beside it, then a second and a

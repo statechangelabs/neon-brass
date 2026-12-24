@@ -12,7 +12,7 @@ const WAR := {
 	"upgrades": ["weapons", "mobility", "armor"], "doctrine": "auto",
 	"comp": {"infantry": 1.2, "antiarmor": 0.8, "tank": 3, "siege": 1.4, "drone": 0, "raider": 0.8}, "counter": 0.25,
 	"turrets": 1, "turret_at": 1500, "bastions": 1, "bastion_at": 3000, "def_spread": true, "def_core": 1, "hold_home": false,
-	"mast_squad": 0, "harass": 0, "home_guard": 3, "scout_at": -1, "attack_after": 1100, "first_wave": 8,
+	"mast_squad": 0, "harass": 0, "home_guard": 2, "scout_at": -1, "attack_after": 1100, "first_wave": 8,
 	"airships": 3, "airship_at": 1400,
 }
 const KIN := {
@@ -24,7 +24,7 @@ const KIN := {
 }
 
 const FRONTS := 3
-const GROUP := 430.0        # brass a group is worth before it marches
+const GROUP := 340.0        # brass a group is worth before it marches
 const APART := 14.0         # tiles between the goals of two groups
 const STUCK := 1500         # ticks after which a group that sees nobody looks for another goal
 const HOPELESS := 2.6       # a group falls back when the enemy around it is worth this many times itself

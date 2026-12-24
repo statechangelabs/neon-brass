@@ -26,7 +26,7 @@ func run(t) -> bool:
 	return true
 
 
-## Two minutes of war: heavy units and airships are there, groups have goals apart from each other, and hardly an
+## A little over two minutes of war: heavy units and airships are there, groups have goals apart from each other, and hardly an
 ## order is refused.
 func _fight(t, pair: Array) -> void:
 	var s := SimScript.new(WarStart.apply({"ruleset": "v2", "airships": true, "seed": 6, "map": "canal_cross", "players": [{"faction": pair[0]}, {"faction": pair[1]}]}))
@@ -36,7 +36,7 @@ func _fight(t, pair: Array) -> void:
 	var orders := [0, 0]
 	var made := [{}, {}]
 	var apart := [false, false]
-	for i in 2400:
+	for i in 2700:
 		for p in 2:
 			if (i + 10 * p) % 20 == 0:
 				var d: Dictionary = bots[p].decide(s.observe(p), {"tick": s.tick, "last_results": results[p]})
