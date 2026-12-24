@@ -94,6 +94,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **Each side needs its own material, not only its own shapes.** Drawn from one brief, all five came out rusty brown. A cast per side (`GRADE` in `foundry.gd`) made the Suits black, the Breakers rust and the Caravan dusty.
 - **Words leak, and gentle words work.** "Big studio" in a prompt put film cameras on shop signs. The image tool also refuses some pictures of single guns; the lamplighters carry their lighting pole instead.
 - **A dark line round a figure parts a crowd, and at 0.03 tiles it is a comic.** At 0.013 (`outline.gdshader`) nobody sees a line, only that the figures stand apart. Light shoulders and dark feet do as much, because the camera looks down.
+- **A crowd needs room, and only the picture may give it.** The sim lets soldiers stand 0.6 tiles apart, a drawn one is a tile wide. `Crowd` draws each at a place of its own near its real one, at most 2.4 tiles away, with more room in depth than in width because the camera looks down at a slant. Clicks, rings, muzzles and deaths follow the drawn place (`EntityVisual.drift`); the sim, replays and what a model reads do not know of it. `crowd_check.gd` measures it: twenty four soldiers on two tiles have their nearest neighbor 0.27 tiles away as the sim has them and 0.98 as they are drawn.
 - **Whoever rides must sit up.** The first rider of the Caravan lay over the handlebar under a scarf, and from above looked like an animal. Upright, with a helmet, two round shoulder plates and a rifle beyond the front wheel, it is a person at once.
 - **The sun may color the street, not the sides.** At dusk `Hours` takes about half of the sun's color back from people and buildings (`own`), so that each side keeps its own.
 - **A clip can lie.** The scripts for clips asked the simulation for its events one tick too late, so no fight showed a single shot until December 24. The engine's own words now go to a file beside every clip, and a number (71 shots or 0) settled what looking at frames had missed.
@@ -111,7 +112,6 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 ## Still open
 
 - The rest of the Lamplighters and the Caravan, and what their rules need to show: the edge of the lit ground, buildings that lift off.
-- Gun towers do not turn toward their target: the part that should turn is cut out of one piece and leaves holes (`_free_turret` in `EntityVisual`). They need a drawing of the foot and one of the gun.
 - Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm.
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
 - The title screen, portraits, icons and cursors.
