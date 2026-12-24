@@ -3433,6 +3433,8 @@ func _carry_the_light() -> void:
 	var c := _cost("lamp")
 	if _brass - _reserve < c or not _bld.any(func(b): return String(b.type) == "barracks") or _pending.any(func(p): return String(p.type) == "lamp"):
 		return
+	if _bld.any(func(b): return String(b.type) == "lamp" and not bool(b.get("done", true)) and not _abandoned.has(int(b.id))):
+		return   # the next one stands beyond the one that is going up
 	if not Array(_o.get("available", {}).get("build", [])).has("lamp"):
 		return
 	var reach := float(_o.get("light", {}).get("reach", 6.0)) - 0.2

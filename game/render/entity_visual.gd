@@ -90,6 +90,7 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 		# shadow pass (about 450 draws in the stress replay)
 		for gi in find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_build_light(GameData.light_radius(type, faction))
 	_build_ring()
 	if _ring:
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -107,6 +108,11 @@ func update_from(e: Dictionary) -> void:
 	_cur = _to_world(e)
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
+	if _light:
+		var on := bool(e.get("lit", true)) and float(e.get("progress", 1.0)) >= 1.0 and not last_known
+		_light.visible = on
+		if _lantern:
+			_lantern.visible = on
 	if _carry:
 		var c := int(e.get("carrying", 0))
 		_carry.visible = c > 0
@@ -1020,7 +1026,7 @@ func set_ring_color(c: Color) -> void:
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
 const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider", "airship", "crawler"]
-const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery"]
+const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery", "lamp"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
 const FLY_ALT := 1.7
@@ -1031,6 +1037,8 @@ const CHARGE_COL := Color(1.0, 0.4, 0.1)
 
 var flying := false
 var alt := FLY_ALT              # how high it flies
+var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
+var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
 var _hull: MeshInstance3D       # airship
 var _hull_size := Vector2.ZERO  # its length and width
 var _hull_col := Color.BLACK
@@ -1524,7 +1532,7 @@ func _build_v2_building() -> void:
 	_body = _model_root
 	var s := footprint
 	var discs := Look.on("discs")
-	if type != "sensor":
+	if not type in ["sensor", "lamp"]:
 		_box(_model_root, Vector3(s * 0.98, 0.16, s * 0.98), Mats.matte(Color(0.3, 0.29, 0.32), 0.85), Vector3(0, 0.08, 0))
 		_trim(0.17, s * 0.98, s * 0.98, Mats.glow(_team, 1.5 if discs else 2.6), 0.045 if discs else 0.06)
 	match type:
@@ -1540,6 +1548,8 @@ func _build_v2_building() -> void:
 			_build_lab(s)
 		"sensor":
 			_build_sensor(s)
+		"lamp":
+			_build_lamp()
 	# shadow budget: small parts don't cast
 	var biggest := 0.0
 	var vols := {}
@@ -1729,6 +1739,35 @@ func _build_sensor(s: float) -> void:
 	pm.size = Vector2(1.6, 1.6)
 	_ping = _mesh(_model_root, pm, ring_material(Art.LIME, 0.5, 0.05), Vector3(0, 0.035, 0), Vector3.ZERO, true)
 	height = 1.05
+
+const GASLIGHT := Color(1.0, 0.82, 0.5)
+
+## Lamp (docs/lamplighters.md), a stand-in until its model comes: a tall gas lamp with a glass head and an arm for the ladder.
+func _build_lamp() -> void:
+	var iron := Mats.metal(Color(0.16, 0.17, 0.2), 0.5, 0.7)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	_cyl(_model_root, 0.2, 0.3, 0.22, iron, Vector3(0, 0.11, 0), Vector3.ZERO, 8)
+	_cyl(_model_root, 0.045, 0.07, 1.9, iron, Vector3(0, 1.1, 0), Vector3.ZERO, 8)
+	_box(_model_root, Vector3(0.5, 0.05, 0.05), brass, Vector3(0, 1.75, 0))
+	_torus(_model_root, 0.09, 0.13, Mats.glow(_team, 2.4), Vector3(0, 0.62, 0))
+	_cyl(_model_root, 0.2, 0.13, 0.4, Mats.metal(Color(0.3, 0.32, 0.36), 0.2, 0.4), Vector3(0, 2.2, 0), Vector3.ZERO, 6)
+	_cyl(_model_root, 0.02, 0.24, 0.16, brass, Vector3(0, 2.48, 0), Vector3.ZERO, 6)
+	_lantern = _sphere(_model_root, 0.19, Mats.glow(GASLIGHT, 3.2), Vector3(0, 2.2, 0), true)
+	height = 2.5
+
+## The ground one of the Lamplighters' things lights: warm inside, with an edge both sides can read.
+func _build_light(r: float) -> void:
+	if r <= 0.0:
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r * 2.0, r * 2.0)
+	var m := ShaderMaterial.new()
+	m.shader = GROUND_RING
+	m.set_shader_parameter("base", Color(GASLIGHT.r, GASLIGHT.g, GASLIGHT.b, 0.42))
+	m.set_shader_parameter("width", 0.05 / r)
+	m.set_shader_parameter("fill", 0.32)
+	_light = _mesh(self, pm, m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
+	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Shared static ground-ring material (ground_ring.gdshader): ring colour + alpha, width.
 static func ring_material(c: Color, a: float, width: float) -> ShaderMaterial:

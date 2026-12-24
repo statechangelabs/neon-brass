@@ -5,8 +5,12 @@ light and weak outside it, and they carry the light forward from lamp to lamp. T
 beside the others' in `units.json`, `buildings.json` and `tech.json`; what only a match with them has is in
 `game/data/v2/lamplighters.json`. A match without them is bit for bit what it was.
 
-**Today the rules are in the simulation, and models are told of them.** Still to come: the bot, placing lamps on the screen,
-the light on the ground, models of the units, and the balance. Numbers are a first guess.
+```sh
+scripts/play.sh --play --f0=lamplighters
+godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 --f0=lamplighters --p0=scripted:hard --p1=scripted:hard
+```
+
+Still to come: models of their own (they wear the Suits' for now) and the balance. Numbers are a first guess.
 
 ## Rules
 
@@ -35,6 +39,20 @@ the light on the ground, models of the units, and the balance. Numbers are a fir
 | tools | `lamplighters` in `AiTools.EXTRAS`, exported as `tools_v2_lamplighters.json`: `build` takes `lamp`, `research` the two doctrines |
 | events | `lamp` with `on`, when one goes out or burns again; `flare` with `radius` and `ticks` |
 
-`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Lamplighters". The AI tests have `test_lamplighters.gd`.
+## On the screen
+
+A worker puts up a lamp with `N`; the rings start from links that burn. Everything that gives light has a warm disc on the
+ground with an edge (`EntityVisual._build_light`), for both sides to read; it goes out with the lamp, and the owner is told.
+
+## Bot
+
+`scripted_bot_v2.gd`, section "Lamplighters". It puts up one lamp at a time toward the enemy, closes a gap first, crosses the
+middle of the map only when its army can come along, and stops 11 tiles before the enemy's start. Its army gathers at the
+lamp furthest forward that is at least 18 tiles from there.
+
+## Checks
+
+`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Lamplighters", `res://ui/dev/new_sides_check.gd` a part
+that plays them with clicks and keys. The AI tests have `test_lamplighters.gd`.
 
 The rules a model reads are written from the same file (`AiGameRules.lamplighters_reference`).

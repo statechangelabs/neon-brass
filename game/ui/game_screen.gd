@@ -1121,7 +1121,7 @@ func _mode_hint() -> String:
 			if local_player < 0:
 				return ""
 			if GameData.anchor_radius(build_type) > 0.0:   # v2 turret
-				return "Place %s inside a ring: within %d tiles of your %s (Shift: keep placing)" % [GameData.display_name(build_type, factions[local_player]), int(GameData.anchor_radius(build_type)), _anchor_names(build_type)]
+				return "Place %s inside a ring: within %d tiles of your %s (Shift: keep placing)" % [GameData.display_name(build_type, factions[local_player]), int(_anchor_reach()), _anchor_names(build_type)]
 			return "Place %s (Shift: keep placing)" % GameData.display_name(build_type, factions[local_player])
 		"sweep": return "SWEEP: click the map or minimap (%d◆)" % _sweep_cost()
 		"jam": return "JAM: click an enemy turret or HQ"
@@ -1589,7 +1589,7 @@ func handover_showing() -> bool:
 ## Everything below runs only when GameData.is_v2(). The command card reads the player's own
 ## observation (tech, available, resources, own buildings) so a disabled button can say why,
 ## and every action is one spec-v2 §8 tool command through MatchDriver.submit_human.
-const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N", "bastion": "G", "refinery": "Y"}
+const V2_BUILD_KEYS := {"barracks": "B", "factory": "F", "depot": "E", "turret": "T", "lab": "L", "sensor": "N", "bastion": "G", "refinery": "Y", "lamp": "N"}
 const V2_TRAIN_KEYS := ["Q", "V", "C"]
 const V2_RED := Color(1, 0.35, 0.35)
 
@@ -1845,6 +1845,8 @@ func _key_v2(kc: int) -> bool:
 	match kc:
 		KEY_E, KEY_T, KEY_L, KEY_N, KEY_G, KEY_Y:
 			var b: String = {KEY_E: "depot", KEY_T: "turret", KEY_L: "lab", KEY_N: "sensor", KEY_G: "bastion", KEY_Y: "refinery"}[kc]
+			if b == "sensor" and not b in GameData.buildable(fac):   # N: the small thing a side has
+				b = "lamp"
 			if b in GameData.buildable(fac) and not _own_units_selected("worker").is_empty():
 				_enter_build(b)
 			return true
@@ -1891,7 +1893,7 @@ func _crash_airships() -> void:
 func _update_rings(mp: Vector2) -> void:
 	var rings: Array = []
 	if mode == "build" and local_player >= 0 and GameData.anchor_radius(build_type) > 0.0:
-		var r := GameData.anchor_radius(build_type)
+		var r := _anchor_reach()
 		var at := GameData.anchor_types(build_type, factions[local_player])
 		var gt = _ghost_tile(mp)
 		var gc := Vector2(-1e6, -1e6)
@@ -1900,7 +1902,7 @@ func _update_rings(mp: Vector2) -> void:
 		var tc := Art.team_color(local_player)
 		for id in world.visuals:
 			var v: EntityVisual = world.visuals[id]
-			if v.owner_id == local_player and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
+			if v.owner_id == local_player and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0 and bool(v.data.get("lit", true)):
 				var c := Vector2(v.position.x, v.position.z)
 				rings.append([c, r, Color(0.55, 1.0, 0.25, 0.7) if c.distance_to(gc) <= r else Color(tc.r, tc.g, tc.b, 0.35)])
 	elif mode == "sweep":
@@ -1914,6 +1916,12 @@ func _update_rings(mp: Vector2) -> void:
 		world.show_rings(rings)
 		_rings_on = true
 
+## How far from its anchor the building being placed may stand (tiles): for a lamp the sim knows, research changes it.
+func _anchor_reach() -> float:
+	if build_type == "lamp" and local_player >= 0 and sim.has_method("_lamp_reach"):
+		return sim._lamp_reach(local_player) / 1000.0
+	return GameData.anchor_radius(build_type)
+
 ## "HQ or a depot" / "depot": the building types a v2 building is anchored to, for hints.
 func _anchor_names(type: String) -> String:
 	var names: Array = []
@@ -1923,7 +1931,7 @@ func _anchor_names(type: String) -> String:
 
 ## v2: why a refused spot was refused when it is the turret anchor rule, else the v1 text.
 func _anchor_why(gt: Vector2i) -> String:
-	var r := GameData.anchor_radius(build_type)
+	var r := _anchor_reach()
 	if r <= 0.0 or local_player < 0:
 		return "Can't build there"
 	var gc := Vector2(gt) + Vector2.ONE * GameData.footprint(build_type) * 0.5
@@ -2035,6 +2043,10 @@ func _on_events_v2(evs: Array) -> void:
 				hud.minimap.ping(pos, V2_RED if mine else Art.AMBER)
 			"crash":
 				hud.minimap.ping(pos, V2_RED)
+			"lamp":   # docs/lamplighters.md: one that goes out means the chain is cut somewhere behind it
+				if owner == local_player and not spectate and not bool(ev.get("on", true)):
+					hud.alert("Your chain is cut: lamps beyond it are dark", V2_RED, 2.5)
+					hud.minimap.ping(pos, V2_RED)
 			"seat_out":
 				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":

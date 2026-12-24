@@ -18,6 +18,8 @@ static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: 
 	if faction == "breakers":   # docs/breakers.md
 		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max 60)."]
 		r.insert(1, ["ui.icon.resource.brass", "Whatever dies leaves a WRECK for a minute. Right-click it with workers and they cut it up for brass."])
+	if faction == "lamplighters":   # docs/lamplighters.md
+		r.insert(1, ["ui.icon.build", "Your people are strong in your LIGHT and weak outside it. Put up LAMPS (worker, N), each within reach of the one before. Cut one, and all beyond it goes dark."])
 	if GameData.airships:   # docs/airships.md
 		r.insert(r.size() - 1, ["ui.icon.attack",
 			"The others may send AIRSHIPS. They wreck guns and buildings under them. A touch of your Cutters' torch sets them on fire, and they crash on whatever is below." if faction == "breakers" else
