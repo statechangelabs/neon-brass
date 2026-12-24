@@ -102,7 +102,7 @@ void fragment() {
 		glow += vec3(1.0, 0.32, 0.06) * ember * (1.2 + 0.8 * sin(TIME * 3.0 + n * 40.0));
 	}
 	vec3 lamp = team.rgb * lum * mix(0.42, team_energy, smoothstep(0.90, 0.99, lum)) * m.r + c * m.g * warm_energy * vec3(1.12, 0.90, 0.70);
-	c = mix(c, team.rgb * 0.62 * lum * lum, m.r);      // paint: worn places stay dark
+	c = mix(c, team.rgb * 0.80 * lum * mix(lum, 1.0, 0.35), m.r);      // paint: worn places stay dark
 	// light pools of the street reach up the walls and onto whatever stands in them
 	vec4 pool = texture(light_tex, (wpos.xz + wnorm.xz * 0.6) / map_size);
 	vec3 bounce = pool.rgb * exp(-wpos.y * 0.75) * (0.55 + 0.45 * clamp(0.6 - wnorm.y, 0.0, 1.0));

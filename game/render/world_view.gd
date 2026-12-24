@@ -888,6 +888,28 @@ func _update_tower_fade(dt: float) -> void:
 				break
 
 # ------------------------------------------------------------------ props
+## A lamp of the new look: a little off the grid, each as bright as its glass is clean, and one in eight is out.
+func _street_lamp(x: int, y: int, taken: Dictionary) -> void:
+	var r := RandomNumberGenerator.new()                  # its own: _rng also decides what comes after it
+	r.seed = hash(Vector2i(x, y)) ^ int(_rng.seed)
+	var at := Vector2(x, y)
+	for i in 6:
+		var to := Vector2i(x + r.randi_range(-1, 1), y + r.randi_range(-1, 1))
+		if _tile(to.x, to.y) == "." and not taken.has(to):
+			at = Vector2(to)
+			break
+	at += Vector2(r.randf_range(0.1, 0.4), r.randf_range(0.1, 0.4))
+	var lamp := Foundry.thing("lamp", Color.BLACK, 0.0, 2.3 * r.randf_range(0.93, 1.05), r.randf() * 360.0)
+	lamp.position = Vector3(at.x, 0, at.y)
+	add_child(lamp)
+	var bright := 0.0 if r.randf() < 0.125 else r.randf_range(0.6, 1.1)
+	for m in lamp.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).set_instance_shader_parameter("lit", bright)
+	if bright > 0.0:
+		var c := Color(1.0, 0.66, 0.34).lerp(Color(1.0, 0.78, 0.52), r.randf())
+		lightmap.add_light(at + Vector2(0, 0.2), c, 3.2, 1.55 * bright)
+		lightmap.add_core(at + Vector2(0, 0.25), Color(1.0, 0.62, 0.28), 0.24, 2.6 * bright)
+
 func _build_props() -> void:
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	var dark := Mats.metal(Art.IRON, 0.6, 0.5)
@@ -973,11 +995,7 @@ func _build_props() -> void:
 				continue
 			count += 1
 			if Foundry.has("lamp"):
-				var lamp := Foundry.thing("lamp", Color.BLACK, 0.0, 2.3)
-				lamp.position = Vector3(x + 0.15, 0, y + 0.15)
-				add_child(lamp)
-				lightmap.add_light(Vector2(x + 0.15, y + 0.35), Color(1.0, 0.66, 0.34), 3.2, 1.7)
-				lightmap.add_core(Vector2(x + 0.15, y + 0.4), Color(1.0, 0.62, 0.28), 0.24, 3.2)
+				_street_lamp(x, y, mast_tiles)
 				continue
 			var pole := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
