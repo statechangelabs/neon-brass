@@ -138,9 +138,8 @@ func _build() -> void:
 	add_child(sh)
 	# in flight its lamps light the street below in its owner's color: that way one sees where it is, and whose
 	_lamp = OmniLight3D.new()
-	_lamp.light_cull_mask = Vfx.NOT_THE_STREET
-	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.25)
-	_lamp.light_energy = 2.4
+	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.45)
+	_lamp.light_energy = 0.9        # a hint on the roofs: more would paint the houses of one side in the color of another
 	_lamp.omni_range = 4.6
 	_lamp.omni_attenuation = 0.8
 	_lamp.shadow_enabled = false

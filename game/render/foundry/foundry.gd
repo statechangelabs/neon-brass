@@ -93,6 +93,17 @@ static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
 
+## The ground that a lamp of the Lamplighters lights, `r` tiles around it.
+static func gaslit(r: float) -> ShaderMaterial:
+	var key := "gaslit%.2f" % r
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://render/foundry/gaslit.gdshader")
+		m.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
+		m.set_shader_parameter("radius", r)
+		_mats[key] = m
+	return _mats[key]
+
 static func material(id: String, fade := false) -> ShaderMaterial:
 	var key := id + ("|fade" if fade else "")
 	if not _mats.has(key):
