@@ -29,6 +29,7 @@ const CONTROLLERS := [
 	["Scripted · easy", {"type": "scripted", "level": "easy"}],
 	["Scripted · normal", {"type": "scripted", "level": "normal"}],
 	["Scripted · hard", {"type": "scripted", "level": "hard"}],
+	["Scripted · warlord", {"type": "scripted", "level": "warlord"}],   # docs/warlord.md
 	["Local LLM", {"type": "llm"}],
 	["Remote API model", {"type": "remote_api"}],
 	["Bot profile", {"type": "profile"}],
@@ -40,7 +41,8 @@ const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
 var sides_preset := 0          # entry of SIDES the page opens with
-var bots_preset := false       # spectate_preset: two scripted bots and no model
+var bots_preset := false       # spectate_preset: scripted bots and no model
+var war_preset := false        # docs/warlord.md: the bots are Warlords, and "At war" is on
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -63,6 +65,8 @@ const SIDES := [
 var _sides: OptionButton
 var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
+var _war: CheckBox            # docs/warlord.md; the same
+const _WarStart = preload("res://runner/war_start.gd")
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
@@ -240,6 +244,12 @@ func _ready() -> void:
 	_air.tooltip_text = "Hackers, Suits and the Caravan can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
 	_air.button_pressed = true
 	opts.add_child(_air)
+	_war = CheckBox.new()
+	_war.text = "At war"
+	_war.tooltip_text = "Begins in the middle of a war: %d brass, %d workers, room for %d, and masts that pay four times" % [
+		_WarStart.RULES.start_brass, _WarStart.RULES.start_workers, _WarStart.RULES.pop_max]
+	_war.button_pressed = war_preset
+	opts.add_child(_war)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
 	_map = OptionButton.new()
 	_map.item_selected.connect(func(_i): _refresh())
@@ -304,6 +314,7 @@ func _show_seats() -> void:
 	_sides.visible = online in ["", "create"] and is_v2()
 	_sides_lbl.visible = _sides.visible
 	_air.visible = online == "" and is_v2()
+	_war.visible = _air.visible
 	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
 		for k in range(2, slot.faction.item_count):
 			slot.faction.set_item_disabled(k, not is_v2() or online != "")
@@ -388,7 +399,7 @@ func _slot_card(i: int) -> Control:
 		var fi := GameData.faction_info(f)
 		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
 		fac.set_item_metadata(fac.item_count - 1, f)
-	fac.select(i % 2)
+	fac.select(i % 2 if i < 2 or not war_preset else i + 1)   # at war every seat has a side of its own
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
@@ -409,9 +420,9 @@ func _slot_card(i: int) -> Control:
 		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(3 if bots_preset else 2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
+		ctrl.select((4 if war_preset else 3) if bots_preset else 2 if i in [0, 2] else 5 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
 	else:
-		ctrl.select(0 if i == 0 else 2)
+		ctrl.select(0 if i == 0 else 4 if war_preset else 2)
 	ch.add_child(ctrl)
 	v.add_child(ch)
 	var ab := _agent_box() if web_build() else {}
@@ -1229,6 +1240,8 @@ func build_config() -> Dictionary:
 		cfg = as_v2(cfg, _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else "")
 		if _air.visible and _air.button_pressed:
 			cfg["airships"] = true
+		if _war.visible and _war.button_pressed:
+			_WarStart.apply(cfg)
 	else:
 		cfg["map"] = _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else default_map()
 	cfg["speed"] = [0.5, 1.0, 2.0, 4.0, 8.0][_speed.selected]

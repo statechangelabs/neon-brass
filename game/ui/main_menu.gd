@@ -34,8 +34,9 @@ func _ready() -> void:
 		if a.begins_with("--menu-page="):
 			match a.substr(12):
 				"setup": _open_setup(false)
-				"2v2": _open_setup(false, 3)
-				"bots": _open_setup(true, 0, true)
+				"2v2": _open_setup(false, 3, false, true)
+				"bots": _open_setup(true, 0, true, true)
+				"bots-2v2": _open_setup(true, 3, true, true)
 				"online": _open_online("")
 				"online-create": _open_online("create")
 				"online-join": _open_online("join")
@@ -138,13 +139,15 @@ func _back_button() -> Button:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
-## `players`: which entry of MatchSetup.SIDES it opens with. `bots`: two scripted bots to watch, and no model.
-func _open_setup(spectate: bool, players: int = 0, bots: bool = false) -> void:
+## `players`: which entry of MatchSetup.SIDES it opens with. `bots`: two scripted bots to watch, and no model. `war`: they are
+## Warlords, and the match begins at war (docs/warlord.md).
+func _open_setup(spectate: bool, players: int = 0, bots: bool = false, war: bool = false) -> void:
 	_clear_page()
 	var s := MatchSetup.new()
 	s.spectate_preset = spectate
 	s.sides_preset = players
 	s.bots_preset = bots
+	s.war_preset = war
 	s.start.connect(func(cfg): start.emit(cfg))
 	s.back.connect(_build_main)
 	_pages.add_child(s)

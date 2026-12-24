@@ -1538,9 +1538,10 @@ func entities_in_rect(r: Rect2) -> Array:
 
 func screen_pos(id: int, h_extra: float = 0.0) -> Variant:
 	var v: EntityVisual = visuals.get(id)
-	if v == null or cam.camera.is_position_behind(v.global_position):
+	if v == null:
 		return null
-	return cam.camera.unproject_position(v.global_position + Vector3(0, v.height + h_extra, 0))
+	var at := v.global_position + Vector3(0, v.height + h_extra, 0)     # the head can be behind the camera while the feet are not
+	return null if cam.camera.is_position_behind(at) else cam.camera.unproject_position(at)
 
 func set_selected(ids: Array) -> void:
 	var s := {}

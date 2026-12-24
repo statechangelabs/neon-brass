@@ -1,7 +1,7 @@
 # AI lane (`game/ai/`)
 
 Controllers that play Neon Brass through the same §5 tool schema a human uses:
-a scripted bot (easy/normal/hard) and LLM controllers for local and remote models.
+a scripted bot (easy/normal/hard, and the [Warlord](warlord.md)) and LLM controllers for local and remote models.
 The runner (`game/runner/`) schedules them; this lane never touches sim state.
 
 All commands below run from the repo root. Run `godot --headless --path game --import` once
@@ -302,6 +302,11 @@ Only when the observation has `seats` (more than two seats, or allies):
 - the state text starts with who sits where, then how each ally stands (`AiPrompt._seats_text`); visible enemies and known buildings name their owner's seat;
 - the tools have `surrender` (`tools_v2_seats.json`).
 Without `seats` every prompt and schema is byte-identical to plain v2 (`tests/test_seats.gd`).
+
+### The Warlord (`scripted_bot_war.gd`)
+
+`scripted:warlord` is a bot of its own on top of the one below: small mixed groups at several places at once, heavy units and
+airships early. How it plays, the start at war (`--war`) and what was measured: [warlord.md](warlord.md).
 
 ### Scripted bot v2 (`scripted_bot_v2.gd`)
 

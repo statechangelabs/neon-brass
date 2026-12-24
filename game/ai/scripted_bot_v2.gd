@@ -3588,7 +3588,7 @@ func _get_crawler() -> bool:
 		if Array(can.get(str(int(b.id)), [])).has("crawler") and _queue_len(b) < 3 and (at < 0 or String(b.type) == "factory"):
 			at = int(b.id)
 	var c := int(_Rules.breakers_stat("cost"))
-	if queued > 0 or at < 0 or _crawlers.size() >= int(_Rules.breakers_stat("max_count")) or _t - _cr_wait < 60:
+	if queued > 0 or at < 0 or _crawlers.size() >= _Rules._Breakers.most(_pop_max) or _t - _cr_wait < 60:
 		return true
 	if _brass - _reserve < c:
 		_reserve += c
