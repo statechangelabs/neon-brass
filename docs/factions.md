@@ -18,7 +18,7 @@ before the next begins: rules, bots that can play it, what a model is told, the 
 **Balance** is a table of every side against every other, measured by many matches of the same bots with the sides
 exchanged. The aim is 40 to 60 percent for every pairing, and 45 to 55 for a side over all of them. When a pairing may
 stop early is fixed before its first match and counted into the uncertainty. The table says how these bots play the
-sides, not how people or models would.
+sides, not how people or models would. `harness/faction_table.py` writes the plan, plays it and prints the table.
 
 ## Airships
 
