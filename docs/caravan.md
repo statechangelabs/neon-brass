@@ -1,61 +1,59 @@
 # The Caravan
 
-The fifth side ([factions.md](factions.md)), faction id `caravan`, ruleset v2 only. Their whole base flies: every building
-hangs under gas bags and can lift off, drift and set down again. Their units, buildings and doctrines stand beside the
+The fifth side ([factions.md](factions.md)), faction id `caravan`, ruleset v2 only. Their whole base walks: every building
+can get up on its legs, go through the streets and settle again. Their units, buildings and doctrines stand beside the
 others' in `units.json`, `buildings.json` and `tech.json`, the Skiff in `airships.json`; what only a match with them has is in
 `game/data/v2/caravan.json`. A match without them is bit for bit what it was.
 
 ```sh
-scripts/play.sh --spectate --f0=caravan
+scripts/play.sh --play --f0=caravan
 godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 --f0=caravan --p0=scripted:hard --p1=scripted:hard
 ```
 
-Still to come: models of their own (they wear the Suits' for now) and the balance. Numbers are a first guess. One thing is
-simpler than the plan says: their workers build as everybody's do, buildings are not bought at the Flagship.
-
-![On the ground, in the air, on fire over its ring, the crash; the other one has set down](screens/caravan/base_in_the_air.jpg)
+Still to come: models of their own and the balance. Numbers are a first guess. Two things are simpler than the plan says:
+their workers build as everybody's do, buildings are not bought at the Flagship; and the base walks, it does not fly.
 
 ## Rules
 
-- **Fly** (`use_ability` with `ability: "fly"`, the building's id as `unit`, and `x`, `y`, the tile where its top-left corner
-  sets down). The ground must be explored and free; its own ground counts as free. It drifts there in a straight line over
-  everything, 0.9 tiles a second for the Flagship and 1.5 for a Deck Gun. Ten seconds after it set down it may lift off again.
-  Sent elsewhere while it is in the air, it turns.
-- **In the air it does nothing:** no training, no research, no guns, no brass taken in. What is in production waits. Workers
-  who have nowhere to unload stop, and go back to work when a drop-off sets down.
-- **If the place is taken** when it arrives, it sets down on the nearest free ground within 6 tiles, else it hangs there and
-  tries again.
-- **It burns like an airship.** In the air it is a gasbag: rifles do full damage, turrets and headquarters half, everything
-  else a quarter. At half its strength it catches fire and is down within 12 seconds. **Setting it down puts the fire out.** If
-  it falls, it is lost and hurts whoever stands below, its own side too.
+- **Walk** (`use_ability` with `ability: "walk"`, the building's id as `unit`, and `x`, `y`, the tile where its top-left corner
+  settles). The ground must be explored and free, its own ground counting as free, and **a street as wide as the building
+  must lead there**: the Flagship needs four tiles, most others three. It never goes through a wall or a house. The Flagship
+  walks 0.9 tiles a second, a Deck Gun 1.5. Ten seconds after it settled it may get up again. Sent elsewhere on the way, it
+  turns.
+- **On its legs it does nothing else:** no training, no research, no guns, no brass taken in. What is in production waits.
+  Workers who have nowhere to unload stop, and go back to work when a drop-off settles.
+- **On its legs it is a machine and no longer a house:** it counts as armoured, so tank hunters hurt it most, and turrets
+  and headquarters shoot at it as they do at units.
+- **If something is built in its way** it looks for another way. If its place is taken when it arrives, it settles on the
+  nearest free ground within 6 tiles, else it waits there.
 - **Outrider** (`infantry`): fires while it drives, also under a plain move order.
 - **Harpooner** (`antiarmor`): what it hits drives 40 % slower for 2.5 seconds.
 - **Skiff** (`airship`, in matches with airships): the cheapest of the three.
-- **Doctrines:** `tailwind`, buildings fly 60 % faster and may lift off again at once; `fireproof`, buildings in the air and
-  Skiffs catch fire at a quarter of their strength instead of half.
+- **Doctrines:** `long_strides`, buildings walk 60 % faster and may get up again at once; `iron_knees`, they take 35 % less
+  damage on the road.
 - They have no bastion, no refinery and no sensor.
 
 ## For code that reads a match
 
 | Where | What |
 |---|---|
-| `observe()` | on a building of theirs in the air: `aloft`, `lands_at` (top-left tile), `burning`; `ability: "fly"` and `ability_ready_in` on the ground |
-| `view()` | `aloft`, `flying`, `facing`, `burning` |
-| events | `lift` with `tx`, `ty` (the middle of where it is going), `land`; `ignite`, `death` with `fall_ticks`, `crash` as for airships |
+| `observe()` | on a building of theirs on the road: `walking`, `settles_at` (top-left tile); `ability: "walk"` and `ability_ready_in` when it stands |
+| `view()` | `walking`, `facing` |
+| events | `rise` with `tx`, `ty` (the middle of where it is going), `settle` |
 | tools | `caravan` in `AiTools.EXTRAS`, exported as `tools_v2_caravan.json` |
 
 The rules a model reads are written from the same files (`AiGameRules.caravan_reference`).
 
 ## On the screen
 
-Select a building, press `J` and click where it sets down. Its bag lies on the roof on the ground and fills when it lifts off
-(`EntityVisual._settle`); shot down, it falls as an airship does, over the same ring.
+Select a building, press `J` and click where it settles. It stands up on eight legs (`EntityVisual._stand`), and they go away
+under it when it settles.
 
 ## Bot
 
-`scripted_bot_v2.gd`, section "Caravan". When the field around a drop-off is nearly dug out, that building flies to the next
+`scripted_bot_v2.gd`, section "Caravan". When the field around a drop-off is nearly dug out, that building walks to the next
 free field, one at a time and only when no enemy waits there. A Hold built at home for its population has no field at all, so
-it flies out to one as well. Everything else it plays like the others.
+it walks out to one as well. Everything else it plays like the others.
 
 ## Checks
 

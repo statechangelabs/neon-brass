@@ -1536,6 +1536,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"rise", "settle":   # docs/caravan.md
 			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
 			cam.add_shake(0.12)
+			if crowd:
+				crowd._count = -1   # the ground a building stands on has changed, though their number has not
 		"death" when str(ev.get("unit_type", "")) == "airship":
 			if not _falling.has(int(ev.get("to", -1))):
 				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
