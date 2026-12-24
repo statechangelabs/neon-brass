@@ -7,7 +7,7 @@ extends "res://ai/scripted_bot_v2.gd"
 ## On top of the Depth bot's "hard".
 const WAR := {
 	"every": 20, "reissue": 60,
-	"workers": 26, "depot_slack": 3, "expand_at": 1500, "max_bases": 3, "safe_expand": false, "expand_sat": 0.6,
+	"workers": 30, "workers_per_node": 3, "depot_slack": 3, "expand_at": 1500, "max_bases": 3, "safe_expand": false, "expand_sat": 0.6,
 	"barracks_at": 0, "max_barracks": 2, "factory_at": 0, "max_factory": 3, "lab_at": 500, "doctrine_at": 2600,
 	"upgrades": ["weapons", "mobility", "armor"], "doctrine": "auto",
 	"comp": {"infantry": 1.2, "antiarmor": 0.8, "tank": 3, "siege": 1.4, "drone": 0, "raider": 0.8}, "counter": 0.25,
@@ -39,6 +39,8 @@ var _front_n := 0
 var _been: Array = []       # [place, tick]: where a group found nobody
 var _no_walk := {}          # building -> tick before which it is not asked to walk again
 var _march_at := 0
+var _no_tower := {}         # "turret" / "bastion" -> tick before which no place for one is looked for again
+var _over := {}             # airship -> the roof it is on its way to
 
 
 func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "") -> void:
@@ -302,7 +304,7 @@ func _help_ally() -> void:
 
 ## As the Depth bot plans, and a second and third shop as soon as there is brass for them, not once it lies about.
 func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
-	var plan := super(cnt, done)
+	var plan := super(cnt, done).filter(func(it): return _t >= int(_no_tower.get(it[0], 0)))
 	var spare := _brass - _reserve
 	var nf := int(cnt.get("factory", 0))
 	var nb := int(cnt.get("barracks", 0))
@@ -313,6 +315,13 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	elif int(done.get("barracks", 0)) == nb and nb < int(P.max_barracks) and spare >= _cost("barracks") + 260:
 		plan.append(["barracks", "home", false, {}, false])
 	return plan
+
+
+func _place(bt: String, where: String, extra: Variant) -> bool:
+	var ok := super(bt, where, extra)
+	if not ok and bt in ["turret", "bastion"]:
+		_no_tower[bt] = _t + 300
+	return ok
 
 
 ## The mix stays a mix: an airship over us brings a few more riflemen and not a third of the army.
@@ -379,7 +388,9 @@ func _fly() -> void:
 			var d := bp.distance_to(p)
 			if burning and d > 14.0:
 				continue
-			var s := 90.0 + float(GOALS.get(String(b.type), 30.0)) - 1.1 * d
+			var s := 90.0 + (float(GOALS.get(String(b.type), 30.0)) if String(b.type) != "lamp" else 5.0) - 1.1 * d
+			if int(_over.get(id, -1)) == int(b.id):
+				s += 40.0     # it stays with what it chose
 			if not burning:
 				s -= 45.0 * _flak(bp)
 			if _fronts.any(func(f): return Vector2(f.goal).distance_to(bp) < 10.0):
@@ -389,6 +400,7 @@ func _fly() -> void:
 			if s > bs:
 				bs = s
 				best = b
+		_over[id] = int(best.get("id", -1))
 		var to := _estart if best.is_empty() else _v(best)
 		over.append(to)
 		if best.is_empty() and burning:
