@@ -13,6 +13,8 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ru
 Still to come: models of their own (they wear the Suits' for now) and the balance. Numbers are a first guess. One thing is
 simpler than the plan says: their workers build as everybody's do, buildings are not bought at the Flagship.
 
+![On the ground, in the air, on fire over its ring, the crash; the other one has set down](screens/caravan/base_in_the_air.jpg)
+
 ## Rules
 
 - **Fly** (`use_ability` with `ability: "fly"`, the building's id as `unit`, and `x`, `y`, the tile where its top-left corner
@@ -44,11 +46,18 @@ simpler than the plan says: their workers build as everybody's do, buildings are
 
 The rules a model reads are written from the same files (`AiGameRules.caravan_reference`).
 
+## On the screen
+
+Select a building, press `J` and click where it sets down. Its bag lies on the roof on the ground and fills when it lifts off
+(`EntityVisual._settle`); shot down, it falls as an airship does, over the same ring.
+
 ## Bot
 
 `scripted_bot_v2.gd`, section "Caravan". When the field around a drop-off is nearly dug out, that building flies to the next
-free field, one at a time and only when no enemy waits there. Everything else it plays like the others.
+free field, one at a time and only when no enemy waits there. A Hold built at home for its population has no field at all, so
+it flies out to one as well. Everything else it plays like the others.
 
 ## Checks
 
-`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Caravan", the AI tests have `test_caravan.gd`.
+`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Caravan", the AI tests have `test_caravan.gd`, and
+`res://ui/dev/new_sides_check.gd` has a part that plays them with clicks and keys.

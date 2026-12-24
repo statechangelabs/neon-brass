@@ -1476,10 +1476,10 @@ func _build_bags() -> void:
 	var f := footprint
 	_bags = Node3D.new()
 	add_child(_bags)
-	_hull = _sphere(_bags, 0.5, Mats.matte(Color(0.3, 0.42, 0.5), 0.9), Vector3.ZERO)
+	_hull = _sphere(_bags, 0.5, Mats.matte(Color(0.46, 0.38, 0.29), 0.9), Vector3.ZERO)
 	_hull.scale = Vector3(f * 1.2, f * 0.62, f * 0.9)
 	_hull_size = Vector2(f * 1.2, f * 0.9)
-	_hull_col = Color(0.3, 0.42, 0.5)
+	_hull_col = Color(0.46, 0.38, 0.29)
 	_torus(_bags, f * 0.43, f * 0.46, Mats.glow(_team, 2.2), Vector3.ZERO, Vector3(0, 0, PI / 2))
 	for x in [-1, 1]:
 		for z in [-1, 1]:
@@ -1494,7 +1494,7 @@ func _settle(k: float) -> void:
 	lift = FLOAT_ALT * k
 	_model_root.position.y = lift + (0.06 * sin(_t * 1.7 + id) * k)
 	_bags.position.y = _model_root.position.y + height + footprint * lerpf(0.06, 0.42, k)
-	_bags.scale = Vector3(lerpf(0.72, 1.0, k), lerpf(0.16, 1.0, k), lerpf(0.72, 1.0, k))
+	_bags.scale = Vector3(lerpf(0.52, 1.0, k), lerpf(0.14, 1.0, k), lerpf(0.52, 1.0, k))
 	_shade.visible = k > 0.03
 
 func _float(delta: float) -> void:
