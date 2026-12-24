@@ -35,8 +35,8 @@ for (const b of war.battles) {
 	if (existsSync(join(dir, "plate.png"))) avif(join(dir, "plate.png"), name(".avif"), draft ? 60 : 52);
 	ff(...input, "-frames:v", "1", "-filter_complex", `[0]scale=${w}:${h}[c];[1]scale=${w / 2}:${hh}:flags=neighbor,format=rgb24,pad=${w}:${hh}:0:0[h];[c][h]vstack`, join(dir, "first.png"));
 	avif(join(dir, "first.png"), name("_first.avif"), draft ? 60 : 50);
-	for (const [end, W, H, av1, x264] of [["", w, h, 36, 25], ["_s", Math.round(w * 0.625 / 4) * 4, Math.round(h * 0.625 / 4) * 4, 38, 27]]) {
-		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libsvtav1", "-preset", draft ? "10" : "5", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
+	for (const [end, W, H, av1, x264] of [["", w, h, 47, 26], ["_s", Math.round(w * 0.625 / 4) * 4, Math.round(h * 0.625 / 4) * 4, 48, 28]]) {
+		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libsvtav1", "-preset", draft ? "10" : "6", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
 		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libx264", "-preset", draft ? "veryfast" : "slow", "-crf", String(x264), "-g", "150", "-profile:v", "high", "-pix_fmt", "yuv420p", ...tags, name(end + ".mp4"));
 	}
 	console.log(`${b.name}: ${n} pictures, place ${kb(name(".avif"))}, first ${kb(name("_first.avif"))}, film ${kb(name(".av1.mp4"))} / ${kb(name(".mp4"))}, for phones ${kb(name("_s.av1.mp4"))} / ${kb(name("_s.mp4"))}`);
