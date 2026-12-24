@@ -11,7 +11,7 @@
   "dish_hackers": {"size": [0.9995, 0.8629, 0.9986], "triangles": 2491, "parts": {}},
   "hq_hackers": {"size": [1.0, 1.2556, 0.92], "triangles": 904, "relief": true, "parts": {}, "props": [{"id": "dish_hackers", "at": [-0.288, 0.47, -0.2797], "tall": 0.4, "on": 0.07, "moves": "sweep 0.5"}, {"id": "dish_hackers", "at": [0.166, 0.4, -0.3064], "tall": 0.28, "moves": "sweep 0.8"}], "smoke": [[0.346, 0.6, -0.1886]]},
   "infantry_hackers": {"size": [0.6874, 1.0006, 0.3775], "triangles": 4496, "parts": {}, "stride": 0.6638},
-  "infantry_suits": {"size": [0.8184, 1.0147, 0.378], "triangles": 4499, "parts": {}, "stride": 0.712},
+  "infantry_suits": {"size": [0.8462, 0.999, 0.37], "triangles": 4498, "parts": {}, "stride": 0.6488},
   "lamp": {"size": [0.2661, 1.0044, 0.2557], "triangles": 1199, "parts": {}},
   "mast_hackers": {"size": [0.3806, 1.0688, 0.3796], "triangles": 2999, "parts": {}},
   "rifle_suits": {"size": [1.0001, 0.4013, 0.2198], "triangles": 899, "parts": {}},

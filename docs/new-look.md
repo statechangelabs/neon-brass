@@ -57,4 +57,33 @@ GPT's frames change the materials of everything. Gemini kept today's boxes and o
 
 The lamps and enamel panels in every picture are one pure cyan. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
 
-Look at the new look with `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged.
+## Where things are
+
+| What | Where |
+|---|---|
+| The switch, models, materials, street, sky, houses, fire and smoke | `game/render/foundry/` (`foundry.gd` first) |
+| Airships: flight, fire, fall and crash | `game/render/foundry/airship.gd` |
+| The street's lamps as streaks on wet stone | `LightMap.compose_glints` |
+| Figures, vehicles, buildings and airships in a match | `EntityVisual`, "the new look" |
+| Models and what the game must know of them | `game/assets/models/foundry/`, `models.json` |
+| Tools that make them | `art/*.py`, `art/picture.sh`; Python packages in `art/requirements.txt` |
+
+**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `lineup.gd` (four seats side by side without rings).
+
+**To add a building:** describe it in `art/set.json`, draw it (`art/picture.sh <id>`, then `--plan <id>`), look at the two plans, write down what stands up from the roof as `forms`, run `art/building.py <id> --check=<folder>` and look at the sheet.
+
+**To add a figure or a vehicle:** describe it, draw it, then `--high` and `--back`. Make its form with TRELLIS from the first picture, as a `.glb` with colors at its corners, and run `art/model.py <id> --raw=<folder of forms> --check=<folder>`.
+
+## What we learned
+
+- **A player sees figures from above.** Helmets, shoulders and packs carry the outline and the color of the owner. A picture from the game's own height, front and back, improved the figures more than anything else.
+- **The owner's color goes on the largest shapes**, unbroken. Lamps and thin stripes alone drown at 60 pixels. Shape and material tell the faction: the Suits are black, square and symmetrical, the Hackers sand-colored, ragged and lopsided.
+- **Words leak.** "Big studio" in the shared style text put film cameras on shop signs, and "brick" put a house under a dish.
+- **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
+
+## Still open
+
+- Everything beyond the first scene: see the table of units and buildings in `game/data/v2/`. Things without a new model keep their old one, also with the switch on.
+- Districts, landmarks, walls and water of generated maps.
+- `LightMap` redraws the whole light when a building appears. That is too slow on the largest generated maps.
+- The frame rate has been measured only on a busy computer.

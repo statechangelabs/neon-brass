@@ -57,6 +57,10 @@ var _ink_mat: ShaderMaterial
 var _ink_fx: LookInkEffect
 var marks: BattleMarks
 var _street_mat: ShaderMaterial
+var hours: Hours              # the light of the match as it moves (new look); null = held still
+var rain_on := true
+var _seconds := 0.0           # since the start of the match, by the sim's tick
+var _after := 0.0             # and since its end, by the clock
 var _falling := {}            # entity id -> Airship that has been shot down and waits for its "death" event
 var _moon: DirectionalLight3D
 
@@ -120,6 +124,11 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	OcclusionMarkers.attach(self)
 	for m in Mats.fog_materials:
 		_register_fog(m)
+	if Foundry.on():
+		hours = Hours.new()
+		hours.seed = hash(str(map.get("name", "")) + str(map.get("seed", "")))
+		hours.hold = Hours.setting()
+		hours.light(self, 0.0)
 	if not OS.get_cmdline_user_args().has("--no-prewarm"):
 		_warm_step = 0
 
@@ -1006,7 +1015,18 @@ func _build_rain() -> void:
 	_rain.local_coords = false
 	add_child(_rain)
 
+## Holds one light: a set of numbers as in data/light.json (the website's pictures).
+func set_light(numbers: Dictionary) -> void:
+	hours = null
+	Hours.lay(self, numbers)
+
+## Somebody has won: the sun comes up (new look).
+func match_won() -> void:
+	if hours:
+		hours.won(_seconds)
+
 func set_rain(on: bool) -> void:
+	rain_on = on
 	if _rain:
 		_rain.emitting = on
 		_rain.visible = on
@@ -1024,6 +1044,10 @@ func _process_inner(delta: float) -> void:
 		_rain.global_position = cam.global_position + Vector3(0, 12, 2)
 	if cam:
 		vfx.focus = cam.global_position
+	if hours:
+		if hours._won_at >= 0.0:
+			_after += delta
+		hours.light(self, _seconds + _after)
 	_fade_t += delta
 	if _fade_t >= FADE_EVERY:
 		var ft := Perf.t0()
@@ -1069,6 +1093,7 @@ func _puff_steam() -> void:
 ## enemy building; visible/explored are W*H byte arrays (1 = yes).
 func sync(view: Dictionary) -> void:
 	var seen := {}
+	_seconds = float(view.get("tick", 0)) / Sim.TICKS_PER_SEC
 	_visible = view.get("visible", PackedByteArray())
 	for e in view.get("entities", []):
 		var id := int(e.id)

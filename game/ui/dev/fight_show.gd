@@ -2,13 +2,15 @@ extends SceneTree
 ## Dev clip of a real fight in the new look (docs/new-look.md): the Suits march on the Hackers' base of a real map.
 ## The sim plays it; this script only places the armies, gives the order to attack and moves the camera.
 ##   scripts/godot_offscreen.py --fixed-fps 30 --path game -s res://ui/dev/fight_show.gd -- --look=foundry \
-##       --out=/abs/folder [--seconds=12] [--every=1]
+##       --out=/abs/folder [--seconds=12] [--every=1] [--lapse=30]
+## --lapse makes the hours of the match pass faster: 12 seconds at 26 go from dusk through the night to dawn.
 const FPS := 30.0
 var sim: Sim
 var world: WorldView
 var out := ""
 var seconds := 12.0
 var every := 1
+var lapse := 1.0
 var frame := 0
 var t := 0.0
 var acc := 0.0
@@ -20,6 +22,7 @@ func _initialize() -> void:
 		if a.begins_with("--out="): out = a.substr(6)
 		elif a.begins_with("--seconds="): seconds = float(a.substr(10))
 		elif a.begins_with("--every="): every = int(a.substr(8))
+		elif a.begins_with("--lapse="): lapse = float(a.substr(8))
 	DirAccess.make_dir_recursive_absolute(out)
 	sim = Sim.new({"ruleset": "v2", "seed": 7, "map": "district_two", "players": [{"faction": "hackers"}, {"faction": "suits"}]})
 	GameData.set_ruleset("v2")
@@ -45,6 +48,8 @@ func _initialize() -> void:
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
 	world.cam.edge_scroll = false
 	world.cam.keys_enabled = false
+	if world.hours:
+		world.hours.lapse = lapse
 	seen = sim.tick + 1
 	_look()
 

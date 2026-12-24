@@ -366,7 +366,7 @@ def finish(item, raw, check):
             asked = item.get("seen", ASKED[kind])
             if "high" in end:       # as the game sees it
                 asked = (58, item.get("high_turn", asked[1]))
-            cam, err = fit(p, t, c, rgb, a, asked, back, bool(end))
+            cam, err = fit(p, t, c, rgb, a, asked, back, bool(end) or kind in ("character", "vehicle"))
             if not end:
                 q = 90 * round((cam.v[1] - asked[1]) / 90)
                 if q % 360:         # turn the form so that its front looks toward +Z
@@ -444,6 +444,10 @@ def finish(item, raw, check):
     color = base * (1 - sure) + got * sure
     rest = marks(base[None], warm=kind == "building")[0]
     mk = rest * (1 - sure) + mask / np.maximum(total, 1e-9)[:, None] * sure
+    # a guess in the owner's color that is not an owner's place turns gray
+    hsv = cv2.cvtColor(np.clip(color, 0, 1).astype(np.float32)[None], cv2.COLOR_RGB2HSV)[0]
+    teal = smooth(140, 165, hsv[:, 0]) * (1 - smooth(215, 245, hsv[:, 0])) * smooth(.08, .25, hsv[:, 1]) * (1 - mk[:, 0])
+    color = color * (1 - teal[:, None]) + color.min(1, keepdims=True) * [1.12, 1.0, .9] * teal[:, None]
     if item.get("team") is False:      # houses of the city belong to nobody
         mk[:, 1] = np.maximum(mk[:, 1], mk[:, 0])
         cy = mk[:, :1]

@@ -4,6 +4,8 @@ uniform sampler2D color_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic;   // buildings: slope of bricks and slates
 uniform float relief = 0.0;
+uniform float lamps = 1.0;              // how strongly lamps and windows burn at this hour (Hours)
+uniform float cloud = 0.0;
 uniform sampler2D light_tex : filter_linear, repeat_disable;   // LightMap: rgb = light on the street
 uniform sampler2D fog_tex : filter_linear;                     // 1 = seen now, 0.5 = seen before
 uniform vec2 map_size = vec2(64.0);
@@ -88,7 +90,8 @@ void fragment() {
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5 * vis;
-	EMISSION = (lamp * lit + glow + c * bounce * 2.4 + (c * 0.8 + 0.04) * rim * vec3(0.30, 0.42, 0.62) * wnorm.y * step(0.0, wnorm.y)
+	ALBEDO *= 1.0 - 0.28 * cloud * smoothstep(0.35, 0.75, noise3(vec3(wpos.xz * 0.055 + TIME * 0.022, 0.0)));
+	EMISSION = (lamp * lit * mix(0.35, 1.0, lamps) + glow + c * bounce * 2.4 * lamps + (c * 0.8 + 0.04) * rim * vec3(0.30, 0.42, 0.62) * wnorm.y * step(0.0, wnorm.y)
 		+ team.rgb * smoothstep(0.62, 0.95, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * edge) * vis;
 #ifdef FADE
 	ALPHA = mix(1.0, fade, smoothstep(0.15, 0.7, wpos.y));

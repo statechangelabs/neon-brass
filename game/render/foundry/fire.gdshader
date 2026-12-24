@@ -16,7 +16,7 @@ void vertex() {
 }
 
 vec3 ember(float t) {      // color of glowing gas from dull red to white
-	return vec3(1.9, 0.52, 0.10) * smoothstep(0.05, 0.40, t) + vec3(1.6, 1.25, 0.40) * smoothstep(0.35, 0.75, t) + vec3(1.2, 1.4, 1.6) * smoothstep(0.75, 1.0, t);
+	return vec3(1.9, 0.52, 0.10) * smoothstep(0.05, 0.40, t) + vec3(1.6, 1.25, 0.40) * smoothstep(0.35, 0.75, t) + vec3(1.1, 1.0, 0.75) * smoothstep(0.75, 1.0, t);
 }
 
 void fragment() {

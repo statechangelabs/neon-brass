@@ -15,6 +15,8 @@ uniform float fog_enabled = 1.0;
 uniform vec4 rails_x = vec4(-9.0);     // tile columns with a tram line running north to south, -9 = none
 uniform vec4 rails_y = vec4(-9.0);     // tile rows with one running west to east
 uniform float wet = 1.0;
+uniform float lamps = 1.0;
+uniform float cloud = 0.0;
 uniform float light_energy = 2.4;
 uniform float streak_energy = 1.0;
 
@@ -144,13 +146,13 @@ void fragment() {
 	float fog = mix(1.0, texture(fog_tex, uv).r, fog_enabled);
 	float expl = smoothstep(0.15, 0.45, fog);
 	float vis = mix(0.0, mix(0.42, 1.0, smoothstep(0.6, 0.95, fog)), expl);
-	ALBEDO = col * open * vis;
+	ALBEDO = col * open * vis * (1.0 - 0.28 * cloud * smoothstep(0.35, 0.75, vnoise(t * 0.055 + TIME * 0.022)));
 	METALLIC = metal;
 	ROUGHNESS = mix(1.0, rough, expl);
 	SPECULAR = mix(0.5, 0.65, pool_at) * vis * mix(0.4, 1.0, lm.a);
 	vec3 nm = normalize(vec3(slope * vec2(1.0, -1.0) * 1.5, 1.0));
 	NORMAL_MAP = nm * 0.5 + 0.5;
-	EMISSION = (col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy + lip * vec3(0.030, 0.036, 0.048)) * vis;
+	EMISSION = ((col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy) * lamps + lip * vec3(0.030, 0.036, 0.048)) * vis;
 	// what nobody has seen yet is only mist
 	EMISSION += vec3(0.012, 0.017, 0.026) * (0.7 + 0.6 * vnoise(t * 0.35 + TIME * 0.05)) * (1.0 - expl) * fog_enabled;
 }

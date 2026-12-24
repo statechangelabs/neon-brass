@@ -11,6 +11,7 @@ const THING := preload("res://render/foundry/thing.gdshader")
 const THING_FADE := preload("res://render/foundry/thing_fade.gdshader")
 const STREET := preload("res://render/foundry/street.gdshader")
 
+static var far_mat: ShaderMaterial
 static var world: WorldView          # whose fog and light the materials follow
 static var _facts := {}
 static var _mats := {}
@@ -318,6 +319,7 @@ static func edge(w: int, h: int) -> Node3D:
 	m.shader = preload("res://render/foundry/far_city.gdshader")
 	m.set_shader_parameter("far_tex", load(GROUND + "far_city.webp"))
 	far.material_override = m
+	far_mat = m
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(far)
 	var stone := StandardMaterial3D.new()
@@ -415,11 +417,11 @@ static func puff(fx: Vfx, pos: Vector3, size: float, life: float, heat: float, t
 		m.set_instance_shader_parameter("age", k)
 		n.position += (Vector3(0, rise * (1.0 - k * 0.5), 0) + drift) * d
 
-static func blast(fx: Vfx, pos: Vector3, size: float) -> void:
-	puff(fx, pos + Vector3(0, 0.45 * size, 0), 3.0 * size, 0.9 + 0.25 * size, 1.0, Color(0.045, 0.040, 0.045, 0.95), 0.9)
-	for i in 3 if fx.load_scale() > 0.5 else 1:
+static func blast(fx: Vfx, pos: Vector3, size: float, gas := Color(0, 0, 0, 0)) -> void:
+	puff(fx, pos + Vector3(0, 0.45 * size, 0), 3.0 * size, 0.9 + 0.25 * size, 1.0, Color(0.045, 0.040, 0.045, 0.95), 0.9, Vector3.ZERO, gas)
+	for i in (5 if gas.a > 0.0 else 3) if fx.load_scale() > 0.5 else 1:
 		var d := Vector3(randf_range(-1, 1), 0.25, randf_range(-1, 1)).normalized()
-		puff(fx, pos + d * 0.45 * size + Vector3(0, 0.3 * size, 0), size * randf_range(1.2, 1.9), randf_range(0.7, 1.1), 0.8, Color(0.05, 0.045, 0.05, 0.9), 0.7, d * 0.8)
+		puff(fx, pos + d * 0.45 * size + Vector3(0, 0.3 * size, 0), size * randf_range(1.2, 1.9), randf_range(0.7, 1.1), 0.8, Color(0.05, 0.045, 0.05, 0.9), 0.7, d * (0.8 if gas.a == 0.0 else 2.2), gas)
 	puff(fx, pos + Vector3(0, 0.8 * size, 0), 2.6 * size, 2.6, 0.0, Color(0.055, 0.055, 0.065, 0.55), 0.8, Vector3(0.25, 0, -0.1))
 
 ## A wreck or a wall that burns for a while.

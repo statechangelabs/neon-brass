@@ -22,6 +22,9 @@ var _meshes: Array = []
 var _points := PackedVector3Array() # places on the hull where flames may stand
 var _screws: Array = []
 var _light: OmniLight3D
+var _flames: Array = []             # MeshInstance3D, the layers of the wall of fire
+var _glow: MeshInstance3D           # its reflection in the street
+const LAYERS := 6
 var _t := 0.0
 var _puff := 0.0
 var _smoke := 0.0
@@ -50,6 +53,11 @@ static func _mat(p_id: String, part: String) -> ShaderMaterial:
 			m.shader = preload("res://render/foundry/airship_frame.gdshader")
 		elif part.begins_with("Gas"):
 			m.shader = preload("res://render/foundry/airship_gas.gdshader")
+		elif part == "Flame":
+			m.shader = preload("res://render/foundry/airship_flame.gdshader")
+		elif part == "Glow":
+			m.shader = preload("res://render/foundry/airship_glow.gdshader")
+			m.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
 		else:
 			m.shader = preload("res://render/foundry/airship_skin.gdshader")
 			m.set_shader_parameter("color_tex", load(Foundry.DIR + p_id + "_color.webp"))
@@ -136,6 +144,7 @@ func ignite(at: Variant = null) -> void:
 	front = 0.02
 	for m: MeshInstance3D in _meshes:
 		m.visible = true
+	_kindle()
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.55, 0.25)
 	_light.omni_range = 5.0 + long
@@ -145,6 +154,33 @@ func ignite(at: Variant = null) -> void:
 	Foundry.puff(fx, p, 1.5, 0.7, 1.0, Color(0.05, 0.045, 0.05, 0.8), 1.4, Vector3.ZERO, Color(team, 0.8))
 	fx.sparks(p, Color(1.0, 0.6, 0.2), 24, 5.0)
 	_apply()
+
+func _kindle() -> void:
+	var mat := _mat(id, "Flame")
+	for m: MeshInstance3D in _meshes.duplicate():
+		if not str(m.name).begins_with("Gas"):
+			continue
+		for i in LAYERS:
+			var f := MeshInstance3D.new()
+			f.mesh = m.mesh
+			f.material_override = mat
+			f.scale = Vector3(1.19, 1.19, 1.0)              # the gas lies inside, the fire outside the cloth
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f.extra_cull_margin = 2.0
+			f.sorting_offset = 0.05 * i
+			f.set_instance_shader_parameter("team", team)
+			f.set_instance_shader_parameter("layer", float(i) / (LAYERS - 1))
+			m.get_parent().add_child(f)
+			_flames.append(f)
+			_meshes.append(f)
+	_glow = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(long * 1.7, long * 1.9)
+	_glow.mesh = pm
+	_glow.material_override = _mat(id, "Glow")
+	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glow.set_instance_shader_parameter("team", team)
+	add_child(_glow)
 
 func _apply() -> void:
 	for m: MeshInstance3D in _meshes:
@@ -179,33 +215,42 @@ func _sink(delta: float) -> void:
 		var from: Vector3 = _fall.from
 		var to: Vector3 = _fall.to
 		var way := t * (1.6 - 0.6 * t)                        # it still glides, slower and slower
-		global_position = Vector3(lerpf(from.x, to.x, way), lerpf(from.y, 0.30, pow(t, 2.3)), lerpf(from.z, to.z, way))
-		_ship.rotation.x = 0.0
-		_aft.rotation.x = -0.62 * smoothstep(0.05, 0.9, t)       # the stern sinks first
-		var snap := smoothstep(0.50, 0.72, t)                      # then its back breaks
-		_fore.rotation.x = -0.62 * smoothstep(0.05, 0.9, t) + 0.55 * snap
-		_fore.rotation.y = 0.20 * snap
-		_aft.rotation.y = -0.10 * snap
-		_fore.position = Vector3(0.015, 0.02, 0.035) * snap
+		# first the burning stern sags, then the bow drops and the whole ship dives; its middle is still
+		# high above the street when the nose strikes
+		var dive := smoothstep(0.42, 0.98, t)
+		global_position = Vector3(lerpf(from.x, to.x, way), lerpf(from.y, 0.26 * long + 0.15, pow(t, 1.6)), lerpf(from.z, to.z, way))
+		var tilt := -0.26 * smoothstep(0.03, 0.40, t) * (1.0 - dive) + 0.62 * dive
+		var snap := smoothstep(0.46, 0.66, t)                      # its back breaks
+		_fore.rotation = Vector3(tilt + 0.05 * snap, 0.10 * snap, 0)
+		_aft.rotation = Vector3(tilt - 0.34 * snap, -0.12 * snap, 0)
+		_ship.rotation.z = 0.12 * sin(t * 5.0)
 		if snap > 0.05 and not _fall.has("snapped"):
 			_fall["snapped"] = true
 			var mid := _ship.to_global(Vector3.ZERO)
-			Foundry.blast(fx, mid, 1.15 * long / 6.0)
+			Foundry.blast(fx, mid, 1.0 * long / 6.0, Color(team, 0.9))
+			_fling(mid, 7, 3.0)
 			fx.sparks(mid, Color(1.0, 0.6, 0.2), int(40 * fx.quality), 7.0)
 			fx.shake.emit(0.2)
-		_ship.rotation.z = 0.10 * sin(t * 5.0)
 		if shadow:
 			shadow.position.y = 0.04 - global_position.y
+			shadow.scale = Vector3.ONE * lerpf(1.0, 0.8, t)
 		return
 	var after := (t - 1.0) * float(_fall.life)                   # seconds on the ground
 	front = 0.76 + after * 0.30
-	_aft.rotation.x = lerpf(-0.62, -0.03, smoothstep(0.0, 0.40, after))
-	_fore.rotation.x = lerpf(-0.07, 0.10, smoothstep(0.15, 0.75, after))
-	for i in [[0.0, -0.33, 1.9], [0.32, 0.02, 1.6], [0.72, 0.34, 1.7]].size():
-		var hit: Array = [[0.0, -0.33, 1.9], [0.32, 0.02, 1.6], [0.72, 0.34, 1.7]][i]
-		if int(_fall.hits) == i and after >= float(hit[0]):
+	if shadow:
+		shadow.visible = false
+	# the bow stops, the rest of the ship comes after it: the stern is flung up, folds over and slams down
+	var settle := pow(clampf(after / 0.55, 0.0, 1.0), 1.7)
+	global_position.y = lerpf(0.26 * long + 0.15, 0.32, settle)
+	_fore.rotation.x = lerpf(0.67, 0.05, settle)
+	_aft.rotation.x = lerpf(0.28, 0.80, smoothstep(0.0, 0.28, after)) * (1.0 - pow(smoothstep(0.28, 0.85, after), 1.6)) - 0.02
+	_aft.rotation.y = -0.12 - 0.22 * smoothstep(0.2, 0.85, after)
+	_ship.rotation.z = lerpf(_ship.rotation.z, 0.0, minf(1.0, delta * 6.0))
+	var hits := [[0.0, 0.40, 1.75], [0.50, 0.02, 1.5], [0.86, -0.34, 1.9]]    # when, where along the ship, how large
+	for i in hits.size():
+		if int(_fall.hits) == i and after >= float(hits[i][0]):
 			_fall.hits = i + 1
-			_strike(_ship.to_global(Vector3(0, 0, hit[1])), float(hit[2]) * long / 5.5, i == 0)
+			_strike(_ship.to_global(Vector3(0, 0, hits[i][1])), float(hits[i][2]) * long / 5.5, i == 0)
 	for m: MeshInstance3D in _meshes:
 		if str(m.name).begins_with("Frame"):
 			m.set_instance_shader_parameter("cooling", 1.0 + after * 0.9)
@@ -214,9 +259,36 @@ func _sink(delta: float) -> void:
 	if after > 13.0:
 		queue_free()
 
+## Burning panels and pieces of the frame that fly from `p` and tumble down.
+func _fling(p: Vector3, count: int, speed: float) -> void:
+	var f := fx._fx(p, 1.7)
+	var bits: Array = []
+	for i in int(count * clampf(fx.load_scale() + 0.3, 0.3, 1.0)):
+		var m := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		var cloth := i % 3 != 0
+		b.size = Vector3(randf_range(0.25, 0.55), 0.02, randf_range(0.18, 0.40)) if cloth else Vector3(randf_range(0.4, 0.8), 0.05, 0.05)
+		m.mesh = b
+		m.material_override = Mats.emissive(Color(1.0, 0.35, 0.08).lerp(team, 0.35), 0.9, Color(0.02, 0.018, 0.016)) if cloth else Mats.metal(Color(0.55, 0.36, 0.14), 0.4, 0.5)
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.add_child(m)
+		var a := randf() * TAU
+		bits.append([m, Vector3(cos(a), randf_range(0.7, 1.7), sin(a)) * speed * randf_range(0.5, 1.0), Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))])
+	f.on_update = func(_n: Vfx.Fx, k: float, d: float) -> void:
+		for q in bits:
+			var m: MeshInstance3D = q[0]
+			if m.global_position.y > 0.05 or q[1].y > 0.0:
+				q[1].y -= 7.5 * d
+				m.position += q[1] * d
+				m.rotation += q[2] * d
+			else:
+				m.global_position.y = 0.05
+			m.scale = Vector3.ONE * (1.0 - smoothstep(0.75, 1.0, k))
+
 func _strike(p: Vector3, size: float, first: bool) -> void:
 	p.y = 0.0
-	Foundry.blast(fx, p, size)
+	Foundry.blast(fx, p, size, Color(team, 0.85))
+	_fling(p + Vector3(0, 0.4, 0), 10, 5.0)
 	fx.sparks(p + Vector3(0, 0.4, 0), Color(1.0, 0.6, 0.2), int(34 * fx.quality), 8.0)
 	fx.sparks(p + Vector3(0, 0.4, 0), team, int(16 * fx.quality), 7.0)
 	fx.shake.emit(0.55 if first else 0.3)
@@ -259,12 +331,20 @@ func _burn(delta: float) -> void:
 		_light.light_energy = (2.2 + 2.6 * clampf(front, 0.0, 1.0)) * fierce * dying * (0.85 + 0.15 * sin(_t * 21.0) * sin(_t * 8.3))
 		_light.position = Vector3(0, 0.6, 0) + (_ship.transform * (wound * (1.0 - clampf(front, 0.0, 1.0)))) * 0.6
 		_light.light_color = Color(1.0, 0.55, 0.25).lerp(team, 0.22)
+	for f: MeshInstance3D in _flames:
+		f.set_instance_shader_parameter("fierce", (1.0 if _fall.is_empty() else 1.35) * clampf(0.45 + front * 2.0, 0.0, 1.2))
+	if _glow:
+		var low := clampf(1.0 - global_position.y / ALT, 0.0, 1.0)
+		var dying := clampf(1.0 - (float(_fall.t) - 1.0) * float(_fall.life) / 6.0, 0.0, 1.0) if grounded else 1.0
+		_glow.position = Vector3(0, 0.05 - global_position.y, 0) + global_transform.basis.inverse() * Vector3(0, 0, long * 0.62)
+		_glow.global_rotation = Vector3.ZERO
+		_glow.set_instance_shader_parameter("power", (0.5 + 1.1 * clampf(front, 0.0, 1.0) + 0.9 * low) * dying * (0.88 + 0.12 * sin(_t * 17.0)))
 	if grounded:
 		return
 	_puff -= delta
 	_smoke -= delta
 	if _puff <= 0.0:
-		_puff = 0.034 / fierce / maxf(fx.load_scale(), 0.25)
+		_puff = 0.075 / fierce / maxf(fx.load_scale(), 0.25)
 		for tries in 10:                      # a place where the fire is eating right now
 			var p := _points[randi() % _points.size()] if not _points.is_empty() else wound
 			var d := ((p - wound) * Vector3(0.8, 0.8, 1.0)).length()
