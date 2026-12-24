@@ -43,7 +43,8 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
   nearest one or two of a kind. They fall silent when the match is paused or over.
 - Everything still runs through the SFX volume slider.
 
-What flies has these sounds whoever owns it, the Caravan's buildings too: an engine, the fire, the fall, the crash, a landing. The
+What flies has these sounds whoever owns it: an engine, the fire, the fall, the crash. The Caravan's buildings are heard when they get up,
+walk and sit down. The
 Lamplighters' flare has one. Their other weapons are rifles, charges, cannons and mortars, and sound like everybody's.
 
 Airships and the Breakers have sounds only in the new set (`OWN` in `battle_sound.gd`): bombs, a ship catching fire, its fall and

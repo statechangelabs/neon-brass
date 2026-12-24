@@ -112,7 +112,7 @@ func _initialize() -> void:
 		{"id": 1, "type": "worker", "owner": 2, "x": 31.0, "y": 30.0, "state": "gathering", "target": 90},
 		{"id": 2, "type": "worker", "owner": 2, "x": 31.0, "y": 30.0, "state": "gathering", "target": 7},
 		{"id": 3, "type": "airship", "owner": 1, "x": 90.0, "y": 90.0, "burning": true},
-		{"id": 4, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0, "aloft": true}, {"id": 5, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0}]
+		{"id": 4, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0, "walking": true}, {"id": 5, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0}]
 	for i in 5:
 		ents.append({"id": 10 + i, "type": "airship", "owner": 0, "x": 28.0 + i, "y": 30.0, "burning": i == 0})
 	for i in 20:
@@ -120,7 +120,7 @@ func _initialize() -> void:
 		await process_frame
 	var beds: Array = b._beds.keys()
 	beds.sort()
-	ok(beds.size() == 5 and beds.has("loop.building_aloft:4") and beds.has("loop.saw:1") and beds.has("loop.airship_fire:10"), "loops running: " + str(beds))
+	ok(beds.size() == 5 and beds.has("loop.building_walks:4") and beds.has("loop.saw:1") and beds.has("loop.airship_fire:10"), "loops running: " + str(beds))
 	var t_end := Time.get_ticks_msec() + 6000
 	while not b._beds.is_empty() and Time.get_ticks_msec() < t_end:
 		await process_frame
