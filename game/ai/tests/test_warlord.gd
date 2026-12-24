@@ -21,6 +21,12 @@ func run(t) -> bool:
 	t.eq(WarStart.apply({"rules": {"start_brass": 7}}).rules.start_brass, 7, "the start at war leaves a rule that is asked for")
 	t.eq(WarStart.apply({}).rules.pop_max, WarStart.RULES.pop_max, "and sets the rest")
 
+	var four := SimScript.new({"ruleset": "v2", "seed": 1, "players": [{"faction": "hackers"}, {"faction": "suits"}, {"faction": "breakers"}, {"faction": "caravan"}]})
+	var waits := range(4).map(func(p):
+		var b = Factory.create({"type": "scripted", "level": "warlord"}, p)
+		return range(2).map(func(_k): return int(b.decide(four.observe(p), {"tick": 0}).commands[-1].ticks)))
+	t.eq(waits, [[20, 20], [25, 20], [30, 20], [35, 20]], "four of them take turns and do not think in the same moment")
+
 	for pair in [["breakers", "caravan"], ["lamplighters", "hackers"]]:
 		_fight(t, pair)
 	return true
