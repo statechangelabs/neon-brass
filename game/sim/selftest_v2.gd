@@ -48,6 +48,7 @@ func _init() -> void:
 	test_mechs_friction()
 	test_airships()
 	test_airship_worth()
+	test_breakers()
 	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
@@ -2542,3 +2543,101 @@ func test_airship_worth() -> void:
 			var r := raid(f, k[0], k[1])
 			print("  %s (%d brass) against %d soldiers and %d guns: destroyed %d, %s after %d ticks" % [f, cost, k[0], k[1], r[0], "alive" if r[1] else "down", r[2]])
 
+
+# ------------------------------------------------------------------ Breakers (docs/breakers.md)
+
+func test_breakers() -> void:
+	section("Breakers: wrecks, Crawler, torch, grab, doctrines")
+	var cl := v2(open_map(), 1, "suits", "hackers", {"damage_jitter_pct": 0})
+	check(not cl.breakers and not cl.multi and not cl.udata.has("crawler"), "a match without them has none of it")
+	cl._damage(cl.debug_ent(cl.debug_spawn(1, "tank", 30.5, 20.5)), 9999, 0, -1)
+	run(cl, 2)
+	check(cl._order.all(func(e): return e.type != "wreck"), "and nothing leaves a wreck")
+	var s := v2(open_map(), 1, "breakers", "hackers", {"damage_jitter_pct": 0})
+	check(s.breakers and s.multi and s.observe(1).seats[0].faction == "breakers", "the seats block tells the enemy who they are")
+	# wrecks
+	var scout := s.debug_spawn(0, "infantry", 20.5, 20.5)
+	var picker := s.debug_spawn(0, "worker", 21.5, 22.5)
+	var tank := s.debug_spawn(1, "tank", 24.5, 24.5)
+	s.debug_ent(scout).dmg = 0
+	run(s, 10)
+	s._damage(s.debug_ent(tank), 9999, 0, scout)
+	s.step()
+	var ws: Array = s.observe(0).wrecks
+	check(ws.size() == 1 and ws[0].of == "tank" and int(ws[0].amount) == 145 * 40 / 100, "a dead tank leaves 40%% of its cost: %s" % str(ws))
+	check(not s.observe(1).has("wrecks"), "the others are not told of wrecks")
+	var hw := first_of(s, 1, "worker")
+	check(s.submit(1, {"tool": "gather", "units": [hw], "node": ws[0].id}).get("error") == "bad_args", "nor can they use one")
+	check(s.submit(0, {"tool": "gather", "units": [picker], "node": ws[0].id}).ok, "a Picker can")
+	var brass: int = s.players[0].brass
+	run(s, 400)
+	check(s.players[0].brass > brass, "and brings brass home (%d)" % (s.players[0].brass - brass))
+	var old := s.debug_spawn(1, "tank", 26.5, 26.5)
+	s._damage(s.debug_ent(old), 9999, 0, scout)
+	run(s, 1202)
+	check(s.observe(0).wrecks.is_empty(), "a wreck is gone after a minute")
+	# Crawler
+	var cap := s.pop_cap(0)
+	var hq := first_of(s, 0, "hq")
+	s.players[0].brass = 5000
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler", "count": 4}).ok, "the Breaking Yard builds Crawlers")
+	s.step()
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler"}).get("error") == "limit_reached", "four at a time at most")
+	run(s, 430)
+	var cr := first_of(s, 0, "crawler")
+	check(cr != -1 and s.pop_cap(0) == cap + 10, "a Crawler gives 10 population (%d, before %d)" % [s.pop_cap(0), cap])
+	var c = s.debug_ent(cr)
+	c.x = 30500
+	c.y = 30500
+	s._invalidate_drops(0)
+	var p2 := s.debug_spawn(0, "worker", 32.5, 32.5)
+	s.debug_ent(p2).carrying = 10
+	check(s._nearest_drop(s.debug_ent(p2)).id == cr, "workers unload into the nearest one")
+	check(s.observe(0).own.bases.any(func(b): return int(b.id) == cr), "it counts as a base")
+	check(s._anchored(0, "turret", 33, 33) and not s._anchored(1, "turret", 33, 33), "a Magnet Post may stand beside it")
+	# grab
+	var mag := s.debug_spawn(0, "raider", 40.5, 10.5)
+	var prey := s.debug_spawn(1, "worker", 42.5, 10.5)
+	s.debug_ent(prey).carrying = 9
+	brass = s.players[0].brass
+	s.submit(0, {"tool": "attack", "units": [mag], "target": prey})
+	run(s, 12)
+	check(s.players[0].brass >= brass + 9 and events_of(s, "grab").size() == 1, "a Magpie grabs what a worker carries")
+	# torch and airship
+	var a := SimScript.new({"ruleset": "v2", "seed": 1, "map": open_map(), "airships": true, "players": [{"faction": "breakers"}, {"faction": "suits"}], "rules": {"damage_jitter_pct": 0}})
+	var ship := a.debug_spawn(1, "airship", 24.5, 24.5)
+	var cut := a.debug_spawn(0, "infantry", 24.5, 23.5)
+	a.submit(0, {"tool": "attack", "units": [cut], "target": ship})
+	run(a, 25)
+	check(events_of(a, "ignite").size() == 1, "one touch of a torch sets an airship alight")
+	run(a, 600)
+	check(a._order.any(func(e): return e.type == "wreck" and e.of == "airship" and e.amount == 380 * 40 / 100), "its wreck lies where it crashed")
+	# doctrines
+	var d := v2(open_map(), 1, "breakers", "suits", {"damage_jitter_pct": 0})
+	d.players[0].tech_done.append("patchwork")
+	d.players[0].tech_done.append("strip_crews")
+	d.debug_spawn(0, "crawler", 20.5, 20.5)
+	var hurt := d.debug_spawn(0, "tank", 22.5, 20.5)
+	d.debug_ent(hurt).hp = 100
+	run(d, 200)
+	check(d.debug_ent(hurt).hp == 120, "Patchwork mends 2 hp a second beside a Crawler (%d)" % d.debug_ent(hurt).hp)
+	d._leave_wreck("tank", 200, 40, 22500, 24500)
+	var w2: int = d.observe(0).wrecks[0].id
+	var pk := d.debug_spawn(0, "worker", 22.5, 25.5)
+	d.submit(0, {"tool": "gather", "units": [pk], "node": w2})
+	run(d, 48)
+	check(d.debug_ent(pk).carrying == 15, "Strip Crews make 15 of a load of 10 (%d)" % d.debug_ent(pk).carrying)
+	check(breakers_match() == breakers_match(), "the same match gives the same state")
+
+
+func breakers_match() -> int:
+	var s := v2(open_map(), 7, "breakers", "suits")
+	for i in 5:
+		s.debug_spawn(0, "infantry", 20.5 + i, 20.5)
+		s.debug_spawn(1, "infantry", 26.5 + i, 24.5)
+	s.submit(0, {"tool": "attack_move", "units": ids_of(s, 0, "infantry"), "x": 28.0, "y": 25.0})
+	run(s, 300)
+	for w in s.observe(0).wrecks:
+		s.submit(0, {"tool": "gather", "units": ids_of(s, 0, "worker"), "node": w.id})
+	run(s, 500)
+	return s.state_hash()

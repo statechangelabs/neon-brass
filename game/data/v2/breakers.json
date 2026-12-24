@@ -1,0 +1,10 @@
+{
+ "_doc": "What only a match with Breakers has (docs/breakers.md). wrecks: percent of the cost that lies in the wreck of a unit or a building, how long it lies (ticks), how many workers cut at one, how far a worker looks for the next one (milli-tiles). weapon rows as in rules.json damage_table. crawler: as in units.json, plus dropoff, pop_provided, max_count.",
+ "wrecks": {"unit_pct": 40, "building_pct": 30, "ticks": 1200, "miners": 3, "search": 14000},
+ "weapons": {"torch": {"light": 110, "armoured": 65, "structure": 90}},
+ "crawler": {
+  "role": "rolling smelter: workers bring brass and wrecks to it; +10 population; turrets may stand near it; no gun",
+  "armor_class": "armoured",
+  "breakers": {"name": "Crawler", "hp": 560, "armor": 1, "speed": 60, "vision": 7000, "radius": 950, "pop": 0, "cost": 140, "train_ticks": 420, "dmg": 0, "range": 0, "cooldown": 0, "dropoff": true, "pop_provided": 10, "max_count": 4}
+ }
+}
