@@ -1,7 +1,7 @@
 // Room and lobby logic with fake sockets and a fake clock: `node --test test/` from web/online (no dependencies).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RoomCore, LobbyCore, LIMITS, PROTO, normalizeCode, sanitizeSeat, sanitizeRules, newCode } from "../src/core.js";
+import { RoomCore, LobbyCore, LIMITS, PROTO, normalizeCode, sanitizeSeat, sanitizeRules, newCode, closeNote } from "../src/core.js";
 
 function host() {
   const h = {
@@ -402,7 +402,7 @@ test("four seats: a game from before them is told at the door to update; the sea
   room.join(old); // says nothing about seats, as the games before three and four
   assert.equal(old.last("error").error, "update_needed");
   assert.match(old.last("error").message, /4 players.*Update the game/);
-  assert.ok(old.closed);
+  assert.match(JSON.parse(old.closed.reason).message, /4 players.*Update the game/); // all that Godot is sure to read
   assert.equal(a.inbox.length, before);
   room.join(b, 4);
   assert.equal(b.last("welcome").seat, 1);
@@ -429,12 +429,36 @@ test("a room restored from storage mid-match (memory lost) ends instead of hangi
   const io2 = host();
   const fresh = new RoomCore(io2);
   fresh.load(meta);
-  const b = sock("b");
+  const [a, b, again] = [sock("a"), sock("b"), sock("again")];
   fresh.connect(b, meta.seats[1].ticket);
-  assert.equal(b.last("error").error, "server_restarted");
+  assert.deepEqual([b.last("end").reason, b.last("end").winner], ["server restarted", -1]);
+  assert.deepEqual(JSON.parse(b.closed.reason), { t: "end", reason: "server restarted", winner: -1 }); // Godot reads it here
+  fresh.alarm(); // the alarm from before the restart does not take the room from the one who is still on the way
+  fresh.connect(a, meta.seats[0].ticket);
+  assert.deepEqual([a.last("end").reason, a.last("end").winner], ["server restarted", -1]);
   assert.equal(fresh.live(), false);
   assert.equal(io2.saved, null);
+  fresh.connect(again, meta.seats[1].ticket); // whoever asks once more hears the same
+  assert.equal(again.last("end").reason, "server restarted");
   assert.ok(room);
+});
+
+test("a player who comes back after the end is told how it ended, not that they lost", () => {
+  const { room, a, b } = startedRoom();
+  const ticket = b.last("welcome").ticket;
+  room.closed(b);
+  room.message(a, JSON.stringify({ t: "over", tick: 900, winner: 1, hash: "abc" }));
+  room.end("finished", 1, { tick: 900 });
+  const back = sock("back");
+  room.connect(back, ticket);
+  assert.deepEqual([back.last("end").reason, back.last("end").winner], ["finished", 1]);
+});
+
+test("the close reason carries the sentence, cut to its first one, and never more than 123 bytes", () => {
+  const long = "Nobody else is looking for a match right now. Try again later, or share a match code with a friend of yours.";
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "x", message: "Update the game." })).message, "Update the game.");
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "no_opponent", message: long })).message, "Nobody else is looking for a match right now.");
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "x", message: "ä".repeat(200) })).message, undefined);
 });
 
 test("quick match pairs the first two in the queue and lets one cancel", async () => {
