@@ -1,0 +1,18 @@
+# https://neonbrass.statechange.ai: Netlify builds this from main by itself (docs/web.md). The same files as
+# the Cloudflare site (.github/workflows/web.yml), without its functions: Netlify answers byte ranges for the
+# clips itself, and the downloads come from the R2 bucket behind neonbrass.rakheja.xyz, always the latest release.
+[build]
+  command = "scripts/web_deploy.sh --dry-run"
+  publish = "web/.deploy/dist"
+  # Exit 0 skips the build: nothing the site is made of changed.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- web/site scripts/web_deploy.sh scripts/web_pages.py docs/get-started.md CREDITS.md netlify.toml"
+
+[[redirects]]
+  from = "/download/latest.json"
+  to = "https://neonbrass.rakheja.xyz/download/latest.json"
+  status = 200
+
+[[redirects]]
+  from = "/download/*"
+  to = "https://neonbrass.rakheja.xyz/download/:splat"
+  status = 302
