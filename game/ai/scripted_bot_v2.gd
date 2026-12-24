@@ -3358,7 +3358,7 @@ func _produce() -> void:
 		var bd := -INF
 		for i in open.size():
 			for t in open[i][1]:
-				if _pop + _upop(t) > _cap:
+				if _pop + _upop(t) > _cap - _air_hold:
 					continue
 				var d := float(w[t]) * (total + _cost(t)) - float(have[t])
 				if d > bd + 0.001:
@@ -3507,6 +3507,7 @@ const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well, o
 var _air_on := false
 var _e_air_seen := -100000     # tick an enemy airship was last seen
 var _air_to := {}              # own airship -> [target id, tick ordered]
+var _air_hold := 0             # places in the population kept for the next one
 var _air_at := {}              # own airship -> where it was last seen
 var _air_lost: Array = []      # [place, tick] of each one shot down: there are rifles there, seen or not
 
@@ -3618,7 +3619,8 @@ func _fly() -> void:
 
 ## The next airship: once the army stands and nothing presses, brass is put aside for it.
 func _build_airship() -> void:
-	if int(P.airships) <= 0 or _t < int(P.airship_at) or _defending or _Rules.airship_stat(faction, "cost") <= 0:
+	_air_hold = 0
+	if int(P.airships) <= 0 or _t < int(P.airship_at) - 1500 or _Rules.airship_stat(faction, "cost") <= 0:
 		return
 	var n := _ships(_units).size()
 	var at := -1
@@ -3627,7 +3629,9 @@ func _build_airship() -> void:
 		var can: Array = Array(_o.get("available", {}).get("train", {}).get(str(int(b.id)), []))
 		if can.has("airship") and _queue_len(b) < 2:
 			at = int(b.id)
-	if at < 0 or n >= int(P.airships) or _pop + _Rules.airship_stat(faction, "pop") > _cap or _value(_army_all, faction) < 700.0:
+	if n < int(P.airships):
+		_air_hold = _Rules.airship_stat(faction, "pop")   # soldiers do not take the last places before it is there
+	if at < 0 or n >= int(P.airships) or _t < int(P.airship_at) or _defending or _pop + _Rules.airship_stat(faction, "pop") > _cap or _value(_army_all, faction) < 700.0:
 		return
 	var c := _Rules.airship_stat(faction, "cost")
 	if _brass - _reserve < c:
@@ -3636,6 +3640,7 @@ func _build_airship() -> void:
 	_add(PR_TRAIN, {"tool": "train", "building": at, "unit": "airship", "count": 1}, "build an airship")
 	_brass -= c
 	_pop += _Rules.airship_stat(faction, "pop")
+	_air_hold = 0
 
 
 # ---------------------------------------------------------------------------
