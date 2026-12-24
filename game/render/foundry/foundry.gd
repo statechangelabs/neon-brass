@@ -21,9 +21,22 @@ static func on() -> bool:
 	return Look.on("foundry")
 
 ## A new world: materials are made afresh, because each belongs to one world's light.
+## Has everything the sides of this match may bring onto the field read in the background, so that the first gunship does
+## not make the picture stand still while its textures come from the disk.
+static func _warm(sides: Array) -> void:
+	if not on():
+		return
+	facts("")                      # reads the list
+	for id: String in _facts:
+		if sides.has(id.get_slice("_", id.get_slice_count("_") - 1)) or id == "wreck":
+			for end in [".glb", "_color.webp", "_mask.webp", "_relief.webp"]:
+				if ResourceLoader.exists(DIR + id + end) and not ResourceLoader.has_cached(DIR + id + end):
+					ResourceLoader.load_threaded_request(DIR + id + end)
+
 static func begin(w: WorldView) -> void:
 	world = w
 	_mats.clear()
+	_warm(w.factions)
 
 static func facts(id: String) -> Dictionary:
 	if _facts.is_empty():

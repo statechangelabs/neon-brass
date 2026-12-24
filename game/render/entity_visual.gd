@@ -74,7 +74,7 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 				if not (Art.use_unit_sprites and _build_unit_sprite()):
 					_build_unit()
 		"building":
-			if type in V2_BUILDINGS:
+			if type in V2_BUILDINGS and not Foundry.has("%s_%s" % [type, faction]):
 				_build_v2_building()
 			elif not _build_building_model():
 				_build_building()
@@ -494,7 +494,8 @@ func _build_airship() -> void:
 
 func _build_foundry_building(id: String) -> void:
 	_body = _model_root
-	_foundry = Foundry.thing(id, _team, footprint * 0.98)
+	# a gun tower's barrels reach over its two tiles, so that its foot fills them
+	_foundry = Foundry.thing(id, _team, footprint * 0.98 * (1.3 if type in ["turret", "bastion"] and faction != "hackers" else (1.12 if type in ["turret", "bastion"] else 1.0)))
 	_model_root.add_child(_foundry)
 	var k := _foundry.scale.x
 	height = float(Foundry.facts(id).size[1]) * k
@@ -531,6 +532,7 @@ func _free_turret() -> void:
 	_turret.position = xf.origin
 	home.add_child(_turret)
 	tn.get_parent().remove_child(tn)
+	tn.owner = null
 	_turret.add_child(tn)
 	tn.transform = Transform3D(xf.basis, Vector3.ZERO)
 	if kind == "building":                     # buildings are placed with their front toward the camera
@@ -1547,6 +1549,13 @@ func _build_drone() -> void:
 	_body = Node3D.new()
 	_model_root.add_child(_body)
 	_body.position.y = FLY_ALT
+	if Foundry.has("drone_" + faction):
+		_foundry = Foundry.thing("drone_" + faction, _team, foundry_size("drone").x, 0.0, 90.0)
+		_body.add_child(_foundry)
+		height = FLY_ALT + 0.35
+		footprint = 1.1
+		_team_base(footprint)
+		return
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	var steel := Mats.metal(Color(0.5, 0.52, 0.6), 0.35, 0.75)
 	var dark := Mats.metal(Color(0.16, 0.17, 0.2), 0.5, 0.6)
@@ -1937,6 +1946,10 @@ func set_cloak(on: bool) -> void:
 	if on == cloaked:
 		return
 	cloaked = on
+	if _foundry and kind == "building":
+		for m: MeshInstance3D in _foundry.find_children("*", "MeshInstance3D", true, false):
+			m.material_override = Foundry.material("%s_%s" % [type, faction], on)
+		return
 	for gi in _model_root.find_children("*", "GeometryInstance3D", true, false):
 		if gi != _ping:
 			(gi as GeometryInstance3D).transparency = 0.55 if on else 0.0
