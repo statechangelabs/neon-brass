@@ -46,7 +46,7 @@ Streets, houses, water, walls, masts and where the others start are known from t
 
 A map is fair when two equal players win equally often from either side of it. That cannot be read off a map, so the maker reads numbers that should decide it, compares them between the sides, and throws a map away when they are too far apart. On a mirrored map these numbers are equal by themselves; here each side has its own, and what one lacks in one place it may have in another, within limits.
 
-All walks are real ones, on foot, round houses and over bridges, measured the way the simulation's units walk. (`game/sim/selftest_maps.gd` sends infantry and tanks: they took at most 3.6 tiles longer or shorter than the number says, on walks of 12 to 35 tiles.)
+All walks are real ones, on foot, round houses and over bridges, measured the way the simulation's units walk. (`game/sim/selftest_maps.gd` sends infantry and tanks: they took at most 4 tiles longer or shorter than the number says, on walks of 12 to 35 tiles.)
 
 | Number, per seat | What it says | Two sides may differ by |
 |---|---|---|
