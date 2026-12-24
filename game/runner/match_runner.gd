@@ -69,6 +69,7 @@ const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
+const Airships := preload("res://sim/airships.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 const CircuitEventsScript := preload("res://runner/circuit_events.gd")
 
@@ -250,6 +251,8 @@ func _load_values() -> void:
 		# Fallback only (the sim's own value_lost counts each mech's loadout): a chassis is worth its cheapest mech.
 		for cid in Mechs.chassis_ids():
 			_values[cid] = Mechs.min_cost(cid, "hackers")
+	if airships:   # its numbers are in a file of their own
+		_values[Airships.TYPE] = _extract_cost(Airships.unit())
 
 
 static func _extract_cost(e: Variant) -> int:
