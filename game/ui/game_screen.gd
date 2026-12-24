@@ -176,6 +176,7 @@ func _begin() -> void:
 	add_child(hud)
 	hud.seats = factions.size()
 	hud.allies = has_allies()
+	hud.faction = factions[local_player] if local_player >= 0 else ""
 	hud.build(world, spectate)
 	hud.offer_surrender(multi() and not spectate and not hotseat)
 	hud.action.connect(_on_hud_action)

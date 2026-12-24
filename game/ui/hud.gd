@@ -135,6 +135,7 @@ func _build_top(spectate: bool) -> void:
 ## How many play and whether some are allies; GameScreen sets both before build().
 var seats := 2
 var allies := false
+var faction := ""   # of the person who plays here
 var _surrender_btn: Button
 
 func set_resources_text(bb: String) -> void:
@@ -450,7 +451,7 @@ func _build_overlays() -> void:
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hint)
 	hv.add_child(hh)
-	hv.add_child(ObjectiveCard.legend_box(false, 13, seats, allies))
+	hv.add_child(ObjectiveCard.legend_box(false, 13, seats, allies, faction))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 14)
@@ -468,7 +469,7 @@ func _build_overlays() -> void:
 			grid.add_child(d)
 	var tip_text := "Workers: B barracks / F factory, then click a lit spot (Shift keeps placing).\nBuildings: Q trains, right-click sets rally. Pending orders (A, R) also accept a minimap click."
 	if GameData.is_v2():
-		tip_text = "Workers: B/F/E/T/L/N build; a turret must sit inside a ring near your HQ or a depot.\nLab: click a research; one doctrine per game. Masts: park army units beside one to capture it."
+		tip_text = "Workers: B/F/E/T/L/N build; a turret must sit inside a ring near your HQ or a %s.\nLab: click a research; one doctrine per game. Masts: park army units beside one to capture it." % GameData.supply_type(faction)
 	var tip := UiTheme.label(tip_text, UiTheme.FS_SMALL, Art.TEXT_DIM)
 	hv.add_child(tip)
 	hv.add_child(UiTheme.button("Close", func(): _help.visible = false))
