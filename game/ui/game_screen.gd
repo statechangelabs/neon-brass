@@ -1764,7 +1764,7 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}
 		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name(GameData.supply_type(fac), fac),
 			int(GameData.stat(GameData.supply_type(fac), fac, "pop_provided", 10)), pmax]}
-	var most := int(GameData.stat(ut, fac, "max_count", 0)) if ut != "crawler" else load("res://sim/breakers.gd").most(pmax)
+	var most: int = int(GameData.stat(ut, fac, "max_count", 0)) if ut != "crawler" else int(load("res://sim/breakers.gd").most(pmax))
 	if most > 0 and world.visuals.values().filter(func(v): return v.owner_id == local_player and v.type == ut).size() >= most:
 		return {"short": "max %d" % most, "long": "At most %d at a time" % most}
 	var c := GameData.mech_cost(ut, fac, _mech_design)
