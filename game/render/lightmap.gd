@@ -38,7 +38,7 @@ func add_light(pos: Vector2, color: Color, radius: float, energy: float) -> void
 ## The lamps themselves (new look), as the wet street shows them: each lamp, sign or window is drawn
 ## out from its foot toward the viewer into one soft streak (render/foundry/street.gdshader).
 var GPX := 8                          # places per tile; fewer on large maps, see setup()
-const STREAK := 5.0                   # how far a streak runs, in tiles
+const STREAK := 3.9                   # how far a streak runs, in tiles; longer ones turn the street to gold
 var glints: ImageTexture
 var _cores: Array = []                # [Vector2 tile pos, Color, radius, energy]
 var _glint_static := PackedFloat32Array()

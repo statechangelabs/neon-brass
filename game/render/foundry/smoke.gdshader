@@ -29,5 +29,5 @@ void fragment() {
 	float body = 1.0 - abs(x) + (n - 0.5) * 1.3;
 	float d = smoothstep(0.12, 0.85, body) * smoothstep(0.0, 0.10, y) * smoothstep(1.0, 0.45, y) * smoothstep(1.0, 0.75, abs(x));
 	ALBEDO = air * (0.45 + 1.1 * n) + vec3(0.62, 0.20, 0.05) * fire * exp(-y * 3.2) * n * n + vec3(0.4, 0.45, 0.55) * flash * n;
-	ALPHA = d * 0.58 * power;
+	ALPHA = d * 0.70 * power;
 }
