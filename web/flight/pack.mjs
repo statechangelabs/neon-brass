@@ -101,14 +101,19 @@ const plan = JSON.parse(readFileSync(join(here, "plan.json"), "utf8"));
 const read = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return {}; } };
 const poses = screens ? read(join(screens, "shots.json")) : {}, livePoses = screens ? read(join(screens, "live/shots.json")) : {};
 const stops = [{ free: true, el: ".hero", ...plan.start }];
-for (const { name, at, dist, cut, live } of plan.shots) stops.push({ name, at, dist, cut, ...(live ? livePoses[live] : poses[name]) });
+for (const { name, at, dist, cut, wide, live } of plan.shots) stops.push({ name, at, dist, cut, wide, ...(live ? livePoses[live] : poses[name]) });
 stops.push({ free: true, last: true, el: ".landed", ...plan.end });
 writeFileSync(join(to, "stops.js"), `// Written by web/flight/pack.mjs from web/flight/plan.json and the poses the pictures were taken from.\nexport const STOPS = ${JSON.stringify(stops, null, "\t")};\n`);
 
-// --- The game's screen: whole at two sizes, and for phones the part one can read there ---
-if (screens) for (const { name, cut, live } of plan.shots) {
+// --- The game's screen: "wide" (or all of it) at two sizes, "cut" for phones, and "detail", held closer ---
+for (const f of readdirSync(join(here, "../site/img"))) if (screens && f.startsWith("screen-")) rmSync(join(here, "../site/img", f));
+if (screens) for (const { name, cut, wide, detail, live } of plan.shots) {
 	const src = join(screens, live ? `live/${live}.png` : name + ".png"), dst = join(here, "../site/img/screen-" + name);
 	const webp = (args, end) => run("cwebp", ["-quiet", "-q", "80", "-m", "6", "-sharp_yuv", ...args, src, "-o", `${dst}-${end}.webp`]);
 	try { statSync(src); } catch { console.log("no picture for", name); continue; }
-	webp([], "1600"); webp(["-resize", "960", "0"], "960"); webp(["-crop", ...cut.map(String)], "phone");
+	const png = readFileSync(src), k = png.readUInt32BE(16) / 1600; // taken at once or twice the plan's size
+	const crop = (c) => (c ? ["-crop", ...c.map((v) => String(Math.round(v * k)))] : []), size = (c, w) => ["-resize", String(Math.round(Math.min(w, (c ? c[2] : 1600) * k))), "0"];
+	webp([...crop(wide), ...size(wide, 2200)], "large"); webp([...crop(wide), ...size(wide, 1200)], "small");
+	webp([...crop(cut), ...size(cut, 1080)], "phone");
+	if (detail) webp([...crop(detail), ...size(detail, 900)], "detail");
 }

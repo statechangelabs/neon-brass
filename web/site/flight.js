@@ -9,7 +9,7 @@
 const DEG = Math.PI / 180;
 const LENS = Math.tan(12.5 * DEG); // CameraRig.FOV is 25 degrees
 const DIST_K = 1.7311;             // CameraRig.DIST_K
-const SHOT = [1600, 900];          // the size of a picture of the game's screen
+const SHOT = [1600, 900];          // the game's screen, in the units of the plan's cuts
 const TICKS = 20;                  // the simulation's ticks a second
 const LEVELS = 4;                  // sizes kept of a sheet; its border is 8 px, so no more
 const root = document.documentElement;
@@ -64,6 +64,9 @@ void main() {
 		vec2 q = (vUv - (vPic == 1 ? uMids.xy : uMids.zw)) / uSideSpan + 0.5;
 		c = (vPic == 1 ? texture(uEastT, q) : texture(uWestT, q)).rgb;
 	}
+	vec2 past = max(-vPos.xz, vPos.xz - uSize);
+	float beyond = max(past.x, past.y);
+	if (uEdge < 0.5 && beyond > 0.0) c = mix(c, vec3(0.020, 0.030, 0.052), max(smoothstep(0.0, 9.0, beyond) * 0.85, 0.96 * (1.0 - smoothstep(0.0, 6.5, vPos.y))));
 	if (uEdge > 0.5) {
 		vec2 e = min(vPos.xz, uSize - vPos.xz);
 		c = mix(vec3(0.020, 0.030, 0.052), c, smoothstep(-0.2, 3.5, min(e.x, e.y)));
@@ -290,7 +293,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			} else {
 				// The lens and middle of the game's screen, laid where its picture is on the page.
 				const box = s.screen.getBoundingClientRect(), pane = s.pane.getBoundingClientRect();
-				const cut = tall && s.cut ? s.cut : [0, 0, SHOT[0], SHOT[1]], k = box.height / cut[3];
+				const cut = (tall ? s.cut : s.wide) || [0, 0, SHOT[0], SHOT[1]], k = box.height / cut[3];
 				pose.focal = SHOT[1] * k / 2 / LENS;
 				const midX = box.left + box.width / 2 - (cut[0] + cut[2] / 2 - SHOT[0] / 2) * k;
 				const midY = box.top - pane.top + box.height / 2 - (cut[1] + cut[3] / 2 - SHOT[1] / 2) * k;

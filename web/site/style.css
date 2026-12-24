@@ -83,20 +83,29 @@ p { margin: 0 0 1em; }
 .home { background: #05080d; }
 .sky { display: none; }
 .home .nav { position: absolute; inset: 0 0 auto; z-index: 6; }
+.home .nav-logo { font-size: clamp(20px, 2vw, 27px); }
+.home .nav-links a { color: #dfe6fa; }
+.home .nav-links .nav-dl { color: var(--cyan); }
 .home main, .hero { position: relative; z-index: 2; }
 .hero { min-height: var(--stage-h); display: flex; align-items: flex-end; padding: 110px var(--gutter) clamp(48px, 11vh, 120px); background: #05080d url("/img/flight-first-wide.webp") center / cover no-repeat; }
 .hero-copy { max-width: 46rem; }
-.title { margin: 0 0 18px; font: 400 clamp(20px, 2.3vw, 30px)/1 var(--display); letter-spacing: 0.1em; }
 .hero h1 { font: 400 clamp(35px, 5.4vw, 74px)/1.04 var(--display); color: #fff; text-wrap: balance; text-shadow: 0 2px 26px rgba(3, 5, 9, 0.9); }
 .lede { margin: 22px 0 0; max-width: 36em; font-size: clamp(17px, 1.5vw, 20px); color: #e3e9fa; text-wrap: pretty; text-shadow: 0 1px 12px #03050a; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 0; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 30px 0 0; }
+.fly { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 18px; color: #fff; text-decoration-color: var(--brass); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 .stop { padding: clamp(56px, 8vw, 110px) var(--gutter); }
 .pane { display: grid; gap: 26px clamp(26px, 4vw, 64px); align-items: center; max-width: 1500px; margin: 0 auto; }
-.screen { margin: 0; border: 1px solid var(--brass-dark); border-radius: 5px; overflow: hidden; background: #04060b; }
+.screen { position: relative; margin: 0; }
+.screen picture { display: block; height: 100%; border: 2px solid var(--brass); border-radius: 6px; overflow: hidden; background: #04060b; }
+/* One part of the screen held closer, over the place it has in the picture. */
+.detail { position: absolute; border: 2px solid var(--brass); border-radius: 6px; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.75); background: #04060b; }
+[data-screen="build"] .detail { right: -2%; bottom: -5%; width: 42%; }
+[data-screen="think"] .detail, [data-screen="order"] .detail { right: -2%; top: 7%; width: 54%; }
+[data-screen="replay"] .detail { right: -2%; top: -3%; width: 62%; }
 .screen img { width: 100%; height: auto; }
 [data-flight="on"] .screen { aspect-ratio: 16 / 9; }
-[data-flight="on"] .screen img { height: 100%; object-fit: cover; }
+[data-flight="on"] .screen picture img { height: 100%; object-fit: cover; }
 .kicker { margin: 0 0 10px; font: 600 14px/1.2 var(--body); letter-spacing: 0.08em; color: var(--amber); }
 .words h2 { font: 400 clamp(27px, 2.7vw, 42px)/1.1 var(--display); color: #fff; text-wrap: balance; }
 .words p:last-child { margin: 16px 0 0; font-size: clamp(17px, 1.3vw, 19px); color: #d9e0f3; text-wrap: pretty; }
@@ -113,12 +122,15 @@ p { margin: 0 0 1em; }
 [data-flight="on"] .hero { background: none; min-height: 100vh; min-height: 100svh; margin-bottom: 110vh; }
 /* A soft dark patch shaped to the words keeps them readable over whatever passes below. */
 .hero-copy { position: relative; }
-.hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -60px -70px -50px calc(-1 * var(--gutter)); background: radial-gradient(ellipse at 30% 60%, rgba(4, 7, 12, 0.86), rgba(4, 7, 12, 0.62) 45%, rgba(4, 7, 12, 0) 72%); }
+.hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -170px -240px -150px calc(-1 * var(--gutter)); background: radial-gradient(ellipse closest-side at 42% 52%, rgba(4, 7, 12, 0.93), rgba(4, 7, 12, 0.88) 55%, rgba(4, 7, 12, 0) 100%); }
 [data-flight="on"] .stop { height: 135vh; padding: 0; margin-bottom: 85vh; }
 [data-flight="on"] .stop:last-of-type { margin-bottom: 120vh; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
 [data-flight="on"] .pane[data-away] { visibility: hidden; }
-[data-flight="on"] .screen { background: none; border-color: rgba(199, 148, 74, 0.75); box-shadow: 0 0 0 1px rgba(3, 5, 9, 0.8), 0 26px 90px rgba(0, 0, 0, 0.6); justify-self: center; width: min(100%, calc((100vh - 150px) * 16 / 9)); }
+/* The city around it steps back while the picture speaks. */
+[data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.52); }
+[data-flight="on"] .screen picture { box-shadow: 0 0 0 1px rgba(3, 5, 9, 0.9), 0 30px 110px rgba(0, 0, 0, 0.85); }
+[data-flight="on"] .screen { justify-self: center; width: min(100%, calc((100vh - 150px) * 16 / 9)); }
 [data-flight="on"] .words { position: relative; pointer-events: auto; }
 [data-flight="on"] .words::before { content: ""; position: absolute; z-index: -1; inset: -46px -40px; background: rgba(4, 7, 12, 0.86); filter: blur(26px); }
 [data-flight="on"] .rail { position: fixed; z-index: 5; right: 14px; top: 50%; transform: translateY(-50%); display: grid; gap: 4px; opacity: var(--rail, 0); transition: opacity 0.3s; }
@@ -137,7 +149,11 @@ p { margin: 0 0 1em; }
 	.pane, .stop:nth-of-type(even) .pane { grid-template-columns: minmax(0, 1fr); }
 	.stop:nth-of-type(even) .words { order: 0; }
 	[data-flight="on"] .pane { align-content: start; gap: 22px; padding: 64px 16px 0; }
-	[data-flight="on"] .screen { width: min(100%, 54vh); aspect-ratio: var(--cut, 1); }
+	.screen picture { height: auto; }
+	.detail, [data-screen] .detail { position: relative; inset: auto; display: block; width: 88%; margin: -22px 0 0 auto; }
+	[data-screen="replay"] .detail { width: 100%; margin-top: -10px; }
+	[data-flight="on"] .screen { width: min(100%, 56vh); aspect-ratio: auto; }
+	[data-flight="on"] .screen picture { aspect-ratio: var(--cut, 1); }
 	[data-flight="on"] .words::before { inset: -30px -16px -90px; filter: none; background: linear-gradient(rgba(4, 7, 12, 0), rgba(4, 7, 12, 0.88) 30px, rgba(4, 7, 12, 0.88) calc(100% - 90px), rgba(4, 7, 12, 0)); }
 	[data-flight="on"] .rail { display: none; }
 }

@@ -26,8 +26,9 @@ if step match; then
 	# shellcheck disable=SC2086
 	godot --headless --path game -s res://runner/cli_main.gd -- --match=default $args "--replay-out=$WORK/match.replay.json" "--trace=$ROOT/traces/flight/match.jsonl" 2>/dev/null | grep '^{' | tail -1 | cut -c1-120
 fi
-if step live; then gd -s "$ROOT/scripts/web_shots.gd" -- "--out=$WORK/shots/live" "--live=$ROOT/web/flight/live.json"; fi
-if step shots; then gd -s "$ROOT/scripts/web_shots.gd" -- "--out=$WORK/shots" "--plan=$ROOT/web/flight/plan.json" "--replay=$WORK/match.replay.json"; fi
+# The screens at twice the size of the window: the game's lettering stays sharp when a part is held closer.
+if step live; then gd --resolution 3200x1800 -s "$ROOT/scripts/web_shots.gd" -- "--out=$WORK/shots/live" "--live=$ROOT/web/flight/live.json"; fi
+if step shots; then gd --resolution 3200x1800 -s "$ROOT/scripts/web_shots.gd" -- "--out=$WORK/shots" "--plan=$ROOT/web/flight/plan.json" "--replay=$WORK/match.replay.json"; fi
 if step bake; then
 	gd -s "$ROOT/scripts/web_bake.gd" -- "--out=$WORK/bake" "--replay=$WORK/match.replay.json" "--tick=$(plan p.bake.tick)" "--tracks=$(plan p.bake.tracks)"
 fi

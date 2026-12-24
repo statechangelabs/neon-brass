@@ -50,7 +50,7 @@ if (root.dataset.flight) {
 	const { STOPS } = await import("/flight/stops.js");
 	const stops = STOPS.map((s) => {
 		const el = document.querySelector(s.free ? s.el : `[data-stop="${s.name}"]`);
-		const screen = el.querySelector(".screen");
+		const screen = el.querySelector(".screen picture");
 		if (s.cut) screen.style.setProperty("--cut", `${s.cut[2]} / ${s.cut[3]}`); // the frame has its shape before its picture is there
 		return { ...s, el, pane: s.free ? el : el.querySelector(".pane"), screen };
 	});
