@@ -1,0 +1,7 @@
+One object alone, whole in the picture with a little room around it, on a fully transparent background. No ground, no shadow on the ground, no smoke, no text, no people beside it.
+
+It belongs to Neon Brass, a dark real-time strategy game about a war between gangs and companies in a steampunk city of rain, soot and neon. Everything in it is built to kill and has already fought: thick riveted armour with dents, bullet scars, scorch marks and welded field repairs, weapons in plain sight and ready, soot, oil and streaks of rain on every surface. It is painted like production art for a grim film for adults: true proportions, real weight, real materials. Aged brass and copper, blackened iron, oiled steel, cracked leather, wet heavy cloth, soot-stained brick. Dense fine detail everywhere, rivets, seams, hoses, gauges, cables, chains, chipped paint, held together by a few large shapes with a hard outline, so that it can still be told apart when it is only sixty pixels tall. Edges are worn to bright bare metal.
+
+Soft even studio light from all sides, so that every surface shows its own colour, with gentle shading in the recesses. Nothing casts a hard shadow.
+
+A few parts are lit or painted in one single pure colour, bright cyan #14F0FF: war paint, enamel plates, cloth, glass tubes. They take about a sixth of the surface, the largest of them sit on the upper side where a camera looking down from above sees them, they are scratched and worn like everything else, and nothing else on the object is blue, green or cyan. Windows and fire are warm amber.
