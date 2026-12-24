@@ -107,9 +107,15 @@ func _to_world(e: Dictionary) -> Vector3:
 	return Vector3(float(e.x), 0.0, float(e.y))
 
 func update_from(e: Dictionary) -> void:
+	if kind == "resource" and data.get("amount") == e.get("amount") and _t > 0.0:      # ore that nobody digs
+		data = e
+		return
 	data = e
 	_prev = position - Vector3(drift.x, 0, drift.y)
 	_cur = _to_world(e)
+	if resting:
+		_prev = _cur
+		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
 	if _light:
@@ -153,6 +159,28 @@ func update_from(e: Dictionary) -> void:
 		else:
 			var s := clampf(0.45 + amt / 4000.0, 0.45, 1.2)
 			_model_root.scale = Vector3(s, s, s)
+
+var drift_to := Vector2.ZERO    # where Crowd wants it, from its real place
+var resting := false            # out of the picture: it only keeps its place, see WorldView.near
+
+## Out of the picture nothing of it moves but its place, and that once a tick.
+func rest() -> void:
+	resting = true
+	drift = Vector2.ZERO
+	drift_to = Vector2.ZERO
+	position = _cur
+	if _anim:
+		_anim.active = false
+	if _fire[0] >= 0 and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.out(_fire[0], _fire[1], 0.1)
+		_fire = [-1, 0.0]
+
+func wake() -> void:
+	resting = false
+	if _anim:
+		_anim.active = true
+	if _model_root and kind == "unit":
+		_model_root.rotation.y = -_facing
 
 var drift := Vector2.ZERO       # how far from its real place it is drawn, so that a crowd can be read (Crowd)
 
@@ -604,18 +632,26 @@ func glints(out: Array) -> void:
 		out.append([Vector2(x, position.z + footprint * 0.5 + 0.12), _team if i % 3 == 1 else Color(1.0, 0.56, 0.22), 0.2, 1.3 if i % 3 == 1 else 0.8])
 
 ## Everything on a building that shows what it does: turning parts, lamps, soot, the rising walls.
+var _slow := 0.0
+var _busy := false
+
 func _foundry_tick(delta: float) -> void:
-	var p := float(data.get("progress", 1.0))
+	var p := 1.0
+	for mv in _movers:                       # what turns does so in every frame, all else is looked at some times a second
+		if last_known or float(data.get("progress", 1.0)) < 1.0:
+			break
+		if mv[1] == "spin":
+			(mv[0] as Node3D).rotation.y += delta * float(mv[2]) * (2.4 if _busy else 1.0)
+		else:
+			(mv[0] as Node3D).rotation.y = sin(_t * float(mv[2]) + id) * 0.7
+	_slow -= delta
+	if _slow > 0.0:
+		return
+	_slow = 0.07
+	p = float(data.get("progress", 1.0))
 	var busy: bool = p >= 1.0 and not (data.get("queue", []) as Array).is_empty() if data.get("queue") is Array else false
 	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
-	for mv in _movers:
-		var n: Node3D = mv[0]
-		if p < 1.0 or last_known:
-			continue
-		if mv[1] == "spin":
-			n.rotation.y += delta * float(mv[2]) * (2.4 if busy else 1.0)
-		else:
-			n.rotation.y = sin(_t * float(mv[2]) + id) * 0.7
+	_busy = busy
 	var lamps := 0.0 if last_known or p < 1.0 else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
 	if _t - _fired < 0.6 and lamps > 0.0:                      # a tower flares up when it strikes: coils, magnet, furnace
 		lamps += 2.2 * (1.0 - (_t - _fired) / 0.6)
