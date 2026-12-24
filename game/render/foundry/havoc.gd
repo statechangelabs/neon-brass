@@ -542,7 +542,7 @@ func _ruin(key: Variant, id: String, model: Node3D, meshes: Array) -> Dictionary
 	var wound := fposmod(_rng.randf_range(-0.10, 0.60), 1.0)
 	m.set_shader_parameter("wound", wound)
 	var r := {"heap": heap, "mat": m, "meshes": meshes, "model": model, "broken": 0.0, "want": 0.0, "wound": wound, "body": body,
-		"at": heap.position, "fires": [], "stage": 0, "until": INF, "movers": [], "speed": 0.55}
+		"at": heap.position, "stood": model.global_position, "fires": [], "stage": 0, "until": INF, "movers": [], "speed": 0.55}
 	for q: MeshInstance3D in meshes:
 		q.set_instance_shader_parameter("wound", wound)
 	_ruins[key] = r
@@ -577,7 +577,20 @@ func _crack(r: Dictionary, stage: int, power := 1.0) -> void:
 
 func _burning(p: Vector3, size: float, life: float) -> Array:
 	var i := fire(p, size, life)
-	return [i, _lit[i]]
+	return [i, _lit[i], p, size]
+
+## The Caravan's houses get up and walk: their broken roof and its fires go with them.
+func _follow(r: Dictionary) -> void:
+	var p := (r.model as Node3D).global_position
+	var by := p - (r.stood as Vector3)
+	if by.length_squared() < 0.000001:
+		return
+	r.stood = p
+	(r.heap as Node3D).position += by
+	r.at = (r.at as Vector3) + by
+	for f: Array in r.fires:
+		f[2] = (f[2] as Vector3) + by
+		move(f[0], f[1], f[2], f[3])
 
 ## It falls: one blast after another from the wound to the far side, the walls go down into their own dust, the heap burns on.
 func _fall_down(id: int, v: EntityVisual, team: Color, seen: bool) -> void:
@@ -655,6 +668,7 @@ func _age_ruins(delta: float) -> void:
 				if is_instance_valid(m):
 					(m as MeshInstance3D).set_instance_shader_parameter("broken", r.broken)
 		if r.until == INF:
+			_follow(r)
 			continue
 		if _look > 0.27 and now < float(r.until):                      # somebody builds there again
 			for id in world.visuals:
