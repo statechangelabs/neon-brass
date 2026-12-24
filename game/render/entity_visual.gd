@@ -1522,7 +1522,7 @@ func _walk(delta: float) -> void:
 		var ahead := rest + _heading * _pace * 0.5
 		var p := fposmod(_gait + float(l.turn), 1.0)
 		if not going:
-			l.foot = (l.foot as Vector3).move_toward(rest, delta * 2.0)
+			l.foot = rest if _risen == 0.0 else (l.foot as Vector3).lerp(rest, minf(1.0, delta * 6.0))
 			l.up = false
 		elif not steps:
 			l.foot = rest
