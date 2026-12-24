@@ -8,8 +8,15 @@ uniform float ring = 0.85;       // ring opacity (0 = shadow only)
 uniform float shadow = 0.6;      // contact shadow strength
 uniform int corners = 0;         // 0: a circle; else a ring with so many corners, one pointing up the screen (allies)
 
+varying vec2 at;                     // -1..1 across the quad, along the map's axes: the corners do not turn with the unit
+
+void vertex() {
+	vec2 v = (UV - 0.5) * 2.0;
+	at = v.x * normalize(MODEL_MATRIX[0].xyz).xz + v.y * normalize(MODEL_MATRIX[2].xyz).xz;
+}
+
 void fragment() {
-	vec2 p = (UV - 0.5) * 2.0;           // -1..1 across the quad
+	vec2 p = at;
 	float r = length(p);
 	// ring at 0.62 of the half-size (= 0.42 x footprint on a 1.36 x footprint quad)
 	float d = r - 0.62;
