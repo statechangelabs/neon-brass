@@ -427,11 +427,18 @@ static func edge(w: int, h: int) -> Node3D:
 	stone.uv1_world_triplanar = true
 	stone.uv1_scale = Vector3.ONE * 0.3
 	stone.roughness = 0.6
-	var brass := Mats.metal(Color(0.62, 0.42, 0.17), 0.3, 0.9)
+	# a railing of iron, its handrail worn to the brass; the posts are one mesh drawn many times
+	var brass := Mats.metal(Color(0.34, 0.24, 0.12), 0.42, 0.85)
+	var iron := Mats.metal(Color(0.085, 0.090, 0.105), 0.55, 0.7)
+	var posts: Array[Transform3D] = []
 	for side in 4:
 		var along := w if side < 2 else h
 		var at := Vector3(w * 0.5, 0, -0.35) if side == 0 else (Vector3(w * 0.5, 0, h + 0.35) if side == 1 else (Vector3(-0.35, 0, h * 0.5) if side == 2 else Vector3(w + 0.35, 0, h * 0.5)))
-		for part in [[stone, 0.7, 9.0, -4.3], [brass, 0.12, 0.06, 0.62]]:
+		for i in int(along / 1.5) + 2:
+			var d := minf(i * 1.5 - 0.35, along + 0.35)
+			var where := Vector3(d, 0.42, at.z) if side < 2 else Vector3(at.x, 0.42, d)
+			posts.append(Transform3D(Basis.from_scale(Vector3(1.7, 1.12, 1.7) if i % 4 == 0 else Vector3.ONE), where))
+		for part in [[stone, 0.7, 9.0, -4.3], [brass, 0.075, 0.05, 0.66], [iron, 0.04, 0.035, 0.44], [iron, 0.04, 0.035, 0.30]]:
 			var box := BoxMesh.new()
 			box.size = Vector3(along + 1.4, part[2], part[1]) if side < 2 else Vector3(part[1], part[2], along + 1.4)
 			var b := MeshInstance3D.new()
@@ -440,6 +447,19 @@ static func edge(w: int, h: int) -> Node3D:
 			b.position = at + Vector3(0, part[3], 0)
 			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(b)
+	var post := BoxMesh.new()
+	post.size = Vector3(0.055, 0.50, 0.055)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = post
+	mm.instance_count = posts.size()
+	for i in posts.size():
+		mm.set_instance_transform(i, posts[i])
+	var row := MultiMeshInstance3D.new()
+	row.multimesh = mm
+	row.material_override = iron
+	row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(row)
 	return n
 
 ## Lightning into a roof: one jagged stem with a few arms, white, gone in a third of a second.
