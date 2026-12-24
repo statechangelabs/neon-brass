@@ -1,10 +1,11 @@
 # Battle sounds
 
-The game has two sets of world sounds. **The old set** (Kenney's packs and others, `game/ui/art_manifest.json`) is what everybody
-hears. **The new set** is made with OpenAI's sound model and is on trial behind a switch that is off:
+The game has two sets of world sounds. **The new set**, made with OpenAI's sound model, is what plays. **The old set** (Kenney's packs and
+others, `game/ui/art_manifest.json`) is still there, and there are three ways back to it:
 
-- in the game: Settings, "New battle sounds";
-- for one run: `scripts/play.sh --spectate --sounds=new` (or `--sounds=old`).
+- in the game: Settings, take the tick off "New battle sounds"; it changes at once, also in a match;
+- for one run: `scripts/play.sh --spectate --sounds=old` (or `--sounds=new`);
+- for everybody: `NEW_SOUNDS_DEFAULT := false` in `game/ui/audio_manager.gd`. Whoever has set the tick themselves keeps their choice.
 
 Music, voices and the sounds of the interface are the same in both.
 
