@@ -97,6 +97,24 @@ func _initialize() -> void:
 			seen[k] = true
 		ok(seen.size() == b._streams[id].size(), id + ": a take never plays")
 
+	# each rifleman keeps a voice of their own, a troop does not come from one spot, and the arc gun has its room
+	var voices := {}
+	for who in range(100, 112):
+		var kept := []
+		for again in 2:
+			b._queue.clear()
+			b._next_at.clear()
+			b.play("sfx.laser", Vector2(30, 30), Vector2(30, 30), 22.0, who)
+			kept.append([b._queue[0].x, b._queue[0].semis, b._queue[0].bus])
+		ok(kept[0] == kept[1], "unit %d changes its voice: %s" % [who, kept])
+		voices[kept[0]] = true
+	ok(voices.size() == 12, "twelve riflemen have only %d voices" % voices.size())
+	ok(voices.keys().any(func(v): return v[2] == "BattleBack") and voices.keys().any(func(v): return v[2] == "Battle"), "some must stand near and some farther back")
+	b._queue.clear()
+	b.play("sfx.emp", Vector2(30, 30), Vector2(30, 30), 22.0, 5)
+	ok(b._queue[0].bus == "Front", "the arc gun must run on the Front bus: " + str(b._queue[0].bus))
+	b._queue.clear()
+
 	# four sides at once: far more shots than can be heard. The limits hold in every frame, and voices are left alone.
 	var ids: Array = b.sounds.keys()
 	var asked := 0

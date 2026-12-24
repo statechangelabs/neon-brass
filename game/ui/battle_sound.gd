@@ -35,8 +35,13 @@ var _queue: Array = []
 var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
 
+## --sound-set=<file>: another table for one run, to compare two mixes.
 static func read_set() -> Dictionary:
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SET)) if FileAccess.file_exists(SET) else null
+	var path := SET
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sound-set="):
+			path = a.substr(12)
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	return d if d is Dictionary else {}
 
 static func is_signal(id: String) -> bool:
@@ -58,7 +63,8 @@ func _ready() -> void:
 			sounds[id] = e
 			_streams[id] = list
 	_make_buses()
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Battle"), float(d.get("level", 0.0)))
+	for b in ["Battle", "Front"]:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), float(d.get("level", 0.0)))
 	for i in VOICES:
 		var p := AudioStreamPlayer2D.new()
 		p.bus = "Battle"
@@ -71,10 +77,10 @@ func _ready() -> void:
 func has(id: String) -> bool:
 	return sounds.has(id)
 
-## Battle and BattleFar run into SFX, so the player's volume slider rules both. Signals carries voices and warnings; the
-## compressor on Battle listens to it.
+## All of them run into SFX, so the player's volume slider rules them. Signals carries voices and warnings, Front the sounds that
+## need room ("front" in the table); compressors on Battle listen to both. BattleBack is farther down the street.
 func _make_buses() -> void:
-	for b in [["Battle", "SFX"], ["BattleFar", "Battle"], ["Signals", "SFX"]]:
+	for b in [["Battle", "SFX"], ["BattleFar", "Battle"], ["BattleBack", "Battle"], ["Front", "SFX"], ["Signals", "SFX"]]:
 		if AudioServer.get_bus_index(b[0]) >= 0:
 			continue
 		AudioServer.add_bus()
@@ -90,12 +96,33 @@ func _make_buses() -> void:
 			under.attack_us = 8000.0
 			under.release_ms = 300.0
 			AudioServer.add_bus_effect(i, under)
+			var room := AudioEffectCompressor.new()
+			room.sidechain = "Front"
+			room.threshold = -36.0
+			room.ratio = 4.0
+			room.attack_us = 3000.0
+			room.release_ms = 180.0
+			room.mix = 0.4              # at most 4.5 dB
+			AudioServer.add_bus_effect(i, room)
 			var glue := AudioEffectCompressor.new()
 			glue.threshold = -16.0
 			glue.ratio = 1.3            # Godot counts what is over the threshold twice: this is about 2 to 1
 			glue.attack_us = 4000.0
 			glue.release_ms = 160.0
 			AudioServer.add_bus_effect(i, glue)
+		elif b[0] == "BattleBack":
+			var air := AudioEffectLowPassFilter.new()
+			air.cutoff_hz = 3200.0
+			air.resonance = 0.3
+			AudioServer.add_bus_effect(i, air)
+			var street := AudioEffectReverb.new()
+			street.room_size = 0.35
+			street.damping = 0.7
+			street.spread = 1.0
+			street.hipass = 0.2
+			street.dry = 0.85
+			street.wet = 0.22
+			AudioServer.add_bus_effect(i, street)
 		elif b[0] == "BattleFar":
 			var lp := AudioEffectLowPassFilter.new()
 			lp.cutoff_hz = 1400.0
@@ -118,7 +145,9 @@ static func level_at(p: Vector2, dist: float, reach: float) -> float:
 	var g := EDGE_DB * minf(edge, 1.0) + (OFF_DB * (edge - 1.0) / maxf(reach, 0.01) if edge > 1.0 else 0.0)
 	return g + clampf(-10.0 * log(dist / 22.0) / log(10.0), -5.0, 1.5)     # further out is quieter
 
-func play(id: String, tile: Vector2, focus: Vector2, dist: float) -> void:
+## who: the unit it comes from. With "spread" in the table each unit keeps a voice of its own: a pitch, a place a little left or right
+## of the true one, and some stand farther back. Units of one troop stand so close on the screen that their shots would all be one.
+func play(id: String, tile: Vector2, focus: Vector2, dist: float, who: int = -1) -> void:
 	var e: Dictionary = sounds[id]
 	var size := get_viewport().get_visible_rect().size
 	var p := on_screen(tile, focus, dist, size.x / maxf(size.y, 1.0))
@@ -131,7 +160,19 @@ func play(id: String, tile: Vector2, focus: Vector2, dist: float) -> void:
 		stats.throttled = int(stats.get("throttled", 0)) + 1
 		return
 	_next_at[id] = due + every
-	_queue.append({"id": id, "due": due, "vol": vol + float(e.get("gain", 0.0)), "x": p.x, "far": maxf(absf(p.x), absf(p.y)) > FAR_EDGE})
+	var q := {"id": id, "due": due, "vol": vol + float(e.get("gain", 0.0)), "x": p.x, "semis": 0.0, "bus": "Front" if bool(e.get("front", false)) else "Battle"}
+	var spread := float(e.get("spread", 0.0))
+	if spread > 0.0 and who >= 0:
+		var own := RandomNumberGenerator.new()
+		own.seed = who * 7919 + 13
+		q.x += spread * own.randf_range(-0.6, 0.6)
+		q.semis = spread * own.randf_range(-2.0, 2.0)
+		if own.randf() < 0.45:
+			q.bus = "BattleBack"
+			q.vol -= 2.0
+	if maxf(absf(p.x), absf(p.y)) > FAR_EDGE:
+		q.bus = "BattleFar"
+	_queue.append(q)
 
 func _process(delta: float) -> void:
 	_clock += delta
@@ -158,10 +199,10 @@ func _start(q: Dictionary) -> void:
 	_recent[group] = rec
 	var k := _take(id)
 	v.stream = _streams[id][k]
-	v.bus = "BattleFar" if q.far else "Battle"
+	v.bus = q.bus
 	v.volume_db = vol + CENTRE_DB
 	v.set_meta("vol", vol)
-	v.pitch_scale = pow(2.0, _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0)) / 12.0)
+	v.pitch_scale = pow(2.0, (float(q.semis) + _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0))) / 12.0)
 	var size := get_viewport().get_visible_rect().size
 	v.position = get_viewport().canvas_transform.affine_inverse() * (Vector2(clampf(float(q.x), -1.0, 1.0) + 1.0, 1.0) * 0.5 * size)
 	v.set_meta("id", id)
@@ -170,7 +211,7 @@ func _start(q: Dictionary) -> void:
 	v.play()
 	stats.played[id] = int(stats.played.get(id, 0)) + 1
 	if log_on:
-		print("[sfx] %.3f %s#%d %.1f dB x=%.2f%s" % [_clock, id, k, vol, q.x, " far" if q.far else ""])
+		print("[sfx] %.3f %s#%d %.1f dB x=%.2f%s" % [_clock, id, k, vol, q.x, "" if q.bus == "Battle" else " " + str(q.bus)])
 
 ## A free voice; or, when the kind is at its limit, the one of that kind that matters least by now, if it matters less than the new
 ## one. null: the new one is dropped.

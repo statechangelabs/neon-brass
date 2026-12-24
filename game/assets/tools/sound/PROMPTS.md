@@ -37,8 +37,8 @@ Takes three to five of the second rifle are nearly one recording, and so are two
 A model that hears (Gemini) was given old and new sounds on one tape without being told which is which. It called the first rifle, tank gun
 and arc gun a clack, a breech and breaking glass, so they were asked for again with the blast in front. The rifles, the arc
 gun and the small explosion in the game are laid together from two recordings each (`recipe.json`): the character of one over the low end
-of another. The arc gun is the
-punch of its second recording with a trace of the third: the third alone was taken for a flame, never for electricity.
+of another. None of the
+three arcs asked for here was taken for electricity; see "Electricity, and the workers".
 
 Takes of one file must be clearly different from each other, not the same recording again. These are guns being fired: anyone who hears one take alone must say at once "a gun was fired". The muzzle blast is nearly everything one hears; the mechanism of the weapon is at most a faint trace afterwards, never a clack, a latch or a clang.
 
@@ -53,10 +53,10 @@ Takes of one file must be clearly different from each other, not the same record
 
 ## Electricity, and the workers
 
-Asked for once more on 2026-12-24: an arc that is heard as electricity, and more takes for the rifles. Alone, `arc_zap` and `arc_buzz` are:
-the listener hears electricity in a buzz and not in a crackle. In a fight they lost. The same twelve seconds with them were compared blind
-with the sounds the game has, eight times with the order changed, and lost six; more rifle takes (`gunfire_c`, `laser_d`) did not win
-either. So the guns stay, and these recordings are not used. What is used: `gather`, `deposit`, `construction` and `construction_b` for the
+Asked for once more on 2026-12-24: an arc that is heard as electricity, and more takes for the rifles. The listener hears electricity in a
+buzz and not in a crackle. Alone, `arc_zap` and `arc_buzz` are electric; in a fight they drowned. The arc gun is now the punch of `emp_b`
+with one of them over it, and the mix makes room for it (`front`, docs/sound.md). More rifle takes (`gunfire_c`, `laser_d`) did not help and
+are not used; giving each rifleman a place and a pitch of their own (`spread`) did. What is used: `gather`, `deposit`, `construction` and `construction_b` for the
 workers, a dull blow of `gather_b` (its other pickaxes were taken for rifle shots), and one crackle of `arc_bolt`, which was taken for
 splintering stone and is the crunch of a pickaxe.
 

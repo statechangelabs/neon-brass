@@ -224,7 +224,7 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 		var t := str(ev.get("type", ""))
 		var at := Vector2(float(ev.get("x", 0)), float(ev.get("y", 0)))
 		if _inst._battle and _inst._battle.has(id):
-			_inst._battle.play(id, at, listener, cam_dist)
+			_inst._battle.play(id, at, listener, cam_dist, int(ev.get("from", -1)))
 			if id == "sfx.explosion_big" and listener.distance_to(at) < hear_radius * 0.5:
 				duck(3.0, 0.6)
 			continue
