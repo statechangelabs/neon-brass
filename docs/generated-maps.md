@@ -119,7 +119,7 @@ A thrown-away map costs only time: the next attempt goes on from the same seed. 
 - **Crossings.** A canal, a rail yard or a river had so few that a detour hit one home and not the other. Now they have about twice as many, and a city of canals two levels of them, not three.
 - **Naturals.** The side of its home on which each natural lies was drawn home by home, so one looked to the middle and one lay behind its home. Now the sides are drawn together, from the sets in which all naturals are about as far from the nearest enemy.
 
-At the normal size every kind now works for any number of players: for four alone between one try in six and one in two pass. A kind is offered only where at least one try in 40 passes and a map takes no more than about nine seconds of processor time (`MapGen.UNEVEN` lists the others). A seed never draws one of those, match setup shows them greyed out, and asking for one is refused at once with the kinds there are.
+At the normal size every kind now works for any number of players: for four alone between one try in six and one in two pass. A kind is offered only where at least one try in 40 passes and a map takes no more than about nine seconds of processor time (`MapGen.UNEVEN` lists the others). A seed never draws one of those, match setup shows them greyed out, and asking for one is refused at once with the kinds there are. In the game itself a map for four alone takes 0.8 seconds on average at the normal size, 1.9 at large and 3.5 at huge (four maps each, processor time).
 
 | Players | small | medium | large | huge |
 |---|---|---|---|---|
