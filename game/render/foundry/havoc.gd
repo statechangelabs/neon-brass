@@ -150,7 +150,7 @@ func _process(delta: float) -> void:
 	_age_ruins(delta)
 
 func sky(air: Color, flash: float) -> void:
-	_smoke.set_shader_parameter("air", Vector3(air.r, air.g, air.b) * 1.4 + Vector3(0.050, 0.052, 0.060))
+	_smoke.set_shader_parameter("air", Vector3(air.r, air.g, air.b) * 1.4 + Vector3(0.036, 0.037, 0.043))
 	_smoke.set_shader_parameter("flash", flash)
 
 # ------------------------------------------------------------------ small things
@@ -302,7 +302,7 @@ func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
 		ground = false
 	var foot := Vector3(p.x, p.y if not ground else 0.0, p.z)
 	flash(p + Vector3(0, 0.35 * size, 0), Color(1.6, 1.0, 0.5), 2.5 * size, 0.13, 0.6)
-	wash(foot, Color(1.0, 0.47, 0.17), 2.8 + 2.3 * size, 0.40 + 0.28 * size, 1.6)
+	wash(foot, Color(1.0, 0.47, 0.17), 2.6 + 2.0 * size, 0.34 + 0.22 * size, 1.15)
 	var f := fx._fx(foot + Vector3(0, 0.7 * size, 0), 0.35 + 0.25 * size)
 	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 7.0 * size, 4.2 + 3.6 * size)
 	if l:
@@ -436,7 +436,7 @@ func _wreck(v: EntityVisual, type: String, team: Color, seen: bool) -> void:
 		var tilt := Basis(Vector3(_rng.randfn(), 0, _rng.randfn()).normalized(), _rng.randf_range(0.04, 0.16))
 		n.create_tween().tween_method(func(k: float) -> void:
 			n.global_transform = Transform3D(Basis.IDENTITY.slerp(tilt, k) * from.basis, from.origin + Vector3(0, 1.6 * k * (1.0 - k) - 0.04 * k, 0)), 0.0, 1.0, 0.38)
-	var i := fire(p + Vector3(0, 0.35 if big else 0.25, 0), 1.15 if big else 0.8, _rng.randf_range(13.0, 20.0) if big else 9.0)
+	var i := fire(p + Vector3(0, 0.35 if big else 0.25, 0), 0.95 if big else 0.65, _rng.randf_range(13.0, 20.0) if big else 9.0)
 	_lay_down({"node": n, "until": now + (_rng.randf_range(38.0, 50.0) if big else 24.0), "kind": "wreck", "low": 0.0, "fire": i})
 
 ## Black, lamps out, embers in the cracks.
@@ -597,7 +597,7 @@ func _crack(r: Dictionary, stage: int, power := 1.0) -> void:
 	flash(p, HOT * 1.6, 1.7, 0.13, 0.7)
 	Foundry.blast(fx, p - Vector3(0, 0.3, 0), 0.9)
 	_dust(Vector3(p.x, 0, p.z) + away * 0.5, 1.5, 5, 2.4)
-	r.fires.append(_burning(p - Vector3(0, 0.25, 0), 0.75 + 0.22 * stage, 1e6 if r.until == INF and not r.has("house") else 40.0))
+	r.fires.append(_burning(p - Vector3(0, 0.25, 0), 0.62 + 0.18 * stage, 1e6 if r.until == INF and not r.has("house") else 40.0))
 	if stage >= 2:
 		var q := _edge_of(r, 0.35)
 		r.fires.append(_burning(q - Vector3(0, 0.25, 0), 0.8, 1e6 if not r.has("house") else 34.0))
@@ -673,10 +673,10 @@ func _fall_down(id: int, v: EntityVisual, team: Color, seen: bool) -> void:
 			fx.shake.emit(0.5 if big else 0.25))
 	if world.marks:
 		world.marks.scorch(at, body.x * 1.7, 1.0)
-	var n := 5 if big else 3
+	var n := 4 if big else 2                                             # each a fire of its own, not one blaze
 	for i in n:
 		var a := TAU * (i + _rng.randf_range(0.0, 0.5)) / n
-		var p := at + Vector3(cos(a) * body.x * 0.26, 0.22, sin(a) * body.z * 0.26)
+		var p := at + Vector3(cos(a) * body.x * 0.32, 0.22, sin(a) * body.z * 0.32)
 		later(long * _rng.randf_range(0.5, 0.95) if seen else 0.0, func() -> void:
 			fire(p, _rng.randf_range(0.95, 1.5) * (1.2 if big else 1.0), _rng.randf_range(28.0, 48.0) * (1.4 if big else 1.0)))
 	v._foundry = null

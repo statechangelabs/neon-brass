@@ -41,7 +41,8 @@ const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
 var sides_preset := 0          # entry of SIDES the page opens with
-var bots_preset := false       # spectate_preset: Warlords and no model, at war from the start
+var bots_preset := false       # spectate_preset: scripted bots and no model
+var war_preset := false        # docs/warlord.md: the bots are Warlords, and "At war" is on
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -247,7 +248,7 @@ func _ready() -> void:
 	_war.text = "At war"
 	_war.tooltip_text = "Begins in the middle of a war: %d brass, %d workers, room for %d, and masts that pay four times" % [
 		_WarStart.RULES.start_brass, _WarStart.RULES.start_workers, _WarStart.RULES.pop_max]
-	_war.button_pressed = bots_preset
+	_war.button_pressed = war_preset
 	opts.add_child(_war)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
 	_map = OptionButton.new()
@@ -417,9 +418,9 @@ func _slot_card(i: int) -> Control:
 		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(4 if bots_preset else 2 if i in [0, 2] else 5 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
+		ctrl.select((4 if war_preset else 3) if bots_preset else 2 if i in [0, 2] else 5 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
 	else:
-		ctrl.select(0 if i == 0 else 2)
+		ctrl.select(0 if i == 0 else 4 if war_preset else 2)
 	ch.add_child(ctrl)
 	v.add_child(ch)
 	var ab := _agent_box() if web_build() else {}
