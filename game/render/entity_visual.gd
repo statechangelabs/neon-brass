@@ -1765,7 +1765,7 @@ func _build_light(r: float) -> void:
 	m.shader = GROUND_RING
 	m.set_shader_parameter("base", Color(GASLIGHT.r, GASLIGHT.g, GASLIGHT.b, 0.42))
 	m.set_shader_parameter("width", 0.05 / r)
-	m.set_shader_parameter("fill", 0.32)
+	m.set_shader_parameter("fill", 0.22)
 	_light = _mesh(self, pm, m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

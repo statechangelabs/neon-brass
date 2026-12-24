@@ -41,6 +41,8 @@ Still to come: models of their own (they wear the Suits' for now) and the balanc
 
 ## On the screen
 
+![The chain of light, and the same chain with its middle lamp gone](screens/lamplighters/chain.jpg)
+
 A worker puts up a lamp with `N`; the rings start from links that burn. Everything that gives light has a warm disc on the
 ground with an edge (`EntityVisual._build_light`), for both sides to read; it goes out with the lamp, and the owner is told.
 
