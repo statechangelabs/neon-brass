@@ -6,6 +6,8 @@ const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
 const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 const SimScript = preload("res://sim/sim.gd")
+const MapGen = preload("res://sim/mapgen.gd")
+const Turned = preload("res://sim/dev/turned.gd")
 
 const STATE_BUDGET := 3000      # tokens (characters / 4) for the whole state text at the start of a match, on any size
 
@@ -22,6 +24,7 @@ static func sim(map: String, n: int = 2, teams: bool = false) -> SimScript:
 func run(t) -> bool:
 	_state(t)
 	await _bot(t)
+	await _turned(t)
 	return true
 
 
@@ -66,3 +69,32 @@ func _bot(t) -> void:
 	for q in bot._map_sites:
 		t.check(sites.any(func(w): return w.x == q.x and w.y == q.y), "what it knows is on the map")
 	t.check(s.observe(0).own.buildings.any(func(b): return b.type == "depot"), "and stands there or is on its way")
+
+
+## The same map lying another way is the same match: neither the engine nor the bot may prefer a direction, or every map
+## would favour a corner (it did until 2026-12-24: homes in the lower right had 10 % less brass after five minutes).
+func _turned(t) -> void:
+	var made: Dictionary = MapGen.make({"seed": 5, "seats": 2, "teams": false, "size": "small", "character": "oldtown"}).map
+	var want := []
+	for way in [0, 7]:
+		var c := {"type": "scripted", "level": "hard", "tune": {"every": 60}}
+		var pl := [{"faction": "hackers", "controller": c}, {"faction": "hackers", "controller": c}]
+		var s := SimScript.new({"ruleset": "v2", "seed": 1, "map": Turned.turn(made, way), "players": pl, "rules": {"damage_jitter_pct": 0}})
+		var bots := [BotV2.new(0, c, "hackers"), BotV2.new(1, c, "hackers")]
+		var got := []
+		while s.tick < 3600:
+			if s.tick % 60 == 0:
+				var todo := []
+				for i in 2:
+					todo.append((await bots[i].decide(s.observe(i), {"tick": s.tick, "player": i})).commands)
+				for i in 2:
+					for cmd in todo[i]:
+						if not String(cmd.get("tool", "")) in ["wait", "note"]:
+							s.submit(i, cmd)
+			s.step()
+			if s.tick % 600 == 0:
+				got.append([s.players[0].resources_gathered, s.players[1].resources_gathered, s.players[0].brass, s.players[1].brass])
+		if way == 0:
+			want = got
+		else:
+			t.eq(got, want, "turned and mirrored, every start gathers and spends the same")
