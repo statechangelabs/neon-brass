@@ -258,6 +258,10 @@ static func stat(type: String, faction: String, key: String, fallback: Variant =
 		return fallback
 	return _faction_val(e, key, faction, fallback)
 
+## What gives a side population and takes in brass away from the headquarters: a depot, for the Breakers a Crawler.
+static func supply_type(faction: String) -> String:
+	return _Breakers.CRAWLER if faction == _Breakers.FACTION else "depot"
+
 ## Buildable building types for a faction, in menu order (v2) / v1 barracks + factory.
 static func buildable(faction: String) -> Array:
 	if ruleset != "v2":
@@ -291,8 +295,8 @@ static func max_count(type: String) -> int:
 static func anchor_radius(type: String) -> float:
 	return float(_entry(type).get("anchor_radius", 0)) / 1000.0
 
-static func anchor_types(type: String) -> Array:
-	var a = _entry(type).get("anchor_types", [])
+static func anchor_types(type: String, faction: String = "") -> Array:
+	var a = stat(type, faction, "anchor_types", [])
 	return a if a is Array else []
 
 static func researches(btype: String, faction: String) -> Array:

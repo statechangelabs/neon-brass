@@ -1742,8 +1742,11 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 	if pop + GameData.pop(ut, fac) > cap:
 		if cap >= pmax:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}
-		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name("depot", fac),
-			int(GameData.stat("depot", fac, "pop_provided", 10)), pmax]}
+		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name(GameData.supply_type(fac), fac),
+			int(GameData.stat(GameData.supply_type(fac), fac, "pop_provided", 10)), pmax]}
+	var most := int(GameData.stat(ut, fac, "max_count", 0))
+	if most > 0 and world.visuals.values().filter(func(v): return v.owner_id == local_player and v.type == ut).size() >= most:
+		return {"short": "max %d" % most, "long": "At most %d at a time" % most}
 	var c := GameData.mech_cost(ut, fac, _mech_design)
 	if int(res.get("brass", 0)) < c:
 		return {"short": "%d◆" % c, "long": "Not enough brass (%d needed)" % c}
@@ -1887,7 +1890,7 @@ func _update_rings(mp: Vector2) -> void:
 	var rings: Array = []
 	if mode == "build" and local_player >= 0 and GameData.anchor_radius(build_type) > 0.0:
 		var r := GameData.anchor_radius(build_type)
-		var at := GameData.anchor_types(build_type)
+		var at := GameData.anchor_types(build_type, factions[local_player])
 		var gt = _ghost_tile(mp)
 		var gc := Vector2(-1e6, -1e6)
 		if gt != null:
@@ -1895,7 +1898,7 @@ func _update_rings(mp: Vector2) -> void:
 		var tc := Art.team_color(local_player)
 		for id in world.visuals:
 			var v: EntityVisual = world.visuals[id]
-			if v.owner_id == local_player and v.kind == "building" and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
+			if v.owner_id == local_player and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
 				var c := Vector2(v.position.x, v.position.z)
 				rings.append([c, r, Color(0.55, 1.0, 0.25, 0.7) if c.distance_to(gc) <= r else Color(tc.r, tc.g, tc.b, 0.35)])
 	elif mode == "sweep":
@@ -1912,7 +1915,7 @@ func _update_rings(mp: Vector2) -> void:
 ## "HQ or a depot" / "depot": the building types a v2 building is anchored to, for hints.
 func _anchor_names(type: String) -> String:
 	var names: Array = []
-	for t in GameData.anchor_types(type):
+	for t in GameData.anchor_types(type, factions[local_player] if local_player >= 0 else ""):
 		names.append("HQ" if str(t) == "hq" else str(t))
 	return " or a ".join(names)
 
@@ -1922,10 +1925,10 @@ func _anchor_why(gt: Vector2i) -> String:
 	if r <= 0.0 or local_player < 0:
 		return "Can't build there"
 	var gc := Vector2(gt) + Vector2.ONE * GameData.footprint(build_type) * 0.5
-	var at := GameData.anchor_types(build_type)
+	var at := GameData.anchor_types(build_type, factions[local_player])
 	for id in world.visuals:
 		var v: EntityVisual = world.visuals[id]
-		if v.owner_id == local_player and v.kind == "building" and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
+		if v.owner_id == local_player and v.type in at and float(v.data.get("progress", 1.0)) >= 1.0:
 			if Vector2(v.position.x, v.position.z).distance_to(gc) <= r:
 				return "Can't build there"
 	return "Too far: a %s must be within %d tiles of your %s" % [GameData.display_name(build_type, factions[local_player]), int(r), _anchor_names(build_type)]
