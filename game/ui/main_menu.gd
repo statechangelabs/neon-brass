@@ -233,10 +233,11 @@ func _open_settings() -> void:
 		modern.name = "NewGraphics"
 		modern.text = "New graphics: the city at night, wrecks and ruins (off = the first look; from the next match on)"
 		modern.button_pressed = Look.wants_new()
-		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.reload())
 		v.add_child(modern)
 		var look := CheckBox.new()
-		look.text = "Illustrated night look: ink outlines, light pools, battle marks (applies from the next match)"
+		look.text = "First look only: ink outlines, light pools, battle marks (from the next match on)"
+		look.disabled = modern.button_pressed
+		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.reload(); look.disabled = on)
 		look.button_pressed = Settings.get_value("render", "lookdev", true)
 		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
 		v.add_child(look)

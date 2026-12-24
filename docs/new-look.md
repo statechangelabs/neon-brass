@@ -2,7 +2,7 @@
 
 Ray Deck asked for it on December 23, 2026: slick, beautiful, like a big studio's game, and no longer cartoony. This page says where the look stands, what was chosen and why, and how the art is made. [art-direction.md](art-direction.md) and [rendering.md](rendering.md) describe the look before it.
 
-## How things are drawn today
+## How things were drawn before, and still are in the first look
 
 **Almost nothing on the field is a sprite.** The game is a real 3D scene, seen by a camera that looks down at 62 degrees and never turns.
 
@@ -55,7 +55,7 @@ The home of this look is the night, in rain, under clouds, with neon and lamps o
 
 `weather.gd` draws what falls and drifts. A drop of rain is nearly black until it passes a lamp, a sign or a fire, and then takes its color. Drops burst on the stones and draw rings in the puddles. Mist lies along the ground and over water, banks of cloud pass below the camera, and in heavy rain lightning lights the street from the west every quarter of a minute; every second flash goes into a roof. The setting for rain switches all falling water off.
 
-**When you change the light,** put a picture of the first look beside yours (`fight_show.gd` without `--look=foundry` shows the same fight). Every version of this look drifted toward brown and daylight until it was held against the dark blue street it came from.
+**When you change the light,** put a picture of the first look beside yours (`fight_show.gd` with `--look=first` shows the same fight). Every version of this look drifted toward brown and daylight until it was held against the dark blue street it came from.
 
 ## Fire and ruin
 
@@ -107,7 +107,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Models and what the game must know of them | `game/assets/models/foundry/`, `models.json` |
 | Tools that make them | `art/*.py`, `art/picture.sh`; Python packages in `art/requirements.txt` |
 
-**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `gunships.gd` (both gunships up close), `lineup.gd` (four seats side by side without rings), `five.gd` (all five sides). `new_look_check.gd` names every unit and building that still wears an old model in a match.
+**To see it:** `scripts/play.sh --spectate`. It is what players get. *Settings › New graphics* leads back to the first look, from the next match on, and `--look=first` or `--look=foundry` decides for one run. The default is one word, `NEW_BY_DEFAULT` in `game/render/look.gd`. A computer whose graphics card has neither Vulkan, Metal nor Direct3D 12 falls back to OpenGL and with it to the first look by itself, and so does the browser build: the new look is not offered there. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `gunships.gd` (both gunships up close), `lineup.gd` (four seats side by side without rings), `five.gd` (all five sides). `new_look_check.gd` names every unit and building that still wears an old model in a match.
 
 **To add a building:** describe it in `art/set.json`, draw it with `art/picture.sh <id>`, read the places of its walls (`stage`) and of what stands on its roof (`forms`) off the picture in hundredths, run `art/stage.py <id> --check=<folder>` and look at the sheet.
 
