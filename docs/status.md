@@ -70,6 +70,6 @@ Taken from the lane docs; each names its own proof command.
   `game/sim/selftest.gd`). It failed once in five runs that day, while a rendered match and
   Ollama were busy on the same machine (the passing runs under that load measured 2,359 and
   2,615 ticks/s; an idle machine 3,214). The failing line was not captured, so the cause is
-  inferred. If the sim self-test fails with 1 of 137, re-run it on a quiet machine before
-  looking for a bug.
+  inferred. Since December 24 the check compares the sim with a fixed piece of work timed
+  between its steps (`game/sim/yardstick.gd`), so a busy machine no longer fails it.
 - No build breakage: the project imported and ran unmodified on Godot 4.7.2.
