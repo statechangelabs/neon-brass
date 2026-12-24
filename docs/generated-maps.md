@@ -94,7 +94,12 @@ Until the measure has passed a test, a made map is *even by construction* (each 
 - If that does not happen, and does happen on the uneven ones, the measure stands for now.
 - If it happens on neither, scripted bots do not feel the ground, and such matches cannot settle the question at all.
 
-It waits for the project owner's word, like every larger run.
+The project owner gave the word on 2026-12-24. Written down that morning, before the first match was played:
+
+- **Which maps.** The normal size, two players, each kind in turn; both bots with the same faction and the same plan, 15 minutes at most. The maps and the game are those of commit 2a38680. The maker makes the same maps for two since, and the later change to the path search concerns searches longer than a map of this size has.
+- **What four matches on a map can see.** If the better start won 75 % of the matches on every map, the limit of 6 would be reached in 2 of 3 such tests, at 80 % in 9 of 10, at 65 % in only 1 of 5. So a pass means "not grossly lopsided", and not "exactly even".
+- **The figure beside it** is how far the win rates of the maps lie from 50 %, beyond what luck does with four matches each, with the most it can be at 95 % (`map_fairness.py groups`). That is the figure to quote.
+- A match that nobody has won after 15 minutes counts for neither start, and its map cannot be won by one start alone.
 
 **What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, so what is left between them is the ground, and luck: once armies have met, the smallest difference grows. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
 
