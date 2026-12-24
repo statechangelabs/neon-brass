@@ -27,7 +27,7 @@ const AIR = `
 uniform vec3 uEye, uAir; uniform vec2 uHaze; // thickness, exposure
 // The game adds its lights up in the values of the screen, so this does too; the curve keeps bright roofs
 // from burning out.
-vec3 screen(vec3 c) { return 1.0 - exp(-c * uHaze.y); }
+vec3 screen(vec3 c) { c = 1.0 - exp(-c * uHaze.y); return max(mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.22), 0.0); }
 vec3 haze(vec3 c, vec3 p) {
 	float d = length(p.xz - uEye.xz) * uHaze.x;
 	return screen(mix(c, uAir, 1.0 - exp(-pow(d, 2.4))));
@@ -60,19 +60,23 @@ in vec3 vPos; in vec2 vUv; flat in int vPic;
 uniform sampler2DArray uSheets, uGlows; uniform sampler2D uFar, uGlowFar, uEastT, uWestT, uGlowEast, uGlowWest;
 uniform vec4 uGrid;            // columns, tiles a sheet, pixels a tile, border in pixels
 uniform vec4 uSheet[48], uGlow[48]; // two sheets each: which layer holds it (-1 none), how far it has faded in
-uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize; uniform float uWet;
+uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize; uniform float uWet; uniform vec4 uView;
 out vec4 color;${AIR}${SUN}
 void main() {
 	vec3 c, g;
+	vec2 past = max(-vPos.xz, vPos.xz - uSize), uv = vUv;
+	float beyond = max(past.x, past.y);
 	if (vPic == 0) {
 		vec2 dx = dFdx(vUv), dy = dFdy(vUv);
-		vec2 f = vUv / uFarSpan;
+		// Beyond the edge the street goes on as the map's own, mirrored.
+		if (uEdge > 0.5) uv = (uSize - abs(uSize - abs(vPos.xz))) * vec2(1.0, uView.x) - uView.zw;
+		vec2 f = uv / uFarSpan;
 		c = textureGrad(uFar, f, dx / uFarSpan, dy / uFarSpan).rgb;
 		g = textureGrad(uGlowFar, f, dx / uFarSpan, dy / uFarSpan).rgb;
-		vec2 cell = floor(vUv / uGrid.y);
+		vec2 cell = floor(uv / uGrid.y);
 		int i = int(cell.y * uGrid.x + cell.x);
 		if (cell.x >= 0.0 && cell.x < uGrid.x && i >= 0 && i < 96) {
-			vec3 q = vec3(((vUv - cell * uGrid.y) * uGrid.z + uGrid.w) / 1024.0, 0.0);
+			vec3 q = vec3(((uv - cell * uGrid.y) * uGrid.z + uGrid.w) / 1024.0, 0.0);
 			float k = uGrid.z / 1024.0;
 			vec4 pair = uSheet[i / 2]; vec2 s = i % 2 == 0 ? pair.xy : pair.zw;
 			if (s.x >= 0.0) { q.z = s.x; c = mix(c, textureGrad(uSheets, q, dx * k, dy * k).rgb, s.y); }
@@ -86,19 +90,14 @@ void main() {
 	}
 	vec3 n = vec3(0.0, 1.0, 0.0);
 	if (uEdge < 0.5) { n = normalize(cross(dFdx(vPos), dFdy(vPos)) + vec3(0.0, 1e-6, 0.0)); if (dot(n, uEye - vPos) < 0.0) n = -n; }
-	vec3 a = c, sum = a * light(vPos, n) + g * uLamps * 1.25;
+	vec3 a = c, sum = a * light(vPos, n) + g * uLamps * (beyond > 0.0 ? 0.5 : 1.25);
 	if (uEdge > 0.5) {
 		// The street is wet: it gives back the sky, and the sun in a long streak where the stones stand up.
 		vec3 v = normalize(uEye - vPos), h = normalize(v + uDir + vec3(0.0, dot(a, vec3(0.33)) * 1.4, 0.0));
 		float stones = smoothstep(0.15, 0.6, dot(a, vec3(0.33)));
-		sum += (uAir * 0.10 * pow(1.0 - v.y, 2.0) + uSun * 0.35 * pow(max(h.y, 0.0), 60.0) * open(vPos, n)) * uWet * (0.35 + stones);
-		vec2 e = min(vPos.xz, uSize - vPos.xz);
-		sum = mix(uAir, sum, smoothstep(-0.2, 3.5, min(e.x, e.y)));
-	} else {
-		vec2 past = max(-vPos.xz, vPos.xz - uSize);
-		float beyond = max(past.x, past.y);
-		if (beyond > 0.0) sum = mix(sum, uAir, max(smoothstep(0.0, 9.0, beyond) * 0.8, 0.96 * (1.0 - smoothstep(0.0, 6.5, vPos.y))));
+		sum += (uAir * 0.10 * pow(1.0 - v.y, 2.0) + uSun * 0.5 * pow(max(h.y, 0.0), 26.0) * open(vPos, n)) * uWet * (0.35 + stones);
 	}
+	if (beyond > 0.0) sum = mix(sum, uAir, smoothstep(0.0, 19.0, beyond));
 	color = vec4(haze(sum, vPos), 1.0);
 }`;
 const SHADE_V = HEAD + "in vec4 aPos; uniform mat4 uShadeCam; uniform vec2 uQuant; void main() { gl_Position = uShadeCam * vec4(aPos.xyz / uQuant.x - vec3(uQuant.y, 0.0, uQuant.y), 1.0); }";
@@ -125,7 +124,7 @@ void main() {
 	vec3 c = min(t.rgb / t.a, vec3(1.0)), a = c;
 	// Rings, lamps and tubes are pure and bright: they shine by themselves. The rest stands in the light.
 	float high = max(c.r, max(c.g, c.b)), own = vPos.y > 0.0 ? 1.0 : smoothstep(0.35, 0.7, (high - min(c.r, min(c.g, c.b))) * high);
-	vec3 sum = a * mix(light(vPos, vec3(0.0, 1.0, 0.0)) * 1.15, vec3(vPos.y > 0.0 ? 0.7 + 1.1 * uLamps : 1.6), own);
+	vec3 sum = a * mix(light(vPos, vec3(0.0, 1.0, 0.0)) * 0.8, vec3(vPos.y > 0.0 ? 0.7 + 1.1 * uLamps : 1.6), own);
 	color = vec4(haze(sum, vPos) * t.a, t.a) * vA;
 }`;
 // Light: soft discs for lamps and signs, streaks for shots. a and b are the two ends (the same for a disc).
@@ -192,11 +191,10 @@ async function shape(info) {
 	const r = await fetch("/flight/city.bin?v=" + info.v);
 	if (!r.ok) throw new Error("city.bin: " + r.status);
 	const buf = await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-	const n = info.mesh.vertices, flat = new Uint16Array(buf, 0, n * 4), steps = new Int32Array(buf, n * 8);
-	const verts = new Uint16Array(n * 4), index = new Uint32Array(steps.length);
+	const n = info.mesh.vertices, flat = new Uint16Array(buf, 0, n * 4), t = info.mesh.triangles * 3;
+	const verts = new Uint16Array(n * 4), whole = (at, l) => { const d = new Int32Array(buf, at, l), a = new Uint32Array(l); for (let i = 0, v = 0; i < l; i++) a[i] = v += d[i]; return a; };
 	for (let k = 0; k < 4; k++) for (let i = 0, v = 0; i < n; i++) verts[i * 4 + k] = v = (v + flat[k * n + i]) & 65535;
-	for (let i = 0, v = 0; i < steps.length; i++) index[i] = v += steps[i];
-	return { verts, index };
+	return { verts, index: whole(n * 8, t), coarse: whole(n * 8 + t * 4, info.mesh.shade * 3) };
 }
 
 export async function startFlight(canvas, stops, onReady, onFail) {
@@ -285,7 +283,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.vertexAttribPointer(loc, size, type, false, stride, offset);
 		if (each) gl.vertexAttribDivisor(loc, 1);
 	}
-	const { verts, index } = await shape(info);
+	const { verts, index, coarse } = await shape(info);
 	const Q = info.mesh.quant, O = info.mesh.origin, W = info.map.w, H = info.map.h;
 	const vCity = gl.createVertexArray();
 	gl.bindVertexArray(vCity);
@@ -295,7 +293,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	const vGround = gl.createVertexArray();
 	gl.bindVertexArray(vGround);
 	const g = (x, z) => [(x + O) * Q, 0, (z + O) * Q, 0];
-	buffer(new Uint16Array([...g(0, 0), ...g(0, H), ...g(W, 0), ...g(W, H)])); attribute(pCity.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
+	const E = 19.5; // tiles of street beyond the map
+	buffer(new Uint16Array([...g(-E, -E), ...g(-E, H + E), ...g(W + E, -E), ...g(W + E, H + E)])); attribute(pCity.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
 	const corners = buffer(new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]));
 
 	const MOST = 300, unitData = new Float32Array(MOST * 5);
@@ -324,7 +323,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	const vShade = gl.createVertexArray();
 	gl.bindVertexArray(vShade);
 	gl.bindBuffer(gl.ARRAY_BUFFER, bCity); attribute(pShade.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
-	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iCity);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, coarse, gl.STATIC_DRAW);
 
 	// --- Camera ---------------------------------------------------------------------------------
 	let width = 0, height = 0, poses = [], marks = [];
@@ -339,7 +339,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		marks = []; poses = [];
 		for (const s of stops) {
 			const top = s.el.getBoundingClientRect().top + scrollY, vh = innerHeight;
-			marks.push(s.free ? { from: s.last ? top - vh * 0.35 : 0, to: s.last ? 1e9 : vh * 0.12 } : { from: top, to: top + s.el.offsetHeight - vh });
+			marks.push(s.free ? { from: s.last ? top - vh * 1.12 : 0, to: s.last ? 1e9 : vh * 0.12 } : { from: top, to: top + s.el.offsetHeight - vh });
 			const pose = { x: s.at[0], z: s.at[1], dist: (tall && s.distTall) || s.dist, pitch: s.pitch || V.pitch, yaw: s.yaw || 0 };
 			if (s.free) {
 				// Nothing to line up with: the frame is the window, the place a little off its middle.
@@ -405,14 +405,16 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	// --- The light of the hour: between two stops, a mix of theirs ---------------------------------
 	const sun = { dir: [0, 1, 0] };
 	function hour(q) {
-		const k = Math.min(Math.floor(q), stops.length - 1), a = stops[k].light, b = stops[Math.min(k + 1, stops.length - 1)].light, u = ease(q - k), m = {};
+		const k = Math.min(Math.floor(q), stops.length - 1), via = stops[k].then, m = {};
+		let a = stops[k].light, b = stops[Math.min(k + 1, stops.length - 1)].light, u = ease(q - k);
+		if (via && u < 0.5) { b = via; u *= 2; } else if (via) { a = via; u = u * 2 - 1; }
 		for (const n in a) m[n] = Array.isArray(a[n]) ? a[n].map((v, i) => mix(v, b[n][i], u)) : mix(a[n], b[n], u);
 		const az = m.from * DEG, h = m.height * DEG;
 		m.dir = [Math.sin(az) * Math.cos(h), Math.sin(h), -Math.cos(az) * Math.cos(h)];
 		m.sunLight = m.sun.map((v) => v * m.sun_energy); m.skyLight = m.sky.map((v) => v * m.sky_energy);
 		// In flight the exposure opens a little when it is dark, as an eye does; at a stop it is the game's.
 		const dark = 1 - smooth(0.6, 1.4, m.sky_energy + m.sun_energy * 0.3);
-		m.exposure = 1 + mix(0.3, 0.8, dark) * bright;
+		m.exposure = 1 + mix(0.5, 0.55, dark) * bright;
 		return Object.assign(sun, m);
 	}
 	function castShadows() {
@@ -426,7 +428,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
 		gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
 		gl.useProgram(pShade.p); gl.uniformMatrix4fv(pShade.at.uShadeCam, false, shadeCam); gl.uniform2f(pShade.at.uQuant, Q, O);
-		gl.bindVertexArray(vShade); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+		gl.bindVertexArray(vShade); gl.drawElements(gl.TRIANGLES, coarse.length, gl.UNSIGNED_INT, 0);
 		gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
@@ -436,7 +438,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		air(at);
 	}
 	function air(at) { gl.uniform3fv(at.uAir, sun.air); gl.uniform2f(at.uHaze, mix(0.0085, 0.0165, sun.haze), sun.exposure); }
-	const screen = (c) => c.map((v) => 1 - Math.exp(-v * sun.exposure));
+	const screen = (c) => { const e = c.map((v) => 1 - Math.exp(-v * sun.exposure)), l = e[0] * 0.3 + e[1] * 0.59 + e[2] * 0.11; return e.map((v) => Math.max(0, l + (v - l) * 1.22)); };
 
 	// --- What moves -----------------------------------------------------------------------------
 	const kinds = info.units.kinds, cols = Math.floor(info.units.size / info.units.cell);

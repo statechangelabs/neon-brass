@@ -65,15 +65,21 @@ const order = new Uint32Array(tri);
 const [remap, unique] = MeshoptEncoder.reorderMesh(order, true, true);
 const verts = new Uint16Array(unique * 4);
 for (let i = 0; i < out.length / 4; i++) if (remap[i] !== 0xffffffff) for (let k = 0; k < 4; k++) verts[remap[i] * 4 + k] = out[i * 4 + k];
+// Shadows need far less: a coarse copy of the same shape, on the same points.
+const spots = new Float32Array(unique * 3);
+for (let i = 0; i < unique; i++) for (let k = 0; k < 3; k++) spots[i * 3 + k] = verts[i * 4 + k] / quant;
+const coarse = MeshoptSimplifier.simplifySloppy(order, spots, 3, null, Math.floor(order.length * 0.2 / 3) * 3, 0.01)[0];
 // Columns and differences pack far better than rows: x, y, z and picture apart, each as steps.
 const flat = new Uint16Array(unique * 4);
 for (let k = 0; k < 4; k++) for (let i = 0; i < unique; i++) flat[k * unique + i] = verts[i * 4 + k] - (i ? verts[(i - 1) * 4 + k] : 0);
 const steps = new Int32Array(order.length);
 for (let i = 0; i < order.length; i++) steps[i] = order[i] - (i ? order[i - 1] : 0);
-const packed = gzipSync(Buffer.concat([Buffer.from(flat.buffer), Buffer.from(steps.buffer)]), { level: 9 });
+const dim = new Int32Array(coarse.length);
+for (let i = 0; i < coarse.length; i++) dim[i] = coarse[i] - (i ? coarse[i - 1] : 0);
+const packed = gzipSync(Buffer.concat([Buffer.from(flat.buffer), Buffer.from(steps.buffer), Buffer.from(dim.buffer)]), { level: 9 });
 writeFileSync(join(to, "city.bin"), packed);
-info.mesh = { vertices: unique, triangles: order.length / 3, quant, origin: info.mesh.origin };
-console.log(`shape: ${triangles} -> ${order.length / 3} triangles, ${(packed.length / 1024).toFixed(0)} KB`);
+info.mesh = { vertices: unique, triangles: order.length / 3, shade: coarse.length / 3, quant, origin: info.mesh.origin };
+console.log(`shape: ${triangles} -> ${order.length / 3} triangles (${coarse.length / 3} for shadows), ${(packed.length / 1024).toFixed(0)} KB`);
 delete info.config_ruleset;
 for (const kind of Object.values(info.near?.sheets || {})) kind.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 
@@ -115,7 +121,8 @@ function light(spec) {
 	return out;
 }
 const stops = [{ free: true, el: ".hero", ...plan.start, light: light(plan.start.light) }];
-for (const { name, at, dist, cut, wide, live, light: l } of plan.shots) stops.push({ name, at, dist, cut, wide, light: light(l), ...(live ? livePoses[live] : poses[name]) });
+// "then" is the light half way to the next stop, where a plain mix of the two would be neither.
+for (const { name, at, dist, cut, wide, live, light: l, then } of plan.shots) stops.push({ name, at, dist, cut, wide, light: light(l), then: then && light(then), ...(live ? livePoses[live] : poses[name]) });
 stops.push({ free: true, last: true, el: ".landed", ...plan.end, light: light(plan.end.light) });
 writeFileSync(join(to, "stops.js"), `// Written by web/flight/pack.mjs from web/flight/plan.json and the poses the pictures were taken from.\nexport const STOPS = ${JSON.stringify(stops, null, "\t")};\n`);
 

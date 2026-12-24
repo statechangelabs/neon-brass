@@ -125,7 +125,7 @@ p { margin: 0 0 1em; }
 .hero-copy { position: relative; }
 .hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -170px -240px -150px calc(-1 * var(--gutter)); background: radial-gradient(ellipse closest-side at 42% 52%, rgba(4, 7, 12, 0.93), rgba(4, 7, 12, 0.88) 55%, rgba(4, 7, 12, 0) 100%); }
 [data-flight="on"] .stop { height: 135vh; padding: 0; margin-bottom: 85vh; }
-[data-flight="on"] .stop:last-of-type { margin-bottom: 120vh; }
+[data-flight="on"] .stop:last-of-type { margin-bottom: 215vh; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
 [data-flight="on"] .pane[data-away] { visibility: hidden; }
 /* The city around it steps back while the picture speaks. */
