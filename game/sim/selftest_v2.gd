@@ -2462,10 +2462,6 @@ func test_airships() -> void:
 	s._damage(e, 20, 1, -1)
 	check(e.alight_at >= 0 and events_of(s, "ignite").size() == 1, "at half its strength it catches fire")
 	check(s.observe(0).own.units.any(func(u): return u.get("burning", false)), "its owner is told")
-	var own := s.debug_spawn(0, "infantry", 46.4, 30.5)
-	var far := s.debug_spawn(0, "infantry", 52.5, 30.5)
-	var foe := s.debug_spawn(1, "worker", 46.0, 31.5)
-	var house := s.debug_spawn(1, "depot", 44, 32)
 	s.submit(0, {"tool": "move", "units": [ship], "x": 60.5, "y": 30.5})
 	var n := 0
 	while s.debug_ent(ship) != null and n < 400:
@@ -2475,17 +2471,19 @@ func test_airships() -> void:
 	check(int(s.stats()[1].kills) == 1, "whoever set it alight gets the credit")
 	var d: Dictionary = events_of(s, "death")[-1]
 	check(int(d.fall_ticks) == 70 and absf(float(d.crash_x) - float(d.x) - 2.0) < 0.01, "it glides on two tiles while it sinks")
-	for p in [[own, d.crash_x], [foe, d.crash_x], [far, float(d.crash_x) + 5.0]]:   # stand them where it comes down
-		var u = s.debug_ent(p[0])
-		u.x = int(float(p[1]) * 1000)
-		u.y = 30500
+	var at := float(d.crash_x)
+	var own := s.debug_spawn(0, "infantry", at, 30.5)
+	var foe := s.debug_spawn(1, "infantry", at, 31.0)
+	var far := s.debug_spawn(0, "infantry", at - 5.0, 30.5)
+	var house := s.debug_spawn(1, "depot", int(at) - 1, 32)
+	for id in [own, foe, far]:
+		s.debug_ent(id).dmg = 0
 	var h = s.debug_ent(house)
-	h.x = int(float(d.crash_x) * 1000)
 	var hp0 := [s.debug_ent(own).hp, h.hp, s.debug_ent(far).hp]
 	run(s, 69)
 	check(events_of(s, "crash").is_empty(), "nothing is hurt while it sinks")
 	run(s, 2)
-	check(events_of(s, "crash").size() == 1 and s.debug_ent(foe) == null, "the crash kills what is under it")
+	check(events_of(s, "crash").size() == 1 and s.debug_ent(foe) == null, "the crash kills a Cutout under it")
 	check(s.debug_ent(own) == null or s.debug_ent(own).hp < hp0[0], "its own side too")
 	check(s.debug_ent(house).hp < hp0[1] - 100, "a building under it loses a lot (%d of %d left)" % [s.debug_ent(house).hp, hp0[1]])
 	check(s.debug_ent(far).hp == hp0[2], "five tiles away nobody is hurt")
@@ -2534,11 +2532,17 @@ func raid(f: String, soldiers: int, guns: int) -> Array:
 	return [int(s.stats()[0].value_destroyed), s.debug_ent(ship) != null, n]
 
 
+## The bounds are wide: they say what an airship is for, not what it costs to the coin.
 func test_airship_worth() -> void:
 	section("airships: strong when let through, a waste when met")
 	for f in ["suits", "hackers"]:
 		var cost := int(air(f, "suits").udata.airship[f].cost)
-		for k in [[0, 0], [0, 2], [0, 4], [4, 2], [8, 2], [12, 2]]:
-			var r := raid(f, k[0], k[1])
-			print("  %s (%d brass) against %d soldiers and %d guns: destroyed %d, %s after %d ticks" % [f, cost, k[0], k[1], r[0], "alive" if r[1] else "down", r[2]])
-
+		var alone := raid(f, 0, 0)
+		var guns := raid(f, 0, 2)
+		var met := raid(f, 8, 2)
+		var many := raid(f, 12, 2)
+		print("  %s (%d brass) destroys: nobody there %d, two guns %d, eight soldiers too %d, twelve %d" % [f, cost, alone[0], guns[0], met[0], many[0]])
+		check(alone[1] and alone[0] >= 300, "%s: let through it wrecks what is there and lives" % f)
+		check(not met[1] and met[0] < cost, "%s: eight soldiers bring it down before it has paid for itself" % f)
+		check(not many[1] and many[0] < cost, "%s: so do twelve, and its crash does not make up for it" % f)
+		check(guns[0] > met[0] or f == "hackers", "%s: guns alone are a weaker answer than soldiers" % f)

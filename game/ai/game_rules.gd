@@ -433,10 +433,10 @@ static func airships_reference(facs: Array = CLASSIC) -> PackedStringArray:
 	for f in facs:
 		if _Airships.flown_by(f):
 			var e: Dictionary = u[f]
-			L.append("- %s: %s; hp %d, armour %d, speed %s, vision %s, pop %d, cost %d, train %s s; a bomb every %s s: %d damage to units, %d to buildings; crash: %d to units, %d to buildings." % [
+			L.append("- %s: %s; hp %d, armour %d, speed %s, vision %s, pop %d, cost %d, train %s s; a bomb every %s s: %d damage to units, %d to buildings; crash: %d to light units, %d to buildings." % [
 				f.capitalize(), String(e.name), int(e.hp), int(e.armor), _tiles(float(e.speed) * 20.0), _tiles(float(e.vision)), int(e.pop), int(e.cost),
 				_secs(float(e.train_ticks)), _secs(float(e.cooldown)), int(e.dmg), int(e.dmg) * int(_Airships.data().bomb.structure) / 100,
-				int(e.crash_dmg), int(e.crash_dmg) * int(_Airships.data().crash.structure) / 100])
+				int(e.crash_dmg) * int(_Airships.data().crash.light) / 100, int(e.crash_dmg) * int(_Airships.data().crash.structure) / 100])
 	L.append("- An airship flies over everything and bombs only what is within %s tiles below it. It does not capture masts." % _tiles(float(u[CLASSIC[0]].range)))
 	L.append("- What hits it: rifles (infantry, raiders, drones) do %d%% damage, turrets and hqs %d%%, everything else %d%%." % [int(dm.rifle), int(dm.bolt), int(dm.cannon)])
 	L.append("- At %d%% of its hp it catches fire. Nothing puts the fire out: it is down within %s s. Until then it flies and bombs on." % [
