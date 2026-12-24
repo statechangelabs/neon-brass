@@ -38,8 +38,7 @@ HQ_VISION = 9               # hq vision 9000 mt -> explored disc at tick 0
 BASE_RADIUS = 10            # rules.base_radius_tiles: nodes within this of a drop-off belong to it
 ANCHOR_RADIUS = 8           # turret anchor_radius (centre to centre)
 TAKEN_RADIUS = 6            # spec-v2 §7: a site is "taken" by a drop-off within 6 tiles
-SIM_MAX_EXPAND = 5000       # sim.gd PATH_STEPS: one A* search
-SIM_MAX_EXPAND_TILES = 12544    # sim.gd PATH_STEPS_TILES: larger maps get three fifths of their tiles
+SIM_MAX_EXPAND = 5000       # sim.gd PATH_STEPS: one A* search; a made map gets three fifths of its tiles if that is more
 CUT_CAP = 16                # max-flow is capped here (reported as ">=16")
 
 # v2 layout rules (docs/maps.md). Distances are euclidean, HQ centre to node centre or to the
@@ -102,7 +101,7 @@ class Map:
         self.frames = d.get("frames")       # maps of two to four starts
         self.n = len(self.starts)
         self.made = "gen" in d              # made from a seed by game/sim/mapgen.gd
-        self.max_expand = SIM_MAX_EXPAND if self.W * self.H <= SIM_MAX_EXPAND_TILES else self.W * self.H * 3 // 5
+        self.max_expand = max(SIM_MAX_EXPAND, self.W * self.H * 3 // 5) if self.made else SIM_MAX_EXPAND
 
     # --- geometry helpers -------------------------------------------------------------------
     def idx(self, x, y):
@@ -1079,10 +1078,10 @@ def check_made(m, rep, out):
         nat = next(k for k in range(i, len(m.sites), n) if m.sites[k][2] == "natural")
         own = m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE) + m.open_ring(*m.sites[nat][:2], DEPOT_SIZE, DEPOT_SIZE)
         foe = m.open_ring(*m.hq_tl(foes(i)[0]), HQ_SIZE, HQ_SIZE)
-        named = sum(g[2] for g in m.d["gates"][i])
+        named = sum(g[2] for g in m.d["exits"][i])
         cut = min_vertex_cut(m, own, foe, cap=named + 2)
         rep.check(cut <= named, "start %d: home and natural are open over %s tiles, its gates are %d" % (i, cut, named))
-    out["even"] = "gates " + ", ".join("+".join(str(g[2]) for g in gs) for gs in m.d["gates"])
+    out["even"] = "gates " + ", ".join("+".join(str(g[2]) for g in gs) for gs in m.d["exits"])
 
 
 def rect_path(m, dist, x0, y0, x1, y1):

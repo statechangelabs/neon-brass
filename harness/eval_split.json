@@ -1,4 +1,16 @@
 {
- "_doc": "Seeds reserved for evaluation (offline eval items and in-game eval matches). run_batch.py skips them in any batch without \"purpose\": \"eval\", and halo_export.py drops their decisions, so no training row comes from an eval game. Hold-out is by seed (whole games), never by row.",
- "eval_seeds": {"start": 900000, "end": 909999}
+ "_doc": "Seeds reserved for evaluation (offline eval items and in-game eval matches). run_batch.py skips them in any batch without \"purpose\": \"eval\", and halo_export.py drops their decisions, so no training row comes from an eval game. Hold-out is by seed (whole games), never by row. map_sets: seeds of made maps (docs/generated-maps.md) kept the same way, by the map and not only by the match: no training match on a map from such a seed, whatever the match's own seed. A set that somebody tuned against is \"spent\": harness/map_sets.py opens a new one.",
+ "eval_seeds": {
+  "start": 900000,
+  "end": 909999
+ },
+ "map_sets": [
+  {
+   "name": "held-out-1",
+   "start": 900000,
+   "end": 909999,
+   "since": "2026-12-23",
+   "state": "held out"
+  }
+ ]
 }

@@ -457,6 +457,40 @@ func _build_ground() -> void:
 	apron.position = Vector3(W * 0.5, -0.02, H * 0.5)
 	apron.material_override = Mats.matte(Color(0.012, 0.013, 0.02), 0.9) if not Mats.rd else _rd_apron()
 	add_child(apron)
+	_build_water()
+
+## Canals ("=", maps made from a seed): dark wet strips with a low kerb. No hand-made map has any.
+func _build_water() -> void:
+	var seen := {}
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color(0.01, 0.09, 0.115)
+	wet.roughness = 0.12
+	wet.metallic = 0.35
+	wet.emission_enabled = true
+	wet.emission = Color(0.0, 0.07, 0.09)
+	var kerb := Mats.matte(Color(0.16, 0.13, 0.11), 0.8)
+	for y in H:
+		for x in W:
+			if _tile(x, y) != "=" or seen.has(Vector2i(x, y)):
+				continue
+			var w := 1
+			while _tile(x + w, y) == "=" and not seen.has(Vector2i(x + w, y)):
+				w += 1
+			var h := 1
+			while range(w).all(func(k): return _tile(x + k, y + h) == "=" and not seen.has(Vector2i(x + k, y + h))):
+				h += 1
+			for yy in h:
+				for xx in w:
+					seen[Vector2i(x + xx, y + yy)] = true
+			for part in [[Vector3(w + 0.3, 0.14, h + 0.3), 0.0, kerb], [Vector3(w - 0.3, 0.16, h - 0.3), 0.0, wet]]:
+				var mi := MeshInstance3D.new()
+				var b := BoxMesh.new()
+				b.size = part[0]
+				mi.mesh = b
+				mi.material_override = part[2]
+				mi.position = Vector3(x + w * 0.5, part[1], y + h * 0.5)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mi)
 
 ## gl_compatibility lights the near-black apron to a flat navy (the moon does it there; the
 ## same material is black on Metal). Keep that backdrop on the RD renderers with an unshaded
@@ -1523,4 +1557,4 @@ func hide_ghost() -> void:
 		_ghost.visible = false
 
 func tile_blocked(x: int, y: int) -> bool:
-	return _tile(x, y) == "#"
+	return _tile(x, y) == "#" or _tile(x, y) == "="

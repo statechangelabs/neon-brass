@@ -171,15 +171,29 @@ func _setup() -> void:
 	var ms: Node = load("res://ui/match_setup.gd").new()
 	root.add_child(ms)
 	await _frames(2)
-	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "district_two"])
+	ms._card.seed_box.value = 5531
+	ms._card._ground.select(3)
+	ms._card._ground.item_selected.emit(3)
+	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "gen1-2-medium-canals-5531"])
+	for i in 600:
+		if ms._card._pic.texture != null:
+			break
+		await _frames(1)
+	_check("setup_new_map_picture", [ms._card._pic.texture != null, ms._card._facts.text.contains("on foot"), ms._card._made_row.visible], [true, true, true])
+	ms._card.another()
+	_check("setup_another_map", ms.build_config().map != "gen1-2-medium-canals-5531" and int(ms.build_config().seed) == int(ms._card.seed_box.value))
+	ms._card.maps.select(1)
+	ms._card.maps.item_selected.emit(1)
+	_check("setup_hand_made_map", [ms.build_config().map, ms._card._pic.texture != null, ms._card._made_row.visible], ["district_two", true, false])
+	ms._card.seed_box.value = 5531
 	ms._sides.select(3)
 	ms._sides.item_selected.emit(3)
 	var c: Dictionary = ms.build_config()
-	_check("setup_2v2", [c.players.map(func(p): return p.get("team", "")), c.map, ms._cards.map(func(x): return x.visible)], [["a", "a", "b", "b"], "both_banks", [true, true, true, true]])
+	_check("setup_2v2", [c.players.map(func(p): return p.get("team", "")), c.map, ms._cards.map(func(x): return x.visible)], [["a", "a", "b", "b"], "gen1-2v2-medium-canals-5531", [true, true, true, true]])
 	ms._sides.select(1)
 	ms._sides.item_selected.emit(1)
 	c = ms.build_config()
-	_check("setup_three", [c.players.size(), c.map, c.players.any(func(p): return p.has("team")), ms._cards[3].visible], [3, "tripod", false, false])
+	_check("setup_three", [c.players.size(), c.map, c.players.any(func(p): return p.has("team")), ms._cards[3].visible], [3, "gen1-3-medium-canals-5531", false, false])
 	ms._ruleset.select(1)
 	ms._ruleset.item_selected.emit(1)
 	c = ms.build_config()

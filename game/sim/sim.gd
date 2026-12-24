@@ -70,8 +70,8 @@ const FRAME_HALF_TURN := 6
 
 const DATA_DIR := "res://data/"
 const PATH_BUDGET_PER_TICK := 4    # A* searches per player per tick (per player, so id order gives no side an edge)
-const PATH_STEPS := 5000           # one A* search gives up after this many tiles; on maps of more than PATH_STEPS_TILES
-const PATH_STEPS_TILES := 12544    # (112 x 112, the largest of the hand-made ones) after three fifths of the map
+const PATH_STEPS := 5000           # one A* search gives up after this many tiles; on maps made from a seed after three
+								   # fifths of the map, if that is more
 const NOPATH_WAIT := 20            # v2: ticks a unit waits before searching again after A* found no step
 
 
@@ -981,7 +981,7 @@ func _load_map(m: Dictionary) -> void:
 				deco[y * W + x] = 1
 	pf = Pathfinder.new()
 	pf.setup(W, H)
-	_path_steps = PATH_STEPS if W * H <= PATH_STEPS_TILES else W * H * 3 / 5
+	_path_steps = maxi(PATH_STEPS, W * H * 3 / 5) if m.has("gen") else PATH_STEPS
 	_cw = (W + 7) / 8
 	_ch = (H + 7) / 8
 	_cells.clear()
@@ -4644,7 +4644,7 @@ func _new_ground(p: int) -> Dictionary:
 	if not _ground["ways"].has(p):
 		_ground["ways"][p] = _ways_from(p)
 	var pl: Player = players[p]
-	var g: Array = _map_data.get("gates", [])
+	var g: Array = _map_data.get("exits", [])
 	var unseen: Array = []
 	var best: Array = []
 	for y in range(6, H - 6, 12):

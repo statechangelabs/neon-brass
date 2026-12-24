@@ -3,7 +3,8 @@ extends RefCounted
 ## Integers only, its own random numbers, no clock and no files. A recipe is {seed, seats, teams, size, character}.
 ##
 ##     var r := MapGen.make({"seed": 7, "seats": 2, "teams": false, "size": "medium", "character": "canals"})
-##     r.map       # the map JSON of docs/maps.md, plus "gen" (the recipe), "districts", "landmarks" and "rails"
+##     r.map       # the map JSON of docs/maps.md, plus "gen" (the recipe), "exits" (per start: the gates to the outside,
+##                 # [x, y, width, side]) and what the renderer makes a city of: districts, landmarks, rails, walls, gates
 ##     r.report    # attempts, what was thrown away and why, the fairness numbers
 ##
 ## How: homes and naturals first (walled, with gates), then streets and blocks by cutting the ground in two again and
@@ -20,6 +21,11 @@ const EDGE := {"small": [80, 100], "medium": [104, 128], "large": [136, 160], "h
 const MAX_ATTEMPTS := 80
 const SEEDS := 1000000000           # map seeds are 0 to 999,999,999: short enough to read out and exact in any JSON
 const FAR := 1 << 28
+
+const TITLE_A := ["Copper", "Lantern", "Gasworks", "Rivet", "Soot", "Valve", "Amber", "Cog", "Tallow", "Cinder", "Bellows", "Piston", "Mercury", "Smelter", "Whistle",
+	"Boiler", "Gantry", "Tinker", "Ember", "Ratchet", "Velvet", "Foundry", "Halfpenny", "Quicksilver", "Barometer", "Flywheel", "Coalgate", "Ironmonger", "Candle", "Telegraph", "Governor"]
+const TITLE_B := ["Quarter", "Wharf", "Row", "Cross", "Yards", "Reach", "Heights", "Market", "Bend", "Gate", "Fields", "Basin", "Steps", "Arches", "Common", "Parade", "Works", "End", "Hollow", "Ward",
+	"Junction", "Embankment", "Circus"]
 
 static var known := {}              # made maps by name, for whoever looks a map's ground up by its name (sim.gd puts them here)
 
@@ -43,6 +49,7 @@ var seed_value := 0
 var loose := false                  # tests only: take fields as they come, fair or not
 var _st := 1                        # state of the random numbers
 var g := PackedByteArray()          # padded grid: 0 open, 1 built, 2 water, 3 the edge of the world, 4 a node, mast or HQ
+var wall := PackedByteArray()       # padded grid: 1 where a wall round a home or natural was put up
 var keep: Array = []                # rects [x, y, w, h] that stay free of blocks
 var homes: Array = []               # per seat {rect, nat, nx, ny, hq, gates: [[x, y, w, h, out]], ...}
 var blocks: Array = []
@@ -69,16 +76,23 @@ static func asks(map: String) -> bool:
 static func grant(wish: String, match_seed: int, n_seats: int, in_teams: bool) -> Dictionary:
 	if known.has(wish):
 		return {"map": known[wish], "report": {}}
+	var r := recipe(wish, match_seed, n_seats, in_teams)
+	return r if r.has("error") else make(r)
+
+
+## The recipe a wish stands for, or {error}.
+static func recipe(wish: String, match_seed: int, n_seats: int, in_teams: bool) -> Dictionary:
 	var r := {"seed": posmod(match_seed, SEEDS), "seats": n_seats, "teams": in_teams, "size": "medium", "character": ""}
 	var parts := wish.split("-")
-	if wish.begins_with("gen"):
+	var named := wish.begins_with("gen")
+	if named:
 		if parts.size() != 5:
 			return {"error": "'%s' is no map name: gen<version>-<2, 3, 4 or 2v2>-<size>-<character>-<seed>" % wish}
 		if int(parts[0].substr(3)) != VERSION:
 			return {"error": "map %s comes from version %s of the map maker, and this game has version %d. A replay or a trace of a match on it holds the map itself." % [wish, parts[0].substr(3), VERSION]}
 		if parts[1] != ("2v2" if in_teams else str(n_seats)):
 			return {"error": "map %s is for %s, the match has %s" % [wish, parts[1], "2v2" if in_teams else str(n_seats)]}
-	for k in range(2 if wish.begins_with("gen") else 1, parts.size()):
+	for k in range(2 if named else 1, parts.size()):
 		if parts[k] in SIZES:
 			r.size = parts[k]
 		elif parts[k] in CHARACTERS:
@@ -88,8 +102,19 @@ static func grant(wish: String, match_seed: int, n_seats: int, in_teams: bool) -
 		else:
 			return {"error": "'%s' in map '%s' is no size (%s), character (%s) or seed" % [parts[k], wish, ", ".join(PackedStringArray(SIZES)), ", ".join(PackedStringArray(CHARACTERS))]}
 	if r.character == "":
-		r.character = CHARACTERS[(int(r.seed) * 7 + int(r.seed) / 3) % CHARACTERS.size()]
-	return make(r)
+		r.character = ground_of(r.seed)
+	return r
+
+
+## The kind of ground a seed gets when nobody asks for one.
+static func ground_of(sd: int) -> String:
+	return CHARACTERS[(sd * 7 + sd / 3) % CHARACTERS.size()]
+
+
+## A name for people. It comes from the seed and says nothing about the ground.
+static func title(map: Dictionary) -> String:
+	var sd := int(map.gen.seed)
+	return "%s %s" % [TITLE_A[sd % TITLE_A.size()], TITLE_B[(sd / TITLE_A.size()) % TITLE_B.size()]]
 
 
 # ---------------------------------------------------------------- random numbers (xorshift32, integers below 2^63)
@@ -166,6 +191,8 @@ func _attempt() -> String:
 	for y in H + 2:
 		g[y * S] = 3
 		g[y * S + W + 1] = 3
+	wall.resize(g.size())
+	wall.fill(0)
 	keep = []
 	homes = []
 	blocks = []
@@ -430,6 +457,7 @@ func _ring(r: Array) -> void:
 		for x in range(maxi(0, o[0]), mini(W, o[0] + o[2])):
 			if x < r[0] or y < r[1] or x >= r[0] + r[2] or y >= r[1] + r[3]:
 				g[_at(x, y)] = 1
+				wall[_at(x, y)] = 1
 
 
 ## An opening n wide in the two-thick wall on one side of a yard: [x, y, w, h, side]. `onto`: a yard it has to lead into.
@@ -857,8 +885,12 @@ func _pick(w: Array) -> bool:
 			var c := []
 			var cs := FAR
 			if loose:
-				c = lists[p][_next() % lists[p].size()] if k > 0 else goal
-				cs = 0
+				for go in 20:
+					var o: Array = lists[p][_next() % lists[p].size()] if k > 0 else goal
+					if not set_.any(func(q): return (q[2] - o[2]) * (q[2] - o[2]) + (q[3] - o[3]) * (q[3] - o[3]) < 256):
+						c = o
+						cs = 0
+						break
 			else:
 				for o in lists[p]:
 					var s: int = absi(o[0] - goal[0]) * 2 + absi(o[1] - goal[1])
@@ -1227,6 +1259,33 @@ func _over(_num: Array) -> Array:
 
 # ---------------------------------------------------------------- out
 
+## The walls round homes and naturals that still stand, as rects, for whoever draws them.
+func _walls() -> Array:
+	var out := []
+	var left := wall.duplicate()
+	for y in H:
+		for x in W:
+			if left[_at(x, y)] == 0 or g[_at(x, y)] != 1:
+				continue
+			var w := 1
+			while x + w < W and left[_at(x + w, y)] == 1 and g[_at(x + w, y)] == 1:
+				w += 1
+			var h := 1
+			var whole := true
+			while whole and y + h < H:
+				for k in w:
+					if left[_at(x + k, y + h)] == 0 or g[_at(x + k, y + h)] != 1:
+						whole = false
+						break
+				if whole:
+					h += 1
+			for yy in h:
+				for k in w:
+					left[_at(x + k, y + yy)] = 0
+			out.append({"rect": [x, y, w, h]})
+	return out
+
+
 func _out() -> Dictionary:
 	var rows := []
 	for y in H:
@@ -1263,12 +1322,15 @@ func _out() -> Dictionary:
 	var ms := []
 	for m in masts:
 		ms.append({"x": m[1], "y": m[2]})
+	var exits := []
 	var gates := []
 	for h in homes:
 		var l := []
 		for d in h.gates:
-			l.append([d[0] + d[2] / 2, d[1] + d[3] / 2, maxi(d[2], d[3]), "north east south west".split(" ")[d[4]]])
-		gates.append(l)
+			l.append([d[0] + d[2] / 2, d[1] + d[3] / 2, maxi(d[2], d[3]), ["north", "east", "south", "west"][d[4]]])
+			gates.append({"rect": [d[0], d[1], d[2], d[3]]})
+		gates.append({"rect": [h.door[0], h.door[1], h.door[2], h.door[3]]})
+		exits.append(l)
 	var lay := {str(seats): range(seats)}
 	if seats == 4:
 		lay["2v2"] = [0, 1, 2, 3]
@@ -1277,5 +1339,5 @@ func _out() -> Dictionary:
 		ds.append({"kind": w.kind, "rect": w.rect})
 	return {"name": "gen%d-%s-%s-%s-%d" % [VERSION, "2v2" if teams else str(seats), size, character, seed_value],
 		"width": W, "height": H, "starts": starts, "frames": frames, "layouts": lay, "tiles": rows, "resources": res, "masts": ms, "sites": st,
-		"gates": gates, "districts": ds, "landmarks": marks, "rails": rails, "ruleset": "v2",
+		"exits": exits, "walls": _walls(), "gates": gates, "districts": ds, "landmarks": marks, "rails": rails, "ruleset": "v2",
 		"gen": {"version": VERSION, "seed": seed_value, "seats": seats, "teams": teams, "size": size, "character": character}}
