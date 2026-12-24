@@ -27,7 +27,7 @@ void fragment() {
 		d -= 0.78 * cos(seg * 0.5);
 	}
 	float w = fwidth(d);
-	float rg = (1.0 - smoothstep(0.022, 0.022 + w, abs(d))) * ring;
+	float rg = (1.0 - smoothstep(0.012, 0.012 + w, abs(d))) * ring;
 	float sh = (1.0 - smoothstep(0.1, 0.72, r)) * shadow;
 	float a = 1.0 - (1.0 - rg) * (1.0 - sh);
 	ALBEDO = color.rgb * rg / max(a, 1e-4);
