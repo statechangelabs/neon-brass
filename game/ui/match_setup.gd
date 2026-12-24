@@ -40,6 +40,7 @@ const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
 var sides_preset := 0          # entry of SIDES the page opens with
+var bots_preset := false       # spectate_preset: two scripted bots and no model
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -389,6 +390,12 @@ func _slot_card(i: int) -> Control:
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
+	var how := UiTheme.label("", 13, Art.TEXT_DIM)   # how that side plays
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(how)
+	var tell := func(k: int) -> void: how.text = str(GameData.faction_info(str(fac.get_item_metadata(k))).get("how", ""))
+	fac.item_selected.connect(tell)
+	tell.call(fac.selected)
 	var ch := HBoxContainer.new()
 	ch.add_child(_lbl("Controller"))
 	var ctrl := OptionButton.new()
@@ -400,7 +407,7 @@ func _slot_card(i: int) -> Control:
 		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
+		ctrl.select(3 if bots_preset else 2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
 	else:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)
