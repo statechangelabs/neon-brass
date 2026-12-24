@@ -96,7 +96,7 @@ Until the measure has passed a test, a made map is *even by construction* (each 
 
 The project owner gave the word on 2026-12-24. Written down that morning, before the first match was played:
 
-- **Which maps.** The normal size, two players, each kind in turn; both bots with the same faction and the same plan, 15 minutes at most. The maps and the game are those of commit 2a38680. The maker makes the same maps for two since, and the later change to the path search concerns searches longer than a map of this size has.
+- **Which maps.** The normal size, two players, each kind in turn; both bots with the same faction and the same plan, 15 minutes at most. The maps and the game are those of commit 2a38680. The maker makes the same maps for two since. The path search was changed after that commit (goals nobody can reach, "Sizes" below), and that changes single matches: of two played in both states, one took another course. The change treats both starts alike, so the test speaks for the ground, but it is not a test of the released game to the letter.
 - **What four matches on a map can see.** If the better start won 75 % of the matches on every map, the limit of 6 would be reached in 2 of 3 such tests, at 80 % in 9 of 10, at 65 % in only 1 of 5. So a pass means "not grossly lopsided", and not "exactly even".
 - **The figure beside it** is how far the win rates of the maps lie from 50 %, beyond what luck does with four matches each, with the most it can be at 95 % (`map_fairness.py groups`). That is the figure to quote.
 - A match that nobody has won after 15 minutes counts for neither start, and its map cannot be won by one start alone.
