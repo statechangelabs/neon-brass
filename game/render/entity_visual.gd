@@ -1518,7 +1518,7 @@ func _walk(delta: float) -> void:
 	if steps:
 		_gait = fposmod(_gait + minf(made * STANCE / _pace, 0.3), 1.0)
 	for l in _legs_on:
-		var rest: Vector3 = position + l.rest
+		var rest: Vector3 = position + Vector3(l.hip.x, 0, l.hip.z).lerp(l.rest, _risen)      # standing, a foot is under its hip
 		var ahead := rest + _heading * _pace * 0.5
 		var p := fposmod(_gait + float(l.turn), 1.0)
 		if not going:
