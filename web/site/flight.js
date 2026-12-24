@@ -430,8 +430,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 	}
-	function lightUniforms(at, unit) {
-		gl.uniform3fv(at.uSky, sun.skyLight); gl.uniform3fv(at.uSun, sun.sunLight); gl.uniform3fv(at.uDir, sun.dir); gl.uniform1f(at.uEven, info.even);
+	function lightUniforms(at, unit, even) {
+		gl.uniform3fv(at.uSky, sun.skyLight); gl.uniform3fv(at.uSun, sun.sunLight); gl.uniform3fv(at.uDir, sun.dir); gl.uniform1f(at.uEven, even);
 		gl.uniform1f(at.uLamps, sun.lamps); gl.uniformMatrix4fv(at.uShadeCam, false, shadeCam); gl.uniform1i(at.uShade, unit);
 		air(at);
 	}
@@ -495,11 +495,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			["uEastT", gl.TEXTURE_2D, tex.east], ["uWestT", gl.TEXTURE_2D, tex.west], ["uGlowEast", gl.TEXTURE_2D, tex.gloweast], ["uGlowWest", gl.TEXTURE_2D, tex.glowwest]];
 		on.forEach(([name, target, texture], i) => { gl.uniform1i(u[name], i); use(i, target, texture); });
 		use(8, gl.TEXTURE_2D, shade);
-		lightUniforms(u, 8); gl.uniform1f(u.uWet, 0.25 + 0.75 * sun.rain);
+		lightUniforms(u, 8, info.even.ground); gl.uniform1f(u.uWet, 0.25 + 0.75 * sun.rain);
 		sheetUniforms("ground", now, u.uSheet); sheetUniforms("glowground", now, u.uGlow); gl.uniform1f(u.uEdge, 1);
 		gl.bindVertexArray(vGround); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		use(2, gl.TEXTURE_2D, tex.city); use(3, gl.TEXTURE_2D, tex.glowcity);
-		sheetUniforms("city", now, u.uSheet); sheetUniforms("glowcity", now, u.uGlow); gl.uniform1f(u.uEdge, 0);
+		sheetUniforms("city", now, u.uSheet); sheetUniforms("glowcity", now, u.uGlow); gl.uniform1f(u.uEdge, 0); gl.uniform1f(u.uEven, info.even.city);
 		gl.bindVertexArray(vCity); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
 
 		gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -511,7 +511,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const n = people(tr, at, a);
 			gl.useProgram(pUnit.p); gl.bindVertexArray(vUnit);
 			gl.bindBuffer(gl.ARRAY_BUFFER, bUnit); gl.bufferSubData(gl.ARRAY_BUFFER, 0, unitData.subarray(0, n * 5));
-			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); lightUniforms(pUnit.at, 8); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
+			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); lightUniforms(pUnit.at, 8, info.even.city); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
 			gl.uniform4f(pUnit.at.uCell, cols, info.units.tiles, info.units.lift, info.units.cell / info.units.size);
 			gl.uniform1i(pUnit.at.uUnits, 9); use(9, gl.TEXTURE_2D, tex.units);
 			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);

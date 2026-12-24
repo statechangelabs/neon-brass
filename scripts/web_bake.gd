@@ -25,7 +25,7 @@ extends SceneTree
 ## The lens is a very long one from far away, so that sheets meet without a step; the ink pass
 ## cannot read a truly parallel camera.
 
-const EVEN := 2.4          # energy of the even light: bright enough for the darkest wall to keep its drawing
+const EVEN := {"ground": 2.4, "city": 0.75}   # energy of the even light: dark stone needs more than painted roofs
 const PITCH := 62.0        # CameraRig.pitch_deg
 const SHEET := 1024
 const GUTTER := 8
@@ -266,10 +266,10 @@ func _extent() -> Rect2:
 
 
 ## The even light without lamps, or the lamps without any other light.
-func _lit(glow: bool) -> void:
+func _lit(glow: bool, energy: float) -> void:
 	var env: Environment = world._env.environment
 	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.0 if glow else EVEN
+	env.ambient_light_energy = 0.0 if glow else energy
 	world._moon.light_energy = 0.0
 	env.glow_enabled = glow
 	if world._ink_fx:
@@ -308,7 +308,7 @@ func _near() -> void:
 				if not had.has(key):
 					if not lit:
 						lit = true
-						_lit(layer.begins_with("glow"))
+						_lit(layer.begins_with("glow"), EVEN.ground if layer.ends_with("ground") else EVEN.city)
 						_show(layer.ends_with("city"), layer.ends_with("ground"))
 					var mid := r.position + Vector2((i + 0.5) * inner, (j + 0.5) * inner)
 					var img: Image = await _shoot(0.0, PITCH, mid, SHEET, ppt)
@@ -338,7 +338,7 @@ func _far() -> void:
 	var r := _extent()
 	var span := maxf(r.size.x, r.size.y)
 	for layer in LAYERS:
-		_lit(layer.begins_with("glow"))
+		_lit(layer.begins_with("glow"), EVEN.ground if layer.ends_with("ground") else EVEN.city)
 		_show(layer.ends_with("city"), layer.ends_with("ground"))
 		# drawn large and shrunk, so thin things do not flicker away
 		var img: Image = await _shoot(0.0, PITCH, r.position + Vector2(span, span) * 0.5, FAR_SIZE * 4, FAR_SIZE * 4 / span)
@@ -356,7 +356,7 @@ func _sides() -> void:
 		var b := _basis(side[1], SIDE_PITCH)
 		var mid := Vector2(b.x.dot(mid3), -b.y.dot(mid3))
 		for glow in [false, true]:
-			_lit(glow)
+			_lit(glow, EVEN.city)
 			var px := SIDE_SIZE if glow else SIDE_SIZE / 2   # windows are fine drawing, bare walls are not
 			var img: Image = await _shoot(side[1], SIDE_PITCH, mid, px * 2, scale * 2.0 * px / SIDE_SIZE)
 			img.resize(px, px, Image.INTERPOLATE_LANCZOS)
@@ -457,7 +457,7 @@ func _light(m: Mesh) -> Mesh:
 ## what differs between the two is how much of the street shows through.
 func _units() -> void:
 	_show(false, false)
-	_lit(false)
+	_lit(false, EVEN.city)
 	var cell := UNIT_CELL / 48.0
 	var cols := UNIT_SHEET / UNIT_CELL
 	var s := sin(deg_to_rad(PITCH))
