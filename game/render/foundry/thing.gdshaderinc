@@ -26,6 +26,9 @@ instance uniform float built = 99.0;   // height up to which it stands; the rest
 #ifdef FADE
 uniform float fade = 0.30;
 #endif
+#ifdef CUT
+instance uniform float legs = 1.0;     // 0 = the Caravan's flagship walks: the legs in its picture are away (EntityVisual._build_drawn_legs)
+#endif
 
 varying vec3 wpos;
 varying vec3 lpos;
@@ -47,7 +50,7 @@ void vertex() {
 
 void fragment() {
 #ifdef CUT
-	if (texture(color_tex, UV).a < 0.5) discard;
+	if (texture(color_tex, UV).a < 0.5 || (legs < 0.5 && UV.y > 0.811)) discard;
 #endif
 	vec3 c = texture(color_tex, UV, calm * 1.3).rgb;
 	vec3 m = texture(mask_tex, UV, calm * 0.7).rgb;      // small lamps blur into one instead of sparkling
