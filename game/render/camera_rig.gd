@@ -33,6 +33,8 @@ var _drag := false
 var _drag_last := Vector2.ZERO
 
 func _ready() -> void:
+	if Foundry.on():
+		pitch_deg = 57.0          # a little lower: the new houses have fronts worth seeing
 	camera = Camera3D.new()
 	camera.fov = FOV
 	camera.near = 0.5

@@ -57,6 +57,7 @@ var _ink_mat: ShaderMaterial
 var _ink_fx: LookInkEffect
 var marks: BattleMarks
 var _street_mat: ShaderMaterial
+var _falling := {}            # entity id -> Airship that has been shot down and waits for its "death" event
 var _moon: DirectionalLight3D
 
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
@@ -170,7 +171,7 @@ func _update_lightmap() -> void:
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
 		elif v.kind == "resource":
-			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9])
+			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.4, 1.5])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
 			points.append([Vector2(v.position.x, v.position.z), v.mast_color(), 2.6, 1.1])
@@ -543,6 +544,8 @@ func _build_city() -> void:
 				_tower_at[p] = _blocks.size()
 			_blocks.append(blk)
 			_max_tower_h = maxf(_max_tower_h, h)
+		if Foundry.houses():
+			continue                                       # its houses carry their own signs
 		# neon sign on the street-facing side + brass roof tank / pipes
 		var cx := (mn.x + mx.x + 1) * 0.5
 		var cz := (mn.y + mx.y + 1) * 0.5
@@ -612,9 +615,6 @@ func _build_city() -> void:
 		var sign_out := (pos - Vector3(cx, pos.y, cz)).normalized()
 		var sign_e: float = 1.5 * (Mats.SIGNS[si][2] if smat != null else 1.0)
 		lightmap.add_light(Vector2(pos.x + sign_out.x * 0.9, pos.z + sign_out.z * 0.9), col, 3.4, sign_e)
-		if Foundry.on():
-			for k in 4:      # a sign shows in the street below it
-				lightmap.add_core(Vector2(pos.x + (k - 1.5) * 0.45, (pos.z if face < 2 else mx.y + 1.0) + 0.3), col, 0.2, sign_e * 0.5)
 		if light_budget > 0 and _rng.randf() < 0.75:
 			light_budget -= 1
 			var l := OmniLight3D.new()
@@ -1094,7 +1094,11 @@ func sync(view: Dictionary) -> void:
 			v.set_cloak(local_player < 0 or v.owner_id == local_player)
 	for id in visuals.keys():
 		if not seen.has(id):
-			visuals[id].queue_free()
+			var gone: EntityVisual = visuals[id]
+			if gone.airship:                    # it falls for some seconds yet, see the "death" event
+				gone.airship.reparent(self)
+				_falling[id] = gone.airship
+			gone.queue_free()
 			visuals.erase(id)
 	_sync_v2(int(view.get("tick", 0)))
 	_update_lightmap()
@@ -1355,6 +1359,11 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				size = 1.4
 			elif ut in ["hq", "barracks", "factory", "depot", "lab", "refinery"]:
 				size = 2.6
+			if ut == "airship" and _falling.has(int(ev.get("to", -1))):
+				var ship: Airship = _falling[int(ev.get("to", -1))]
+				_falling.erase(int(ev.get("to", -1)))
+				ship.fall(Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z))), float(ev.get("fall_ticks", 70)) / Sim.TICKS_PER_SEC)
+				return
 			vfx.death(p, ut, col)
 			if marks:
 				# what the fight leaves behind (#49): scorch (cracked paving under big blasts)

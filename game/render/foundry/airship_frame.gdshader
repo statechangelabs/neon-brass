@@ -12,5 +12,5 @@ void fragment() {
 	ALBEDO = mix(vec3(0.035, 0.028, 0.022), vec3(0.30, 0.19, 0.08), n * 0.5);
 	METALLIC = 0.5;
 	ROUGHNESS = 0.5;
-	EMISSION = heat(hot) * hot * 1.6;
+	EMISSION = heat(hot * 0.86) * hot * 0.95;
 }

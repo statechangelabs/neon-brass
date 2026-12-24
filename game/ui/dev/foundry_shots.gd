@@ -28,19 +28,19 @@ func _initialize() -> void:
 	GameData.set_ruleset("v2")
 	sim.debug_spawn(0, "barracks", 14, 5)
 	sim.debug_spawn(0, "barracks", 14, 9)
-	for i in 7:
-		sim.debug_spawn(0, "infantry", 9.5 + (i % 4) * 1.1, 13.4 + (i / 4) * 1.1)
-	for i in 10:
-		sim.debug_spawn(1, "infantry", 13.2 + (i % 4) * 1.1, 16.2 + (i / 4) * 1.1)
-	sim.debug_spawn(1, "tank", 15.8, 14.6)
-	sim.debug_spawn(1, "tank", 11.0, 18.2)
+	for p in [[9.2, 13.6], [10.6, 14.3], [8.5, 15.0], [11.9, 13.3], [10.0, 15.6], [12.6, 14.6]]:
+		sim.debug_spawn(0, "infantry", p[0], p[1])
+	for p in [[15.3, 16.6], [14.0, 17.9], [16.4, 18.0], [12.9, 19.2], [15.2, 19.3], [16.9, 16.3], [11.6, 18.9], [14.1, 16.3], [13.0, 17.4]]:
+		sim.debug_spawn(1, "infantry", p[0], p[1])
+	sim.debug_spawn(1, "tank", 16.7, 14.4)
+	sim.debug_spawn(1, "tank", 9.6, 18.6)
 	world = WorldView.new()
 	root.add_child(world)
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
 	world.cam.edge_scroll = false      # the mouse rests somewhere, nobody holds it
 	world.cam.keys_enabled = false
 	_aim(shots[0][0])
-	seen = sim.tick
+	seen = sim.tick + 1
 
 func _aim(name: String) -> void:
 	var s: Array = SHOTS.get(name.get_slice("_", 0), SHOTS.fight)
@@ -54,7 +54,7 @@ func _process(_delta: float) -> bool:
 		sim.step()
 	world.sync(sim.view(-1))
 	world.play_events(sim.events_since(seen), 1.0)
-	seen = sim.tick
+	seen = sim.tick + 1
 	world.alpha = 1.0
 	for i in shots.size():
 		if frames == shots[i][1]:

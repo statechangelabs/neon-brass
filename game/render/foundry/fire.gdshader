@@ -29,8 +29,8 @@ void fragment() {
 	float n2 = texture(noise_tex, q * 0.38 - s + (n1 - 0.5) * 0.35 + vec2(0.0, age * 0.22)).r;
 	float n = n1 * 0.55 + n2 * 0.45;
 	float body = 1.0 - r + (n - 0.5) * 1.1;                 // ragged ball
-	float dens = smoothstep(0.02, 0.42, body - age * age * 0.75);
-	float hot = heat * clamp(body * 1.5 + 0.25 - age * 2.0 + (n2 - 0.5) * 0.6, 0.0, 1.0);
+	float dens = smoothstep(0.0, 0.42 + age * 0.5, body - age * age * 0.45);
+	float hot = heat * clamp(body * 1.5 + 0.30 - age * 2.7 + (n2 - 0.5) * 0.6, 0.0, 1.0);
 	// smoke is lit from above and by its own fire
 	float lit = 0.55 + 0.65 * clamp(-p.y * 0.6 + (n2 - 0.4), 0.0, 1.0);
 	vec3 smoke = tint.rgb * lit + vec3(0.32, 0.09, 0.02) * heat * (1.0 - age) * smoothstep(0.2, 0.7, n);

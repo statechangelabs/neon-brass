@@ -6,6 +6,7 @@ Reads art/sources/<id>_top.webp and <id>_flank.webp (nose to the right) and the 
 shares of the ship's length; t runs from the tail (0) to the nose (1), v from the upper edge of a picture downward.
 
     "profile": [[t, radius]...]   the hull, a body of revolution      "axis": v of its axis in the plan
+    "hoops": [[t0, t1, f0, f1]...]  a stretch of the plan and the stretch of the flank picture that belongs there
     "flank": [[t, v of its upper edge, v of its lower edge]...]       the hull in the flank picture
     "fins": {"level": [t0, t1], "upright": [t0, t1], "at": [x...]}    where the plan and the flank show fins, and where the upright ones stand
     "cabin": {"t": [t0, t1], "v": [v0, v1], "wide": half its width, "deck": v}
@@ -81,20 +82,23 @@ def make(item, check):
             mid = (ang[i] + ang[i + 1]) / 2
             from_top = np.cos(mid) > .60
             v, n, uv, col, tri = [], [], [], [], []
-            for t in stations:
-                r, dr = rad(t) * scale, (rad(t + .01) - rad(t - .01)) / .02
-                for a in (ang[i], ang[i + 1]):
-                    x, y = np.sin(a), np.cos(a)
-                    v.append([x * r, y * r, t - .5])
-                    m = np.array([x, y, -dr])
-                    n.append(m / np.linalg.norm(m))
-                    uv.append(T(t, axis - x * rad(t)) if from_top else S(t, up(t) + (low(t) - up(t)) * (1 - y) / 2))
-                    col.append(white(1.0 if y > -.2 else .55, 0 if t >= item.get("metal_from", 2) else 1))
-            for k in range(len(stations) - 1):
-                a = 2 * k
-                tri += [[a, a + 2, a + 1], [a + 1, a + 2, a + 3]]
+            for t0, t1 in zip(stations[:-1], stations[1:]):
+                g = next((g for g in item.get("hoops", []) if g[0] <= (t0 + t1) / 2 < g[1]), None)
+                for t in (t0, t1):
+                    # the hoops of the flank picture are moved to where the plan has them
+                    f = t if g is None else g[2] + (t - g[0]) / (g[1] - g[0]) * (g[3] - g[2])
+                    r, dr = rad(t) * scale, (rad(t + .01) - rad(t - .01)) / .02
+                    for a in (ang[i], ang[i + 1]):
+                        x, y = np.sin(a), np.cos(a)
+                        v.append([x * r, y * r, t - .5])
+                        m = np.array([x, y, -dr])
+                        n.append(m / np.linalg.norm(m))
+                        uv.append(T(t, axis - x * rad(t)) if from_top else S(f, up(f) + (low(f) - up(f)) * (1 - y) / 2))
+                        col.append(white(1.0 if y > -.2 else .55, 0 if t >= item.get("metal_from", 2) else 1))
+                k = len(v) - 4
+                tri += [[k, k + 2, k + 1], [k + 1, k + 2, k + 3]]
             out.add(name, v, n, uv, col, tri)
-    ts = np.unique(np.r_[prof[:, 0], np.linspace(.02, .98, 25), .5])
+    ts = np.unique(np.round(np.r_[prof[:, 0], np.linspace(prof[0, 0], prof[-1, 0], 22), [x for g in item.get("hoops", []) for x in g[:2]], .5], 4))
     fore, aft = ts[ts >= .5], ts[ts <= .5]
     for end, st in (("Fore", fore), ("Aft", aft)):
         lathe("Skin" + end, 1.0, st, True)
@@ -110,7 +114,7 @@ def make(item, check):
         for i in range(4):
             j = (i + 1) % 4
             out.quad(name, [a + c[i], a + c[j], b + c[j], b + c[i]], [(0, 0)] * 4, white(1, 0))
-    ribs = np.r_[np.linspace(.06, .5, 7), np.linspace(.5, .955, 7)[1:]]
+    ribs = np.r_[np.linspace(prof[0, 0] + .045, .5, 7), np.linspace(.5, .955, 7)[1:]]
     spokes = [2 * np.pi * i / 10 for i in range(10)]
     at = lambda t, a: [np.sin(a) * rad(t) * .965, np.cos(a) * rad(t) * .965, t - .5]
     for t in ribs:

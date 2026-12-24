@@ -11,6 +11,7 @@ uniform float fog_enabled = 0.0;
 uniform float team_energy = 1.7;
 uniform float warm_energy = 1.25;
 uniform float edge = 0.0;               // light in the owner's color around people and vehicles
+uniform float calm = 0.0;               // small things: duller metal and coarser detail, so that they do not glitter
 uniform float lift = 1.0;               // people and vehicles are small and take a little more light
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;      // lamps and windows: 0 = dark, above 1 = at work
@@ -39,7 +40,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = texture(color_tex, UV).rgb;
+	vec3 c = texture(color_tex, UV, calm * 0.6).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
 	c *= COLOR.r * COLOR.r;                      // what lies low between other things is darker
 	if (relief > 0.0) {
@@ -58,8 +59,9 @@ void fragment() {
 		glow += vec3(1.0, 0.55, 0.2) * seam * seam * 2.2 * (0.6 + 0.4 * noise3(wpos * 9.0 + TIME * 3.0));
 	}
 	float lum = max(c.r, max(c.g, c.b));
-	float rough = mix(0.62, 0.30, m.b);
-	float metal = m.b * 0.55;
+	float rough = mix(0.62, mix(0.30, 0.46, calm), m.b);
+	float metal = m.b * mix(0.55, 0.35, calm);
+	c = mix(c, c * vec3(0.74, 0.68, 0.60), m.b * calm);
 	if (hurt > 0.0) {   // soot that grows, with embers in its cracks
 		float n = noise3(lpos * 5.0) * 0.6 + noise3(lpos * 13.0) * 0.4;
 		float soot = smoothstep(0.75 - hurt * 0.55, 1.0 - hurt * 0.55, n);

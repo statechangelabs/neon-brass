@@ -42,8 +42,9 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("relief_tex", load(DIR + id + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
 		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
-			m.set_shader_parameter("lift", 1.7)
-			m.set_shader_parameter("edge", 0.30)
+			m.set_shader_parameter("lift", 1.35)
+			m.set_shader_parameter("edge", 0.20)
+			m.set_shader_parameter("calm", 1.0)
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:
@@ -202,7 +203,7 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 		var size: Array = facts(best).size
 		var n := thing(best, Color.BLACK, 1.0)
 		var k := Vector3(lot.size.x * 0.97 / float(size[0]), 0, lot.size.y * 0.97 / float(size[2]))
-		k.y = clampf(sqrt(k.x * k.z) * rng.randf_range(0.8, 1.0), 0.0, 3.7 / float(size[1]))
+		k.y = clampf(sqrt(k.x * k.z) * rng.randf_range(0.8, 1.0), 0.0, 4.3 / float(size[1]))
 		n.scale = k
 		n.position = Vector3(lot.position.x + lot.size.x * 0.5, 0, lot.position.y + lot.size.y * 0.5)
 		w.add_child(n)
@@ -220,6 +221,44 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 			for i in lot.size.x * 2:
 				w.lightmap.add_core(Vector2(lot.position.x + 0.25 + i * 0.5, lot.end.y + 0.1), Color(1.0, 0.56, 0.22), 0.16, rng.randf_range(0.2, 1.1))
 			w.lightmap.add_light(Vector2(lot.position.x + lot.size.x * 0.5, lot.end.y + 0.5), Color(1.0, 0.58, 0.26), 0.8 + lot.size.x * 0.5, 0.55)
+			if lot.size.x >= 3 and rng.randf() < 0.45:
+				_sign(w, lot, top, rng)
+
+## A shop sign on two iron posts at the front edge of a roof; the street below shows its light.
+static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenerator) -> void:
+	var i := rng.randi() % Mats.SIGNS.size()
+	var mat := Mats.sign_mat(i, 0.3 if rng.randf() < 0.25 else 0.0, rng.randf() * 10.0)
+	if mat == null:
+		return
+	var tex: Texture2D = mat.get_shader_parameter("tex")
+	var wide := minf(2.4, lot.size.x * 0.8)
+	var high := minf(wide * tex.get_height() / float(tex.get_width()), 1.0)
+	wide = high * tex.get_width() / float(tex.get_height())
+	var q := QuadMesh.new()
+	q.size = Vector2(wide, high)
+	var m := MeshInstance3D.new()
+	m.mesh = q
+	w._register_fog(mat)
+	m.material_override = mat
+	m.rotation.x = -0.5
+	var at := Vector3(lot.position.x + lot.size.x * 0.5, top * 0.80 + high * 0.55, lot.end.y - 0.05)
+	m.position = at
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.add_child(m)
+	for side in [-1, 1]:
+		var post := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.05, high * 1.3, 0.05)
+		post.mesh = b
+		post.material_override = Mats.metal(Color(0.10, 0.09, 0.08), 0.6, 0.4)
+		post.position = at + Vector3(side * wide * 0.36, -high * 0.35, -0.14)
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		w.add_child(post)
+	var col: Color = Mats.SIGNS[i][1]
+	var e := float(Mats.SIGNS[i][2])
+	w.lightmap.add_light(Vector2(at.x, lot.end.y + 0.8), col, 3.0, 1.3 * e)
+	for k in 4:
+		w.lightmap.add_core(Vector2(at.x + (k - 1.5) * wide * 0.22, lot.end.y + 0.12), col, 0.2, 1.1 * e)
 
 ## Cuts a block of any shape into as few rectangles as a simple search finds.
 static func _rectangles(comp: Array) -> Array:

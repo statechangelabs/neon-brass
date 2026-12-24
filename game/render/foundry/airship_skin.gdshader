@@ -33,6 +33,6 @@ void fragment() {
 	ALBEDO = c * 1.25;
 	METALLIC = m.b * 0.5 * dead;
 	ROUGHNESS = mix(0.38, 0.9, scorch);
-	EMISSION = lamp + heat(seam) * seam * 2.6 + heat(0.45) * smoothstep(-0.10, 0.0, b) * step(b, 0.0) * 0.35
+	EMISSION = lamp + heat(seam * 0.9) * seam * 1.7 + heat(0.45) * smoothstep(-0.10, 0.0, b) * step(b, 0.0) * 0.35
 		+ (c * 0.8 + 0.03) * rim * vec3(0.30, 0.42, 0.62) * step(0.0, wnorm.y);
 }

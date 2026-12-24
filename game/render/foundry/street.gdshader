@@ -28,12 +28,6 @@ float vnoise(vec2 p) {
 }
 float line(float d, float half_width, float w) { return 1.0 - smoothstep(half_width - w, half_width + w, abs(d)); }
 
-// 1 where the pavement tile at uv borders on open street in direction d
-float open_side(vec2 uv, vec2 d) {
-	vec4 q = texture(map_tex, uv + d / map_size);
-	return step(q.b, 0.5) * step(q.r, 0.5);
-}
-
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 void fragment() {
@@ -50,28 +44,41 @@ void fragment() {
 	vec2 suv = t / 2.1 + vec2(hash(cell), 0.0);
 	vec3 col = texture(street_tex, suv).rgb;
 	vec3 rel = texture(street_relief, suv).rgb;
-	col = mix(vec3(dot(col, vec3(0.33))) * vec3(1.05, 1.0, 0.94), col, 0.35) * mix(0.60, 1.15, n1 * 0.6 + n2 * 0.4);
+	col = mix(vec3(dot(col, vec3(0.33))) * vec3(1.05, 1.0, 0.94), col, 0.35) * mix(0.34, 0.86, smoothstep(0.2, 0.8, n1 * 0.65 + n2 * 0.35));
+	col *= mix(vec3(1.10, 1.0, 0.88), vec3(0.92, 1.0, 1.10), vnoise(t * 0.11 + 40.0));   // whole streets lean to brown or to blue
 	float height = rel.b;
 	vec2 slope = rel.rg - 0.5;
 
-	float pave = step(0.5, m.b + m.r);
-	float curb = 0.0;
-	if (pave > 0.5) {
-		vec2 puv = t / 3.4;
-		col = texture(pavement_tex, puv).rgb * mix(0.75, 1.1, n2);
-		vec3 pr = texture(pavement_relief, puv).rgb;
-		height = mix(0.75, pr.b, 0.6);
-		slope = (pr.rg - 0.5) * 0.6;
-		if (m.r < 0.5) {
-			curb = max(max(open_side(uv, vec2(1, 0)) * smoothstep(0.86, 0.86 + w, f.x), open_side(uv, vec2(-1, 0)) * smoothstep(0.14, 0.14 - w, f.x)),
-				max(open_side(uv, vec2(0, 1)) * smoothstep(0.86, 0.86 + w, f.y), open_side(uv, vec2(0, -1)) * smoothstep(0.14, 0.14 - w, f.y)));
-			col = mix(col, vec3(0.115, 0.115, 0.12) * (0.8 + 0.5 * n3), curb);
+	// the pavement runs one tile wide around every house, with round corners
+	float dist = 9.0;
+	vec2 tile = floor(t);
+	for (int j = -1; j <= 1; j++) {
+		for (int i = -1; i <= 1; i++) {
+			vec2 q = tile + vec2(float(i), float(j));
+			if (texture(map_tex, (q + 0.5) / map_size).r > 0.5) {
+				vec2 e = max(max(q - t, t - q - 1.0), 0.0);
+				dist = min(dist, length(e));
+			}
 		}
 	}
+	float pave = 1.0 - smoothstep(0.93 - w, 0.93 + w, dist);
+	float curb = smoothstep(0.76 - w, 0.76 + w, dist) * pave;
+	float lip = smoothstep(0.86, 0.93, dist) * pave;                                   // its rounded outer edge catches light
+	float foot = (1.0 - smoothstep(0.93, 1.22, dist)) * (1.0 - pave);                 // and throws the street before it into shade
+	if (pave > 0.01) {
+		vec2 puv = t / 3.4;
+		vec3 pc = texture(pavement_tex, puv).rgb * mix(0.75, 1.1, n2);
+		vec3 pr = texture(pavement_relief, puv).rgb;
+		pc = mix(pc, vec3(0.105, 0.105, 0.11) * (0.75 + 0.5 * n3) * (1.0 - 0.5 * line(fract((abs(t.x - t.y) + t.x + t.y) * 0.9) - 0.5, 0.02, w)), curb);
+		col = mix(col, pc, pave);
+		height = mix(height, mix(0.75, pr.b, 0.6), pave);
+		slope = mix(slope, (pr.rg - 0.5) * 0.6, pave);
+	}
+	col *= 1.0 - 0.62 * foot;
 	float metal = 0.0;
 	float shine = 0.0;
 	// tram lines: two worn steel rails in a bed of long stones
-	if (pave < 0.5) {
+	if (dist > 1.0) {
 		for (int i = 0; i < 4; i++) {
 			for (int k = 0; k < 2; k++) {
 				float at = k == 0 ? rails_x[i] : rails_y[i];
@@ -117,7 +124,7 @@ void fragment() {
 	}
 
 	// water: a film everywhere, standing in the joints and in shallow pools
-	float pool_at = smoothstep(0.50, 0.72, n1 * 0.62 + n2 * 0.38 + (0.5 - height) * 0.18) * (1.0 - 0.75 * pave) * wet;
+	float pool_at = smoothstep(0.44, 0.70, n1 * 0.62 + n2 * 0.38 + (0.5 - height) * 0.18) * (1.0 - 0.75 * pave) * wet;
 	float film = mix(0.55, 1.0, n2) * wet;
 	col *= mix(1.0, 0.62, film);
 	col = mix(col, col * 0.7, pool_at);
@@ -128,7 +135,7 @@ void fragment() {
 	vec4 lm = texture(light_tex, uv);
 	// Every lamp stands in the wet stone as a streak toward the viewer; the stones break it up.
 	vec2 wob = vec2(slope.x * 0.9 + (n3 - 0.5) * 0.12, slope.y * 1.6);
-	vec3 streak = texture(glint_tex, (t + wob) / map_size).rgb * 1.5;
+	vec3 streak = texture(glint_tex, (t + wob) / map_size).rgb * mix(1.5, 2.3, pool_at);
 	float mirror = mix(mix(0.25, 1.0, smoothstep(0.35, 0.75, height)), 1.15, pool_at) * mix(1.0, 0.45, pave) * film;
 
 	float open = mix(0.42, 1.0, lm.a);
@@ -141,7 +148,7 @@ void fragment() {
 	SPECULAR = mix(0.5, 0.65, pool_at) * vis * mix(0.4, 1.0, lm.a);
 	vec3 nm = normalize(vec3(slope * vec2(1.0, -1.0) * 1.5, 1.0));
 	NORMAL_MAP = nm * 0.5 + 0.5;
-	EMISSION = (col * lm.rgb * light_energy + streak * mirror * streak_energy) * vis;
+	EMISSION = (col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy + lip * vec3(0.030, 0.036, 0.048)) * vis;
 	// what nobody has seen yet is only mist
 	EMISSION += vec3(0.012, 0.017, 0.026) * (0.7 + 0.6 * vnoise(t * 0.35 + TIME * 0.05)) * (1.0 - expl) * fog_enabled;
 }

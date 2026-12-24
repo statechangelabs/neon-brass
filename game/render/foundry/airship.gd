@@ -4,7 +4,7 @@ extends Node3D
 ## brass ribs glow through, breaks, sinks and crashes. Made by art/airship.py; its nose looks toward
 ## +X here, like every unit. Only a picture: the sim decides when it burns, where it falls and whom it hurts.
 
-const LONG := {"airship_suits": 5.0, "airship_hackers": 3.5}   # length in tiles
+const LONG := {"airship_suits": 6.0, "airship_hackers": 4.2}   # length in tiles
 const ALT := 3.0                                                # how high the middle of the hull floats
 const BURN_ALIVE := 0.034                                       # how fast the fire runs along the hull, in lengths a second
 
@@ -175,27 +175,37 @@ func _sink(delta: float) -> void:
 	var t: float = _fall.t
 	var shadow := get_node_or_null("Shadow") as Node3D
 	if t < 1.0:
-		front = lerpf(float(_fall.front), 1.05, smoothstep(0.0, 1.0, t))
+		front = lerpf(float(_fall.front), 0.76, pow(t, 0.85))      # the nose burns as it hits the ground
 		var from: Vector3 = _fall.from
 		var to: Vector3 = _fall.to
 		var way := t * (1.6 - 0.6 * t)                        # it still glides, slower and slower
 		global_position = Vector3(lerpf(from.x, to.x, way), lerpf(from.y, 0.30, pow(t, 2.3)), lerpf(from.z, to.z, way))
 		_ship.rotation.x = 0.0
-		_aft.rotation.x = -0.40 * smoothstep(0.05, 0.9, t)       # the stern sinks first
-		_fore.rotation.x = -0.40 * smoothstep(0.05, 0.6, t) + 0.16 * smoothstep(0.6, 1.0, t)   # then its back breaks
+		_aft.rotation.x = -0.62 * smoothstep(0.05, 0.9, t)       # the stern sinks first
+		var snap := smoothstep(0.50, 0.72, t)                      # then its back breaks
+		_fore.rotation.x = -0.62 * smoothstep(0.05, 0.9, t) + 0.55 * snap
+		_fore.rotation.y = 0.20 * snap
+		_aft.rotation.y = -0.10 * snap
+		_fore.position = Vector3(0.015, 0.02, 0.035) * snap
+		if snap > 0.05 and not _fall.has("snapped"):
+			_fall["snapped"] = true
+			var mid := _ship.to_global(Vector3.ZERO)
+			Foundry.blast(fx, mid, 1.15 * long / 6.0)
+			fx.sparks(mid, Color(1.0, 0.6, 0.2), int(40 * fx.quality), 7.0)
+			fx.shake.emit(0.2)
 		_ship.rotation.z = 0.10 * sin(t * 5.0)
 		if shadow:
 			shadow.position.y = 0.04 - global_position.y
 		return
 	var after := (t - 1.0) * float(_fall.life)                   # seconds on the ground
-	front = 1.05 + after * 0.25
-	_aft.rotation.x = lerpf(-0.40, -0.03, smoothstep(0.0, 0.45, after))
-	_fore.rotation.x = lerpf(-0.24, 0.05, smoothstep(0.15, 0.75, after))
+	front = 0.76 + after * 0.30
+	_aft.rotation.x = lerpf(-0.62, -0.03, smoothstep(0.0, 0.40, after))
+	_fore.rotation.x = lerpf(-0.07, 0.10, smoothstep(0.15, 0.75, after))
 	for i in [[0.0, -0.33, 1.9], [0.32, 0.02, 1.6], [0.72, 0.34, 1.7]].size():
 		var hit: Array = [[0.0, -0.33, 1.9], [0.32, 0.02, 1.6], [0.72, 0.34, 1.7]][i]
 		if int(_fall.hits) == i and after >= float(hit[0]):
 			_fall.hits = i + 1
-			_strike(_ship.to_global(Vector3(0, 0, hit[1])), float(hit[2]) * long / 5.0, i == 0)
+			_strike(_ship.to_global(Vector3(0, 0, hit[1])), float(hit[2]) * long / 5.5, i == 0)
 	for m: MeshInstance3D in _meshes:
 		if str(m.name).begins_with("Frame"):
 			m.set_instance_shader_parameter("cooling", 1.0 + after * 0.9)
@@ -213,7 +223,7 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 	if marks:
 		marks.scorch(p, size * 1.25)
 		marks.debris(p, 16, size * 1.2, team)
-	Foundry.fire(fx, p, size * 0.9, 6.5)
+	Foundry.fire(fx, p, size * 1.25, 8.5)
 	if first:
 		_shock(p)
 		var l := fx._flash_light(self, Color(1.0, 0.7, 0.45), 9.0, 13.0)
@@ -228,7 +238,7 @@ func _shock(p: Vector3) -> void:
 	var f := fx._fx(p + Vector3(0, 0.07, 0), 1.5)
 	var m := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2.ONE * 8.5 * long / 5.0
+	pm.size = Vector2.ONE * 8.5 * long / 6.0
 	m.mesh = pm
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := ShaderMaterial.new()
@@ -246,7 +256,7 @@ func _burn(delta: float) -> void:
 	var fierce := 1.0 if _fall.is_empty() else 2.2
 	if _light:
 		var dying: float = clampf(1.0 - (float(_fall.t) - 1.0) * float(_fall.life) / 7.0, 0.0, 1.0) if grounded else 1.0
-		_light.light_energy = (1.5 + 1.6 * clampf(front, 0.0, 1.0)) * fierce * dying * (0.85 + 0.15 * sin(_t * 21.0) * sin(_t * 8.3))
+		_light.light_energy = (2.2 + 2.6 * clampf(front, 0.0, 1.0)) * fierce * dying * (0.85 + 0.15 * sin(_t * 21.0) * sin(_t * 8.3))
 		_light.position = Vector3(0, 0.6, 0) + (_ship.transform * (wound * (1.0 - clampf(front, 0.0, 1.0)))) * 0.6
 		_light.light_color = Color(1.0, 0.55, 0.25).lerp(team, 0.22)
 	if grounded:
@@ -254,19 +264,41 @@ func _burn(delta: float) -> void:
 	_puff -= delta
 	_smoke -= delta
 	if _puff <= 0.0:
-		_puff = 0.055 / fierce / maxf(fx.load_scale(), 0.25)
+		_puff = 0.034 / fierce / maxf(fx.load_scale(), 0.25)
 		for tries in 10:                      # a place where the fire is eating right now
 			var p := _points[randi() % _points.size()] if not _points.is_empty() else wound
 			var d := ((p - wound) * Vector3(0.8, 0.8, 1.0)).length()
-			if d < front + 0.03 and d > front - 0.16:
+			if d < front + 0.03 and d > front - (0.16 if _fall.is_empty() else 0.34):
 				var half := _fore if p.z > 0.0 else _aft
-				var size := randf_range(0.55, 1.15) * long / 5.0 * (1.0 if _fall.is_empty() else 1.35)
-				Foundry.puff(fx, half.to_global(p), size, randf_range(0.55, 0.9), 1.0, Color(0.03, 0.028, 0.03, 0.5), 1.9, Vector3(0.2, 0, -0.1), Color(team, 0.85))
+				var size := randf_range(0.8, 1.6) * long / 6.0 * (0.8 + front) * (1.0 if _fall.is_empty() else 1.2)
+				Foundry.puff(fx, half.to_global(p), size, randf_range(0.55, 1.0), 1.0, Color(0.07, 0.055, 0.05, 0.55), 2.3, Vector3(0.2, 0, -0.1), Color(team, 0.85))
 				break
 	if _smoke <= 0.0:
-		_smoke = 0.22 / fierce / maxf(fx.load_scale(), 0.25)
+		_smoke = 0.13 / fierce / maxf(fx.load_scale(), 0.25)
 		var q := _points[randi() % _points.size()] if not _points.is_empty() else wound
 		q.z = lerpf(wound.z, q.z, clampf(front, 0.0, 1.0))
-		Foundry.puff(fx, _ship.to_global(q) + Vector3(0, 0.4, 0), randf_range(1.3, 2.1) * long / 5.0, 2.6, 0.0, Color(0.035, 0.034, 0.04, 0.55), 1.4, Vector3(0.35, 0, -0.15))
+		Foundry.puff(fx, _ship.to_global(q) + Vector3(0, 0.4, 0), randf_range(1.5, 2.6) * long / 6.0, 3.2, 0.10, Color(0.135, 0.110, 0.105, 0.50), 1.5, Vector3(0.35, 0, -0.15))
 		if randf() < 0.6:
 			fx.sparks(_ship.to_global(q), Color(1.0, 0.55, 0.15), 4, 1.6)
+
+## A bomb that tumbles from `from` to the street and bursts there after `seconds`.
+static func bomb(p_fx: Vfx, p_marks: BattleMarks, from: Vector3, to: Vector3, seconds: float, size := 1.25) -> void:
+	var f := p_fx._fx(from, seconds)
+	var m := MeshInstance3D.new()
+	var c := CapsuleMesh.new()
+	c.radius = 0.11
+	c.height = 0.42
+	c.radial_segments = 10
+	c.rings = 3
+	m.mesh = c
+	m.material_override = Mats.metal(Color(0.55, 0.38, 0.16), 0.35, 0.6)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(m)
+	f.on_update = func(n: Vfx.Fx, k: float, _d: float) -> void:
+		n.global_position = Vector3(lerpf(from.x, to.x, k), lerpf(from.y, 0.1, k * k), lerpf(from.z, to.z, k))
+		m.rotation.z = 1.2 * (1.0 - k)
+	f.on_done = func(_n: Vfx.Fx) -> void:
+		p_fx.explosion(to, size)
+		if p_marks:
+			p_marks.scorch(to, size)
+			p_marks.debris(to, 10, size, Art.BRASS)

@@ -14,6 +14,7 @@ heights are shares of the building's width:
               {"box": [...], "h": .1, "vault": .09}          a round vault that runs from back to front,
               {"box": [...], "h": .3, "top": [x0, y0, x1, y1]}   leaning sides, such as a mansard roof
               "on": .3                                       it stands on something that high
+    "stack": [v0, v1, n]                                     the band of the front wall that comes n times, for more floors
     "clean": [x, y], "wipe": [[x0, y0, x1, y1]]              a bare piece of roof, and places to cover with it
     "parapet": [width, height]                               the rim around the roof
     "props": [{"id": "mast_hackers", "at": [x, y], "tall": .8, "turn": 0, "moves": "sweep .5"}]
@@ -73,6 +74,10 @@ def make(item, check):
     id = item["id"]
     src = os.path.join(M.ROOT, "art", "sources", id)
     roof, front = rectangle(src + "_roof.webp"), rectangle(src + "_front.webp")
+    if "stack" in item:         # more floors: a band of the front wall, from v0 to v1, comes n times
+        v0, v1, n = item["stack"]
+        a, z = int(v0 * len(front)), int(v1 * len(front))
+        front = np.vstack([front[:a]] + [front[a:z]] * int(n) + [front[z:]])
     D = item.get("deep", roof.shape[0] / roof.shape[1])
     H = item.get("high", front.shape[0] / front.shape[1])
     rh, fh = int(round(WIDE * min(D, 1.0))), int(round(WIDE * H))

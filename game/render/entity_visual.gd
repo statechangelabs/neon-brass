@@ -61,7 +61,9 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 	add_child(_model_root)
 	match kind:
 		"unit":
-			if type in V2_UNITS:
+			if type == "airship" and Airship.has("airship_" + faction):
+				_build_airship()
+			elif type in V2_UNITS:
 				if type == "mech":
 					data = e   # the model is drawn from the mech's loadout
 				_build_v2_unit()
@@ -119,6 +121,8 @@ func update_from(e: Dictionary) -> void:
 		var bp := _scaffold.get_node_or_null("buildplane")
 		if bp:
 			bp.position.y = 0.1 + height * clampf(0.15 + 0.85 * p, 0.15, 1.0)
+	if airship and bool(e.get("burning", false)):
+		airship.ignite()
 	if kind == "mast":
 		_update_mast()
 	if kind == "building":
@@ -146,6 +150,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 		var st := str(data.get("state", "idle"))
 		if _anim:
 			_animate(st)
+		elif airship:
+			pass   # it moves by itself, see Airship
 		elif flying:
 			_fly(delta)
 		elif _body:
@@ -220,7 +226,7 @@ func muzzle_world() -> Vector3:
 	if _tip and is_instance_valid(_tip) and _tip.is_inside_tree():
 		return _tip.global_position   # v2 weapons: launcher / mortar / turret tip marker
 	if flying:
-		return global_position + Vector3(0, FLY_ALT - 0.1, 0)
+		return global_position + Vector3(0, fly_alt - (0.8 if airship else 0.1), 0)
 	match type:
 		"tank":
 			if _turret and _muzzle is Vector3:
@@ -236,11 +242,11 @@ func muzzle_world() -> Vector3:
 
 ## Where shots land and clicks pick: mid-body, or the hull of a flying unit at altitude.
 func aim_world() -> Vector3:
-	return global_position + Vector3(0, FLY_ALT if flying else height * 0.45, 0)
+	return global_position + Vector3(0, fly_alt if flying else height * 0.45, 0)
 
 ## Screen-pick anchor height (WorldView.entity_at_screen / entities_in_rect).
 func pick_height(ground: float) -> float:
-	return FLY_ALT if flying else ground
+	return fly_alt if flying else ground
 
 func set_last_known(v: bool) -> void:
 	if v == last_known:
@@ -411,6 +417,8 @@ const FOUNDRY_TALL := {"worker": 1.25, "infantry": 1.4}
 const FOUNDRY_LONG := {"tank": 2.3}
 var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
 var _foundry: Node3D
+var airship: Airship            # an airship keeps its own node: it outlives the unit while it falls
+var fly_alt := FLY_ALT
 var _foundry_meshes: Array = []
 var _foundry_state := Vector3(-1, -1, -1)
 
@@ -459,6 +467,18 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
 	_team_base(footprint)
 
+func _build_airship() -> void:
+	flying = true
+	fly_alt = Airship.ALT
+	footprint = 1.8
+	height = Airship.ALT + 0.7
+	var w := Foundry.world
+	airship = Airship.make("airship_" + faction, _team, w.vfx, w.marks)
+	airship.position.y = Airship.ALT
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	_model_root.add_child(airship)
+
 func _build_foundry_building(id: String) -> void:
 	_body = _model_root
 	_foundry = Foundry.thing(id, _team, footprint * 0.98)
@@ -488,6 +508,9 @@ func _build_foundry_building(id: String) -> void:
 
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:
+	if kind == "resource" and Foundry.has(type):
+		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.28, 1.5])
+		return
 	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
 		return
 	var n := int(footprint * 2)
