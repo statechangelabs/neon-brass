@@ -363,10 +363,12 @@ def _wavg(pairs):
 
 def outcome(summary: dict, p: int, n: int = 2) -> str:
     """"wins" | "losses" | "draws" for seat p of a match of n seats. A draw's winner is the number of seats; with more
-    than two seats, or allies, the summary lists its "winners"."""
+    than two seats, or allies, the summary lists its "winners" and everybody's "places": only those who share the first
+    place drew."""
     w = int(summary.get("winner", n))
     if not 0 <= w < n:
-        return "draws"
+        places = summary.get("places") or []
+        return "losses" if p < len(places) and int(places[p]) > 1 else "draws"
     return "wins" if p in summary.get("winners", [w]) else "losses"
 
 

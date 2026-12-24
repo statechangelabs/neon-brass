@@ -298,8 +298,8 @@ static func _roster(units: Array, cap: int) -> String:
 ## `orders` (AiOrders.block, docs/orders.md): the player's ORDERS block, placed after the side line and before the
 ## tick so it stays in the prompt prefix that repeats every turn. "" (benchmark mode) leaves the message unchanged.
 static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, faction: String, plan: bool = true, orders: String = "") -> String:
-	var f := faction if faction in ["hackers", "suits"] else String(obs.get("faction", "hackers"))
-	var head := "You play the %s." % ("CORPORATE SUITS" if f == "suits" else "HACKERS")
+	var f := faction if faction in _Rules.factions() else String(obs.get("faction", "hackers"))
+	var head := "You play the %s." % _Rules.faction_title(f)
 	var mt: int = int(ctx.get("max_ticks", 0))
 	if mt > 0:
 		head += " Tick limit %d." % mt
@@ -348,7 +348,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if many:
 		lines.append_array(_Rules.seats_reference(seats))
 		lines.append("")
-	lines.append_array(_Rules.rules_reference("v2"))
+	lines.append_array(_Rules.rules_reference("v2", _Rules.factions_in(seats)) if many else _Rules.rules_reference("v2"))
 	if mechs:
 		lines.append("")
 		lines.append_array(_Rules.mechs_reference())

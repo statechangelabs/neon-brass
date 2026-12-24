@@ -48,12 +48,14 @@ func section(name: String) -> void:
 
 # ------------------------------------------------------------------ helpers
 
-func seats(n: int, map: Variant = "", teams: Array = [], factions: Array = [], rules: Dictionary = {"damage_jitter_pct": 0}, seed: int = 1) -> SimScript:
+func seats(n: int, map: Variant = "", teams: Array = [], factions: Array = [], rules: Dictionary = {"damage_jitter_pct": 0}, seed: int = 1, starts: Array = []) -> SimScript:
 	var pl := []
 	for i in n:
 		var p := {"faction": factions[i] if i < factions.size() else ("hackers" if i % 2 == 0 else "suits")}
 		if i < teams.size() and str(teams[i]) != "":
 			p["team"] = teams[i]
+		if i < starts.size():
+			p["start"] = starts[i]
 		pl.append(p)
 	var cfg := {"ruleset": "v2", "seed": seed, "players": pl, "rules": rules}
 	if not (map is String and map == ""):
@@ -132,9 +134,10 @@ func test_frames() -> void:
 ## The same orders from every seat, each in its own frame, must earn the same and see the same.
 func test_equal_sides() -> void:
 	section("equal sides: the same orders bring the same result in every seat")
-	for name in ["turbine", "both_banks", "roundhouse"]:
+	for case in [["turbine", []], ["both_banks", []], ["roundhouse", []], ["turbine", [2, 0, 3, 1]]]:
+		var name: String = case[0]
 		var n: int = FAIR_MAPS[name]
-		var s := seats(n, name, [], ["suits", "suits", "suits", "suits"])
+		var s := seats(n, name, [], ["suits", "suits", "suits", "suits"], {"damage_jitter_pct": 0}, 1, case[1])
 		for p in n:
 			var o := s.observe(p)
 			var here := Vector2(o.own.hq.x, o.own.hq.y)
@@ -170,6 +173,15 @@ func test_allies() -> void:
 	eq(s.submit(0, {"tool": "move", "units": [friend], "x": 5, "y": 5}).get("error"), "not_owner", "an ally's units take no orders from you")
 	run(s, 100)
 	eq([s.debug_ent(friend).hp, s.debug_ent(friend_worker).hp], [50, 40], "partners side by side do not fire at each other")
+	var moved := s.debug_spawn(1, "worker", 41, 11)
+	var pr: Object = s.Proj.new()   # fired at a worker that an ally has taken over since
+	pr.owner = 0
+	pr.src = tank
+	pr.target = moved
+	pr.dmg = 500
+	pr.wpn = "cannon"
+	s._impact(pr)
+	eq([s.debug_ent(moved).hp, s.stats()[0].kills], [40, 0], "a shot on its way does no harm to a worker an ally took over")
 	var foe := s.debug_spawn(2, "infantry", 43, 11)
 	s.submit(0, {"tool": "attack", "units": [tank], "target": foe})
 	run(s, 300)

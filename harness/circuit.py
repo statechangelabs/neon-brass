@@ -278,7 +278,7 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
     kinds = [s["contestant"]["player"].get("kind") for s in match["seats"]]
     coached = [s["seat"] for s in match["seats"] if s.get("coach") == "person"]
     need(window or not ("person" in kinds or coached), "a person plays or coaches in this match: use the window command")
-    need(len(coached) + kinds.count("person") <= 1, "one screen can show one side: one person plays or coaches, and nobody else at the same screen")
+    need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays another")
     seats = [make_seat(s, out, godot, match.get("turn_seconds")) for s in match["seats"]]
     servers = profiles.assign_servers(seats)
     cfg = out / "game_config.json"

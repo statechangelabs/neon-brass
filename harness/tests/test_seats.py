@@ -34,10 +34,10 @@ class BatchTest(unittest.TestCase):
             run_batch.expand_jobs(b, Path("/tmp/x"))
 
     def test_statistics(self):
-        r = lambda winner, winners, n=4: {"status": "ok", "pairing": "p", "labels": ["bot"] * n, "factions": ["hackers", "suits"] * (n // 2),
-                                          "summary": {"winner": winner, "ticks": 1200, "wall_ms": 1, **({"winners": winners} if winners is not None else {})}}
-        st = run_batch.aggregate([r(0, [0, 1]), r(3, [3]), r(4, [])])
-        self.assertEqual([st["by_controller"]["bot"][k] for k in ("matches", "wins", "losses", "draws")], [12, 3, 5, 4])
+        r = lambda winner, winners, n=4, places=(): {"status": "ok", "pairing": "p", "labels": ["bot"] * n, "factions": ["hackers", "suits"] * (n // 2),
+                                          "summary": {"winner": winner, "ticks": 1200, "wall_ms": 1, **({"winners": winners, "places": list(places)} if winners is not None else {})}}
+        st = run_batch.aggregate([r(0, [0, 1]), r(3, [3]), r(4, [], places=(1, 4, 1, 3))])
+        self.assertEqual([st["by_controller"]["bot"][k] for k in ("matches", "wins", "losses", "draws")], [12, 3, 7, 2])
         self.assertEqual([st["by_seat"][f"4 seats, seat {p}"]["wins"] for p in range(4)], [1, 1, 0, 1])
         self.assertEqual(st["draws"], 1)
         two = run_batch.aggregate([r(1, None, 2), r(2, None, 2)])

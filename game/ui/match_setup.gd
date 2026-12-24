@@ -279,6 +279,10 @@ func _exit_tree() -> void:
 	for dl in _downloads.values():
 		dl.cancel()
 
+## The faction a slot has picked. Rush (v1) has the first two only.
+static func slot_faction(slot: Dictionary) -> String:
+	return str(slot.faction.get_selected_metadata())
+
 ## How many seats play: the "Players" choice under Depth, always two under Rush and online.
 func seats() -> int:
 	return int(SIDES[_sides.selected][1]) if _sides != null and online in ["", "create"] and is_v2() else 2
@@ -295,6 +299,11 @@ func _show_seats() -> void:
 		return
 	var n := seats()
 	for i in _cards.size():
+		var fac: OptionButton = _all_slots[i].faction
+		for k in range(2, fac.item_count):
+			fac.set_item_disabled(k, not is_v2())
+		if not is_v2() and fac.selected > 1:
+			fac.select(i % 2)
 		_cards[i].visible = i < n
 		_cards[i].custom_minimum_size.y = 300 if n == 2 else 270
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
@@ -364,8 +373,10 @@ func _slot_card(i: int) -> Control:
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
 	var fac := OptionButton.new()
-	fac.add_item("Hackers — cheap, fast, hijack")
-	fac.add_item("Corporate Suits — armour, income")
+	for f in GameData.faction_ids_v2():
+		var fi := GameData.faction_info(f)
+		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
+		fac.set_item_metadata(fac.item_count - 1, f)
 	fac.select(i % 2)
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
@@ -595,7 +606,7 @@ func _fill_orders(slot: Dictionary) -> void:
 	if not slot.has("order_grid"):
 		return
 	var rs := "v2" if is_v2() else "v1"
-	var fac := "hackers" if slot.faction.selected == 0 else "suits"
+	var fac := slot_faction(slot)
 	var keep := order_fields(slot)
 	var preset: OptionButton = slot.order_preset
 	preset.clear()
@@ -661,7 +672,7 @@ func order_mode(slot: Dictionary) -> String:
 func order_strategy(slot: Dictionary) -> String:
 	if order_mode(slot) == "benchmark":
 		return ""
-	return AiOrders.compile(order_fields(slot), str(slot.order_notes.text), "hackers" if slot.faction.selected == 0 else "suits",
+	return AiOrders.compile(order_fields(slot), str(slot.order_notes.text), slot_faction(slot),
 		"v2" if is_v2() else "v1")
 
 func _refresh_orders(slot: Dictionary, is_llm: bool) -> void:
@@ -1167,7 +1178,7 @@ func build_config() -> Dictionary:
 	var c: Array = []
 	for si in _slots.size():
 		var s: Dictionary = _slots[si]
-		f.append("hackers" if s.faction.selected == 0 else "suits")
+		f.append(slot_faction(s))
 		var base: Dictionary = (_seat_kind(s) as Dictionary).duplicate()
 		match str(base.type):
 			"llm":

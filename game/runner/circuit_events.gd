@@ -131,8 +131,8 @@ func _write(ev: Dictionary) -> void:
 
 
 func _sees(sim: Variant, p: int, e: Dictionary) -> bool:
-	if str(e.type) in PUBLIC or int(e.get("owner", -1)) == p:
-		return true
+	if str(e.type) in PUBLIC or (int(e.get("owner", -1)) >= 0 and not sim.is_foe(p, int(e.owner))):
+		return true   # allies see all of each other's
 	# Something still standing is asked for by id: stealth can hide it on ground the player does see.
 	var id := int(e.get("to" if str(e.type) in ["train_done", "build_start", "build_done"] else "from", -1))
 	if str(e.type) != "death" and id >= 0 and sim.ents.has(id) and sim.ents[id].alive:

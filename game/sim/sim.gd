@@ -62,7 +62,6 @@ const EXPANSION_TAKEN_MT := 6000   # observe().available.expansions: a drop-off 
 
 # Seats (docs/seats.md): a v2 match has 2 to 4, alone or in teams; v1 always has 2, each alone.
 const MAX_SEATS := 4
-const FACTIONS := ["hackers", "suits"]
 # How a seat sees the map relative to start 0 (the map's "frames"): bit 0 swaps x and y, then bit 1 counts x from the
 # right edge, then bit 2 counts y from the bottom edge. Ties are broken in this frame, so equal sides play equally.
 const FRAME_SAME := 0
@@ -289,6 +288,7 @@ var _team := PackedInt32Array([0, 1])
 var multi := false                # more than two seats, or allies: observe/stats/hash then name every seat
 var setup_error := ""             # why this config cannot be played as asked ("" = fine); the runner refuses such a match
 var _frame := PackedInt32Array([FRAME_SAME, FRAME_HALF_TURN])   # per seat
+var factions: Array = ["hackers", "suits"]   # who may be played; v2: data/v2/factions.json
 var _to_rel := {}                 # frame -> PackedInt32Array: map tile index -> index in that frame (quarter turns and mirrors)
 var _to_abs := {}                 # frame -> the way back
 var rules := {}
@@ -405,7 +405,7 @@ func _init(cfg: Dictionary = {}) -> void:
 		p.faction = default_f[i]
 		if i < pcfg.size() and pcfg[i] is Dictionary and pcfg[i].has("faction"):
 			p.faction = String(pcfg[i]["faction"])
-		if not FACTIONS.has(p.faction):
+		if not factions.has(p.faction):
 			push_warning("Sim: unknown faction '%s', using %s" % [p.faction, default_f[i]])
 			p.faction = default_f[i]
 		p.brass = int(rules.get("start_brass", 500))
@@ -863,6 +863,7 @@ func _init_v2_data(cfg: Dictionary) -> void:
 	udata = _load_json(dd + "units.json")
 	bdata = _load_json(dd + "buildings.json")
 	tdata = _load_json(dd + "tech.json")
+	factions = _load_json(dd + "factions.json").keys().filter(func(k): return not String(k).begins_with("_"))
 	unit_types = UNIT_TYPES_V2
 	build_types = BUILD_TYPES_V2
 	tools = TOOLS_V2
@@ -995,7 +996,7 @@ func _seat_starts(n_starts: int) -> Array:
 	var pcfg: Array = config.get("players", [])
 	var own := []
 	for i in n:
-		var st = pcfg[i].get("start", null) if multi and i < pcfg.size() and pcfg[i] is Dictionary else null
+		var st = pcfg[i].get("start", null) if v2 and i < pcfg.size() and pcfg[i] is Dictionary else null
 		if st != null and int(st) >= 0 and int(st) < n_starts and not own.has(int(st)):
 			own.append(int(st))
 	if own.size() == n:
@@ -1338,7 +1339,7 @@ func _abs_corner(f: int, x: int, y: int, w: int, h: int) -> Vector2i:
 ## Player-relative tile index for tie-breaking: every seat sees the map from its own start (player 1 of a two-player
 ## map sees it rotated 180 degrees), so on a symmetric map all resolve every tie the same way (no built-in side advantage).
 func _midx(owner: int, idx: int) -> int:
-	if owner <= 0:
+	if owner < 0:
 		return idx
 	var f := _frame[owner]
 	return W * H - 1 - idx if f == FRAME_HALF_TURN else (idx if f == FRAME_SAME else _to_rel[f][idx])
@@ -1346,7 +1347,7 @@ func _midx(owner: int, idx: int) -> int:
 
 ## The map tile of a player-relative index (the way back from _midx).
 func _abs_idx(owner: int, rel: int) -> int:
-	if owner <= 0:
+	if owner < 0:
 		return rel
 	var f := _frame[owner]
 	return W * H - 1 - rel if f == FRAME_HALF_TURN else (rel if f == FRAME_SAME else _to_abs[f][rel])
@@ -1411,7 +1412,7 @@ static func _mix(hsh: int, v: int) -> int:
 func _tile_of_p(x: int, y: int, owner: int) -> int:
 	var tx := clampi(x / MT, 0, W - 1)
 	var ty := clampi(y / MT, 0, H - 1)
-	if owner > 0:
+	if owner >= 0:
 		var f := _frame[owner]
 		if (f & 2) != 0 and x % MT == 0 and tx > 0:
 			tx -= 1
@@ -2127,11 +2128,7 @@ func _count_own(p: int, type: String) -> int:
 
 
 func _factions_of(d: Dictionary) -> String:
-	var fs: Array = []
-	for f in ["hackers", "suits"]:
-		if d.has(f):
-			fs.append(f)
-	return "/".join(fs)
+	return "/".join(factions.filter(func(f): return d.has(f)))
 
 
 func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
@@ -3111,7 +3108,10 @@ func _impact(pr: Proj) -> void:
 	var ix := pr.x
 	var iy := pr.y
 	var total := 0
-	if t != null and t.alive:
+	if t != null and t.alive and multi and not is_foe(pr.owner, t.owner):
+		ix = t.x   # a worker an ally took over while the shot was on its way: it does no harm to it
+		iy = t.y
+	elif t != null and t.alive:
 		ix = t.x
 		iy = t.y
 		var dm := pr.dmg
@@ -3300,13 +3300,14 @@ func _team_out_tick(t: int) -> int:
 	return last
 
 
-## Headquarters health of team t in thousandths, the mean of its seats (a fallen one counts as 0).
+## Headquarters health of team t, to compare: the mean of its seats in thousandths (a fallen one counts as 0), times 12,
+## so that the mean of up to four stays whole.
 func _team_hp(t: int) -> int:
 	var n := 0
 	var seats := _members(t)
 	for p in seats:
 		n += _hq_hp(p) * 1000 / maxi(1, _hq_max_hp(p))
-	return n / seats.size()
+	return n * 12 / seats.size()
 
 
 func _hq_hp(p: int) -> int:

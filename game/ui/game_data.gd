@@ -347,6 +347,17 @@ static func v2_extra_maps() -> Array:
 		return d.extra_maps
 	return []
 
+## Faction ids of the current ruleset, in menu order (v2: data/v2/factions.json).
+static func factions() -> Array:
+	return faction_ids_v2() if is_v2() else ["hackers", "suits"]
+
+static func faction_ids_v2() -> Array:
+	return _read("res://data/v2/factions.json").keys().filter(func(k): return not str(k).begins_with("_"))
+
+## A faction's entry in data/v2/factions.json: name, title, blurb, accent.
+static func faction_info(f: String) -> Dictionary:
+	return _read("res://data/v2/factions.json").get(f, {})
+
 ## The maps with room for three or four seats (rules.seat_maps, docs/seats.md), the default first.
 static func v2_seat_maps(seats: int, teams: bool = false) -> Array:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json"))

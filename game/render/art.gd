@@ -50,7 +50,10 @@ static func team_color(player: int) -> Color:
 	return AMBER
 
 static func faction_accent(faction: String) -> Color:
-	return LIME if faction == "hackers" else AMBER
+	if faction == "hackers":
+		return LIME
+	var c := str(GameData.faction_info(faction).get("accent", ""))
+	return Color(c) if faction != "suits" and c != "" else AMBER
 
 static func entry(id: String) -> Dictionary:
 	var a: Dictionary = manifest().get("assets", {})

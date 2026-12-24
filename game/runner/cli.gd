@@ -135,6 +135,8 @@ static func build_config(opts: Dictionary) -> Dictionary:
 			return {"config": {}, "error": "cannot read match config '%s' (resolved %s)" % [src, U.resolve_path(src)]}
 		cfg = v
 	cfg = apply_overrides(cfg, opts)
+	if src in ["default", "true", ""] and not opts.has("map") and cfg["players"].size() > 2:
+		cfg.erase("map")   # the default map has two starts: the sim picks one with room (docs/seats.md)
 	if opts.has("scenario"):
 		return with_scenario(cfg, opts)
 	return {"config": cfg, "error": ""}

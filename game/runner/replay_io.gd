@@ -93,7 +93,11 @@ static func verify(replay_path: String, on_step: Callable = Callable()) -> Dicti
 			if not r.get("ok", false):
 				rejected += 1
 			i += 1
+		var before: int = sim.tick
 		sim.step()
+		if sim.tick == before:   # decided earlier than in the recording: the sim stands still from here on
+			divergence = before if divergence == -1 else divergence
+			break
 		if on_step.is_valid():
 			on_step.call(sim)
 		var key := str(sim.tick)
