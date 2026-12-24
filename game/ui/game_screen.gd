@@ -289,7 +289,7 @@ func _begin() -> void:
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		hud.root.add_child(card)
-		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "")
+		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "", factions)
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
 		for p in (_human_seats() if hotseat else [local_player]):
 			_start_economy(p)

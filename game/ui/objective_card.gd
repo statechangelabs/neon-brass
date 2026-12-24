@@ -13,8 +13,13 @@ var _show := SHOW_SECS
 var _closing := false
 
 ## [icon id, text] rows; spectate swaps the controls row for a viewer's legend.
-static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "") -> Array:
+## `sides`: who plays, for somebody who watches: what is special about the newer sides among them.
+static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "", sides: Array = []) -> Array:
 	var r := _rules_rows(spectate, seats, allies)
+	if spectate and sides.has("breakers"):
+		r.insert(1, ["ui.icon.resource.brass", "The BREAKERS have no depots: they cut up whatever dies, and their CRAWLER, a smelter on wheels, rolls to where the brass is."])
+	if spectate and sides.has("lamplighters"):
+		r.insert(1, ["ui.icon.build", "The LAMPLIGHTERS are strong in their light and weak outside it. Watch their chain of LAMPS grow: when one in the middle falls, all beyond it goes dark."])
 	if faction == "breakers":   # docs/breakers.md
 		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max 60)."]
 		r.insert(1, ["ui.icon.resource.brass", "Whatever dies leaves a WRECK for a minute. Right-click it with workers and they cut it up for brass."])
@@ -57,8 +62,8 @@ static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
 		r.append(["ui.icon.info", "Select a worker and press B to build. Top-left tells you what to do next. F1: all controls."])
 	return r
 
-static func legend_box(spectate: bool, size: int = 15, seats: int = 2, allies: bool = false, faction: String = "") -> VBoxContainer:
-	return _rows_box(rows(spectate, seats, allies, faction), size)
+static func legend_box(spectate: bool, size: int = 15, seats: int = 2, allies: bool = false, faction: String = "", sides: Array = []) -> VBoxContainer:
+	return _rows_box(rows(spectate, seats, allies, faction, sides), size)
 
 static func _rows_box(row_list: Array, size: int) -> VBoxContainer:
 	var v := VBoxContainer.new()
@@ -98,7 +103,7 @@ static func scenario_rows(sc: Dictionary) -> Array:
 		r.append(["ui.icon.info", " ".join(fails)])
 	return r
 
-func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2, allies: bool = false, faction: String = "") -> void:
+func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2, allies: bool = false, faction: String = "", sides: Array = []) -> void:
 	hud = p_hud
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.3)))
@@ -120,7 +125,7 @@ func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2
 	head.add_child(hint)
 	v.add_child(head)
 	if scenario.is_empty():
-		v.add_child(legend_box(spectate, 16, seats, allies, faction))
+		v.add_child(legend_box(spectate, 16, seats, allies, faction, sides))
 	else:
 		offset_left = -380
 		offset_right = 380
