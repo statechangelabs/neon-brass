@@ -1,7 +1,7 @@
 # Get started with the desktop game
 
-Neon Brass is a real-time strategy game for two players, and either player can be you, a
-scripted bot or a language model. The desktop game does everything the game can do: model
+Neon Brass is a real-time strategy game for two to four players, each alone or two against
+two, and each of them can be you, a scripted bot or a language model. The desktop game does everything the game can do: model
 players on your own machine or through an API key, your own bots, voice orders and the
 drills. A browser tab can do none of that, because it cannot reach the model servers on your
 computer.

@@ -299,3 +299,18 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 /* 404.html and the download placeholder (web/functions/download/[platform].js). */
 .plain-main { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 32px 16px; text-align: center; }
 .plain-main p { color: var(--dim); max-width: 32em; }
+
+/* A phone whose browser keeps its bars: 659 points of height on an iPhone 15 in Safari. Picture, words and row of stops
+   have to fit, so the picture shows less of the field and the words close up. */
+@media (max-aspect-ratio: 17/20) and (max-height: 760px) and (max-width: 600px) {
+	[data-flight="on"] .pane { gap: 12px; padding-top: 48px; }
+	[data-flight="on"] .screen { width: 100%; }
+	[data-flight="on"] .screen picture { aspect-ratio: auto; height: 28vh; height: 28svh; }
+	[data-flight="on"] .screen picture img { width: 100%; height: 100%; object-fit: cover; }
+	[data-flight="on"] [data-screen="fight"] picture, [data-flight="on"] [data-screen="replay"] picture { height: 38vh; height: 38svh; }
+	[data-flight="on"] .words h2 { font-size: 22px; margin: 4px 0 6px; }
+	[data-flight="on"] .words h2 + p { font-size: 15.5px; line-height: 1.42; margin-top: 0; }
+	[data-flight="on"] .words .kicker { font-size: 13px; margin-bottom: 0; }
+	[data-flight="on"] .captions p { bottom: 58px; }
+}
+@media (max-aspect-ratio: 17/20) and (max-height: 620px) and (max-width: 600px) { [data-flight="on"] .screen picture { height: 22vh; height: 22svh; } }
