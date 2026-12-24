@@ -5,7 +5,7 @@ The maps come from game/sim/dev/make_maps.gd (one JSON line each, with the numbe
 game/sim/dev/map_matches.gd (one JSON line each: which start won).
 
     python3 harness/map_fairness.py fit   maps.jsonl won.jsonl            # which numbers matter, and how much
-    python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure in WEIGHTS call the winner?
+    python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure name the winner?
     python3 harness/map_fairness.py groups won.jsonl fair=a.jsonl unfair=b.jsonl    # how lopsided is each group of maps?
 
 `won.jsonl` may be split (won.jsonl.0, won.jsonl.1, ...). Every number is a difference between two sides, good for the
@@ -38,6 +38,11 @@ TERMS = {
     "land": lambda n: n["land"] / 10,                              # percent of the map reached first
     "masts": lambda n: _mean([max(-300, min(300, x)) for x in n["mast_lead"]]) / 10,
 }
+
+
+# The first guess at how much each number is worth, in tiles of walking, written down before the first match was played
+# (2026-12-23). `check` asks whether it names the winner.
+GUESS = {"natural": 1.0, "thirds": 0.7, "centre": 0.2, "risk natural": 0.15, "risk thirds": 0.15, "gates": 0.6, "open": 0.0, "land": 0.1, "masts": 0.3}
 
 
 def load_lines(path: str) -> list[dict]:
@@ -143,6 +148,34 @@ def fit(maps: dict, won: list[dict], ridge: float) -> None:
         print(f"  {label:14s} calls {100 * ok / cnt:.1f}% of the winners, log loss {loss / cnt:.3f} (a coin: 50%, 0.693)")
 
 
+def check(maps: dict, won: list[dict]) -> None:
+    """Does GUESS name the better side? By matches, by maps, and by who has more brass after six minutes, which says more
+    per match than the bare result."""
+    rows_ = []
+    for w in won:
+        m = maps.get(w["map"])
+        if m is None or w["won"] < 0:
+            continue
+        a, b = sides(m)
+        lead = sum(GUESS[k] * (a[k] - b[k]) for k in TERMS)
+        made = [x[min(5, len(x) - 1)] if x else 0 for x in w["made"]]
+        rows_.append((w["map"], lead, 1 if w["won"] == 0 else -1, math.log(max(1, made[0]) / max(1, made[1]))))
+    n = len(rows_)
+    ok = sum(1 for r in rows_ if r[1] * r[2] > 0)
+    rich = sum(1 for r in rows_ if r[1] * r[3] > 0)
+    chance = sum(math.comb(n, i) for i in range(ok, n + 1)) / 2 ** n
+    by = defaultdict(list)
+    for r in rows_:
+        by[r[0]].append(r)
+    both = [v for v in by.values() if len(v) > 1 and len({x[2] for x in v}) == 1]
+    print(f"{n} matches on {len(by)} maps: the side the measure favours won {ok} ({100 * ok / n:.0f}%); by luck alone that many or more: {100 * chance:.1f}%")
+    print(f"it had gathered more brass after six minutes in {rich} of {n}")
+    print(f"maps where the same start won every match: {len(both)} of {sum(1 for v in by.values() if len(v) > 1)}; the favoured one in {sum(1 for v in both if v[0][1] * v[0][2] > 0)}")
+    for name, v in sorted(by.items(), key=lambda kv: -abs(kv[1][0][1])):
+        s = 1 if v[0][1] > 0 else -1
+        print(f"  {name:32s} favoured by {abs(v[0][1]):4.1f} tiles: won {sum(1 for x in v if x[2] == s)} of {len(v)}, brass {100 * (math.exp(s * _mean([x[3] for x in v])) - 1):+.0f}%")
+
+
 def lopsided(won: list[dict], names: set) -> dict:
     """How far the maps of a group are from even: the spread of win rates beyond what chance gives with so few matches."""
     by = defaultdict(list)
@@ -164,7 +197,7 @@ def lopsided(won: list[dict], names: set) -> dict:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for c in ("fit",):
+    for c in ("fit", "check"):
         s = sub.add_parser(c)
         s.add_argument("maps")
         s.add_argument("won")
@@ -178,6 +211,9 @@ def main(argv=None) -> int:
         for g in a.group:
             name, path = g.split("=", 1)
             print(name, json.dumps(lopsided(won, {m["map"]["name"] for m in load_lines(path)})))
+        return 0
+    if a.cmd == "check":
+        check({m["map"]["name"]: m for m in load_lines(a.maps)}, won)
         return 0
     fit({m["map"]["name"]: m for m in load_lines(a.maps)}, won, a.ridge)
     return 0
