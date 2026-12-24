@@ -1,0 +1,7 @@
+{
+  "name": "neon-brass-flight",
+  "private": true,
+  "description": "Packs the city that scripts/web_bake.gd photographs for the website (docs/web.md, The flight)",
+  "type": "module",
+  "devDependencies": { "meshoptimizer": "^1.0.0" }
+}

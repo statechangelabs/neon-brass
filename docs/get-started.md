@@ -168,7 +168,7 @@ explains the drills, the scores and how to write a new one.
 
 Main menu › **Play Online** plays someone on another computer:
 
-- **Create match**: pick your seat and the rules, and the game gives you a six-letter code
+- **Create match**: pick your seat and the rules, and the game gives you a six-character code
   to send to the other player.
 - **Join with code**: type the code you were sent.
 - **Quick match**: play the next person who is also looking for a match, under the Depth rules.

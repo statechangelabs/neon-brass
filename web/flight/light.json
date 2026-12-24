@@ -1,0 +1,10 @@
+{
+	"about": "One set of lights for the game and the website. Angles in degrees: height above the horizon, and where the light comes from, clockwise from north (90 east, 270 west). Colours as on a screen. Energies as Godot takes them. lamps, rain, haze: 0 to 1.",
+	"lights": {
+		"dusk":  {"sun": "#ff7d3c", "sun_energy": 4.6, "height": 16, "from": 297, "sky": "#5a4cae", "sky_energy": 0.66, "air": "#6b3d62", "lamps": 0.85, "rain": 0, "haze": 0.34},
+		"night": {"sun": "#8fb0ec", "sun_energy": 0.5, "height": 55, "from": 150, "sky": "#4f6594", "sky_energy": 0.55, "air": "#0b1424", "lamps": 1, "rain": 0.15, "haze": 0.25},
+		"rain":  {"sun": "#8aa8dc", "sun_energy": 0.4, "height": 60, "from": 150, "sky": "#5f7696", "sky_energy": 0.75, "air": "#16222f", "lamps": 1, "rain": 1, "haze": 0.5},
+		"grey":  {"sun": "#c6d2e0", "sun_energy": 0.5, "height": 50, "from": 125, "sky": "#8496b0", "sky_energy": 0.95, "air": "#66758a", "lamps": 0.85, "rain": 0.55, "haze": 0.65},
+		"dawn":  {"sun": "#ffc06a", "sun_energy": 5.0, "height": 16, "from": 62, "sky": "#5f8dff", "sky_energy": 0.72, "air": "#c6cbe4", "lamps": 0.4, "rain": 0, "haze": 0.2}
+	}
+}
