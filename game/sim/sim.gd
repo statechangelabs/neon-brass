@@ -1354,12 +1354,18 @@ func _light_pct(u: Ent) -> int:
 
 ## A finished Searchlight of p's side finds airships far beyond what it can shoot at.
 func _searched(p: int, e: Ent) -> bool:
+	if _beams_at != Vector2i(tick, next_id):     # asked for every airship and seat: the few Searchlights are picked out once a tick
+		_beams_at = Vector2i(tick, next_id)
+		_beams = _order.filter(func(b): return b.type == "turret" and b.owner >= 0 and _is_lamplighter(b.owner))
 	var r := int(Lamplighters.data().air_sight)
-	for b: Ent in _order:
-		if b.alive and b.done and b.type == "turret" and b.owner >= 0 and _team[b.owner] == _team[p] and _is_lamplighter(b.owner) \
-				and (b.x - e.x) * (b.x - e.x) + (b.y - e.y) * (b.y - e.y) <= r * r:
+	for b: Ent in _beams:
+		if b.alive and b.done and _team[b.owner] == _team[p] and (b.x - e.x) * (b.x - e.x) + (b.y - e.y) * (b.y - e.y) <= r * r:
 			return true
 	return false
+
+
+var _beams: Array = []                  # the Lamplighters' Searchlights, standing or going up
+var _beams_at := Vector2i(-1, -1)       # when they were picked out: tick, and the next id, which moves with everything new
 
 
 ## Airships (docs/airships.md): one more unit type and one more armour class.
