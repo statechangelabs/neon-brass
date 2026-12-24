@@ -87,6 +87,10 @@ func offer(choices: Array, chosen: String, seats: int, teams: bool, v2: bool) ->
 		maps.add_item(str(c[0]))
 		_values.append(c[1])
 	maps.select(maxi(0, _values.find(chosen)))
+	var harbour := GROUND_NAMES.keys().find("harbour")      # it has no four even places
+	_ground.set_item_disabled(harbour, seats == 4 and not teams)
+	if _ground.selected == harbour and _ground.is_item_disabled(harbour):
+		_ground.select(0)
 	_refresh()
 
 
