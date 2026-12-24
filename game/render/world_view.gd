@@ -367,7 +367,7 @@ func _prewarm() -> void:
 
 func _prewarm_spawn() -> void:
 	var f := cam.focus_tile()
-	var at := Vector3(f.x, WARM_DEPTH, f.y)
+	var at := Vector3(f.x, WARM_DEPTH if not Foundry.on() else -34.0, f.y)      # the new blasts are so large that they would show
 	var shake := cam._shake
 	var before := {}
 	for c in vfx.get_children():
