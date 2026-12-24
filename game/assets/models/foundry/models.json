@@ -1,0 +1,14 @@
+{
+  "barracks_hackers": {"size": [1.0, 0.5677, 0.9975], "triangles": 222, "relief": true, "parts": {"Spin1": "spin 2.4"}, "smoke": [[0.396, 0.5877, -0.2424]]},
+  "brass_node": {"size": [0.999, 0.3329, 0.9805], "triangles": 2494, "parts": {}},
+  "city_a": {"size": [1.0, 0.6961, 0.9424], "triangles": 164, "relief": true, "parts": {}, "smoke": [[-0.21, 0.5861, -0.3864]]},
+  "city_b": {"size": [1.0, 1.4809, 1.0654], "triangles": 68, "relief": true, "parts": {}, "smoke": [[-0.3, 1.4909, -0.3409]]},
+  "city_c": {"size": [1.0, 0.6025, 0.7906], "triangles": 224, "relief": true, "parts": {}, "smoke": [[0.464, 0.6225, -0.0293]]},
+  "hq_hackers": {"size": [1.0, 0.4977, 0.92], "triangles": 352, "relief": true, "parts": {}, "props": [{"id": "mast_hackers", "at": [0.0, 0.3127, 0.0304], "tall": 1.05}, {"id": "dish_hackers", "at": [-0.288, 0.3827, -0.2797], "tall": 0.4, "on": 0.07, "moves": "sweep 0.5"}, {"id": "dish_hackers", "at": [0.166, 0.3127, -0.3064], "tall": 0.28, "moves": "sweep 0.8"}], "smoke": [[0.346, 0.5127, -0.1886]]},
+  "infantry_hackers": {"size": [0.7301, 0.9993, 0.3569], "triangles": 4498, "parts": {}, "stride": 0.7222},
+  "infantry_suits": {"size": [0.8146, 1.001, 0.3544], "triangles": 4494, "parts": {}, "stride": 0.7047},
+  "lamp": {"size": [0.2661, 1.0044, 0.2557], "triangles": 1199, "parts": {}},
+  "rifle_suits": {"size": [1.0001, 0.4013, 0.2198], "triangles": 899, "parts": {}},
+  "tank_suits": {"size": [0.6141, 0.4261, 0.9986], "triangles": 6997, "parts": {"Turret": "aim"}},
+  "worker_hackers": {"size": [0.7657, 1.0001, 0.4267], "triangles": 4499, "parts": {}, "stride": 0.6772}
+}

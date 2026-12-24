@@ -41,10 +41,20 @@ GPT's frames change the materials of everything. Gemini kept today's boxes and o
 
 ## How the art is made
 
-**A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So the pictures are not used as sprites. Each thing gets one good picture, the picture becomes a real 3D model, and the engine turns, lights and animates that model. Then it is the same thing from every side by nature.
+**A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
 
-1. [`art/set.json`](../art/set.json) says in words what each thing is, and [`art/style.md`](../art/style.md) what they share.
-2. `art/picture.sh <id>` has the GPT image model draw it and puts the picture into `art/sources/`.
-3. The picture becomes a model. This step is being built.
+[`art/set.json`](../art/set.json) says in words what each thing is, [`art/style.md`](../art/style.md) what they share. `art/picture.sh <id>` has the GPT image model draw it.
 
-The lamps and enamel panels in every picture are one pure cyan. The model keeps them as a mask, and the game paints them in the color of whoever owns the unit.
+| | Buildings | People, vehicles, single pieces |
+|---|---|---|
+| Pictures | `art/picture.sh --plan <id>`: the roof straight from above, the front wall straight on | `art/picture.sh --back <id>`: the same thing from behind |
+| Form | `art/building.py`: walls, gables, vaults, chimneys and fans at true edges, described in `set.json` | TRELLIS, a free program that turns pictures into 3D forms, 3 to 5 minutes each on the graphics processor of a Mac |
+| Surface | the two pictures, laid on without distortion | `art/model.py` finds the camera the picture was drawn from and lays its own pixels on |
+| Movement | fans spin, dishes turn, chimneys smoke, walls rise from the ground, soot and embers show damage | `art/person.py` gives people a skeleton and walks, aims, fires and digs; turrets are cut free and aim |
+| Size | 70 to 350 triangles | 4,500 for a person, 7,000 for a tank |
+
+**Why two ways:** the converter is good at coats, boilers and tracks, and melts straight walls. Tried on the workshop and the headquarters, it gave wobbly eaves and holes in the skylight. Because the camera never turns, a plan and a front wall show nearly all a player ever sees of a building, at full sharpness.
+
+The lamps and enamel panels in every picture are one pure cyan. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
+
+Look at the new look with `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged.

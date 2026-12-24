@@ -34,6 +34,49 @@ func setup(w: int, h: int, blocked: PackedByteArray) -> void:
 func add_light(pos: Vector2, color: Color, radius: float, energy: float) -> void:
 	_lights.append([pos, color, radius, energy])
 
+## The lamps themselves (new look), as the wet street shows them: each lamp, sign or window is drawn
+## out from its foot toward the viewer into one soft streak (render/foundry/street.gdshader).
+const GPX := 8
+const STREAK := 3.6                   # how far a streak runs, in tiles
+var glints: ImageTexture
+var _cores: Array = []                # [Vector2 tile pos, Color, radius, energy]
+var _glint_static := PackedFloat32Array()
+
+func add_core(pos: Vector2, color: Color, radius: float, energy: float) -> void:
+	_cores.append([pos, color, radius, energy])
+
+func _streak(data: PackedFloat32Array, l: Array) -> void:
+	var tw := W * GPX
+	var p: Vector2 = l[0] * GPX
+	var c: Color = l[1] * float(l[3])
+	var r: float = l[2] * GPX
+	for y in range(maxi(0, int(p.y - r * 1.5)), mini(H * GPX, int(p.y + STREAK * GPX))):
+		var d := (y + 0.5 - p.y) / (STREAK * GPX)          # 0 at the foot, 1 at the end
+		var along := exp(-d * 2.6) * (1.0 - d) if d > 0.0 else exp(-pow((y + 0.5 - p.y) / r, 2.0) * 1.6)
+		var wide := r * (1.0 + maxf(d, 0.0) * 1.1)
+		for x in range(maxi(0, int(p.x - wide * 2.2)), mini(tw, int(p.x + wide * 2.2) + 1)):
+			var e := (x + 0.5 - p.x) / wide
+			var k := exp(-e * e * 1.6) * along
+			var i := (y * tw + x) * 4
+			data[i] += c.r * k
+			data[i + 1] += c.g * k
+			data[i + 2] += c.b * k
+
+func compose_glints(moving: Array) -> void:
+	if _glint_static.is_empty():
+		_glint_static.resize(W * H * GPX * GPX * 4)
+		for l in _cores:
+			_streak(_glint_static, l)
+	var data := _glint_static.duplicate()
+	for l in moving:
+		_streak(data, l)
+	var img := Image.create_from_data(W * GPX, H * GPX, false, Image.FORMAT_RGBAF, data.to_byte_array())
+	img.convert(Image.FORMAT_RGBAH)
+	if glints == null:
+		glints = ImageTexture.create_from_image(img)
+	else:
+		glints.update(img)
+
 func _is_blocked(x: float, y: float) -> bool:
 	var ix := int(x)
 	var iy := int(y)

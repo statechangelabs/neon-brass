@@ -17,19 +17,23 @@ static var rd: bool = RenderingServer.get_current_rendering_method() != "gl_comp
 ## pale) and 1.0x (too dark) captures against the compat frames (#25).
 const RD_METALLIC := 0.75
 
+## True while the frame is made to match gl_compatibility; the new look shows colors as they are.
+static func as_compat() -> bool:
+	return rd and not Look.on("foundry")
+
 ## Material colour as gl_compatibility shows it. compat feeds StandardMaterial3D colours and
 ## `source_color` shader uniforms to lighting without sRGB -> linear conversion; the RD
 ## renderers convert them. Pre-encoding them on RD gives the lit result the palette was tuned
 ## against (e.g. barracks roofs lavender, not black; brass tan, not maroon). Identity on compat.
 static func col(c: Color) -> Color:
-	return Color(c.linear_to_srgb(), c.a) if rd else c
+	return Color(c.linear_to_srgb(), c.a) if as_compat() else c
 
 ## Texture on a 3D material / Sprite3D as compat samples it (#25): compat does not sRGB-decode
 ## them, the RD renderers do, so on RD an sRGB-re-encoded copy gives the compat result (brass
 ## nodes orange, not dark red). Cached per texture. Use for 3D only; 2D/UI keeps the original.
 ## Identity on compat and on the headless dummy renderer (no image to read).
 static func tex(t: Texture2D) -> Texture2D:
-	if not rd or t == null:
+	if not as_compat() or t == null:
 		return t
 	var key := "_tex%d" % t.get_instance_id()
 	if not _cache.has(key):
@@ -52,7 +56,7 @@ static func texs(a: Array) -> Array:
 ## StandardMaterial3D under `root` with col() / tex() applied (albedo, emission). Call once
 ## per instanced model; materials are cached per source material.
 static func adapt_model(root: Node) -> void:
-	if not rd:
+	if not as_compat():
 		return
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
@@ -83,7 +87,7 @@ static func metal(c: Color, rough: float = 0.4, metallic: float = 0.85) -> Stand
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col(c)
 		m.roughness = rough
-		m.metallic = metallic * (RD_METALLIC if rd else 1.0)
+		m.metallic = metallic * (RD_METALLIC if as_compat() else 1.0)
 		m.metallic_specular = 0.6
 		_cache[key] = m
 	return _cache[key]

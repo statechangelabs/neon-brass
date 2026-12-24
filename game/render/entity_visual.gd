@@ -110,7 +110,8 @@ func update_from(e: Dictionary) -> void:
 	if kind == "building" and _scaffold:
 		var p := float(e.get("progress", 1.0))
 		_scaffold.visible = p < 1.0
-		_model_root.scale = Vector3(1, clampf(0.15 + 0.85 * p, 0.15, 1.0), 1)
+		if _foundry == null:   # the new look builds from the ground up instead of squeezing
+			_model_root.scale = Vector3(1, clampf(0.15 + 0.85 * p, 0.15, 1.0), 1)
 		var lit := p >= 0.9
 		if lit != _lit:
 			_lit = lit
@@ -174,6 +175,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 				_body.position.x = -_recoil * 0.12
 	elif kind == "building" and _turret:
 		_aim_turret(delta, target_pos)
+	if kind == "building" and _foundry:
+		_foundry_tick(delta)
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
 	if _cap_mat:
@@ -402,6 +405,123 @@ func _build_resource_sprite() -> bool:
 	_torus(_model_root, 0.5, 0.55, Mats.glow(Art.AMBER, 1.6), Vector3(0, 0.03, 0))
 	return true
 
+# --------------------------------------------------------------- the new look (docs/new-look.md)
+## How tall the people and how long the vehicles stand, in tiles.
+const FOUNDRY_TALL := {"worker": 1.25, "infantry": 1.4}
+const FOUNDRY_LONG := {"tank": 2.3}
+var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
+var _foundry: Node3D
+var _foundry_meshes: Array = []
+var _foundry_state := Vector3(-1, -1, -1)
+
+func _build_foundry_unit(id: String, mt: String) -> void:
+	footprint = float(MODEL_FOOTPRINT.get(mt, 1.0))
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	# models look toward +Z, units drive toward +X
+	_foundry = Foundry.thing(id, _team, FOUNDRY_LONG.get(mt, 0.0), FOUNDRY_TALL.get(mt, 0.0), 90.0)
+	_body.add_child(_foundry)
+	height = float(Foundry.facts(id).size[1]) * _foundry.scale.y
+	var tn := _foundry.find_child("Turret", true, false) as Node3D
+	if tn:
+		var xf := _foundry.transform * Models._rel(tn, _foundry)
+		_turret = Node3D.new()
+		_turret.position = xf.origin
+		_body.add_child(_turret)
+		tn.get_parent().remove_child(tn)
+		_turret.add_child(tn)
+		tn.transform = Transform3D(xf.basis, Vector3.ZERO)
+		var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
+		_muzzle = Vector3(b.end.x, b.get_center().y, 0)
+	var aps := _foundry.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		_anim = aps[0]
+		for role in {"idle": "idle", "move": "walk", "work": "work", "attack": "shoot"}:
+			var clip: String = {"idle": "idle", "move": "walk", "work": "work", "attack": "shoot"}[role]
+			if _anim.has_animation(clip):
+				_clips[role] = clip
+				_anim.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip == "shoot" else Animation.LOOP_LINEAR
+		_stride = float(Foundry.facts(id).get("stride", 0.0)) * _foundry.scale.x
+		_shot_clip = true
+		_anim.play("idle")
+		_anim.seek(fmod(self.id * 0.37, _anim.current_animation_length))
+		var gun := "rifle_" + faction
+		var sks := _foundry.find_children("*", "Skeleton3D", true, false)
+		if mt != "worker" and Foundry.has(gun) and not sks.is_empty():
+			var ba := BoneAttachment3D.new()
+			ba.bone_name = "Gun"
+			sks[0].add_child(ba)
+			var long := 0.66 * float(Foundry.facts(id).size[1])
+			var g := Foundry.thing(gun, _team, long, 0.0, 90.0)   # drawn from its left side, muzzle to the left
+			g.position = Vector3(0, -float(Foundry.facts(gun).size[1]) * g.scale.y * 0.62, long * 0.20)
+			ba.add_child(g)
+	if mt == "worker":
+		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
+	_team_base(footprint)
+
+func _build_foundry_building(id: String) -> void:
+	_body = _model_root
+	_foundry = Foundry.thing(id, _team, footprint * 0.98)
+	_model_root.add_child(_foundry)
+	var k := _foundry.scale.x
+	height = float(Foundry.facts(id).size[1]) * k
+	for v in Foundry.facts(id).get("smoke", []):
+		vents.append(Models.v3(v) * k)
+	for pr in Foundry.facts(id).get("props", []):      # masts, dishes and the like stand on the roof
+		if not Foundry.has(str(pr.id)):
+			continue
+		var pn := Foundry.thing(str(pr.id), _team, 0.0, float(pr.tall) * k, float(pr.get("turn", 0.0)))
+		var foot := Node3D.new()
+		foot.position = Models.v3(pr.at) * k
+		foot.add_child(pn)
+		_model_root.add_child(foot)
+		height = maxf(height, foot.position.y + float(pr.tall) * k)
+		var way := str(pr.get("moves", "")).split(" ")
+		if way.size() > 1:
+			_movers.append([foot, way[0], float(way[1])])
+	var parts: Dictionary = Foundry.facts(id).get("parts", {})
+	for nm in parts:
+		var how := str(parts[nm]).split(" ")
+		var pn := _foundry.find_child(nm, true, false) as Node3D
+		if pn and how.size() > 1:
+			_movers.append([pn, how[0], float(how[1])])
+
+## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
+func glints(out: Array) -> void:
+	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
+		return
+	var n := int(footprint * 2)
+	for i in n:
+		var x := position.x - footprint * 0.5 + (i + 0.5) * footprint / n
+		out.append([Vector2(x, position.z + footprint * 0.5 + 0.12), _team if i % 3 == 1 else Color(1.0, 0.56, 0.22), 0.2, 1.3 if i % 3 == 1 else 0.8])
+
+## Everything on a building that shows what it does: turning parts, lamps, soot, the rising walls.
+func _foundry_tick(delta: float) -> void:
+	var p := float(data.get("progress", 1.0))
+	var busy: bool = p >= 1.0 and not (data.get("queue", []) as Array).is_empty() if data.get("queue") is Array else false
+	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
+	for mv in _movers:
+		var n: Node3D = mv[0]
+		if p < 1.0 or last_known:
+			continue
+		if mv[1] == "spin":
+			n.rotation.y += delta * float(mv[2]) * (2.4 if busy else 1.0)
+		else:
+			n.rotation.y = sin(_t * float(mv[2]) + id) * 0.7
+	var lamps := 0.0 if last_known or p < 1.0 else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
+	var soot := clampf((0.72 - hp) / 0.72, 0.0, 1.0) if p >= 1.0 else 0.0
+	var stands := 99.0 if p >= 1.0 else 0.05 + height * p
+	var now := Vector3(lamps, snappedf(soot, 0.02), stands)
+	if now.is_equal_approx(_foundry_state):
+		return
+	_foundry_state = now
+	if _foundry_meshes.is_empty():
+		_foundry_meshes = _model_root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.material_override is ShaderMaterial)
+	for m: MeshInstance3D in _foundry_meshes:
+		m.set_instance_shader_parameter("lit", now.x)
+		m.set_instance_shader_parameter("hurt", now.y)
+		m.set_instance_shader_parameter("built", now.z)
+
 # --------------------------------------------------------------- CC0 models (#16)
 ## Default unit footprints (selection ring / team base) when the manifest gives none.
 const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9}
@@ -410,6 +530,9 @@ const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9}
 ## `as_type` draws another type's model (v2 anti-armour on the faction's rifleman).
 func _build_unit_model(as_type := "") -> bool:
 	var mt := as_type if as_type != "" else type
+	if Foundry.has("%s_%s" % [mt, faction]):
+		_build_foundry_unit("%s_%s" % [mt, faction], mt)
+		return true
 	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt])
 	if e.is_empty():
 		return false
@@ -564,6 +687,9 @@ func _animate(st: String) -> void:
 
 ## Building from a manifest model + optional parts, on the procedural plinth with team trim.
 func _build_building_model() -> bool:
+	if Foundry.has("%s_%s" % [type, faction]):
+		_build_foundry_building("%s_%s" % [type, faction])
+		return true
 	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type])
 	if e.is_empty():
 		return false
@@ -638,6 +764,12 @@ func _kit_windows(m: Node3D, e: Dictionary) -> void:
 
 ## Brass node from a manifest model (rock + glowing ore), amber ring like the sprite path.
 func _build_resource_model() -> bool:
+	if Foundry.has(type):
+		height = 0.8
+		footprint = 1.2
+		_body = _model_root
+		_model_root.add_child(Foundry.thing(type, Color.BLACK, 1.9, 0.0, float((id * 137) % 360)))
+		return true
 	var e := Models.entry("model.resource." + type)
 	if e.is_empty():
 		return false

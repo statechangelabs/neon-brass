@@ -56,6 +56,7 @@ var _lm_key := ""
 var _ink_mat: ShaderMaterial
 var _ink_fx: LookInkEffect
 var marks: BattleMarks
+var _street_mat: ShaderMaterial
 var _moon: DirectionalLight3D
 
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
@@ -67,6 +68,7 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	fog_enabled = p_fog and p_local >= 0
 	_rng.seed = hash(str(map.get("name", "map")))
 	Mats.clear()
+	Foundry.begin(self)
 	_fog_img = Image.create(W, H, false, Image.FORMAT_L8)
 	_fog_img.fill(Color(1, 1, 1) if not fog_enabled else Color(0, 0, 0))
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
@@ -141,6 +143,9 @@ func _apply_look() -> void:
 		var img := Image.create(1, 1, false, Image.FORMAT_RGBAH)
 		img.set_pixel(0, 0, Color(0, 0, 0, 1))
 		lightmap.texture = ImageTexture.create_from_image(img)
+	if Foundry.on():
+		lightmap.compose_glints([])
+		_street_mat.set_shader_parameter("glint_tex", lightmap.glints)
 	for m in _look_mats:
 		m.set_shader_parameter("light_tex", lightmap.texture)
 		m.set_shader_parameter("look", Look.k("value"))
@@ -177,6 +182,11 @@ func _update_lightmap() -> void:
 	var pt := Perf.t0()
 	var t_us := Time.get_ticks_usec()
 	lightmap.compose(rects, points)
+	if Foundry.on():
+		var cores: Array = []
+		for id in visuals:
+			(visuals[id] as EntityVisual).glints(cores)
+		lightmap.compose_glints(cores)
 	Perf.add("lightmap", pt)
 	if OS.get_cmdline_user_args().has("--look-timing"):
 		print("lightmap compose us: ", Time.get_ticks_usec() - t_us, " rects ", rects.size(), " points ", points.size())
@@ -271,6 +281,8 @@ func _build_environment() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(moon)
 	_moon = moon
+	if Foundry.on():
+		Foundry.environment(env, moon)
 
 ## Renderer look match (#25). The game's look was tuned on gl_compatibility, whose 3D output
 ## measures as the mobile/forward renderers' output with an sRGB -> linear curve applied
@@ -413,7 +425,11 @@ func _build_ground() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GROUND_SHADER
 	mat.set_shader_parameter("map_tex", mtex)
-	Mats.ground_textures(mat)
+	if Foundry.on():
+		mat = Foundry.street(mtex, _tile, W, H)
+		_street_mat = mat
+	else:
+		Mats.ground_textures(mat)
 	_register_fog(mat)
 	# chunked so each chunk gets its own nearby lights (gl_compatibility per-object light limit)
 	var pm := PlaneMesh.new()
@@ -428,6 +444,9 @@ func _build_ground() -> void:
 			mi.position = Vector3(cx + CHUNK * 0.5, 0, cy + CHUNK * 0.5)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+	if Foundry.on():
+		add_child(Foundry.edge(W, H))
+		return
 	# outer apron so the map edge isn't a void
 	var apron := MeshInstance3D.new()
 	var ap := PlaneMesh.new()
@@ -502,7 +521,12 @@ func _build_city() -> void:
 		var rect_full: bool = comp.size() == (mx.x - mn.x + 1) * (mx.y - mn.y + 1)
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
-		if not kit.is_empty():
+		if Foundry.houses():
+			blk.box = Foundry.block(self, blk, comp, mn, mx, rect_full)
+			_max_tower_h = maxf(_max_tower_h, (blk.box as AABB).size.y)
+			for hm in ["city_a", "city_b", "city_c"]:
+				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
+		elif not kit.is_empty():
 			# kit buildings: own seeded RNG, so the shared _rng sequence (signs, lights, skyline)
 			# and the block layout stay exactly as before
 			var top := _kit_block(kit, blk, comp, mn, mx, rect_full, h)
@@ -588,6 +612,9 @@ func _build_city() -> void:
 		var sign_out := (pos - Vector3(cx, pos.y, cz)).normalized()
 		var sign_e: float = 1.5 * (Mats.SIGNS[si][2] if smat != null else 1.0)
 		lightmap.add_light(Vector2(pos.x + sign_out.x * 0.9, pos.z + sign_out.z * 0.9), col, 3.4, sign_e)
+		if Foundry.on():
+			for k in 4:      # a sign shows in the street below it
+				lightmap.add_core(Vector2(pos.x + (k - 1.5) * 0.45, (pos.z if face < 2 else mx.y + 1.0) + 0.3), col, 0.2, sign_e * 0.5)
 		if light_budget > 0 and _rng.randf() < 0.75:
 			light_budget -= 1
 			var l := OmniLight3D.new()
@@ -610,6 +637,8 @@ func _build_city() -> void:
 			tank.position = Vector3(cx, h + 0.35, cz)
 			add_child(tank)
 			blk.tank = tank
+	if Foundry.on():
+		return
 	# skyline ring outside the playable map (no fog, dimmer)
 	var sky_mat := _tower_mat(9.0, false)
 	sky_mat.set_shader_parameter("window_density", 0.22)
@@ -841,6 +870,10 @@ func _build_props() -> void:
 				continue
 			# steam vent: brass pipe stack + continuous steam
 			var base := Vector3(x + 0.5, 0, y + 0.5)
+			if Foundry.on():
+				add_child(Foundry.steam(base))
+				lightmap.add_light(Vector2(base.x, base.z), Color(1.0, 0.42, 0.14), 1.2, 0.8)
+				continue
 			var pipe := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.12
@@ -912,6 +945,13 @@ func _build_props() -> void:
 			if not near_block and _rng.randf() > 0.25:
 				continue
 			count += 1
+			if Foundry.has("lamp"):
+				var lamp := Foundry.thing("lamp", Color.BLACK, 0.0, 2.3)
+				lamp.position = Vector3(x + 0.15, 0, y + 0.15)
+				add_child(lamp)
+				lightmap.add_light(Vector2(x + 0.15, y + 0.35), Color(1.0, 0.66, 0.34), 3.2, 1.7)
+				lightmap.add_core(Vector2(x + 0.15, y + 0.4), Color(1.0, 0.62, 0.28), 0.24, 3.2)
+				continue
 			var pole := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.04
