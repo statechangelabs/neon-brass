@@ -37,6 +37,20 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ru
 
 The rules a model reads are written from the same file (`AiGameRules.airships_reference`).
 
+## On the screen
+
+The model is a stand-in. The fire rides with the ship (`EntityVisual.burning`): the skin chars, the ribs glow through,
+smoke stays behind. While it falls the simulation no longer has it; `WorldView._sink` draws it down from its `death` event
+in game time, with a blinking ring where it will hit, as wide as the crash reaches. The wreck lies glowing for 15 seconds
+and is only a picture.
+
+By hand: the ship is the factory's third unit (`C`). A right click on a gun or a house sends it there to bomb; `J` lets a
+Moonshiner fall.
+
+```sh
+godot --headless --path game -s res://ui/dev/new_sides_check.gd   # orders one, bombs, burns and falls, all by clicks and keys
+```
+
 ## Bots
 
 `scripted_bot_v2.gd`, section "Airships". The knobs `airships` (how many at a time: easy 0, normal 1, hard 2) and

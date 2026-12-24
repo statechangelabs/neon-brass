@@ -69,6 +69,9 @@ static func set_mechs(on: bool) -> void:
 	mechs = want
 	_loaded = false
 
+static func airship_rule(key: String) -> int:
+	return _Airships.rule(key)
+
 ## Airships on/off (v2 only; call after set_ruleset).
 static func set_airships(on: bool) -> void:
 	var want := on and ruleset == "v2"

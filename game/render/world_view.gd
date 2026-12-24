@@ -1028,6 +1028,58 @@ func _process_inner(delta: float) -> void:
 		if tid >= 0 and visuals.has(tid):
 			tp = visuals[tid].global_position
 		v.interpolate(alpha, delta, tp)
+	_sink_all(alpha, delta, us)
+
+## Airships on their way down (docs/airships.md): the sim has forgotten them until they crash, so they are drawn from
+## their "death" event. id -> {visual, ring, from, to, tick, ticks, facing}, in game time, so pause and speed hold.
+var _sinking := {}
+var _now := 0
+
+func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
+	var id := int(ev.get("to", -1))
+	var ticks := int(ev.get("fall_ticks", 0))
+	if ticks <= 0 or _sinking.has(id):
+		return
+	var v := EntityVisual.new()
+	add_child(v)
+	var facing := float(ev.get("facing", 0.0))
+	v.setup({"id": id, "kind": "unit", "type": "airship", "owner": owner, "x": p.x, "y": p.z, "hp": 0, "max_hp": 1, "facing": facing, "burning": true},
+		factions[owner] if owner >= 0 and owner < factions.size() else "", 1.0)
+	var to := Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z)))
+	# where it comes down, and how far the crash reaches: time to get out from under it
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	var reach := float(GameData.airship_rule("crash_radius")) / 1000.0
+	tm.inner_radius = reach - 0.07
+	tm.outer_radius = reach
+	tm.rings = 40
+	tm.ring_segments = 4
+	ring.mesh = tm
+	ring.material_override = Mats.glow(Color(1.0, 0.45, 0.1), 1.8)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = to + Vector3(0, 0.05, 0)
+	ring.scale.y = 0.3
+	_sinking[id] = {"visual": v, "ring": ring, "from": p, "to": to, "tick": int(ev.get("tick", _now)), "ticks": ticks, "facing": facing}
+
+func _sunk(id: int) -> void:
+	if _sinking.has(id):
+		_sinking[id].visual.queue_free()
+		_sinking[id].ring.queue_free()
+		_sinking.erase(id)
+
+func _sink_all(alpha: float, delta: float, us: float) -> void:
+	for id in _sinking.keys():
+		var s: Dictionary = _sinking[id]
+		var k: float = (_now - 1 + clampf(alpha, 0.0, 1.0) - int(s.tick)) / float(s.ticks)
+		if k > 1.1 or k < -0.1:   # a crash nobody saw, or a replay that jumped back
+			_sunk(id)
+			continue
+		k = clampf(k, 0.0, 1.0)
+		s.visual.position = (s.from as Vector3).lerp(s.to, 1.0 - (1.0 - k) * (1.0 - k))
+		s.visual.scale = Vector3(us, 1.0, us)
+		s.visual.sink(k, delta)
+		s.ring.visible = fmod(k * 9.0, 1.0) < 0.62
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
@@ -1051,6 +1103,7 @@ func _puff_steam() -> void:
 func sync(view: Dictionary) -> void:
 	var seen := {}
 	_visible = view.get("visible", PackedByteArray())
+	_now = int(view.get("tick", 0))
 	for e in view.get("entities", []):
 		var id := int(e.id)
 		seen[id] = true
@@ -1332,18 +1385,20 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
-		"ignite":
-			vfx.burn(p + Vector3(0, 3.0, 0), 1.6, 10.0)
+		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
+			vfx.explosion(p + Vector3(0, 3.0, 0), 0.8, Color(1.0, 0.5, 0.15))
 		"crash":
-			vfx.explosion(p, 2.2, col)
-			vfx.burn(p, 2.2, 6.0)
-			vfx.burn(p + Vector3(1.2, 0, 0.6), 1.5, 5.0)
-			cam.add_shake(0.5)
+			var suits: bool = owner >= 0 and owner < factions.size() and factions[owner] == "suits"
+			var ship: Dictionary = _sinking.get(int(ev.get("from", -1)), {})
+			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5, col)
+			_sunk(int(ev.get("from", -1)))
+			cam.add_shake(0.6)
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
 		"death" when str(ev.get("unit_type", "")) == "airship":
-			vfx.burn(p + Vector3(0, 2.2, 0), 2.4, 3.4)   # it sinks; "crash" follows (docs/airships.md)
+			vfx.explosion(p + Vector3(0, 2.6, 0), 1.0, Color(1.0, 0.5, 0.15))
+			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
 		"death":
 			var ut := str(ev.get("unit_type", ""))
 			var size := 0.7
