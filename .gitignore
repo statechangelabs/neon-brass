@@ -18,3 +18,6 @@ game/build_info.json
 
 # your own music for local builds (see docs/assets.md)
 game/assets/audio/music/local/
+
+# scratch: downloads, trials and logs that nobody needs
+.graveyard/

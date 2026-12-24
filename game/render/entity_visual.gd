@@ -62,7 +62,9 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 	add_child(_model_root)
 	match kind:
 		"unit":
-			if type in V2_UNITS:
+			if type == "airship" and Airship.has("airship_" + faction):
+				_build_airship()
+			elif type in V2_UNITS:
 				if type == "mech":
 					data = e   # the model is drawn from the mech's loadout
 				_build_v2_unit()
@@ -70,7 +72,7 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 				if not (Art.use_unit_sprites and _build_unit_sprite()):
 					_build_unit()
 		"building":
-			if type in V2_BUILDINGS:
+			if type in V2_BUILDINGS and not Foundry.has("%s_%s" % [type, faction]):
 				_build_v2_building()
 			elif not _build_building_model():
 				_build_building()
@@ -98,9 +100,15 @@ func _to_world(e: Dictionary) -> Vector3:
 	return Vector3(float(e.x), 0.0, float(e.y))
 
 func update_from(e: Dictionary) -> void:
+	if kind == "resource" and data.get("amount") == e.get("amount") and _t > 0.0:      # ore that nobody digs
+		data = e
+		return
 	data = e
-	_prev = position
+	_prev = position - Vector3(drift.x, 0, drift.y)
 	_cur = _to_world(e)
+	if resting:
+		_prev = _cur
+		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
 	if _carry:
@@ -111,7 +119,8 @@ func update_from(e: Dictionary) -> void:
 	if kind == "building" and _scaffold:
 		var p := float(e.get("progress", 1.0))
 		_scaffold.visible = p < 1.0
-		_model_root.scale = Vector3(1, clampf(0.15 + 0.85 * p, 0.15, 1.0), 1)
+		if _foundry == null:   # the new look builds from the ground up instead of squeezing
+			_model_root.scale = Vector3(1, clampf(0.15 + 0.85 * p, 0.15, 1.0), 1)
 		var lit := p >= 0.9
 		if lit != _lit:
 			_lit = lit
@@ -119,6 +128,8 @@ func update_from(e: Dictionary) -> void:
 		var bp := _scaffold.get_node_or_null("buildplane")
 		if bp:
 			bp.position.y = 0.1 + height * clampf(0.15 + 0.85 * p, 0.15, 1.0)
+	if airship and bool(e.get("burning", false)):
+		airship.ignite()
 	if kind == "mast":
 		_update_mast()
 	if kind == "building":
@@ -137,15 +148,41 @@ func update_from(e: Dictionary) -> void:
 			var s := clampf(0.45 + amt / 4000.0, 0.45, 1.2)
 			_model_root.scale = Vector3(s, s, s)
 
+var drift_to := Vector2.ZERO    # where Crowd wants it, from its real place
+var resting := false            # out of the picture: it only keeps its place, see WorldView.near
+
+## Out of the picture nothing of it moves but its place, and that once a tick.
+func rest() -> void:
+	resting = true
+	drift = Vector2.ZERO
+	drift_to = Vector2.ZERO
+	position = _cur
+	if _anim:
+		_anim.active = false
+	if _fire[0] >= 0 and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.out(_fire[0], _fire[1], 0.1)
+		_fire = [-1, 0.0]
+
+func wake() -> void:
+	resting = false
+	if _anim:
+		_anim.active = true
+	if _model_root and kind == "unit":
+		_model_root.rotation.y = -_facing
+
+var drift := Vector2.ZERO       # how far from its real place it is drawn, so that a crowd can be read (Crowd)
+
 func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 	_t += delta
-	position = _prev.lerp(_cur, clampf(alpha, 0.0, 1.0))
+	position = _prev.lerp(_cur, clampf(alpha, 0.0, 1.0)) + Vector3(drift.x, 0, drift.y)
 	if kind == "unit":
 		var want := -_facing
 		_model_root.rotation.y = lerp_angle(_model_root.rotation.y, want, minf(1.0, delta * 12.0))
 		var st := str(data.get("state", "idle"))
 		if _anim:
 			_animate(st)
+		elif airship:
+			pass   # it moves by itself, see Airship
 		elif flying:
 			_fly(delta)
 		elif _body:
@@ -164,6 +201,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 				_body.rotation.z = nod
 		if not _legs.is_empty():
 			_walk_legs(delta)
+		if _saw or not _jaws.is_empty():
+			_tools(delta)
 		if _turret and target_pos is Vector3:
 			var d: Vector3 = target_pos - global_position
 			if d.length() > 0.1:
@@ -175,6 +214,10 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 				_body.position.x = -_recoil * 0.12
 	elif kind == "building" and _turret:
 		_aim_turret(delta, target_pos)
+	if kind == "building" and _foundry:
+		_foundry_tick(delta)
+	elif _foundry and _anim == null and not airship:
+		_burn_tick()
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
 	if _cap_mat:
@@ -203,12 +246,30 @@ func _walk_legs(delta: float) -> void:
 	var a := deg_to_rad(float(_leg_spec.get("swing", 25.0))) * _leg_amp
 	for i in _legs.size():
 		var leg: Node3D = _legs[i]
-		leg.rotation.z = sin(_leg_phase + PI * i) * a
+		leg.rotation[int(_leg_spec.get("axis", 2))] = sin(_leg_phase + PI * i) * a
 	if _body:
 		_body.position.y = absf(cos(_leg_phase)) * 0.035 * _leg_amp
 
+var _fired := -9.0              # when it last shot, sawed or bit
+var _saw: Node3D                # the blade of a Cutter's saw
+var _saw_speed := 3.0
+var _jaws: Array = []           # a Crusher's: left, right
+
+## Saws run faster and jaws snap shut when they strike; at rest a saw idles and jaws breathe.
+func _tools(delta: float) -> void:
+	var since := _t - _fired
+	if _saw:
+		_saw_speed = move_toward(_saw_speed, 36.0 if since < 1.0 else 3.0, delta * (120.0 if since < 1.0 else 24.0))
+		_saw.rotation.z -= _saw_speed * delta
+	if _jaws.size() == 2:
+		var shut := clampf(since / 0.10, 0.0, 1.0) * (1.0 - smoothstep(0.22, 0.75, since))
+		var open := lerpf(0.17 + 0.05 * sin(_t * 1.7 + id), -0.15, shut)
+		_jaws[0].rotation.y = open
+		_jaws[1].rotation.y = -open
+
 func on_fire() -> void:
 	_recoil = 1.0
+	_fired = _t
 	if _anim and _shot_clip and _clips.has("attack"):
 		_anim.stop()
 		_anim.speed_scale = 1.0
@@ -218,7 +279,7 @@ func muzzle_world() -> Vector3:
 	if _tip and is_instance_valid(_tip) and _tip.is_inside_tree():
 		return _tip.global_position   # v2 weapons: launcher / mortar / turret tip marker
 	if flying:
-		return global_position + Vector3(0, alt - 0.1, 0)
+		return global_position + Vector3(0, alt - (0.8 if airship else 0.1), 0)
 	match type:
 		"tank":
 			if _turret and _muzzle is Vector3:
@@ -403,14 +464,248 @@ func _build_resource_sprite() -> bool:
 	_torus(_model_root, 0.5, 0.55, Mats.glow(Art.AMBER, 1.6), Vector3(0, 0.03, 0))
 	return true
 
+# --------------------------------------------------------------- the new look (docs/new-look.md)
+## How tall the people and how long the vehicles stand, in tiles.
+# how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
+const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.68), "tank": Vector2(2.7, 0),
+	"antiarmor": Vector2(0, 1.85), "siege": Vector2(2.35, 0), "raider": Vector2(1.75, 0), "drone": Vector2(1.3, 0), "crawler": Vector2(3.6, 0),
+	"worker_lamplighters": Vector2(0, 1.4), "raider_lamplighters": Vector2(0, 1.5), "siege_lamplighters": Vector2(2.1, 0),
+	"worker_caravan": Vector2(1.6, 0), "antiarmor_caravan": Vector2(2.3, 0), "raider_caravan": Vector2(1.8, 0), "siege_caravan": Vector2(2.5, 0),
+	"infantry_breakers": Vector2(0, 1.78), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.05),
+	"tank_breakers": Vector2(2.9, 0), "tank_lamplighters": Vector2(2.5, 0), "tank_caravan": Vector2(3.0, 0)}
+
+static func foundry_size(id: String) -> Vector2:
+	return FOUNDRY_SIZE.get(id, FOUNDRY_SIZE.get(id.get_slice("_", 0), Vector2(1.5, 0)))
+var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
+var _foundry: Node3D
+var airship: Airship            # an airship keeps its own node: it outlives the unit while it falls
+var _foundry_meshes: Array = []
+var _foundry_state := Vector3(-1, -1, -1)
+
+var model_id := ""
+
+func _build_foundry_unit(id: String, mt: String) -> void:
+	model_id = id
+	footprint = float(MODEL_FOOTPRINT.get(mt, 1.0))
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	# models look toward +Z, units drive toward +X
+	var size := foundry_size(id)
+	_foundry = Foundry.thing(id, _team, size.x, size.y, 90.0)
+	_body.add_child(_foundry)
+	height = float(Foundry.facts(id).size[1]) * _foundry.scale.y
+	_free_turret()
+	for leg in ["LegL", "LegR"]:                      # a walking machine: stiff legs that swing about the hip
+		var l := _foundry.find_child(leg, true, false) as Node3D
+		if l:
+			_legs.append(l)
+			_leg_spec = {"stride": 1.9, "max_rate": 1.5, "swing": 17.0, "axis": 0}
+	var aps := _foundry.find_children("*", "AnimationPlayer", true, false)
+	if aps.size() > 0:
+		_anim = aps[0]
+		for role in {"idle": "idle", "move": "walk", "work": "work", "attack": "shoot"}:
+			var clip: String = {"idle": "idle", "move": "walk", "work": "work", "attack": "shoot"}[role]
+			if _anim.has_animation(clip):
+				_clips[role] = clip
+				_anim.get_animation(clip).loop_mode = Animation.LOOP_NONE if clip == "shoot" else Animation.LOOP_LINEAR
+		_stride = float(Foundry.facts(id).get("stride", 0.0)) * _foundry.scale.x
+		_shot_clip = true
+		_anim.play("idle")
+		_anim.seek(fmod(self.id * 0.37, _anim.current_animation_length))
+		var gun := "rifle_" + faction
+		var sks := _foundry.find_children("*", "Skeleton3D", true, false)
+		if mt == "infantry" and Foundry.has(gun) and not sks.is_empty():   # the others carry theirs on them
+			arm(sks[0], id, gun, _team)
+	if mt == "worker":
+		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
+	_saw = _foundry.find_child("Blade", true, false) as Node3D
+	for jaw in ["JawL", "JawR"]:
+		var j := _foundry.find_child(jaw, true, false) as Node3D
+		if j:
+			_jaws.append(j)
+	var light := Foundry.pool(id)
+	if light:
+		_model_root.add_child(light)
+	_team_base(footprint)
+
+## Puts a rifle into the hands of a figure: its skeleton has a bone for it that the clips move.
+static func arm(skeleton: Skeleton3D, id: String, gun: String, team: Color) -> void:
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Gun"
+	skeleton.add_child(ba)
+	var long := 0.80 * float(Foundry.facts(id).size[1])     # larger than life, so that it is seen from far above
+	var g := Foundry.thing(gun, team, long, 0.0, 90.0)   # drawn from its left side, muzzle to the left
+	g.position = Vector3(0, -float(Foundry.facts(gun).size[1]) * g.scale.y * 0.62, long * 0.20)
+	ba.add_child(g)
+
+func _build_airship() -> void:
+	flying = true
+	alt = Airship.ALT
+	footprint = 1.8
+	height = Airship.ALT + 0.7
+	var w := Foundry.world
+	airship = Airship.make("airship_" + faction, _team, w.vfx, w.marks)
+	airship.position.y = Airship.ALT
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	_model_root.add_child(airship)
+
+func _build_foundry_building(id: String) -> void:
+	model_id = id
+	_body = _model_root
+	# a gun tower's barrels reach over its two tiles, so that its foot fills them
+	_foundry = Foundry.thing(id, _team, footprint * 0.98 * (1.3 if type in ["turret", "bastion"] and not Foundry.real(id).ends_with("hackers") else (1.12 if type in ["turret", "bastion"] else 1.0)))
+	_model_root.add_child(_foundry)
+	if type in ["turret", "bastion", "sensor"]:         # they stand on the street and not on a base of their own: a shadow holds them there
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE * footprint * 1.75
+		var under := _mesh(_model_root, pm, Mats.unit_base(Color.BLACK, 0.0, 0.95), Vector3(0, 0.035, 0), Vector3.ZERO)
+		under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var k := _foundry.scale.x
+	height = float(Foundry.facts(id).size[1]) * k
+	for v in Foundry.facts(id).get("smoke", []):
+		vents.append(Models.v3(v) * k)
+	for pr in Foundry.facts(id).get("props", []):      # masts, dishes and the like stand on the roof
+		if not Foundry.has(str(pr.id)):
+			continue
+		var pn := Foundry.thing(str(pr.id), _team, 0.0, float(pr.tall) * k, float(pr.get("turn", 0.0)))
+		var foot := Node3D.new()
+		foot.position = Models.v3(pr.at) * k
+		foot.add_child(pn)
+		_model_root.add_child(foot)
+		height = maxf(height, foot.position.y + float(pr.tall) * k)
+		var way := str(pr.get("moves", "")).split(" ")
+		if way.size() > 1:
+			_movers.append([foot, way[0], float(way[1])])
+	var parts: Dictionary = Foundry.facts(id).get("parts", {})
+	for nm in parts:
+		var how := str(parts[nm]).split(" ")
+		var pn := _foundry.find_child(nm, true, false) as Node3D
+		if pn and how.size() > 1:
+			_movers.append([pn, how[0], float(how[1])])
+	_free_turret()
+
+## The part called Turret gets a node of its own that looks toward +X, like the unit it sits on.
+func _free_turret() -> void:
+	var tn := _foundry.find_child("Turret", true, false) as Node3D
+	if tn == null:
+		return
+	var home := _foundry.get_parent() as Node3D
+	var xf := _foundry.transform * Models._rel(tn, _foundry)
+	_turret = Node3D.new()
+	_turret.position = xf.origin
+	home.add_child(_turret)
+	tn.get_parent().remove_child(tn)
+	tn.owner = null
+	_turret.add_child(tn)
+	tn.transform = Transform3D(xf.basis, Vector3.ZERO)
+	if kind == "building":                     # buildings are placed with their front toward the camera
+		tn.transform = Transform3D(Basis(Vector3.UP, PI / 2.0) * xf.basis, Vector3.ZERO)
+		_turret.rotation.y = -PI / 2.0         # it begins as it was drawn, looking at the camera
+	var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
+	_muzzle = Vector3(b.end.x, b.get_center().y, 0)
+
+## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
+func glints(out: Array) -> void:
+	if kind == "resource" and Foundry.has(type):
+		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.24, 0.9])
+		return
+	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
+		return
+	var n := int(footprint * 2)
+	for i in n:
+		var x := position.x - footprint * 0.5 + (i + 0.5) * footprint / n
+		out.append([Vector2(x, position.z + footprint * 0.5 + 0.12), _team if i % 3 == 1 else Color(1.0, 0.56, 0.22), 0.2, 1.3 if i % 3 == 1 else 0.8])
+
+## Everything on a building that shows what it does: turning parts, lamps, soot, the rising walls.
+var _slow := 0.0
+var _busy := false
+
+func _foundry_tick(delta: float) -> void:
+	var p := 1.0
+	for mv in _movers:                       # what turns does so in every frame, all else is looked at some times a second
+		if last_known or float(data.get("progress", 1.0)) < 1.0:
+			break
+		if mv[1] == "spin":
+			(mv[0] as Node3D).rotation.y += delta * float(mv[2]) * (2.4 if _busy else 1.0)
+		else:
+			(mv[0] as Node3D).rotation.y = sin(_t * float(mv[2]) + id) * 0.7
+	_slow -= delta
+	if _slow > 0.0:
+		return
+	_slow = 0.07
+	p = float(data.get("progress", 1.0))
+	var busy: bool = p >= 1.0 and not (data.get("queue", []) as Array).is_empty() if data.get("queue") is Array else false
+	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
+	_busy = busy
+	var lamps := 0.0 if last_known or p < 1.0 else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
+	if _t - _fired < 0.6 and lamps > 0.0:                      # a tower flares up when it strikes: coils, magnet, furnace
+		lamps += 2.2 * (1.0 - (_t - _fired) / 0.6)
+	var soot := clampf((0.72 - hp) / 0.72, 0.0, 1.0) if p >= 1.0 else 0.0
+	var stands := 99.0 if p >= 1.0 else 0.05 + height * p
+	var now := Vector3(lamps, snappedf(soot, 0.02), stands)
+	if p >= 1.0 and not last_known and soot != _foundry_state.y and Foundry.world.havoc and _tip_over():
+		Foundry.world.havoc.wear(self, hp)
+	if now.is_equal_approx(_foundry_state):
+		return
+	_foundry_state = now
+	if _foundry_meshes.is_empty():
+		_foundry_meshes = _model_root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.material_override is ShaderMaterial)
+	for m: MeshInstance3D in _foundry_meshes:
+		m.set_instance_shader_parameter("lit", now.x)
+		m.set_instance_shader_parameter("hurt", now.y)
+		m.set_instance_shader_parameter("built", now.z)
+
+## Houses break; gun towers and masts stand until they fall as a whole.
+func _tip_over() -> bool:
+	return Foundry.facts(model_id).has("roof")
+
+var _fire := [-1, 0.0]          # the fire that rides on a badly hit vehicle, see Havoc.move
+var _soot := -1.0
+
+## A vehicle that takes hits turns black, then smokes, then burns.
+func _burn_tick() -> void:
+	var havoc := Foundry.world.havoc
+	if havoc == null:
+		return
+	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
+	var soot := snappedf(clampf((0.8 - hp) / 0.8, 0.0, 1.0), 0.05)
+	if soot != _soot:
+		_soot = soot
+		for m: MeshInstance3D in _model_root.find_children("*", "MeshInstance3D", true, false):
+			if m.material_override is ShaderMaterial:
+				m.set_instance_shader_parameter("hurt", soot)
+	if hp < 0.5 and hp > 0.0:
+		if _fire[0] < 0 or havoc._lit.get(_fire[0], -1.0) != _fire[1]:
+			var i := havoc.fire(global_position, 0.5, 1e6, 0.4)
+			_fire = [i, havoc._lit[i]]
+		havoc.move(_fire[0], _fire[1], global_position + Vector3(0, height * 0.55, 0), 0.45 if hp > 0.28 else 0.85)
+	elif _fire[0] >= 0:
+		havoc.out(_fire[0], _fire[1])
+		_fire = [-1, 0.0]
+
+## Hands its fire over to whoever draws what comes after it.
+func take_fire() -> Array:
+	var f := _fire
+	_fire = [-1, 0.0]
+	return f
+
+func _exit_tree() -> void:
+	if _fire[0] >= 0 and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.out(_fire[0], _fire[1], 0.5)
+		_fire = [-1, 0.0]
+
 # --------------------------------------------------------------- CC0 models (#16)
 ## Default unit footprints (selection ring / team base) when the manifest gives none.
-const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9}
+const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9, "antiarmor": 1.1, "raider": 1.3, "siege": 1.8, "crawler": 2.6}
 
 ## Unit from a manifest model: skinned character (workers, infantry) or vehicle + turret (tanks).
 ## `as_type` draws another type's model (v2 anti-armour on the faction's rifleman).
 func _build_unit_model(as_type := "") -> bool:
 	var mt := as_type if as_type != "" else type
+	if Foundry.has("%s_%s" % [mt, faction]):
+		_build_foundry_unit("%s_%s" % [mt, faction], mt)
+		return true
 	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt])
 	if e.is_empty():
 		return false
@@ -565,6 +860,9 @@ func _animate(st: String) -> void:
 
 ## Building from a manifest model + optional parts, on the procedural plinth with team trim.
 func _build_building_model() -> bool:
+	if Foundry.has("%s_%s" % [type, faction]):
+		_build_foundry_building("%s_%s" % [type, faction])
+		return true
 	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type])
 	if e.is_empty():
 		return false
@@ -639,6 +937,12 @@ func _kit_windows(m: Node3D, e: Dictionary) -> void:
 
 ## Brass node from a manifest model (rock + glowing ore), amber ring like the sprite path.
 func _build_resource_model() -> bool:
+	if Foundry.has(type):
+		height = 0.8
+		footprint = 1.2
+		_body = _model_root
+		_model_root.add_child(Foundry.thing(type, Color.BLACK, 1.55, 0.0, float((id * 137) % 360)))
+		return true
 	var e := Models.entry("model.resource." + type)
 	if e.is_empty():
 		return false
@@ -801,7 +1105,7 @@ func _team_base(fp: float) -> void:
 		# one quad: contact shadow + thin team ring (#49); the glowing disc hid the unit
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(fp * 1.36, fp * 1.36)
-		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6, ring_corners), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6 if _foundry == null else 0.92, ring_corners), Vector3(0, 0.03, 0), Vector3.ZERO, true)
 		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var ring := _torus(_model_root, fp * 0.42, fp * 0.42 + 0.06, Mats.glow(_team, 2.2), Vector3(0, 0.03, 0))
@@ -944,6 +1248,29 @@ func _build_building() -> void:
 			_box(_model_root, Vector3(s * 0.8, 1.2, s * 0.8), wall, Vector3(0, 0.7, 0))
 
 ## Construction scaffold (amber neon wireframe); the model rises with progress.
+func _foundry_scaffold(s: float) -> void:
+	var iron := Mats.metal(Color(0.16, 0.12, 0.08), 0.5, 0.6)
+	var plank := Mats.metal(Color(0.13, 0.09, 0.055), 0.9, 0.0)
+	var top := maxf(height * 1.05, 0.7)
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			var at := Vector3(cx * s * 0.49, 0, cz * s * 0.49)
+			_box(_scaffold, Vector3(0.07, top, 0.07), iron, at + Vector3(0, top * 0.5, 0))
+			_box(_scaffold, Vector3(0.10, 0.12, 0.10), Mats.glow(_team, 2.2), at + Vector3(0, top + 0.08, 0), true)
+	for side in [-1, 1]:
+		for m in [-0.16, 0.16]:
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(m * s, top * 0.5, side * s * 0.49))
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(side * s * 0.49, top * 0.5, m * s))
+		for y in [top * 0.45, top * 0.92]:
+			_box(_scaffold, Vector3(s, 0.03, 0.15), plank, Vector3(0, y, side * s * 0.52))
+			_box(_scaffold, Vector3(0.15, 0.03, s), plank, Vector3(side * s * 0.52, y, 0))
+		var brace := _box(_scaffold, Vector3(s * 1.02, 0.03, 0.03), iron, Vector3(0, top * 0.5, side * s * 0.50))
+		brace.rotation.z = side * atan2(top, s) * 0.8
+	var bp := Node3D.new()                 # update_from lifts it as the walls grow
+	bp.name = "buildplane"
+	_scaffold.add_child(bp)
+	_scaffold.visible = false
+
 func _build_scaffold() -> void:
 	var s := footprint
 	_scaffold = Node3D.new()
@@ -951,6 +1278,9 @@ func _build_scaffold() -> void:
 	# team-coloured corner posts (whose site), amber rails at energy ~1.2 so they don't bloom white
 	var wire := Mats.glow(Art.AMBER, 1.2)
 	var post := Mats.glow(_team, 1.4)
+	if Foundry.on():                       # iron poles and rails with a lantern of the owner on each corner
+		_foundry_scaffold(s)
+		return
 	for cx in [-1, 1]:
 		for cz in [-1, 1]:
 			_box(_scaffold, Vector3(0.08, height, 0.08), post, Vector3(cx * s * 0.47, height * 0.5, cz * s * 0.47), true)
@@ -1095,6 +1425,9 @@ func _no_shadows(n: Node) -> void:
 
 # ---- units
 func _build_v2_unit() -> void:
+	if type != "drone" and type != "mech" and Foundry.has("%s_%s" % [type, faction]):
+		_build_foundry_unit("%s_%s" % [type, faction], type)      # the new look has a model of its own for it
+		return
 	match type:
 		"antiarmor":
 			_build_antiarmor()
@@ -1105,7 +1438,7 @@ func _build_v2_unit() -> void:
 		"drone":
 			_build_drone()
 		"airship":
-			_build_airship()
+			_build_airship_plain()
 		"mech":
 			_build_mech(Array(data.get("loadout", [])) if data.get("loadout") is Array else [])
 
@@ -1356,6 +1689,13 @@ func _build_drone() -> void:
 	_body = Node3D.new()
 	_model_root.add_child(_body)
 	_body.position.y = FLY_ALT
+	if Foundry.has("drone_" + faction):
+		_foundry = Foundry.thing("drone_" + faction, _team, foundry_size("drone").x, 0.0, 90.0)
+		_body.add_child(_foundry)
+		height = FLY_ALT + 0.35
+		footprint = 1.1
+		_team_base(footprint)
+		return
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	var steel := Mats.metal(Color(0.5, 0.52, 0.6), 0.35, 0.75)
 	var dark := Mats.metal(Color(0.16, 0.17, 0.2), 0.5, 0.6)
@@ -1391,7 +1731,7 @@ func _build_drone() -> void:
 
 ## Airship (docs/airships.md), a stand-in until its model comes: a long hull under brass ribs with a team-lit band, a
 ## gondola below and a tail. The Dividend is 5 tiles long, the Moonshiner 3.5 and patched.
-func _build_airship() -> void:
+func _build_airship_plain() -> void:
 	flying = true
 	alt = 3.0
 	_body = Node3D.new()
@@ -1708,6 +2048,10 @@ func set_cloak(on: bool) -> void:
 	if on == cloaked:
 		return
 	cloaked = on
+	if _foundry and kind == "building":
+		for m: MeshInstance3D in _foundry.find_children("*", "MeshInstance3D", true, false):
+			m.material_override = Foundry.material("%s_%s" % [type, faction], on)
+		return
 	for gi in _model_root.find_children("*", "GeometryInstance3D", true, false):
 		if gi != _ping:
 			(gi as GeometryInstance3D).transparency = 0.55 if on else 0.0
