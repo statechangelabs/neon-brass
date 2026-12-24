@@ -106,13 +106,13 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 |---|---|---|
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
 | Suits | all | all |
-| Breakers | all, the Crawler and a heap of wreckage included; nothing on them moves yet but the legs of people | all; the Magnet Post was drawn on tracks although it is a building |
+| Breakers | all, the Crawler and a heap of wreckage included | all; the Magnet Post was drawn on tracks although it is a building |
 | Lamplighters, Caravan | one soldier and one machine each | headquarters |
 
 ## Still open
 
-- The rest of the Lamplighters and the Caravan, and what their rules need to show: the edge of the lit ground, buildings that lift off.
-- Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm.
+- The rest of the Lamplighters and the Caravan. Twenty of their types borrow a model until theirs is made (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
+- The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
 - The title screen, portraits, icons and cursors.
 - The frame rate has been measured only on a very busy computer.
