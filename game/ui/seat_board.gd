@@ -58,8 +58,7 @@ class StrengthBar extends Control:
 			draw_rect(Rect2(x + gap, 0, maxf(0.0, w - gap), size.y), parts[i][0])
 			x += w
 
-## The race that decides the match: one block per mast in its holder's colour, allies side by side, the free ones last,
-## and a line where a side has enough.
+## The race that decides the match: one block per mast in its holder's colour, allies side by side, the free ones last.
 class MastBar extends Control:
 	var holders: Array = []       # [[colour, team], ...], team -1: free
 	var need := 0
@@ -72,7 +71,6 @@ class MastBar extends Control:
 		for i in n:
 			var r := Rect2(i * w + 1.5, 0, w - 3.0, size.y)
 			draw_rect(r, holders[i][0] if holders[i][1] >= 0 else Color(0.22, 0.23, 0.3))
-		draw_rect(Rect2(need * w - 1.0, -4, 2, size.y + 8), Color(1, 1, 1, 0.9))
 
 static func polygon(mid: Vector2, r: float, corners: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
