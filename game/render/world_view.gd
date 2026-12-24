@@ -68,6 +68,17 @@ func hostile(owner: int) -> bool:
 func _team(p: int) -> int:
 	return int(teams[p]) if p < teams.size() else p
 
+## Corners of the ring under a seat's units, so that allies are seen to belong together in a fight: 0 (a circle) for the
+## first seat's team, then 4 and 3, the same for whoever looks. -1 when nobody has an ally.
+func team_shape(owner: int) -> int:
+	if owner < 0 or not range(teams.size()).any(func(p): return _team(p) != p):
+		return -1
+	var order := []
+	for p in teams.size():
+		if not order.has(_team(p)):
+			order.append(_team(p))
+	return [0, 4, 3][mini(order.find(_team(owner)), 2)]
+
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
 	map = p_map
 	W = int(map.get("width", 64))
@@ -1050,6 +1061,7 @@ func sync(view: Dictionary) -> void:
 			v = EntityVisual.new()
 			add_child(v)
 			var owner := int(e.get("owner", -1))
+			v.ring_corners = maxi(0, team_shape(owner))
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else ""
 			var fp := float(e.get("w", GameData.footprint(str(e.type)))) if str(e.kind) == "building" else 1.0
 			v.setup(e, fac, fp)

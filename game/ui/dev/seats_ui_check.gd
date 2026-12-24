@@ -45,6 +45,7 @@ func _ticks(g: Node, n: int) -> void:
 	var until: int = int(g.sim.tick) + n
 	while int(g.sim.tick) < until and not g.driver.runner.is_over():
 		await g.driver.runner.tick_once()
+	g.driver._after_steps()   # what the driver does after its own ticks: observations and events
 	await _frames(3)
 	g._update_resources()
 
@@ -87,10 +88,13 @@ func _run() -> void:
 
 func _watch() -> void:
 	var g := await _open(_config(["hard", "normal", "easy", "hard"]))
-	_check("watch_board", [g.seat_board != null, g.seat_board._rows.size(), g.seat_board.get_child_count()], [true, 4, 4])
+	_check("watch_board", [g.seat_board != null, g.seat_board._rows.size(), g.seat_board._heads.size()], [true, 4, 0])
+	_check("watch_no_shapes", range(4).map(func(p): return g.world.team_shape(p)), [-1, -1, -1, -1])
+	_check("watch_strength", g.seat_board._strength.visible and g.seat_board._strength.parts.size() == 4)
 	_check("watch_sees_all", g.seat_board.standings(g).all(func(s): return s.known))
 	_check("watch_names", range(4).map(func(p): return g.seat_name(p)), ["Hard bot", "Normal bot", "Easy bot", "Hard bot"])
 	_check("watch_top_line", g.hud._res_label.get_parsed_text().contains("Turbine") and g.hud._res_label.get_parsed_text().contains("Everyone for themselves"))
+	_check("watch_room", [g.hud._sel_panel.visible, g.hud._cmd_panel.visible, g.hud.watch_hint.visible], [false, false, true])
 	_check("watch_no_scripted_cards", g.hud.thinking.cards.size(), 0)
 	var seen := []
 	for i in 6:
@@ -104,7 +108,7 @@ func _watch() -> void:
 	await _ticks(g, 40)
 	_raze(g, 1)
 	await _ticks(g, 10)
-	_check("watch_out", [g.driver.finished, g.seat_board._rows[1].text.get_parsed_text()], [false, "OUT"])
+	_check("watch_out", [g.driver.finished, g.seat_board._rows[1].note.text], [false, "OUT"])
 	_check("watch_out_gone", g.world.visuals.values().filter(func(v): return v.owner_id == 1).size(), 0)
 	_raze(g, 0)
 	await _ticks(g, 10)
@@ -120,7 +124,9 @@ func _watch() -> void:
 func _play_with_ally() -> void:
 	var g := await _open(_config(["human", "normal", "hard", "hard"], ["a", "a", "b", "b"]))
 	_check("ally_map", str(g.world.map.name), "both_banks")
-	_check("ally_frames", [g.seat_board._rows.size(), g.seat_board.get_child_count()], [4, 2])
+	_check("ally_frames", [g.seat_board._rows.size(), g.seat_board._heads.size()], [4, 2])
+	_check("ally_shapes", range(4).map(func(p): return g.world.team_shape(p)), [0, 0, 4, 4])
+	_check("ally_head", g.seat_board._heads[0].text, "YOUR TEAM    0 of 8 masts")
 	_check("ally_known", range(4).map(func(p): return g.viewer_knows(p)), [true, true, false, false])
 	_check("ally_first", g.seat_board.standings(g).map(func(s): return s.seat), [0, 1, 2, 3])
 	_check("ally_not_hostile", range(4).map(func(p): return g.world.hostile(p)), [false, false, true, true])
@@ -148,7 +154,7 @@ func _play_alone() -> void:
 	var g := await _open(_config(["human", "normal", "hard"]))
 	_check("alone_map", str(g.world.map.name), "tripod")
 	_check("alone_known", range(3).map(func(p): return g.viewer_knows(p)), [true, false, false])
-	_check("alone_hidden", g.seat_board._rows[1].hq.visible, false)
+	_check("alone_hidden", [g.seat_board._rows[1].hq.modulate.a, g.seat_board._rows[1].brass.text, g.seat_board._strength.visible], [0.0, "?", false])
 	await _ticks(g, 20)
 	g._on_hud_action("surrender", null)
 	await _ticks(g, 5)

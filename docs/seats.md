@@ -1,7 +1,7 @@
 # Seats and teams: matches of two to four
 
 Ruleset v2 (Depth) takes two, three or four seats (#121): everyone for themselves, or with allies. Rush (v1) and the
-microscenarios keep two. A match of two without allies is exactly what it was: the same hashes, observations, prompts and
+microscenarios keep two, and so do the GRPO branch runner (`game/runner/branch_*.gd`) and quick match online. A match of two without allies is exactly what it was: the same hashes, observations, prompts and
 traces (`python3 harness/v1_lock.py check --set v2`).
 
 ## Start one
@@ -60,6 +60,14 @@ sides play equally. A map's `frames` say, for each start, how its side lies on t
 bottom]`. `game/sim/selftest_seats.gd` gives every seat of a map the same orders and compares what they earn. Orders
 due in the same tick are applied in the order they were given (online: seat by seat), and units act in the order of their
 ids, as with two.
+
+## On the screen
+
+`game/ui/seat_board.gd` has one row per seat, always in the same place: name, faction, headquarters, brass, brass per
+minute, army (what it cost), masts. Allies share a frame that counts their masts together and shows the clock once they
+hold enough. The bar on top is each seat's share of all strength. A player sees "?" for what they may not know of an
+enemy, and no bar. With allies, a unit's ring and its dot on the minimap have the shape of the team: circles for the
+first seat's team, diamonds for the other (`WorldView.team_shape`).
 
 ## Bots
 

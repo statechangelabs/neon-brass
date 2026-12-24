@@ -419,11 +419,15 @@ func _net_status() -> void:
 	elif om.reconnecting:
 		hud.set_net_status("Connection lost: reconnecting… (%d s)" % int(ceilf(om.client.reconnect_secs_left())), Color(1, 0.45, 0.45))
 	elif om.peer_away:
-		hud.set_net_status("The other player lost their connection: %d s for them to come back, then you win" % int(ceilf(om.peer_secs_left())))
+		hud.set_net_status(("The other player lost their connection: %d s for them to come back, then you win" if factions.size() == 2 else
+			_seat_list(om.away_seats()) + " lost the connection: %d s to come back, then their side gives up") % int(ceilf(om.peer_secs_left())))
 	elif om.waiting_secs() > 0.6:
-		hud.set_net_status("Waiting for the other player's game… %d s" % int(om.waiting_secs()), Art.TEXT_DIM)
+		hud.set_net_status("Waiting for %s… %d s" % ["the other player's game" if factions.size() == 2 else "the game of " + _seat_list(om.waiting_for()), int(om.waiting_secs())], Art.TEXT_DIM)
 	else:
 		hud.set_net_status("")
+
+static func _seat_list(seats: Array) -> String:
+	return ", ".join(PackedStringArray(seats.map(func(p): return "P%d" % (int(p) + 1))))
 
 func _refresh_view() -> void:
 	_view_tick = int(sim.tick)
@@ -785,11 +789,9 @@ func _update_selection_hud() -> void:
 		for t in counts:
 			gs.append({"type": t, "label": GameData.display_name(t, fac), "count": counts[t], "color": Art.team_color(owner).lightened(0.3)})
 		info.groups = gs
-	if info.is_empty() and spectate:
-		info = {"title": "Spectating", "subtitle": "nothing selected", "color": Art.TEXT_DIM, "lines": [
-			"Click any unit or building to see what it is doing.",
-			{"text": ("Online: you see your side   Tab: AI thinking   F1: how it works" if driver.online else
-				"C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works"), "color": Art.TEXT_DIM}]}
+	hud.watching = spectate
+	hud.watch_hint.text = "Click a unit or building to see what it does   ·   %sTab: AI thinking   ·   F1: how it works" % (
+		"" if driver.online else "C: follow the action   ·   F2: switch vision   ·   ")
 	hud.set_selection(info)
 	_update_command_card()
 

@@ -61,7 +61,7 @@ func refresh(gs: GameScreen) -> void:
 		var rate := _income(p, tick, int(s.get("resources_gathered", -1)))
 		_chips[i].text = line(p, gs.driver.obs_cache[p], gs.factions[p], rate, gs.spectate)
 	if mast_row:
-		_chips[who.size()].text = mast_line_seats(gs, gs.driver.obs_cache[eye]) if multi else mast_line(eye, gs.driver.obs_cache[eye], gs.spectate)
+		_chips[who.size()].text = mast_line_seats(gs.driver.obs_cache[eye]) if multi else mast_line(eye, gs.driver.obs_cache[eye], gs.spectate)
 
 ## A microscenario (docs/scenarios.md) has one chip: the drill, its goal, progress and clock for seat 0.
 func _scenario_chip(gs: GameScreen, sc: Dictionary) -> void:
@@ -226,23 +226,16 @@ static func mast_lead(o: Dictionary) -> Dictionary:
 		best["who"] = " + ".join(PackedStringArray(o.seats.filter(func(s): return int(s.team) == best.team).map(func(s): return "P%d" % (int(s.seat) + 1))))
 	return best
 
-## The mast race for more than two sides: every mast in its holder's colour, and the clock of whoever holds enough.
-static func mast_line_seats(gs: GameScreen, o: Dictionary) -> String:
-	var dots: PackedStringArray = []
-	for m in o.get("masts", []):
-		var v: EntityVisual = gs.world.visuals.get(int(m.get("id", -1)))
-		var ow := v.owner_id if v else -1
-		var d := "[color=#%s]◆[/color]" % (Art.team_color(ow) if ow >= 0 else EntityVisual.MAST_NEUTRAL).to_html(false)
-		if v and int(m.get("progress", 0)) > 0 and v.mast_capturer() >= 0:
-			d += "[color=#%s]%d%%[/color]" % [Art.team_color(v.mast_capturer()).to_html(false), int(m.progress)]
-		dots.append(d)
+## The mast race for more than two sides: the clock of whoever holds enough, and what it takes. The seat board counts each
+## side's masts.
+static func mast_line_seats(o: Dictionary) -> String:
 	var mh: Dictionary = o.get("mast_hold", {})
-	var out := "[color=#cbb8ff]MASTS[/color] " + " ".join(dots)
+	var out := "[color=#cbb8ff]MASTS[/color]"
 	var dim := Art.TEXT_DIM.to_html(false)
 	var lead := mast_lead(o)
 	if not lead.is_empty():
 		out += "    [color=#%s]%s wins in %s[/color]" % [Art.team_color(int(lead.seat)).to_html(false), str(lead.who), _mmss(int(mh.get("need", 0)) - int(lead.hold))]
-	return out + "    [color=#%s]hold %d of %d for %s to win[/color]" % [dim, int(mh.get("majority", 0)), (o.get("masts", []) as Array).size(), _mmss(int(mh.get("need", 0)))]
+	return out + "    [color=#%s]hold %d of the %d for %s to win[/color]" % [dim, int(mh.get("majority", 0)), (o.get("masts", []) as Array).size(), _mmss(int(mh.get("need", 0)))]
 
 static func _has(blds: Array, type: String, done_only := true, building_only := false) -> bool:
 	for b in blds:

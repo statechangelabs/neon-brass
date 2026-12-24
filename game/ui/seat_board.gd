@@ -1,16 +1,66 @@
 class_name SeatBoard
 extends VBoxContainer
-## Who is who in a match of three or four seats, or with allies (docs/seats.md): one row per seat under the top bar, the
-## leader first. Allies stand together inside one frame. Whoever watches sees every side's brass, army and headquarters;
+## Who is who in a match of three or four seats, or with allies (docs/seats.md): one row per seat under the top bar, always
+## in the same place, allies inside one frame, and over them a bar with each side's share of all strength. Whoever watches sees
+## every side's brass, army and headquarters;
 ## a player sees those of their own side, and of the others only what is public: faction, whether they are in, their masts.
 ## Reads GameScreen's observations and Sim.stats(); never touches the sim. A match of two without allies has GoalStrip.
 
 const BAR_W := 74.0
 const WINDOW_TICKS := 600
+## The columns after the name: [key, heading, width].
+const COLS := [["brass", "brass", 48], ["income", "per min", 52], ["army", "army", 46], ["masts", "masts", 42], ["note", "", 96]]
+const NAME_W := 176
+const FACTION_W := 70
+const GAP := 8
 
 var _sig := ""
-var _rows := {}               # seat -> {labels}
+var _rows := {}               # seat -> {row, hq, <a column's key>: Label}
+var _heads := {}              # team -> Label in the frame of allies
+var _strength: StrengthBar
 var _samples := {}            # seat -> [[tick, gathered], ...]
+
+## A seat's sign: a bar in its colour; with allies, the shape its team's units stand on (WorldView.team_shape).
+class SeatMark extends Control:
+	var col := Color.WHITE
+	var corners := -1             # -1 bar, 0 circle, else a polygon with so many corners, one of them up
+
+	func _init(c: Color, n: int) -> void:
+		col = c
+		corners = n
+		custom_minimum_size = Vector2(8 if n < 0 else 18, 20)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var mid := size * 0.5
+		if corners < 0:
+			draw_rect(Rect2(Vector2.ZERO, size), col)
+		elif corners == 0:
+			draw_arc(mid, 6.5, 0, TAU, 28, col, 3.0, true)
+		else:
+			var pts := SeatBoard.polygon(mid, 8.0, corners)
+			pts.append(pts[0])
+			pts.append(pts[1])
+			draw_polyline(pts, col, 3.0, true)
+
+## Who is ahead, for somebody who sees every side: each seat's share of all strength, allies side by side.
+class StrengthBar extends Control:
+	var parts: Array = []         # [[colour, share, team], ...]
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.7))
+		var x := 0.0
+		for i in parts.size():
+			var w: float = parts[i][1] * size.x
+			var gap := 3.0 if i > 0 and parts[i][2] != parts[i - 1][2] else 0.0
+			draw_rect(Rect2(x + gap, 0, maxf(0.0, w - gap), size.y), parts[i][0])
+			x += w
+
+static func polygon(mid: Vector2, r: float, corners: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in corners:
+		pts.append(mid + Vector2.UP.rotated(TAU * i / corners) * r)
+	return pts
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -27,17 +77,31 @@ func refresh(gs: GameScreen) -> void:
 		_sig = sig
 		_build(sts, gs)
 	for s in sts:
-		_fill(_rows[int(s.seat)], s)
+		_fill(_rows[int(s.seat)], s, not _heads.has(int(s.team)))
+	for t in _heads:
+		var side := sts.filter(func(s): return int(s.team) == t)
+		(_heads[t] as Label).text = head(side, gs.me >= 0 and gs.team_of(gs.me) == t)
+	_strength.visible = sts.all(func(s): return s.known)
+	if _strength.visible:
+		var sum := maxf(1.0, sts.reduce(func(a, s): return a + float(s.worth), 0.0))
+		_strength.parts = sts.map(func(s): return [Art.team_color(int(s.seat)), float(s.worth) / sum, int(s.team)])
+		_strength.queue_redraw()
 
-## Every seat with what this viewer may know, teams together, the strongest team first (a player's own team first).
-## [{seat, name, faction, team, known, in, place, brass, income, workers, army, hq (0..1), masts, kills}]
+## Every seat with what this viewer may know: allies together, a player's own side first, else in the order of the seats,
+## so that a row stays where it is. wins_in: ticks until this side wins by its masts, -1 while no clock runs.
 func standings(gs: GameScreen) -> Array:
 	var stats: Dictionary = gs.sim.stats()
 	var tick := int(gs.sim.tick)
+	var obs: Dictionary = gs.driver.obs_cache[0]
+	var masts: Array = obs.get("masts", [])
 	var held := {}
-	for m in gs.driver.obs_cache[0].get("masts", []):
+	for m in masts:
 		var o := gs.mast_owner(m)
 		held[o] = int(held.get(o, 0)) + 1
+	var need := int(obs.get("mast_hold", {}).get("need", 0))
+	var clock := {}
+	for s in obs.get("seats", []):
+		clock[int(s.seat)] = int(s.get("mast_hold", 0))
 	var places: Array = gs.sim.places()
 	var out := []
 	for p in gs.factions.size():
@@ -52,21 +116,20 @@ func standings(gs: GameScreen) -> Array:
 					workers += n
 				else:
 					army += n * GameData.cost(str(u.type), gs.factions[p])
+		var hq := float(st.get("hq_hp", 0)) / maxf(1.0, float(st.get("hq_max_hp", 1)))
+		var alive: bool = gs.sim.out_since(p) < 0
+		var mine := int(held.get(p, 0))
+		var brass := int(st.get("brass", 0))
 		out.append({"seat": p, "name": gs.seat_name(p), "faction": gs.factions[p], "team": gs.team_of(p), "known": known,
-			"in": gs.sim.out_since(p) < 0, "place": int(places[p]) if p < places.size() else 0, "brass": int(st.get("brass", 0)),
+			"in": alive, "place": int(places[p]) if p < places.size() else 0, "brass": brass,
 			"income": _income(p, tick, int(st.get("resources_gathered", 0))), "workers": workers, "army": int(army),
-			"hq": float(st.get("hq_hp", 0)) / maxf(1.0, float(st.get("hq_max_hp", 1))), "masts": int(held.get(p, 0)), "kills": int(st.get("kills", 0))})
-	var mine := gs.team_of(gs.me) if gs.me >= 0 else -1
-	var worth := {}
-	for s in out:
-		worth[s.team] = float(worth.get(s.team, 0.0)) + (s.army + s.brass + s.workers * 50.0 + 400.0 * s.masts + 1000.0 * s.hq if s["in"] else -5000.0)
+			"hq": hq, "masts": mine, "all_masts": masts.size(), "kills": int(st.get("kills", 0)),
+			"wins_in": need - int(clock.get(p, 0)) if alive and int(clock.get(p, 0)) > 0 else -1,
+			"worth": army + brass + workers * 50.0 + 400.0 * mine + 1000.0 * hq if alive else 0.0})
+	var own := gs.team_of(gs.me) if gs.me >= 0 else -1
 	out.sort_custom(func(a, b):
 		if a.team != b.team:
-			if (a.team == mine) != (b.team == mine):
-				return a.team == mine
-			if gs.me < 0 and absf(worth[a.team] - worth[b.team]) > 400.0:   # the order does not flicker over small change
-				return worth[a.team] > worth[b.team]
-			return a.team < b.team
+			return a.team == own or (b.team != own and a.team < b.team)
 		return a.seat < b.seat)
 	return out
 
@@ -87,6 +150,21 @@ func _build(sts: Array, gs: GameScreen) -> void:
 		remove_child(c)
 		c.queue_free()
 	_rows = {}
+	_heads = {}
+	_strength = StrengthBar.new()
+	_strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_strength.custom_minimum_size = Vector2(0, 9)
+	add_child(_strength)
+	var table := VBoxContainer.new()
+	table.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	table.add_theme_constant_override("separation", 5)
+	add_child(table)
+	var shapes: bool = sts.any(func(s): return gs.world.team_shape(int(s.seat)) >= 0)
+	var top := _line(table)
+	_cell(top, "", (18 if shapes else 8) + 6 + NAME_W + FACTION_W + 2 * GAP, Art.TEXT_DIM, 12)
+	_cell(top, "base", BAR_W, Art.TEXT_DIM, 12)
+	for c in COLS:
+		_number(_cell(top, c[1], c[2], Art.TEXT_DIM, 12))
 	var box: VBoxContainer = null
 	var team := -1
 	for s in sts:
@@ -96,31 +174,32 @@ func _build(sts: Array, gs: GameScreen) -> void:
 			var frame := PanelContainer.new()
 			frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			frame.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.88), Art.team_color(team) if allied > 1 else Art.BRASS_DARK, 2 if allied > 1 else 1, 4, 5))
-			add_child(frame)
+			frame.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.88), Art.BRASS if allied > 1 else Art.BRASS_DARK, 2 if allied > 1 else 1, 4, 5))
+			table.add_child(frame)
 			box = VBoxContainer.new()
 			box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			box.add_theme_constant_override("separation", 3)
 			frame.add_child(box)
 			if allied > 1:
-				var mine: bool = gs.me >= 0 and gs.team_of(gs.me) == team
-				box.add_child(UiTheme.label("YOUR TEAM" if mine else "TEAM " + " + ".join(PackedStringArray(sts.filter(func(x): return x.team == s.team).map(func(x): return "P%d" % (int(x.seat) + 1)))), 12, Art.TEXT_DIM))
+				_heads[team] = UiTheme.label("", 13, Art.TEXT)
+				box.add_child(_heads[team])
 		_rows[int(s.seat)] = _row(box, s, gs)
 
-func _row(parent: Control, s: Dictionary, gs: GameScreen) -> Dictionary:
+func _line(parent: Control) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 8)
+	h.add_theme_constant_override("separation", GAP)
 	parent.add_child(h)
+	return h
+
+func _row(parent: Control, s: Dictionary, gs: GameScreen) -> Dictionary:
+	var h := _line(parent)
 	var col := Art.team_color(int(s.seat))
-	var chip := ColorRect.new()
-	chip.color = col
-	chip.custom_minimum_size = Vector2(8, 20)
-	h.add_child(chip)
+	h.add_child(SeatMark.new(col, gs.world.team_shape(int(s.seat))))
 	var out := {"row": h}
-	out["name"] = _cell(h, "P%d %s%s" % [int(s.seat) + 1, str(s.name), " (you)" if int(s.seat) == gs.me else ""], 176, col.lightened(0.25), 15)
+	out["name"] = _cell(h, "P%d %s%s" % [int(s.seat) + 1, str(s.name), " (you)" if int(s.seat) == gs.me else ""], NAME_W, col.lightened(0.25), 15)
 	(out["name"] as Label).clip_text = true
-	_cell(h, str(s.faction).capitalize(), 74, Art.TEXT_DIM, 13)
+	_cell(h, str(s.faction).capitalize(), FACTION_W, Art.TEXT_DIM, 13)
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.max_value = 1.0
@@ -131,8 +210,10 @@ func _row(parent: Control, s: Dictionary, gs: GameScreen) -> Dictionary:
 	bar.add_theme_stylebox_override("fill", UiTheme.box(col.darkened(0.15), col, 0, 2, 0))
 	h.add_child(bar)
 	out["hq"] = bar
-	bar.visible = bool(s.known)
-	out["text"] = _rich(h, 300 if bool(s.known) else 90)
+	bar.modulate.a = 1.0 if bool(s.known) else 0.0
+	var colors := {"brass": Color("ffc25a"), "masts": Color("cbb8ff"), "note": col.lightened(0.25)}
+	for c in COLS:
+		out[c[0]] = _number(_cell(h, "", c[2], colors.get(c[0], Art.TEXT), 14))
 	return out
 
 func _cell(parent: Control, text: String, w: float, col: Color, size: int) -> Label:
@@ -142,34 +223,29 @@ func _cell(parent: Control, text: String, w: float, col: Color, size: int) -> La
 	parent.add_child(l)
 	return l
 
-func _rich(parent: Control, w: float) -> RichTextLabel:
-	var l := RichTextLabel.new()
-	l.bbcode_enabled = true
-	l.fit_content = true
-	l.scroll_active = false
-	l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.custom_minimum_size = Vector2(w, 0)
-	l.add_theme_font_size_override("normal_font_size", 14)
-	parent.add_child(l)
+func _number(l: Label) -> Label:
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return l
 
-func _fill(r: Dictionary, s: Dictionary) -> void:
+func _fill(r: Dictionary, s: Dictionary, alone: bool) -> void:
 	(r.row as Control).modulate.a = 1.0 if s["in"] else 0.45
 	(r.hq as ProgressBar).value = float(s.hq)
-	(r.text as RichTextLabel).text = line(s)
+	var t := texts(s, alone)
+	for k in t:
+		(r[k] as Label).text = t[k]
 
-## A row's figures (pure; unit-testable).
-static func line(s: Dictionary) -> String:
-	var dim := Art.TEXT_DIM.to_html(false)
+## What a row says in each column (pure; unit-testable). "?" is what this viewer may not know.
+static func texts(s: Dictionary, alone: bool) -> Dictionary:
 	if not s["in"]:
-		return "[color=#%s]OUT%s[/color]" % [dim, (" · place %d" % int(s.place)) if int(s.place) > 0 else ""]
-	var parts: PackedStringArray = []
-	if s.known:
-		parts.append("[color=#ffc25a]%d[/color] [color=#%s]brass%s[/color]" % [int(s.brass), dim, (" +%d/min" % int(s.income)) if int(s.income) >= 0 else ""])
-		parts.append("[color=#%s]army[/color] %d" % [dim, int(s.army)])
-	if int(s.masts) > 0:
-		parts.append("[color=#cbb8ff]%s[/color]" % "◆".repeat(int(s.masts)))
-	if parts.is_empty():
-		parts.append("[color=#%s]in the match[/color]" % dim)
-	return "   ".join(parts)
+		return {"brass": "", "income": "", "army": "", "masts": "", "note": "OUT" + ((", place %d" % int(s.place)) if int(s.place) > 0 else "")}
+	return {"brass": str(int(s.brass)) if s.known else "?", "income": "?" if not s.known else ("+%d" % int(s.income) if int(s.income) >= 0 else ""),
+		"army": str(int(s.army)) if s.known else "?", "masts": str(int(s.masts)) if int(s.all_masts) > 0 else "",
+		"note": "wins in " + GoalStrip._mmss(int(s.wins_in)) if alone and int(s.wins_in) >= 0 else ""}
+
+## The line over a team: who is in it, the masts they hold together, and the clock once they hold enough.
+static func head(side: Array, mine: bool) -> String:
+	var out := "YOUR TEAM" if mine else "TEAM " + " + ".join(PackedStringArray(side.map(func(s): return "P%d" % (int(s.seat) + 1))))
+	if int(side[0].all_masts) > 0:
+		out += "    %d of %d masts" % [side.reduce(func(a, s): return a + int(s.masts), 0), int(side[0].all_masts)]
+	var clock: int = side.reduce(func(a, s): return maxi(a, int(s.wins_in)), -1)
+	return out + ("    WINS IN " + GoalStrip._mmss(clock) if clock >= 0 else "")
