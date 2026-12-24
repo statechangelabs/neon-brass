@@ -33,7 +33,7 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ru
 | `view()` | the same two flags |
 | events | `shot` with `weapon: "bomb"`; `ignite`; `death` with `fall_ticks`, `crash_x`, `crash_y`, `facing`; `crash` with `radius` and `damage` at the tick it hits the ground |
 | trace `match_start`, summary | `airships: true` |
-| tools | `tools_v2_air.json`, `tools_v2_seats_air.json`: `train` takes `airship`, `use_ability` takes `crash` |
+| tools | `airships` in `AiTools.EXTRAS`, exported as `tools_v2_airships.json`: `train` takes `airship`, `use_ability` takes `crash` |
 
 The rules a model reads are written from the same file (`AiGameRules.airships_reference`).
 

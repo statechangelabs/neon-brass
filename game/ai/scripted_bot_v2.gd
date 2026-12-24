@@ -3524,7 +3524,7 @@ func _finish(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 			var bt := String(c.building)
 			_pending = _pending.filter(func(p): return not (String(p.type) == bt and p.tl == tl))
 	raw.append({"tool": "wait", "ticks": int(P.every)})
-	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS, _mech_on, false, _air_on)
+	var batch := _Tools.validate_batch(raw, _mw, _mh, _Tools.MAX_COMMANDS, RS, _mech_on, _multi, _Rules.extras_of(obs))
 	var out: Array = batch.commands
 	var base_n := 0
 	for B in _bases:
