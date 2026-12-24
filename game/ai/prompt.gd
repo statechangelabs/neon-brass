@@ -355,6 +355,9 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if extras.has("airships"):
 		lines.append("")
 		lines.append_array(_Rules.airships_reference(_Rules.factions_in(seats) if many else _Rules.CLASSIC))
+	if extras.has("breakers"):
+		lines.append("")
+		lines.append_array(_Rules.breakers_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -510,7 +513,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 		wl += ", %d waiting at busy nodes%s" % [nwait, (": " + _ids_text(waiting, 12)) if not waiting.is_empty() else ""]
 	L.append(wl + ").")
 	var mech_on := _Rules.mechs_of(obs)
-	for t in (["infantry", "antiarmor", "raider", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else []) + (["airship"] if _Rules.airships_of(obs) else [])):
+	for t in (["infantry", "antiarmor", "raider", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else []) + (["airship"] if _Rules.airships_of(obs) else []) + (["crawler"] if obs.has("wrecks") else [])):
 		var g: Array = units.filter(func(u): return String(u.get("type", "")) == t)
 		if g.is_empty():
 			continue
@@ -637,6 +640,11 @@ static func state_text_v2(obs: Dictionary) -> String:
 			ol.append("%d at %s %d left" % [int(n.id), _pos(n), int(n.get("amount", 0))])
 		np.append("elsewhere: %s%s" % [", ".join(ol), (" (+%d more)" % (other.size() - 6)) if other.size() > 6 else ""])
 	L.append("Brass nodes " + ("; ".join(np) if not np.is_empty() else "none visible") + ".")
+	if obs.has("wrecks"):   # docs/breakers.md: the richest first
+		var ws: Array = obs.wrecks.duplicate()
+		ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
+		L.append("Wrecks you can gather: " + ("; ".join(PackedStringArray(ws.slice(0, 10).map(func(w): return "%s %d at %s, %d brass, gone in %d ticks" % [
+			String(w.of), int(w.id), _pos(w), int(w.amount), int(w.gone_in)]))) if not ws.is_empty() else "none") + ".")
 	# What can be done now.
 	var tl := PackedStringArray()
 	var tr: Variant = av.get("train", {})

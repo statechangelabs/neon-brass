@@ -46,6 +46,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 ## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
 static var airships := false
 const _Airships = preload("res://sim/airships.gd")
+const _Breakers = preload("res://sim/breakers.gd")
 
 static func set_ruleset(r: String) -> void:
 	var want := "v2" if r == "v2" else "v1"
@@ -100,6 +101,7 @@ static func _load() -> void:
 				var at := _Mechs.built_at(cid)
 				if _buildings.get(at) is Dictionary:
 					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
+		_units = _units.merged({_Breakers.CRAWLER: _Breakers.crawler()})
 		if airships:
 			var ship := _Airships.unit()
 			_units = _units.duplicate(true)
@@ -223,6 +225,8 @@ const BLURB_V2 := {
 	"raider": "Fast light skirmisher: runs down workers, artillery and remote depots. Loses to massed infantry, tanks and turrets.",
 	"drone": "Fast flying scout and raider. Flies over walls; every weapon can hit it.",
 	"airship": "Slow bomber: wrecks guns and buildings right under it. Rifles bring it down. At half its strength it burns, and soon it falls on whatever is below, yours too.",
+	"crawler": "Rolling smelter: workers bring brass and wrecks to it, +10 population, turrets may stand near it. Slow and unarmed; at most 4.",
+	"wreck": "Lies for a minute. Breakers cut it up for brass; to the others it is scenery.",
 	"hq": "Command hub. Trains workers, accepts brass, +15 population. Lose it, lose the match.",
 	"barracks": "Trains infantry, anti-armour and raiders.",
 	"factory": "Trains tanks and siege. Requires a barracks.",

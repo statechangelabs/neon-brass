@@ -733,7 +733,7 @@ func _update_selection_hud() -> void:
 		var v: EntityVisual = world.visuals[selection[0]]
 		var d := v.data
 		var fac: String = factions[v.owner_id] if v.owner_id >= 0 else ""
-		info.title = GameData.display_name(v.type, fac) if v.kind != "resource" else "Brass Node"
+		info.title = GameData.display_name(v.type, fac) if v.kind != "resource" or v.type == "wreck" else "Brass Node"
 		info.subtitle = ("P%d %s" % [v.owner_id + 1, fac.capitalize()]) if v.owner_id >= 0 else "neutral"
 		info.color = Art.team_color(v.owner_id)
 		var lines: Array = []

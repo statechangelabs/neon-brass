@@ -23,7 +23,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
-const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
+const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
 const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
@@ -673,6 +673,9 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_army()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
 	_build(true)
+	if _brk:
+		_drive_crawlers()
+		_salvage()
 	_gather()
 	_rebalance()
 	_research(false)
@@ -723,6 +726,11 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_air_on = _Rules.airships_of(obs)
 	_grouped = _units.any(func(u): return u.has("grouped"))
 	_bld = own_buildings(obs)
+	_brk = faction == "breakers"
+	if _brk:
+		_crawlers = _units.filter(func(u): return String(u.type) == "crawler")
+		for c in _crawlers:   # to the economy a Crawler is a depot that moves
+			_bld.append({"id": int(c.id), "type": "depot", "x": c.x, "y": c.y, "hp": c.get("hp", 1), "max_hp": c.get("max_hp", 1), "done": true})
 	_hq = {}
 	for b in _bld:
 		if String(b.type) == "hq":
@@ -1337,7 +1345,9 @@ func _doctrine_for(want: String) -> String:
 	var ok: Array = DOCTRINES.get(faction, [])
 	if want == "none" or want == "":
 		return ""
-	if want == "auto":
+	if want == "auto" or (_brk and not ok.has(want)):
+		if faction == "breakers":
+			return "patchwork" if float(P.comp.get("tank", 0)) >= float(P.comp.get("infantry", 0)) else "strip_crews"
 		var c: Dictionary = P.comp
 		if faction == "hackers":
 			return "overclock" if float(c.get("tank", 0)) >= float(c.get("infantry", 0)) * 0.6 else "swarm"
@@ -2583,6 +2593,8 @@ func _pick_site() -> Dictionary:
 			continue
 		if _multi and _allies.any(func(a): return cp.distance_to(_start_of(int(a.seat))) < cp.distance_to(_home) - 0.5):
 			continue   # an ally's to take
+		if _brk and _post.values().any(func(q): return cp.distance_to(q) < 6.0):
+			continue   # another Crawler is on its way there
 		if _exp_tl(c).x < 0:
 			continue
 		if _bld.any(func(b): return String(b.type) == "depot" and _v(b).distance_to(cp) < 6.0):
@@ -2652,6 +2664,10 @@ func _build(essential: bool) -> void:
 		if _builds_issued >= max_builds:
 			break
 		var bt: String = item[0]
+		if _brk and bt == "depot":
+			if not _get_crawler():
+				break
+			continue
 		if not can_build.call(bt):
 			continue
 		var c := _cost(bt)
@@ -3374,10 +3390,119 @@ func _produce() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Breakers (docs/breakers.md): wrecks, and a base that rolls.
+# ---------------------------------------------------------------------------
+
+var _brk := false
+var _crawlers: Array = []
+var _post := {}                # crawler -> Vector2 where it stands or is going
+var _cr_wait := -100000        # tick one was last ordered
+
+
+## A Crawler for more population or for the next field: one that stands about at home, else a new one. False while brass is
+## being put aside for it.
+func _get_crawler() -> bool:
+	var queued := 0
+	var at := -1
+	var can: Dictionary = _o.get("available", {}).get("train", {})
+	for b in _bld:
+		queued += _queued_of(b, "crawler")
+		if Array(can.get(str(int(b.id)), [])).has("crawler") and _queue_len(b) < 3 and (at < 0 or String(b.type) == "factory"):
+			at = int(b.id)
+	var c := int(_Rules.breakers_stat("cost"))
+	if queued > 0 or at < 0 or _crawlers.size() >= int(_Rules.breakers_stat("max_count")) or _t - _cr_wait < 60:
+		return true
+	if _brass - _reserve < c:
+		_reserve += c
+		_why.append("saving for a crawler (%d/%d)" % [_brass, c])
+		return false
+	_cr_wait = _t
+	_add(PR_BUILD, {"tool": "train", "building": at, "unit": "crawler", "count": 1}, "build a crawler")
+	_brass -= c
+	return true
+
+
+## Every Crawler has a post: a brass field of ours, the ground behind the attacking army, or home. It leaves a field that
+## is dug out, and runs home when an army comes for it.
+func _drive_crawlers() -> void:
+	var ids := _ids(_crawlers)
+	for id in _post.keys():
+		if not ids.has(id):
+			_post.erase(id)
+	var ac := _body_center(_main_army())
+	var following := false
+	for c in _crawlers:
+		var id := int(c.id)
+		var p := _v(c)
+		var danger := _enemies.filter(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(p) <= 9.0)
+		var guards := _army_all.filter(func(u): return _v(u).distance_to(p) <= 9.0)
+		if not danger.is_empty() and _value(danger, _efac()) > _value(guards, faction) and p.distance_to(_home) > 6.0:
+			_post.erase(id)
+			_roll(id, p, _home + (p - _home).normalized() * 4.0, "crawler %d runs home" % id)
+			continue
+		var post: Variant = _post.get(id, null)
+		if post != null:
+			var q: Vector2 = post
+			if _nodes.filter(func(n): return _v(n).distance_to(q) <= 10.0).size() < 2 and p.distance_to(q) < 3.0:
+				_post.erase(id)   # dug out
+				post = null
+		if post == null and _t >= int(P.expand_at) and int(P.expand_at) >= 0 and _posts() < int(P.max_bases) - 1:
+			var site := _pick_site()
+			if not site.is_empty():
+				post = Vector2(int(site.x) + 1.5, int(site.y) + 1.5)
+				_post[id] = post
+		if post != null:
+			_roll(id, p, post, "crawler %d to the field at (%d,%d)" % [id, post.x, post.y])
+		elif _attack_active and not following and _crawlers.size() >= 2 and not _main_army().is_empty():
+			following = true
+			_roll(id, p, ac + (_home - ac).normalized() * 9.0, "crawler %d follows the army" % id)
+		else:
+			_roll(id, p, _home + (_staging - _home).normalized() * 5.0, "")
+
+
+func _posts() -> int:
+	return _post.size()
+
+
+func _roll(id: int, from: Vector2, to: Vector2, why: String) -> void:
+	if from.distance_to(to) <= 1.5 or not _fresh("crawl%d" % id, to, [id], 200, 2.0):
+		_claim(id)
+		return
+	_order(PR_GATHER, "move", [id], _sp(to), why)
+
+
+## Pickers cut up the wrecks that are worth the walk and not under fire, the richest first, at most half of all Pickers.
+func _salvage() -> void:
+	var ws: Array = _o.get("wrecks", []).filter(func(w): return int(w.amount) >= 12)
+	ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
+	var at_work := {}
+	for w in _workers:
+		if String(w.get("orders", "")) == "gather" and w.has("target"):
+			at_work[int(w.target)] = int(at_work.get(int(w.target), 0)) + 1
+	var left := _workers.size() / 2
+	for w in ws:
+		left -= int(at_work.get(int(w.id), 0))
+	for w in ws:
+		var p := _v(w)
+		if left <= 0:
+			return
+		if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(p) <= 7.0):
+			continue
+		var need := mini(mini(3, ceili(float(w.amount) / 10.0)) - int(at_work.get(int(w.id), 0)), left)
+		if need <= 0:
+			continue
+		var pool: Array = _free(_workers).filter(func(u): return not _builders.has(int(u.id)) and not ws.any(func(x): return int(x.id) == int(u.get("target", -1))) \
+				and int(u.get("carrying", 0)) == 0 and _v(u).distance_to(p) * 1000.0 / 125.0 < float(w.gone_in) * 0.7 and _v(u).distance_to(p) <= 30.0)
+		pool.sort_custom(func(a, b): return _v(a).distance_to(p) < _v(b).distance_to(p))
+		var used := _order(PR_GATHER, "gather", _ids(pool.slice(0, need)), {"node": int(w.id)}, "salvage: %s (%d brass)" % [String(w.of), int(w.amount)])
+		left -= used.size()
+
+
+# ---------------------------------------------------------------------------
 # Airships (docs/airships.md): only in a match that has them.
 # ---------------------------------------------------------------------------
 
-const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well
+const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well, or sets it alight
 
 var _air_on := false
 var _e_air_seen := -100000     # tick an enemy airship was last seen
