@@ -58,6 +58,7 @@ func _ready() -> void:
 			sounds[id] = e
 			_streams[id] = list
 	_make_buses()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Battle"), float(d.get("level", 0.0)))
 	for i in VOICES:
 		var p := AudioStreamPlayer2D.new()
 		p.bus = "Battle"
