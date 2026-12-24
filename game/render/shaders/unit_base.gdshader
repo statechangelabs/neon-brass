@@ -22,7 +22,7 @@ void fragment() {
 	float d = r - 0.62;
 	if (corners > 0) {                   // distance to the polygon's sides, as large as the circle to the eye
 		float seg = TAU / float(corners);
-		float a = atan(p.x, -p.y) + seg * 0.5;
+		float a = atan(p.x, -p.y);         // 0 at the top, where a corner is
 		d = cos(mod(a, seg) - seg * 0.5) * r;
 		d -= 0.78 * cos(seg * 0.5);
 	}

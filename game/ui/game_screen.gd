@@ -466,7 +466,7 @@ func _on_events(evs: Array) -> void:
 				if owner == local_player or spectate:
 					if not spectate and hud.alert_is_new("Under attack!"):
 						AudioManager.sfx("ack.under_attack", -2.0, 0.0)
-					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3))
+					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2))
 					hud.minimap.ping(pos, Color(1, 0.3, 0.3))
 					_last_alert_pos = pos
 			"build_done":

@@ -18,6 +18,8 @@ var _sig := ""
 var _rows := {}               # seat -> {row, hq, <a column's key>: Label}
 var _heads := {}              # team -> Label in the frame of allies
 var _strength: StrengthBar
+var _masts: MastBar
+var _race: Label
 var _samples := {}            # seat -> [[tick, gathered], ...]
 
 ## A seat's sign: a bar in its colour; with allies, the shape its team's units stand on (WorldView.team_shape).
@@ -56,6 +58,22 @@ class StrengthBar extends Control:
 			draw_rect(Rect2(x + gap, 0, maxf(0.0, w - gap), size.y), parts[i][0])
 			x += w
 
+## The race that decides the match: one block per mast in its holder's colour, allies side by side, the free ones last,
+## and a line where a side has enough.
+class MastBar extends Control:
+	var holders: Array = []       # [[colour, team], ...], team -1: free
+	var need := 0
+
+	func _draw() -> void:
+		var n := holders.size()
+		if n == 0:
+			return
+		var w := size.x / n
+		for i in n:
+			var r := Rect2(i * w + 1.5, 0, w - 3.0, size.y)
+			draw_rect(r, holders[i][0] if holders[i][1] >= 0 else Color(0.22, 0.23, 0.3))
+		draw_rect(Rect2(need * w - 1.0, -4, 2, size.y + 8), Color(1, 1, 1, 0.9))
+
 static func polygon(mid: Vector2, r: float, corners: int) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in corners:
@@ -81,11 +99,35 @@ func refresh(gs: GameScreen) -> void:
 	for t in _heads:
 		var side := sts.filter(func(s): return int(s.team) == t)
 		(_heads[t] as Label).text = head(side, gs.me >= 0 and gs.team_of(gs.me) == t)
+	_fill_masts(gs, sts)
 	_strength.visible = sts.all(func(s): return s.known)
 	if _strength.visible:
 		var sum := maxf(1.0, sts.reduce(func(a, s): return a + float(s.worth), 0.0))
 		_strength.parts = sts.map(func(s): return [Art.team_color(int(s.seat)), float(s.worth) / sum, int(s.team)])
 		_strength.queue_redraw()
+
+## The masts, and in words what they mean: how many it takes, or who is about to win.
+func _fill_masts(gs: GameScreen, sts: Array) -> void:
+	var o: Dictionary = gs.driver.obs_cache[0]
+	var hold: Dictionary = o.get("mast_hold", {})
+	var n: int = o.get("masts", []).size()
+	(_masts.get_parent() as Control).visible = n > 0
+	if n == 0:
+		return
+	_masts.holders = []
+	for s in sts:
+		for i in int(s.masts):
+			_masts.holders.append([Art.team_color(int(s.seat)), int(s.team)])
+	while _masts.holders.size() < n:
+		_masts.holders.append([Color.WHITE, -1])
+	_masts.need = int(hold.get("majority", 0))
+	_masts.queue_redraw()
+	var lead := GoalStrip.mast_lead(o)
+	var need := int(hold.get("need", 0))
+	_race.text = "%d of %d for %s wins" % [_masts.need, n, GoalStrip._mmss(need)] if lead.is_empty() else \
+		"%s wins in %s" % [str(lead.who), GoalStrip._mmss(need - int(lead.hold))]
+	_race.add_theme_color_override("font_color", Art.TEXT_DIM if lead.is_empty() else Art.team_color(int(lead.seat)).lightened(0.25))
+	_race.add_theme_font_size_override("font_size", 14 if lead.is_empty() else 20)
 
 ## Every seat with what this viewer may know: allies together, a player's own side first, else in the order of the seats,
 ## so that a row stays where it is. wins_in: ticks until this side wins by its masts, -1 while no clock runs.
@@ -153,9 +195,18 @@ func _build(sts: Array, gs: GameScreen) -> void:
 	_heads = {}
 	var shapes: bool = sts.any(func(s): return gs.world.team_shape(int(s.seat)) >= 0)
 	var heading := _frame(Art.BRASS_DARK, 1)
+	var race := _line(heading)
+	var title := _cell(race, "MASTS", 48, Color("cbb8ff"), 14)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_masts = MastBar.new()
+	_masts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_masts.custom_minimum_size = Vector2(264, 16)
+	_masts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	race.add_child(_masts)
+	_race = _cell(race, "", 0, Art.TEXT_DIM, 14)
 	_strength = StrengthBar.new()
 	_strength.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_strength.custom_minimum_size = Vector2(0, 9)
+	_strength.custom_minimum_size = Vector2(0, 6)
 	heading.add_child(_strength)
 	var top := _line(heading)
 	_cell(top, "", (18 if shapes else 8) + NAME_W + FACTION_W + 2 * GAP, Art.TEXT_DIM, 12)

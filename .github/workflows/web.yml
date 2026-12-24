@@ -17,14 +17,6 @@ on:
       - "scripts/web_deploy.sh"
       - "scripts/web_pages.py"
       - ".github/workflows/web.yml"
-  pull_request:
-    paths:
-      - "web/**"
-      - "!web/online/**"   # the match server: online.yml
-      - "docs/get-started.md"
-      - "scripts/web_deploy.sh"
-      - "scripts/web_pages.py"
-      - ".github/workflows/web.yml"
   workflow_dispatch:
 
 concurrency:
