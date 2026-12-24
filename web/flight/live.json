@@ -4,7 +4,7 @@
 		"map": "district_two",
 		"players": [
 			{ "faction": "hackers", "controller": { "type": "llm", "backend": "ollama", "model": "qwen3.5:4b", "max_think_ms": 30000, "native_tools": false, "mode": "coached",
-				"strategy": { "fields": { "opening": "timing", "masts": "contest" }, "notes": "Keep the army together." } } },
+				"strategy": { "fields": {}, "notes": "Keep the army together. Follow my orders at once, with every fighter." } } },
 			{ "faction": "suits", "controller": { "type": "scripted", "level": "normal" } }
 		]
 	},
@@ -12,8 +12,8 @@
 	"light": "night",
 	"opening": { "level": "hard", "until": 5600 },
 	"orders": [
-		{ "tick": 6500, "text": "Pull back to base.", "light": ["night", "grey", 0.75] },
-		{ "tick": 7900, "text": "Attack their base with everyone.", "light": ["night", "grey", 0.75] }
+		{ "tick": 5800, "text": "Pull back to base. Move every fighter to (14,14) now and hold there.", "light": ["night", "grey", 0.75] },
+		{ "tick": 6900, "text": "Pull back to base. Move every fighter to (14,14) now and hold there." }
 	],
-	"until": 9000
+	"until": 7700
 }
