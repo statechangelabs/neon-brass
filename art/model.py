@@ -358,6 +358,13 @@ def cut(p, t, c, ray, cam, parts):
             top = mid[inside & (mid[:, 1] > y0 - .06 * H)]
             out.append(dict(q, pivot=np.array([top[:, 0].mean(), y0, top[:, 2].mean()]), tris=t[inside]))
             continue
+        if "jaw" in q:          # a jaw: everything in front of `from` (share of the length) on the side of `jaw` (1 = its left), further out than `inner`
+            z0 = lo[2] + q["from"] * (hi[2] - lo[2])
+            inside = left & (mid[:, 2] > z0) & (mid[:, 0] * q["jaw"] > q.get("inner", 0))
+            left &= ~inside
+            root = mid[inside & (mid[:, 2] < z0 + .05 * (hi[2] - lo[2]))]
+            out.append(dict(q, pivot=np.array([root[:, 0].mean(), root[:, 1].mean(), z0]), tris=t[inside]))
+            continue
         o = hit(ray, cam, q["at"])
         z = -((o - cam.eye) @ cam.back)
         r = q["r"] * z / (cam.s * cam.d)
