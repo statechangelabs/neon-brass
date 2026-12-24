@@ -70,13 +70,15 @@ func prompt_meta() -> Dictionary:
 
 
 func _begin(obs: Dictionary, ctx: Dictionary) -> void:
-	if not _tuned:     # its faction is known now
+	var first := not _tuned
+	if first:          # its faction is known now
 		var f := faction if faction != "" else String(obs.get("faction", "hackers"))
 		_cfg = _with_war(_cfg.merged({"tune": _asked}, true), f)
 		P = config_for("hard", _cfg, f)
 		P.erase("_preset")
 	super(obs, ctx)
 	_attack_active = not _fronts.is_empty()
+	P["every"] = int(_asked.get("every", WAR.every)) + (5 * player if first else 0)     # four of them take turns and do not think in the same moment
 
 
 # --- groups --------------------------------------------------------------------------------------------------------------

@@ -36,6 +36,7 @@ func _ready() -> void:
 				"setup": _open_setup(false)
 				"2v2": _open_setup(false, 3, false, true)
 				"bots": _open_setup(true, 0, true, true)
+				"bots-2v2": _open_setup(true, 3, true, true)
 				"online": _open_online("")
 				"online-create": _open_online("create")
 				"online-join": _open_online("join")

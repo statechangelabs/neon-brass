@@ -397,7 +397,7 @@ func _slot_card(i: int) -> Control:
 		var fi := GameData.faction_info(f)
 		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
 		fac.set_item_metadata(fac.item_count - 1, f)
-	fac.select(i % 2)
+	fac.select(i % 2 if i < 2 or not war_preset else i + 1)   # at war every seat has a side of its own
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)

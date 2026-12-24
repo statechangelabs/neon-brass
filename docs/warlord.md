@@ -8,7 +8,8 @@ Try it: "Scripted · warlord" and "At war" in the match menu, or
 
 ```sh
 scripts/play.sh --spectate --p0=scripted:warlord --p1=scripted:warlord --airships --war
-scripts/play.sh --spectate --menu-page=bots     # the menu, with both already picked
+scripts/play.sh --menu-page=bots       # the menu, with both already picked
+scripts/play.sh --menu-page=bots-2v2   # four of them, two against two, each with a side of its own
 ```
 
 ## How it plays
@@ -43,11 +44,11 @@ it off.
 One match each, on 24 December, between bots of the level named. A bang is a death, a crash, an airship catching fire or a
 shell that hits. Two places: ten-second windows with fighting at least 14 tiles apart.
 
-| Match | Deaths a minute, from minute 2 | Seconds with a bang | Two places | Airships down | Damage done by riflemen |
+| Match | Deaths a minute, from the third on | Seconds with a bang | Two places | Airships down | Damage done by riflemen |
 |---|---|---|---|---|---|
 | before: Suits against Caravan | 1 to 22 | 32 % | 9 % | 0 | 23 % |
 | before: Breakers against Hackers | 1 to 33 | 24 % | 14 % | 1 | 36 % |
-| Warlords: Hackers against Suits, to the end after 9:54 | 15 to 41 | 76 % | 75 % | 24 | 10 % |
+| Warlords: Hackers against Suits, to the end after 9:54 | 18 to 41 | 76 % | 75 % | 24 | 10 % |
 | Warlords: two against two, four sides, to the end after 6:48 | 59 to 74 | 95 % | 68 % | 18 | 10 % |
 | Warlords: Breakers against Suits (an earlier state of the bot) | 15 to 49 | 64 % | 56 % | 6 | 4 % |
 | Warlords: Lamplighters against Caravan (the same) | 29 to 47 | 74 % | 42 % | 6 | 7 % |
