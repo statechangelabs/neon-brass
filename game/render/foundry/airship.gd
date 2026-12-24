@@ -269,7 +269,7 @@ func _fling(p: Vector3, count: int, speed: float) -> void:
 		var cloth := i % 3 != 0
 		b.size = Vector3(randf_range(0.25, 0.55), 0.02, randf_range(0.18, 0.40)) if cloth else Vector3(randf_range(0.4, 0.8), 0.05, 0.05)
 		m.mesh = b
-		m.material_override = Mats.emissive(Color(1.0, 0.35, 0.08).lerp(team, 0.35), 0.9, Color(0.02, 0.018, 0.016)) if cloth else Mats.metal(Color(0.55, 0.36, 0.14), 0.4, 0.5)
+		m.material_override = Mats.emissive(Color(1.0, 0.35, 0.08).lerp(team, 0.35), 0.22, Color(0.02, 0.018, 0.016)) if cloth else Mats.metal(Color(0.55, 0.36, 0.14), 0.4, 0.5)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		f.add_child(m)
 		var a := randf() * TAU
