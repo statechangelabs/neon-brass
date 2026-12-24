@@ -302,12 +302,22 @@ func _help_ally() -> void:
 
 # --- what is built -------------------------------------------------------------------------------------------------------
 
-## As the Depth bot plans, and a second and third shop as soon as there is brass for them, not once it lies about.
+const RICH := 1100         # brass with which several things go up at once
+
+## As the Depth bot plans, and a second and third shop as soon as there is brass for them, not once it lies about. With a full
+## chest the first two barracks, the first two factories and the houses for their soldiers go up side by side.
 func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	var plan := super(cnt, done).filter(func(it): return _t >= int(_no_tower.get(it[0], 0)))
 	var spare := _brass - _reserve
 	var nf := int(cnt.get("factory", 0))
 	var nb := int(cnt.get("barracks", 0))
+	if spare >= RICH:
+		if nb < 2:
+			plan.append(["barracks", "home", true, {}, true])
+		if int(done.get("barracks", 0)) > 0 and nf < 2:
+			plan.append(["factory", "home", true, {}, true])
+		if _future_cap() < _pop_max and _future_cap() - _pop <= 14:
+			plan.append(["depot", "home", true, {"supply": true}, true])
 	if int(done.get("barracks", 0)) == 0 or int(cnt.get("lab", 0)) == 0 or nf == 0:
 		return plan
 	if int(done.get("factory", 0)) == nf and nf < int(P.max_factory) and spare >= _cost("factory") + 220 * nf:
