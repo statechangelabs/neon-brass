@@ -36,7 +36,7 @@ The self-test covers:
 - the shape of `observe` and `view`
 - determinism: the same seed and commands give an identical `state_hash` every 100 ticks; a replay from `action_log` gives the same final hash, including after a JSON round trip; a different seed diverges
 - a bot-vs-bot smoke match played to a winner
-- a performance bench of about 100 entities in a large fight (must be at least 2000 ticks/s)
+- a performance bench of about 100 entities in a large fight (must be at least 2000 ticks/s with the machine to itself: `game/sim/yardstick.gd` times a fixed piece of work between the steps, so other programs do not count)
 
 ## Conventions
 
