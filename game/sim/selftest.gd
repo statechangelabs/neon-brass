@@ -5,6 +5,7 @@ extends SceneTree
 ## Exit code 0 = all checks passed.
 
 const SimScript := preload("res://sim/sim.gd")
+const Yardstick := preload("res://sim/yardstick.gd")
 const SMALL := "res://data/maps/test_small.json"
 const D1 := "res://data/maps/district_one.json"
 
@@ -638,17 +639,14 @@ func test_perf() -> void:
 	for e in s._order:
 		if e.alive:
 			units += 1
-	var n := 2000
-	var t0 := Time.get_ticks_usec()
-	for i in n:
+	var r := Yardstick.measure(2000, func() -> bool:
 		if s.winner() != -1:
-			break
+			return false
 		s.step()
-	var us := Time.get_ticks_usec() - t0
-	var tps := n * 1000000.0 / maxf(1.0, us)
-	print("  %d entities, %d ticks in %.1f ms -> %.0f ticks/s (headless, sim only)" % [units, n, us / 1000.0, tps])
+		return true)
+	print("  %d entities, %d ticks in %.1f ms -> %.0f ticks/s (headless, sim only), %.0f with the machine to itself" % [units, r.steps, r.ms, r.tps, r.alone])
 	check(units >= 90, "bench has ~100 entities (%d)" % units)
-	check(tps >= 2000.0, "headless sim >= 2000 ticks/s (got %.0f)" % tps)
+	check(r.alone >= 2000.0, "headless sim >= 2000 ticks/s with the machine to itself (got %.0f; %.0f right now)" % [r.alone, r.tps])
 
 
 func balance_sweep(seeds: int) -> void:

@@ -21,6 +21,8 @@ var driver: MatchDriver
 var world: WorldView
 var hud: Hud
 var local_player := 0          # -1 = spectate
+var me := -1                   # the seat this screen's player had at the start, also once they are out; -1 = only watching
+var seat_board: SeatBoard      # matches of more than two, or with allies (docs/seats.md); null otherwise
 var spectate := false
 var vision := -1               # spectate: -1 all, 0, 1
 ## Player orders (docs/orders.md): coached seats. With one, spectate vision is locked to its fog so the coach
@@ -83,10 +85,10 @@ func start(p_config: Dictionary, run_args: PackedStringArray = PackedStringArray
 
 ## Online (docs/online.md, #74): this player's seat of a match the server just started. An AI seat plays while you
 ## watch, with the fog of your own side; the other seat is the other player's and shows no thinking card.
-func start_online(client: OnlineClient, me: Dictionary) -> void:
+func start_online(client: OnlineClient, mine: Dictionary) -> void:
 	driver = MatchDriver.new()
 	add_child(driver)
-	if not driver.start_online(client, me):
+	if not driver.start_online(client, mine):
 		_fail(driver.error)
 		return
 	_begin()
@@ -96,6 +98,8 @@ func start_online(client: OnlineClient, me: Dictionary) -> void:
 	var vs := str(peer.get("label", "")) if str(peer.get("label", "")) != "" else str(peer.get("type", "player"))
 	if str(peer.get("model", "")) != "":
 		vs += " · " + str(peer.model)
+	if multi():
+		vs = "%d others" % (factions.size() - 1)
 	hud.set_engine_note("ONLINE · %s · you are P%d · vs %s" % [str(client.code), int(om.seat) + 1, vs])
 	if spectate:
 		_set_vision(int(om.seat))   # your seat is an AI: watch it through its own fog
@@ -112,7 +116,7 @@ func seats_shown() -> Array:
 		return [int(driver.online.seat)]
 	if agent_lock >= 0:
 		return [agent_lock]
-	return [0, 1] if spectate else [local_player]
+	return range(factions.size()) if spectate else [local_player]
 
 ## Rendered replay playback (spec §13): spectate UI, thinking from the sidecar.
 func start_replay(path: String) -> void:
@@ -154,20 +158,25 @@ func _begin() -> void:
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
-	for p in 2:
+	for p in driver.n_seats():
 		var pc: Dictionary = players[p] if p < players.size() else {}
-		factions.append(str(pc.get("faction", "hackers" if p == 0 else "suits")))
+		factions.append(str(pc.get("faction", "hackers" if p % 2 == 0 else "suits")))
 		if local_player == -1 and driver.is_human(p):
 			local_player = p
 	spectate = local_player == -1
-	hotseat = not spectate and driver.is_human(0) and driver.is_human(1)
+	me = local_player
+	hotseat = _human_seats().size() > 1
 	var map := SimFactory.load_map(config, sim)
 	world = WorldView.new()
 	add_child(world)
+	world.teams = range(factions.size()).map(team_of)
 	world.setup(map, factions, local_player, not spectate)
 	hud = Hud.new()
 	add_child(hud)
+	hud.seats = factions.size()
+	hud.allies = has_allies()
 	hud.build(world, spectate)
+	hud.offer_surrender(multi() and not spectate and not hotseat)
 	hud.action.connect(_on_hud_action)
 	intent = IntentOverlay.new()
 	hud.root.add_child(intent)
@@ -176,6 +185,10 @@ func _begin() -> void:
 	goal_strip = GoalStrip.new()
 	hud.root.add_child(goal_strip)
 	hud.root.move_child(goal_strip, intent.get_index() + 1)
+	if multi():
+		seat_board = SeatBoard.new()
+		hud.root.add_child(seat_board)
+		hud.root.move_child(seat_board, goal_strip.get_index() + 1)
 	hud.minimap.jump.connect(_minimap_jump)
 	hud.minimap.right_clicked.connect(func(t): _right_click_tile(t))
 	world.cam.moved.connect(_on_manual_cam)
@@ -189,7 +202,7 @@ func _begin() -> void:
 	driver.game_over.connect(_on_game_over)
 	coached = []
 	var agent_seats: Array = []
-	for p in 2:
+	for p in factions.size():
 		if not driver.replay_mode and str((players[p] if p < players.size() else {}).get("controller", {}).get("type", "")) == "webmcp":
 			agent_seats.append(p)
 	agent_lock = agent_seats[0] if spectate and agent_seats.size() == 1 else -1
@@ -197,7 +210,7 @@ func _begin() -> void:
 	var circuit: Dictionary = config.get("circuit", {}) if not driver.replay_mode else {}
 	if int(circuit.get("coach_seat", -1)) >= 0:
 		agent_lock = int(circuit.coach_seat)
-	for p in 2:
+	for p in factions.size():
 		if driver.replay_mode or not driver.is_human(p):
 			if driver.is_online_seat(p) or (agent_lock >= 0 and p != agent_lock):
 				continue   # the other player's seat: what it thinks stays on their machine
@@ -225,6 +238,8 @@ func _begin() -> void:
 			if bool(circuit.get("hold", false)) and p != agent_lock:
 				continue   # somebody plays or coaches here: the rival's thoughts stay hidden
 			# A replay shows the recorded strategy but takes no orders ("strategy" card: no order box).
+			if multi() and sub.begins_with("scripted"):
+				continue   # four cards do not fit, and a scripted bot's say the least: the seat board shows how it stands
 			hud.thinking.add_player(p, "P%d %s" % [p + 1, factions[p].capitalize()], sub, {"mode": "strategy" if driver.replay_mode and om == "coached" else om,
 				"ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), factions[p], GameData.ruleset)})
 			if p == agent_lock and not circuit.is_empty():
@@ -252,7 +267,7 @@ func _begin() -> void:
 		# own base, centred in the part of the screen the HUD leaves free
 		world.cam.dist = 21.0
 		world.cam._target_dist = 21.0
-		var hq := Vector2(float(starts[focus_p].x), float(starts[focus_p].y))
+		var hq := start_of(focus_p)
 		look_at_tile(hq, false)
 	if spectate:
 		director = Director.new()
@@ -272,12 +287,12 @@ func _begin() -> void:
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		hud.root.add_child(card)
-		card.setup(hud, spectate, scenario_obs())
+		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies())
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
-		for p in ([0, 1] if hotseat else [local_player]):
+		for p in (_human_seats() if hotseat else [local_player]):
 			_start_economy(p)
 	if hotseat:
-		hud.alert("Hotseat: P1 starts. F4 passes the seat to the other player.", Art.CYAN, 5.0)
+		hud.alert("Hotseat: P%d starts. F4 passes the seat to the %s player." % [local_player + 1, "other" if _human_seats().size() == 2 else "next"], Art.team_color(local_player), 5.0)
 	if not agent_seats.is_empty():
 		_setup_agent()
 
@@ -404,11 +419,15 @@ func _net_status() -> void:
 	elif om.reconnecting:
 		hud.set_net_status("Connection lost: reconnecting… (%d s)" % int(ceilf(om.client.reconnect_secs_left())), Color(1, 0.45, 0.45))
 	elif om.peer_away:
-		hud.set_net_status("The other player lost their connection: %d s for them to come back, then you win" % int(ceilf(om.peer_secs_left())))
+		hud.set_net_status(("The other player lost their connection: %d s for them to come back, then you win" if factions.size() == 2 else
+			_seat_list(om.away_seats()) + " lost the connection: %d s to come back, then their side gives up") % int(ceilf(om.peer_secs_left())))
 	elif om.waiting_secs() > 0.6:
-		hud.set_net_status("Waiting for the other player's game… %d s" % int(om.waiting_secs()), Art.TEXT_DIM)
+		hud.set_net_status("Waiting for %s… %d s" % ["the other player's game" if factions.size() == 2 else "the game of " + _seat_list(om.waiting_for()), int(om.waiting_secs())], Art.TEXT_DIM)
 	else:
 		hud.set_net_status("")
+
+static func _seat_list(seats: Array) -> String:
+	return ", ".join(PackedStringArray(seats.map(func(p): return "P%d" % (int(p) + 1))))
 
 func _refresh_view() -> void:
 	_view_tick = int(sim.tick)
@@ -446,7 +465,7 @@ func _on_events(evs: Array) -> void:
 				if owner == local_player or spectate:
 					if not spectate and hud.alert_is_new("Under attack!"):
 						AudioManager.sfx("ack.under_attack", -2.0, 0.0)
-					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3))
+					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2))
 					hud.minimap.ping(pos, Color(1, 0.3, 0.3))
 					_last_alert_pos = pos
 			"build_done":
@@ -478,6 +497,93 @@ func _on_human_result(cmd: Dictionary, r: Dictionary) -> void:
 		hud.alert(txt, Color(1, 0.35, 0.35), 2.6 if GameData.is_v2() else 1.8)
 		AudioManager.ui("ui.error")
 
+# ------------------------------------------------------------------ seats (docs/seats.md)
+## More than two seats, or allies: the seat board, and endings by place.
+func multi() -> bool:
+	return sim != null and "multi" in sim and bool(sim.multi)
+
+func team_of(p: int) -> int:
+	return int(sim.team_of(p)) if sim != null and sim.has_method("team_of") else p
+
+func has_allies() -> bool:
+	return range(factions.size()).any(func(p): return team_of(p) != p)
+
+func _human_seats() -> Array:
+	return range(factions.size()).filter(func(p): return driver.is_human(p))
+
+## HQ position of seat p, which need not sit on the map's start of the same number.
+func start_of(p: int) -> Vector2:
+	if sim != null and "players" in sim and p >= 0 and p < sim.players.size():
+		return Vector2(sim.players[p].start_x, sim.players[p].start_y)
+	var starts: Array = world.map.get("starts", [])
+	return Vector2(float(starts[p].x), float(starts[p].y)) if p >= 0 and p < starts.size() else Vector2(world.W * 0.5, world.H * 0.5)
+
+## What a watcher calls seat p: its name in a Circuit match, a bot profile's name, its model, or what kind of bot it is.
+func seat_name(p: int) -> String:
+	var named: Array = config.get("circuit", {}).get("names", [])
+	if p < named.size():
+		return str(named[p])
+	var players: Array = config.get("players", [])
+	var c: Dictionary = players[p].get("controller", {}) if p < players.size() else {}
+	if str(c.get("profile", "")) != "":
+		return str(c.profile)
+	if str(c.get("model", "")) != "":
+		return str(c.model).get_file()
+	match str(c.get("type", "scripted")):
+		"human": return "Player %d" % (p + 1) if hotseat else "Human"
+		"webmcp": return "Your agent"
+		"online": return "Online player"
+	return "%s bot" % str(c.get("preset", c.get("level", "normal"))).replace("_", " ").capitalize()
+
+## Whether whoever sits here may see seat p's brass, army and headquarters: their own side's, and all when they only watch.
+func viewer_knows(p: int) -> bool:
+	var eye := local_player
+	if driver.online:
+		eye = int(driver.online.seat)
+	elif agent_lock >= 0:
+		eye = agent_lock
+	return eye < 0 or team_of(p) == team_of(eye)
+
+## The seat holding mast `m` of an observation (which says only you, ally or enemy), -1 for nobody.
+func mast_owner(m: Dictionary) -> int:
+	var v: EntityVisual = world.visuals.get(int(m.get("id", -1)))
+	return v.owner_id if v else -1
+
+## Give up: this side leaves and the others play on. Whoever sat here goes on watching.
+func _surrender() -> void:
+	if not multi() or local_player < 0 or _ended:
+		return
+	var r := driver.submit_human(local_player, {"tool": "surrender"})
+	if not bool(r.get("ok", false)):
+		hud.alert("Can't surrender: %s" % str(r.get("detail", r.get("error", ""))), Color(1, 0.35, 0.35))
+
+## Seat p has left the match while others play on.
+func _seat_out(p: int, reason: String) -> void:
+	var why: String = {"hq": "lost their headquarters", "elimination": "has nothing left to fight with", "surrender": "gave up"}.get(reason, "is out")
+	if p != local_player:
+		hud.alert("P%d %s %s" % [p + 1, seat_name(p), why], Art.team_color(p), 4.0)
+		AudioManager.sfx("announce.defeat" if me >= 0 and team_of(p) == team_of(me) else "ui.confirm", -4.0, 0.0)
+		return
+	_cancel_mode()
+	_set_selection([])
+	hud.offer_surrender(false)
+	AudioManager.sfx("announce.defeat", 0.0, 0.0)
+	var ally_in: bool = range(factions.size()).any(func(q): return q != p and team_of(q) == team_of(p) and sim.out_since(q) < 0)
+	hud.alert("You are out. %s" % ("Your ally fights on: you win if they do." if ally_in else "Keep watching, or leave from the menu (Esc)."), Art.AMBER, 6.0)
+	if hotseat:
+		return
+	spectate = true
+	local_player = -1
+	# with an ally in the match the fog stays: whoever is out may still talk to them
+	_set_vision(p if ally_in else -1)
+
+## "P2 + P3 WIN", or "P2 SUITS WINS" for a side of one.
+func winner_title(w: int) -> String:
+	var side: Array = sim.winners() if sim.has_method("winners") else [w]
+	if side.size() > 1:
+		return " + ".join(PackedStringArray(side.map(func(p): return "P%d" % (p + 1)))) + " WIN"
+	return "P%d %s WINS" % [w + 1, factions[w].to_upper()]
+
 ## Microscenarios (docs/scenarios.md): the match runs a scenario.
 func is_scenario() -> bool:
 	return config.get("scenario") != null and not (config.get("scenario") is String and str(config.scenario) == "")
@@ -501,43 +607,48 @@ func _on_game_over(w: int) -> void:
 		return
 	var stats: Dictionary = sim.stats()
 	var lines: Array = []
-	for p in 2:
+	var places: Array = sim.places() if multi() else []
+	var by_place := range(factions.size())
+	if not places.is_empty():
+		by_place.sort_custom(func(a, b): return places[a] < places[b] or (places[a] == places[b] and a < b))
+	for p in by_place:
 		var s: Dictionary = stats.get(str(p), stats.get(p, {}))
+		if not places.is_empty():
+			lines.append("%d.  P%d %s (%s) — gathered %d · built %d · lost %d · kills %d" % [places[p], p + 1, seat_name(p), factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
+			continue
 		lines.append("P%d %s — gathered %d · built %d · lost %d · kills %d" % [p + 1, factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
 	lines.append("Match length %s (%d ticks)" % [_clock(int(sim.tick)), int(sim.tick)])
 	if GameData.is_v2() and sim.has_method("win_reason"):
 		var why := {"hq": "HQ destroyed", "elimination": "Elimination", "mast": "Mast victory: held most Neon Masts for %s" % _clock(int(GameData.mast_rules().get("victory_ticks", 3600))),
-			"tick_cap": "Time limit reached"}
+			"tick_cap": "Time limit reached", "surrender": "Surrender"}
 		var wr := str(sim.win_reason())
 		if why.has(wr):
 			lines.append(why[wr])
 	var title := "DRAW"
 	var col := Art.AMBER
-	var me := local_player
+	var seat := me     # the player of this screen, -1 when nobody plays here
+	var decided := w >= 0 and w < factions.size()
 	var res: Dictionary = driver.online_result
 	if driver.online:
-		me = int(driver.online.seat)
+		seat = int(driver.online.seat)
 		if bool(res.get("off_board", false)):
 			lines = [str(res.get("message", ""))] + lines
-			if w != 0 and w != 1:
+			if not decided:
 				title = "NO RESULT"
-	if driver.online and (w == 0 or w == 1):
-		title = "VICTORY" if w == me else "DEFEAT"
-		col = Art.LIME if w == me else Color(1, 0.25, 0.3)
-	elif w == 0 or w == 1:
-		if spectate or hotseat:
-			title = "P%d %s WINS" % [w + 1, factions[w].to_upper()]
-			col = Art.team_color(w)
-		elif w == local_player:
-			title = "VICTORY"
-			col = Art.LIME
-		else:
-			title = "DEFEAT"
-			col = Color(1, 0.25, 0.3)
-	AudioManager.music("victory" if (w == me or (spectate and not driver.online) or hotseat) else "defeat")
+	var won := decided and seat >= 0 and team_of(w) == team_of(seat)
+	if decided and seat >= 0 and not hotseat:
+		title = "VICTORY" if won else "DEFEAT"
+		col = Art.LIME if won else Color(1, 0.25, 0.3)
+		if not won and not has_allies() and factions.size() > 2 and not places.is_empty():
+			title = "%s PLACE" % ["", "1ST", "2ND", "3RD", "4TH"][places[seat]]
+			col = Art.AMBER if places[seat] == 2 else Color(1, 0.25, 0.3)
+	elif decided:
+		title = winner_title(w)
+		col = Art.team_color(w)
+	AudioManager.music("victory" if (won or seat < 0 or hotseat) else "defeat")
 	AudioManager.duck(10.0, 3.0)
-	if (not spectate or driver.online) and not hotseat:
-		AudioManager.sfx("announce.victory" if w == me else ("announce.draw" if w != 0 and w != 1 else "announce.defeat"), 0.0, 0.0)
+	if seat >= 0 and not hotseat:
+		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
 	hud.show_end(title, col, lines)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
@@ -572,16 +683,27 @@ func _update_resources() -> void:
 		if GameData.is_v2():   # v2: the cap grows with depots up to pop_max
 			line += " [color=#8c96b8](max %d)[/color]" % int(r.get("pop_max", GameData.rules().get("pop_max", 60)))
 		parts.append(line)
+	if multi() and who.size() > 1:   # four economies do not fit in one line: the seat board has them
+		var how := "Everyone for themselves"
+		if has_allies():
+			var sides := {}
+			for p in factions.size():
+				sides[team_of(p)] = (sides.get(team_of(p), []) as Array) + ["P%d" % (p + 1)]
+			how = " against ".join(PackedStringArray(sides.values().map(func(x): return " + ".join(PackedStringArray(x)))))
+		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [str(world.map.get("name", "")).replace("_", " ").capitalize(), how]])
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
+	if seat_board:
+		seat_board.refresh(self)
+		seat_board.offset_top = goal_strip.offset_top + (goal_strip.get_combined_minimum_size().y + 6.0)
 	if spectate and driver.online:
 		hud.set_vision_text("vision: your side (P%d)" % (vision + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
 	elif agent_lock >= 0:
 		hud.set_vision_text("vision: your agent's side (P%d)" % (agent_lock + 1) + (" · Enter: order · M: mic" if not coached.is_empty() else ""))
 	elif spectate:
-		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() == 2 else " [F2]"))
+		hud.set_vision_text(("" if not show_cam_label else ("cam: follow [C]   " if auto_cam else "cam: free [C]   ")) + "vision: " + ("all" if vision < 0 else "P%d" % (vision + 1)) + (" (coach) · Enter: order · M: mic" if coached.size() == 1 else " [F2] · Enter: order · M: mic" if coached.size() > 1 else (" [F2]" if me < 0 or not has_allies() else "")))
 
-## Spectate vision: -1 = all, 0 / 1 = that player's fog.
+## Spectate vision: -1 = all, else that seat's fog.
 func _set_vision(v: int) -> void:
 	vision = v
 	world.local_player = vision
@@ -594,7 +716,7 @@ func _set_vision(v: int) -> void:
 func _own_building_obs(id: int) -> Dictionary:
 	if local_player < 0 and not spectate:
 		return {}
-	for p in ([local_player] if not spectate else [0, 1]):
+	for p in ([local_player] if not spectate else range(factions.size())):
 		var own: Dictionary = driver.obs_cache[p].get("own", {})
 		for b in own.get("buildings", []):
 			if int(b.id) == id:
@@ -667,11 +789,9 @@ func _update_selection_hud() -> void:
 		for t in counts:
 			gs.append({"type": t, "label": GameData.display_name(t, fac), "count": counts[t], "color": Art.team_color(owner).lightened(0.3)})
 		info.groups = gs
-	if info.is_empty() and spectate:
-		info = {"title": "Spectating", "subtitle": "nothing selected", "color": Art.TEXT_DIM, "lines": [
-			"Click any unit or building to see what it is doing.",
-			{"text": ("Online: you see your side   Tab: AI thinking   F1: how it works" if driver.online else
-				"C: follow the action   F2: switch vision   Tab: AI thinking   F1: how it works"), "color": Art.TEXT_DIM}]}
+	hud.watching = spectate
+	hud.watch_hint.text = "Click a unit or building to see what it does   ·   %sTab: AI thinking   ·   F1: how it works" % (
+		"" if driver.online else "C: follow the action   ·   F2: switch vision   ·   ")
 	hud.set_selection(info)
 	_update_command_card()
 
@@ -867,10 +987,12 @@ func _key(k: InputEventKey) -> void:
 				hud.alert("Vision is locked to your agent's side (P%d)" % (agent_lock + 1), Art.AMBER, 1.6)
 			elif spectate and coached.size() == 1:
 				hud.alert("Vision is locked to the coached side (P%d)" % (coached[0] + 1), Art.AMBER, 1.6)
-			elif spectate and coached.size() == 2:
-				_set_vision(1 - maxi(vision, 0))
+			elif spectate and coached.size() > 1:
+				_set_vision(coached[(coached.find(vision) + 1) % coached.size()])
+			elif spectate and me >= 0 and has_allies():
+				hud.alert("Your ally is still playing: you see what your side sees", Art.AMBER, 1.6)
 			elif spectate:
-				_set_vision(vision + 1 if vision < 1 else -1)
+				_set_vision(vision + 1 if vision < factions.size() - 1 else -1)
 		KEY_ENTER, KEY_KP_ENTER:
 			if spectate and not coached.is_empty():
 				hud.thinking.focus_order()
@@ -944,6 +1066,8 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 				_submit({"tool": "cancel", "building": b[0], "index": int(arg)})
 		"select_type":
 			_set_selection(selection.filter(func(i): return world.visuals.has(i) and world.visuals[i].type == str(arg)))
+		"surrender":
+			_surrender()
 		"quit_to_menu":
 			driver.end_match()
 			exit_requested.emit(true)
@@ -1116,7 +1240,7 @@ func _closest(ids: Array, p: Vector3) -> int:
 func _is_enemy(id: int) -> bool:
 	var v: EntityVisual = world.visuals.get(id)
 	# a v2 Neon Mast held by the enemy is not a target: it is captured, never attacked
-	return v != null and v.owner_id >= 0 and v.owner_id != local_player and v.kind != "mast"
+	return v != null and world.hostile(v.owner_id) and v.kind != "mast"
 
 func _right_click(sp: Vector2) -> void:
 	if local_player < 0:
@@ -1174,10 +1298,14 @@ func _default_rally(id: int, type: String, pos: Vector2, owner: int = -2) -> voi
 		trains_army = not GameData.trains(type, factions[owner]).is_empty()
 	if id < 0 or _rally_set.has(id) or owner < 0 or local_player < 0 or not trains_army:
 		return
-	var starts: Array = world.map.get("starts", [])
 	var enemy := Vector2(world.W * 0.5, world.H * 0.5)
-	if starts.size() > 1 - owner:
-		enemy = Vector2(float(starts[1 - owner].x), float(starts[1 - owner].y))
+	if not multi():
+		enemy = start_of(1 - owner)
+	else:   # the nearest enemy still in the match
+		var foes: Array = range(factions.size()).filter(func(q): return team_of(q) != team_of(owner) and sim.out_since(q) < 0)
+		foes.sort_custom(func(a, b): return start_of(a).distance_to(pos) < start_of(b).distance_to(pos))
+		if not foes.is_empty():
+			enemy = start_of(foes[0])
 	var dir := (enemy - pos).normalized()
 	if dir == Vector2.ZERO:
 		dir = Vector2(1, 1).normalized()
@@ -1391,7 +1519,11 @@ func pass_seat() -> void:
 	_update_selection_hud()
 	_handover_was_paused = driver.paused
 	driver.paused = true
-	var nxt := 1 - local_player
+	var humans := _human_seats().filter(func(p): return not multi() or sim.out_since(p) < 0 or p == local_player)
+	var nxt: int = humans[(humans.find(local_player) + 1) % humans.size()]
+	if nxt == local_player:
+		driver.paused = _handover_was_paused
+		return
 	var col := Art.team_color(nxt)
 	_handover = CanvasLayer.new()
 	_handover.layer = 30
@@ -1439,10 +1571,8 @@ func _take_seat() -> void:
 		world.cam.position = _seat_cam[nxt][0]
 		world.cam._target_dist = _seat_cam[nxt][1]
 	else:
-		var starts: Array = world.map.get("starts", [])
-		if nxt < starts.size():
-			world.cam._target_dist = 21.0
-			look_at_tile(Vector2(float(starts[nxt].x), float(starts[nxt].y)), false)
+		world.cam._target_dist = 21.0
+		look_at_tile(start_of(nxt), false)
 	_refresh_view()
 	_update_resources()
 	_update_selection_hud()
@@ -1834,6 +1964,10 @@ func mast_hold_text() -> String:
 	var n := (o.get("masts", []) as Array).size()
 	var a := ("P%d" % (p + 1)) if spectate else "you"
 	var b := ("P%d" % (2 - p)) if spectate else "enemy"
+	if multi():
+		var lead := GoalStrip.mast_lead(o)
+		return "Mast victory: hold %d of %d for %s (%s)" % [int(mh.get("majority", 0)), n, _clock(need),
+			"nobody holds that many" if lead.is_empty() else "%s has held them for %s" % [str(lead.who), _clock(int(lead.hold))]]
 	return "Mast victory: hold %d of %d for %s (%s %s, %s %s)" % [int(mh.get("majority", 0)), n, _clock(need), a, _clock(int(mh.get("you", 0))), b, _clock(int(mh.get("enemy", 0)))]
 
 ## Spectators and the sweeping player hear a sweep; the swept side does not.
@@ -1858,7 +1992,9 @@ func _on_events_v2(evs: Array) -> void:
 				if owner < 0:
 					continue
 				var txt := ("P%d captured a Neon Mast" % (owner + 1)) if spectate or hotseat else ("Neon Mast captured!" if owner == local_player else "The enemy captured a Neon Mast")
-				hud.alert(txt, Art.team_color(owner) if (spectate or owner == local_player) else V2_RED, 2.5)
+				if multi() and owner != local_player:
+					txt = "P%d %s took a Neon Mast" % [owner + 1, seat_name(owner)]
+				hud.alert(txt, Art.team_color(owner) if (spectate or not world.hostile(owner)) else V2_RED, 2.5)
 				hud.minimap.ping(pos, Art.team_color(owner))
 			"jam":
 				var tv: EntityVisual = world.visuals.get(int(ev.get("to", -1)))
@@ -1872,6 +2008,8 @@ func _on_events_v2(evs: Array) -> void:
 			"sweep":
 				if owner == local_player and not spectate:
 					hud.minimap.ping(pos, Art.team_color(owner))
+			"seat_out":
+				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":
 				# friction (docs/friction.md): the affected side sees what it lost and what came back
 				if owner != local_player and not spectate:

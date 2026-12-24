@@ -10,6 +10,7 @@ This document covers `game/sim/` and `game/data/`. The binding contract is `docs
 | `game/sim/pathfinder.gd` | grid A* (preloaded by `sim.gd`, no `class_name`) |
 | `game/sim/selftest.gd` | headless self-test, scripted bot, perf bench and balance sweep |
 | `game/sim/selftest_v2.gd` | ruleset v2 self-test (mechanics, determinism, replay, perf); see "Ruleset v2" |
+| `game/sim/selftest_seats.gd` | seats and teams (docs/seats.md): allies, who is out, places, equal sides on every map |
 | `game/data/v2/*.json` | ruleset v2 rules, units, buildings and tech (spec-v2) |
 | `game/data/units.json`, `buildings.json` | per-faction stats (display names are ours) |
 | `game/data/rules.json` | global rules: start brass and workers, pop cap, queue size, tick cap, fog and scan intervals, ranges |
@@ -35,7 +36,7 @@ The self-test covers:
 - the shape of `observe` and `view`
 - determinism: the same seed and commands give an identical `state_hash` every 100 ticks; a replay from `action_log` gives the same final hash, including after a JSON round trip; a different seed diverges
 - a bot-vs-bot smoke match played to a winner
-- a performance bench of about 100 entities in a large fight (must be at least 2000 ticks/s)
+- a performance bench of about 100 entities in a large fight (must be at least 2000 ticks/s with the machine to itself: `game/sim/yardstick.gd` times a fixed piece of work between the steps, so other programs do not count)
 
 ## Conventions
 

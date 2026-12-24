@@ -27,6 +27,7 @@ var _model_root: Node3D
 var _t := 0.0
 var _recoil := 0.0
 var _team: Color
+var ring_corners := 0           # shape of the ring under a unit (WorldView.team_shape); set before setup
 var _flash := 0.0
 var _dim_mat: StandardMaterial3D
 var _lit := true                # building glow parts on (off while under construction / remembered)
@@ -800,7 +801,7 @@ func _team_base(fp: float) -> void:
 		# one quad: contact shadow + thin team ring (#49); the glowing disc hid the unit
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(fp * 1.36, fp * 1.36)
-		var base := _mesh(_model_root, pm, Mats.unit_base(_team), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6, ring_corners), Vector3(0, 0.03, 0), Vector3.ZERO, true)
 		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var ring := _torus(_model_root, fp * 0.42, fp * 0.42 + 0.06, Mats.glow(_team, 2.2), Vector3(0, 0.03, 0))
@@ -1721,8 +1722,8 @@ func mast_capturer() -> int:
 		var v: Variant = data.get(k)
 		if v is int or v is float:
 			return int(v)
-	if mast_progress() > 0.0 and owner_id >= 0:
-		return 1 - owner_id
+	if mast_progress() > 0.0 and owner_id in [0, 1]:
+		return 1 - owner_id   # a view without `capturer` is of a two-player match
 	return -1
 
 func _update_mast() -> void:

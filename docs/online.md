@@ -128,9 +128,30 @@ hiding the fog for real would need a server that runs the simulation.
 | A connected player sends nothing for 20 seconds | The server counts them as dropped (games ping every 2 s). |
 | A player leaves (Surrender, Quit, Exit, closing the game) | The other player wins, reason `forfeit`. |
 | Both players are gone | The match is aborted with no result. |
+| The match server restarts (a new version of it goes live) | It no longer has the orders, so the match has no result. Everybody who comes back within the window is told so. |
 | Your game cannot reach the server for the whole window | Your game ends the match as a loss, reason `disconnect`. |
 | One game reports the end and the other does not within 15 s | The server records the reported result. |
 | Both report the end | The server compares the two (winner, tick, state hash) and records `finished` with `agree: true`, or `desync`. |
+
+## Three and four
+
+Whoever makes a match code may ask for three or four seats, or two against two (rules `seats` and `teams`, Depth only;
+[seats.md](seats.md)). Quick match pairs two.
+
+- The code stays open until every seat is taken. Seats 1 and 2 play against 3 and 4 in teams, in the order people join.
+- The server relays each batch to all others and adds its sender's seat (`"s"`). A tick is stepped once every other seat
+  has promised it, so the slowest connection sets the pace.
+- **Somebody leaves, or does not come back in time:** the match goes on. The server adds a `surrender` to that seat's
+  batches at the first tick it had not promised, and promises the rest of the match for it. So every copy of the game
+  takes that side out at the same tick, and replays show it as an order.
+- Nobody waits for a seat that is out of the match, and orders it still sends are not played. Whoever is out may stay
+  and watch, with any connection.
+- The match is over when everybody still in the room has reported the same end. If some stay silent for 15 s, the end
+  that more than half of them reported counts (of two, the one that was reported); a single report among more does not.
+- If everybody drops at once, or the last player does, the room keeps their 30 seconds.
+- A room of two sends exactly the messages it always did, so installed games keep working with a new server.
+- A game says when it connects how many seats it can play (`&seats=4`). One from before three and four does not, and is told
+  at the door of such a match to update. Its seat stays free and the others do not notice.
 
 ## The server
 
@@ -140,7 +161,7 @@ hiding the fog for real would need a server that runs the simulation.
 |---|---|
 | `src/core.js` | all of the logic: codes, rooms, the queue, relaying, reconnects, timeouts, the end. No Cloudflare APIs, so the tests drive it with fake sockets and a fake clock. |
 | `src/worker.js` | the routes, and the `Room` and `Lobby` Durable Objects that wrap the classes in core.js |
-| `test/core.test.js` | 17 unit tests (`npm test`, or `node --test 'test/*.test.js'`) |
+| `test/core.test.js` | the unit tests (`npm test`, or `node --test 'test/*.test.js'`) |
 | `wrangler.toml` | the Worker `neon-brass-online` and its two SQLite-backed Durable Object classes (the free plan includes these) |
 
 | Route | What |

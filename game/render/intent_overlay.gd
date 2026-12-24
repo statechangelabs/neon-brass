@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 	if ot != _obs_tick:
 		_obs_tick = ot
 		_obs_target.clear()
-		for p in 2:
+		for p in gs.driver.obs_cache.size():
 			for u in gs.driver.obs_cache[p].get("own", {}).get("units", []):
 				if u is Dictionary and u.has("id") and str(u.get("orders", "")) == "gather" and u.has("target"):
 					_obs_target[int(u.id)] = int(u.target)
@@ -315,14 +315,16 @@ func mast_text(v: EntityVisual) -> Dictionary:
 	var who := func(p: int) -> String:
 		if gs.spectate or gs.local_player < 0:
 			return "P%d" % (p + 1)
-		return "You" if p == gs.local_player else "The enemy"
+		if p == gs.local_player:
+			return "You"
+		return "P%d" % (p + 1) if gs.multi() else "The enemy"
 	if bool(v.data.get("contested", false)):
 		return {"text": "Contested — both sides are here, capture paused", "color": Art.AMBER}
 	if prog > 0.0 and cap >= 0:
 		return {"text": "%s capturing — %d%%" % [who.call(cap), int(prog * 100)], "color": Art.team_color(cap).lightened(0.3)}
 	if v.owner_id >= 0:
 		var holder: String = who.call(v.owner_id)
-		if holder != "P1" and holder != "P2":
+		if holder in ["You", "The enemy"]:
 			holder = holder.to_lower()   # "you" / "the enemy"
 		return {"text": "Held by %s — pays brass and gives vision" % holder, "color": Art.team_color(v.owner_id).lightened(0.3)}
 	return {"text": "Neutral — park army units beside it to capture", "color": Art.TEXT_DIM}

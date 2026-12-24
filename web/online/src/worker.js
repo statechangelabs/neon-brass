@@ -3,7 +3,7 @@
 //   Lobby  one for the whole server: the quick-match queue.
 // The logic lives in core.js; this file only connects it to WebSockets, storage and alarms.
 //
-// Routes (every WebSocket takes ?proto=<PROTO>):
+// Routes (every WebSocket takes ?proto=<PROTO>, and &seats=<how many seats this game can play>; without it, 2):
 //   GET /v1/status              {"ok", "service", "proto", "searching"}
 //   WS  /v1/create              a new match code; this socket is seat 0
 //   WS  /v1/join/<code>         seat 1 of that code's match
@@ -35,7 +35,7 @@ function refuseSocket(error, message) {
   const [client, server] = Object.values(pair);
   server.accept();
   server.send(JSON.stringify({ t: "error", error, message }));
-  server.close(4001, closeNote({ t: "error", error }));
+  server.close(4001, closeNote({ t: "error", error, message }));
   return new Response(null, { status: 101, webSocket: client });
 }
 
@@ -101,7 +101,7 @@ export class Room extends DurableObject {
     if (op === "create" && this.core.live()) return json({ error: "taken" }, 409);
     wireSocket(server, (text) => this.core.message(server, text), () => this.core.closed(server));
     if (op === "create") this.core.create(server, code);
-    else if (op === "join") this.core.join(server);
+    else if (op === "join") this.core.join(server, Number(url.searchParams.get("seats")) || 2);
     else this.core.connect(server, url.searchParams.get("ticket") || "");
     return new Response(null, { status: 101, webSocket: client });
   }
