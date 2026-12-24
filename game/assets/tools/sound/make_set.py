@@ -81,6 +81,14 @@ def one(x, r):
     x = x[a:a + int(r["max_s"] * SR)]
     if not r.get("stereo"):
         x = np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1)
+    if "high_cut_hz" in r:
+        x = sosfilt(butter(2, r["high_cut_hz"], "lp", fs=SR, output="sos"), x, axis=0)
+    if "speed" in r:
+        pos = np.arange(0, len(x) - 1, r["speed"])
+        x = np.stack([np.interp(pos, np.arange(len(x)), x[:, c]) for c in (0, 1)], axis=1)
+    if "rise_s" in r:
+        n = int(r["rise_s"] * SR)
+        x[:n] *= (0.5 - 0.5 * np.cos(np.linspace(0, np.pi, n)))[:, None]
     f = min(int(r.get("fade_s", 0.12) * SR), len(x) // 2)
     x[-f:] *= (np.cos(np.linspace(0, np.pi, f)) * 0.5 + 0.5)[:, None]
     x[:48] *= np.linspace(0, 1, 48)[:, None]
@@ -110,6 +118,8 @@ if __name__ == "__main__":
                 print(json.dumps({"name": name, "loop_s": round(len(y) / SR, 2), "loudness": round(m.loudness(y), 1), "limited_db": round(cut, 1)}))
                 continue
             found = [t for t in takes(x, r.get("gap_s", 0.25)) if t[1] - t[0] > 0.1 * SR]
+            if "slices" in src:     # pieces of a steady recording, in seconds
+                found = [(int(a * SR), int(b * SR)) for a, b in src["slices"]]
             done = []
             for k in src.get("use", range(len(found))):
                 a, b = found[k]

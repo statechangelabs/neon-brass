@@ -77,7 +77,9 @@ Takes of one file must be clearly different from each other in rhythm, weight an
 
 ## Airships and Breakers again
 
-What the listening model could not tell for what it is, asked for once more:
+What the listening model could not tell for what it is, asked for once more: (the falling bombs stayed a cartoon
+whistle and are not used, a bomb is heard where it hits; the torch in the game is four pieces of `airship_fire_loop` over the pops of
+`torch_b`)
 
 - torch_b.wav, 8 seconds: five separate short bursts of a flame cutting torch, one every 1.6 seconds, each 0.6 seconds: a soft pop of ignition and a roaring gas flame with spitting sparks. Fire and gas, no metal clack, no motor, no grinder.
 - airship_engine_hackers_b.wav, 10 seconds, a loop: a small old single-cylinder boat motor, putt-putt-putt at an easy idle about five beats a second, soft exhaust, a loose tin cover rattling quietly, a propeller whooshing round. Must not resemble gunfire. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam.
@@ -90,8 +92,8 @@ What the listening model could not tell for what it is, asked for once more:
 
 Asked for once more on 2026-12-24: an arc that is heard as electricity, and more takes for the rifles. The listener hears electricity in a
 buzz and not in a crackle. Alone, `arc_zap` and `arc_buzz` are electric; in a fight they drowned. The arc gun is now the punch of `emp_b`
-with one of them over it, and the mix makes room for it (`front`, docs/sound.md). More rifle takes (`gunfire_c`, `laser_d`) did not help and
-are not used; giving each rifleman a place and a pitch of their own (`spread`) did. What is used: `gather`, `deposit`, `construction` and `construction_b` for the
+with one of them over it, and the mix makes room for it (`front`, docs/sound.md). More rifle takes (`gunfire_c`, `laser_d`) did not
+help alone; giving each rifleman a place and a pitch of their own (`spread`) did, and some of the takes came in with it later. What is used: `gather`, `deposit`, `construction` and `construction_b` for the
 workers, a dull blow of `gather_b` (its other pickaxes were taken for rifle shots), and one crackle of `arc_bolt`, which was taken for
 splintering stone and is the crunch of a pickaxe.
 
@@ -114,3 +116,16 @@ A listener who hears one take alone must say at once what it is. The takes of on
 - arc_buzz.wav, 14 seconds: six separate electric shocks from a huge high-voltage weapon, one every 2.3 seconds, each between 0.5 and 0.9 seconds. Everybody must think of electricity: a loud, harsh, low mains buzz, "bzzzzt", as when a high power line shorts out, the buzz clearly to be heard all through, with bright sparks on top, cut off with a snap. Never a hiss, never a flame, never a gun. Take one: one steady buzz. Take two: two short buzzes. Take three: three quick buzzes. Take four: a buzz that starts with a hard snap. Take five: a deep, slow, growling buzz. Take six: a short, very bright buzz.
 - gather_b.wav, 12 seconds: six separate blows of a miner's pickaxe into rock, one every 2 seconds, each about half a second: the iron point bites into stone with a gritty crunch, then stones crumble and roll. Take one: a full blow. Take two: a glancing blow, stones skitter. Take three: a lump breaks off. Take four: a deep bite, gravel trickles. Take five: a light quick blow. Take six: a blow and one stone rolling away. No thump, no gunshot.
 - construction_b.wav, 12 seconds: five separate bits of building work by hand, one every 2.4 seconds, each about one second, calm and slow, never a fast row of blows, so that nobody takes it for a gun. Take one: a blacksmith's hammer strikes iron twice, half a second apart. Take two: a heavy plank and an iron bar are laid down. Take three: a big spanner turns a bolt, it creaks and gives. Take four: a hand saw cuts wood, two strokes. Take five: a chain is pulled through a pulley, slowly.
+
+## Signals
+
+In place of a computer beep of five seconds for the Suits' sweep, which was the loudest sound in the game. The siren (`attack_alarm`) is not
+used: the listener took it for an animal. The horn that sounds for a captured mast, and deeper for an attack, is a piece of
+`airship_engine_suits_b` (last line of this page), played faster. The game's old steam whistle was heard as a cartoon by every listener.
+
+A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings. These two are signals in a war at night in the rain: serious, heavy, mechanical; no beep, no computer, no bell, no melody.
+
+- sweep.wav, 14 seconds: three separate sweeps of a huge old searchlight and listening station, one every 4.6 seconds, each about three seconds. Each: a heavy relay clunks, a big electric motor starts to turn an iron dish with a low growing hum, the hum swells once and sinks again as the dish passes, a last clunk. Deep and dark, in the distance.
+- attack_alarm.wav, 9 seconds: three separate short bursts of a hand-cranked air-raid siren, one every 3 seconds, each about one and a half seconds: only the low growl as it winds up and falls away again, hoarse and mechanical, far away over roofs. It never reaches a high clean howl.
+
+- airship_engine_suits_b.wav, 10 seconds, a loop: heavy propeller engines of a huge old bomber airship passing slowly overhead, a deep beating drone, two engines slightly out of step so that the throb swells and falls. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. No turbine, no jet.
