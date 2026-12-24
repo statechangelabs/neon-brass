@@ -17,7 +17,7 @@ const BODIES := 48
 const HOT := Color(1.0, 0.62, 0.26)
 const STONE := Color(0.10, 0.11, 0.13)
 const IRON := Color(0.07, 0.065, 0.065)
-const BRICK := Color(0.13, 0.085, 0.07)
+const BRICK := Color(0.085, 0.052, 0.042)
 
 var world: WorldView
 var fx: Vfx
@@ -592,7 +592,7 @@ func _edge_of(r: Dictionary, spread := 0.5) -> Vector3:
 func _crack(r: Dictionary, stage: int, power := 1.0) -> void:
 	var p := _edge_of(r, 0.45)
 	var away := Vector3(cos(float(r.wound) * TAU), 0.15, sin(float(r.wound) * TAU))
-	throw_stones(p, int((12 + 7 * stage) * power), 4.2, BRICK, 0.6, 1.25, away * 0.4)
+	throw_stones(p, int((12 + 7 * stage) * power), 4.2, BRICK, 0.6, 0.95, away * 0.4)
 	spray(p, HOT, int(22 * power), 5.5, away * 0.4)
 	flash(p, HOT * 1.6, 1.7, 0.13, 0.7)
 	Foundry.blast(fx, p - Vector3(0, 0.3, 0), 0.9)
@@ -663,12 +663,12 @@ func _fall_down(id: int, v: EntityVisual, team: Color, seen: bool) -> void:
 				var side := Vector2(cos(float(r.wound) * TAU), sin(float(r.wound) * TAU)) * lerpf(0.38, -0.38, k) + Vector2(_rng.randf_range(-0.25, 0.25), _rng.randf_range(-0.25, 0.25))
 				var p := at + Vector3(side.x * body.x, body.y * lerpf(0.75, 0.15, k), side.y * body.z)
 				explosion(p, _rng.randf_range(1.0, 1.4) * (1.25 if big else 1.0), team, false)
-				throw_stones(p, 14, 5.5, BRICK, 0.8, 1.5)
+				throw_stones(p, 18, 5.5, BRICK, 0.8, 1.05)
 				_dust(Vector3(p.x, 0.0, at.z + body.z * 0.5), 1.7, 4, 2.6))
 		later(long * 0.9, func() -> void:
 			explosion(at + Vector3(0, 0.2, 0), 3.0 if big else 2.0, team)
 			ring(at, 9.0 if big else 5.5, team, 1.3)
-			throw_stones(at + Vector3(0, 0.4, 0), 60 if big else 30, 8.0 if big else 6.5, BRICK, 0.9, 1.7)
+			throw_stones(at + Vector3(0, 0.4, 0), 60 if big else 30, 8.0 if big else 6.5, BRICK, 0.9, 1.15)
 			_dust(at, body.x * 0.9, 12, 3.4)
 			fx.shake.emit(0.5 if big else 0.25))
 	if world.marks:

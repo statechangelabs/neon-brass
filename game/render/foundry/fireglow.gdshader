@@ -28,5 +28,5 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 2.0);
 	float stone = texture(relief_tex, wpos.xz / 2.1).b;
-	ALBEDO = tint * k * power * 0.50 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
+	ALBEDO = tint * k * power * 0.62 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
 }
