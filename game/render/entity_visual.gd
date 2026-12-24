@@ -526,6 +526,10 @@ func _free_turret() -> void:
 	var tn := _foundry.find_child("Turret", true, false) as Node3D
 	if tn == null:
 		return
+	if kind == "building":
+		# Gun towers stand still for now: their upper part was cut out of one piece, and turned it leaves holes in the lower one.
+		height = maxf(height, 1.0)
+		return
 	var home := _foundry.get_parent() as Node3D
 	var xf := _foundry.transform * Models._rel(tn, _foundry)
 	_turret = Node3D.new()

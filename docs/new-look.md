@@ -80,7 +80,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Models and what the game must know of them | `game/assets/models/foundry/`, `models.json` |
 | Tools that make them | `art/*.py`, `art/picture.sh`; Python packages in `art/requirements.txt` |
 
-**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `gunships.gd` (both gunships up close), `lineup.gd` (four seats side by side without rings), `five.gd` (all five sides).
+**To see it:** `scripts/play.sh --spectate --look=foundry`. Without the switch the game is unchanged. For pictures and clips without a window, use `scripts/godot_offscreen.py` with the scripts in `game/ui/dev/`: `foundry_shots.gd` (stills of a base and a fight), `fight_show.gd` (a fight as a clip), `airship_show.gd` (an airship's end), `gunships.gd` (both gunships up close), `lineup.gd` (four seats side by side without rings), `five.gd` (all five sides). `new_look_check.gd` names every unit and building that still wears an old model in a match.
 
 **To add a building:** describe it in `art/set.json`, draw it with `art/picture.sh <id>`, read the places of its walls (`stage`) and of what stands on its roof (`forms`) off the picture in hundredths, run `art/stage.py <id> --check=<folder>` and look at the sheet.
 
@@ -104,14 +104,15 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Side | Soldiers and machines | Buildings |
 |---|---|---|
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
-| Suits | all; the Gyro Drone has its model and still flies as the old one | all |
+| Suits | all | all |
 | Breakers | all, the Crawler and a heap of wreckage included; nothing on them moves yet but the legs of people | all; the Magnet Post was drawn on tracks although it is a building |
 | Lamplighters, Caravan | one soldier and one machine each | headquarters |
 
 ## Still open
 
 - The rest of the Lamplighters and the Caravan, and what their rules need to show: the edge of the lit ground, buildings that lift off.
-- Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm. The Gyro Drone in flight.
+- Gun towers do not turn toward their target: the part that should turn is cut out of one piece and leaves holes (`_free_turret` in `EntityVisual`). They need a drawing of the foot and one of the gun.
+- Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm.
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
 - The title screen, portraits, icons and cursors.
 - The frame rate has been measured only on a very busy computer.
