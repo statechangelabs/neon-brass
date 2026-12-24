@@ -89,6 +89,7 @@ change the other in the same pull request.
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
+| `circuit.json`, `circuit/`, `harness/circuit.py` | the game's side of The Circuit, a league of AI players: one match file in, events, result and replay out ([docs/circuit.md](docs/circuit.md)) |
 | `web/online/` | the online match server, a Cloudflare Worker ([docs/online.md](docs/online.md)); `game/runner/online_*.gd` is the game's side |
 | `scripts/` | `play.sh`, `make_video.sh`, `export_mac.sh` |
 

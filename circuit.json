@@ -1,0 +1,194 @@
+{
+  "circuit": 1,
+  "game": "neon-brass",
+  "name": "Neon Brass",
+  "tagline": "Two gangs fight for a city of brass and neon, and the battle does not wait while you think.",
+  "version": "1.0.0",
+  "roles": [
+    {
+      "id": "hackers",
+      "name": "Hackers",
+      "min": 0,
+      "max": 2
+    },
+    {
+      "id": "suits",
+      "name": "Suits",
+      "min": 0,
+      "max": 2
+    }
+  ],
+  "seats": {
+    "min": 2,
+    "max": 2
+  },
+  "clock": "real",
+  "seed_fixes": "setup",
+  "minutes": 10,
+  "players": [
+    "script",
+    "model",
+    "person"
+  ],
+  "scripts": [
+    "easy",
+    "normal",
+    "hard"
+  ],
+  "services": [
+    "ollama",
+    "omlx",
+    "llama_server",
+    "openai_compat",
+    "anthropic",
+    "openai",
+    "google",
+    "openrouter"
+  ],
+  "takes": [
+    "prompt",
+    "strategy",
+    "coaching",
+    "temperature"
+  ],
+  "prompt_limit": 600,
+  "coaching_limit": 200,
+  "coach": [
+    "before",
+    "during"
+  ],
+  "measures": {
+    "resources_gathered": {
+      "name": "Brass gathered",
+      "better": "high",
+      "skill": "planning"
+    },
+    "brass_spent": {
+      "name": "Brass put to use",
+      "better": "high",
+      "skill": "planning"
+    },
+    "units_built": {
+      "name": "Units trained",
+      "better": "high",
+      "skill": "building"
+    },
+    "units_lost": {
+      "name": "Units lost",
+      "better": "low"
+    },
+    "kills": {
+      "name": "Enemy units destroyed",
+      "better": "high"
+    },
+    "buildings_built": {
+      "name": "Buildings finished",
+      "better": "high",
+      "skill": "building"
+    },
+    "buildings_lost": {
+      "name": "Buildings lost",
+      "better": "low"
+    },
+    "value_destroyed": {
+      "name": "Brass worth of enemy destroyed",
+      "better": "high"
+    },
+    "value_lost": {
+      "name": "Brass worth lost",
+      "better": "low"
+    },
+    "mast_income": {
+      "name": "Brass from Neon Masts",
+      "better": "high"
+    },
+    "hq_hp": {
+      "name": "Headquarters health at the end",
+      "better": "high"
+    },
+    "orders_given": {
+      "name": "Orders given",
+      "better": "neither",
+      "skill": "timing"
+    },
+    "orders_refused": {
+      "name": "Orders the rules refused",
+      "better": "low"
+    }
+  },
+  "commands": {
+    "setup": [
+      "python3",
+      "harness/circuit.py",
+      "setup"
+    ],
+    "run": [
+      "python3",
+      "harness/circuit.py",
+      "run",
+      "{match}",
+      "{out}"
+    ],
+    "verify": [
+      "python3",
+      "harness/circuit.py",
+      "verify",
+      "{match}",
+      "{out}"
+    ],
+    "window": [
+      "python3",
+      "harness/circuit.py",
+      "window",
+      "{match}",
+      "{out}"
+    ],
+    "replay": [
+      "python3",
+      "harness/circuit.py",
+      "replay",
+      "{match}",
+      "{out}"
+    ]
+  },
+  "rules": {
+    "ruleset": {
+      "default": "v2",
+      "values": [
+        "v2",
+        "v1"
+      ],
+      "about": "v2 is Depth, with masts, research and counters; v1 is Rush, smaller and faster"
+    },
+    "map": {
+      "default": "pool",
+      "values": [
+        "pool",
+        "district_two",
+        "canal_cross",
+        "long_haul",
+        "frontier"
+      ],
+      "about": "the city district; pool lets the seed pick, and v1 has a map of its own"
+    },
+    "friction": {
+      "default": "off",
+      "values": [
+        "off",
+        "low",
+        "medium",
+        "high"
+      ],
+      "about": "how often orders come late and machines break down (v2 only)"
+    },
+    "max_ticks": {
+      "default": 72000,
+      "about": "the time limit, 20 to the second; then the healthier headquarters wins"
+    }
+  },
+  "short": {
+    "max_ticks": 1200
+  },
+  "poster": "docs/screens/readme/match.gif",
+  "color": "#d99a3c"
+}

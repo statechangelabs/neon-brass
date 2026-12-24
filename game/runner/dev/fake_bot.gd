@@ -23,7 +23,9 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	if latency_ms > 0:
 		var ms := latency_ms + (_n * 37) % (jitter_ms + 1)
 		var tree := Engine.get_main_loop() as SceneTree
-		await tree.create_timer(ms / 1000.0, true, false, true).timeout
+		# By the clock: a SceneTree timer made in the first frame also counts the time the engine took to start.
+		while Time.get_ticks_msec() - t0 < ms:
+			await tree.process_frame
 	_n += 1
 	var cmds := plan(obs)
 	var thinking := ""

@@ -1,0 +1,39 @@
+{
+  "circuit": 1,
+  "id": "bots",
+  "game": "neon-brass",
+  "seed": "89bd3b2836f7aa2a37d7af392d7164c0",
+  "rules": {},
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "clockwork",
+        "version": 1,
+        "name": "Clockwork",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "tin-soldier",
+        "version": 1,
+        "name": "Tin Soldier",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "easy"
+        }
+      }
+    }
+  ]
+}

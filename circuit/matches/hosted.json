@@ -1,0 +1,48 @@
+{
+  "circuit": 1,
+  "id": "hosted",
+  "game": "neon-brass",
+  "seed": "5b1857c46f9ab1f629c6ccd560cffa3f",
+  "rules": {},
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "sonnet-rusher",
+        "version": 1,
+        "name": "Sonnet Rusher",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "model",
+          "service": "anthropic",
+          "model": "claude-sonnet-5-5"
+        },
+        "games": {
+          "neon-brass": {
+            "strategy": "Rush. Keep 6 to 8 workers on brass, build a barracks as soon as you can afford one and a second one soon after. Train infantry nonstop. Attack their hq with your whole army once you have 6 infantry, then keep sending every new unit. If they attack you first, defend with everything, then counterattack."
+          }
+        }
+      },
+      "server": {
+        "key_env": "ANTHROPIC_API_KEY"
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "clockwork",
+        "version": 1,
+        "name": "Clockwork",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "circuit": 1,
+  "id": "local-models",
+  "game": "neon-brass",
+  "seed": "ec62bdca2453900913c196f3af930f48",
+  "rules": {
+    "max_ticks": 12000
+  },
+  "turn_seconds": 20,
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "little-rusher",
+        "version": 1,
+        "name": "Little Rusher",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "model",
+          "service": "ollama",
+          "model": "qwen3.5:4b"
+        },
+        "settings": {
+          "temperature": 0.4
+        },
+        "games": {
+          "neon-brass": {
+            "strategy": "Rush. Keep 6 to 8 workers on brass, build a barracks as soon as you can afford one and a second one soon after. Train infantry nonstop. Attack their hq with your whole army once you have 6 infantry, then keep sending every new unit. If they attack you first, defend with everything, then counterattack."
+          }
+        }
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "pocket-banker",
+        "version": 1,
+        "name": "Pocket Banker",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "model",
+          "service": "ollama",
+          "model": "qwen3.5:0.8b"
+        },
+        "settings": {
+          "temperature": 0.4
+        },
+        "games": {
+          "neon-brass": {
+            "strategy": "Economy first. Train workers until you have 12, all gathering brass. Then build two barracks, train infantry nonstop, and attack their hq once you have 12 infantry."
+          }
+        }
+      }
+    }
+  ]
+}
