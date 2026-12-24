@@ -1043,8 +1043,12 @@ var flying := false
 var alt := FLY_ALT              # how high it flies
 var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
 var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
-var _stride_t := 0.0
-var _legs_on: Array = []        # Caravan's building (docs/caravan.md): [hip, knee, side, phase] of the legs it walks on
+var _legs_on: Array = []        # Caravan's building (docs/caravan.md), its legs: where hip and foot belong, where the foot stands
+var _risen := 0.0               # 0 = it stands on the ground, 1 = on its legs
+var _gait := 0.0                # how far it is in a step, 0..1
+var _pace := 1.0                # length of a step, tiles
+var _heading := Vector3.RIGHT
+var _walked_from := Vector3.ZERO
 var _shade: MeshInstance3D      # its shadow while it walks
 var lift := 0.0                 # how high it is drawn above the street
 var _hull: MeshInstance3D       # airship
@@ -1472,49 +1476,101 @@ func _build_airship() -> void:
 	_team_base(footprint)
 
 const WALK_ALT := 1.25
+const STANCE := 0.62            # share of a step in which a foot stands on the street
 
-## Four pairs of legs, folded under the building while it stands.
+## Legs in pairs, folded under the building while it stands.
 func _build_walk() -> void:
 	var f := footprint
-	var iron := Mats.metal(Color(0.2, 0.2, 0.24), 0.5, 0.7)
-	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
-	for i in 4:
-		for side in [-1, 1]:
-			var hip := Node3D.new()
-			hip.position = Vector3((i - 1.5) * f * 0.27, 0.25, side * f * 0.42)
-			add_child(hip)
-			_strut(hip, Vector3.ZERO, Vector3(0, 0.12, side * f * 0.17), 0.075, brass)
-			var knee := Node3D.new()
-			knee.position = Vector3(0, 0.12, side * f * 0.17)
-			hip.add_child(knee)
-			_strut(knee, Vector3.ZERO, Vector3(0, -WALK_ALT - 0.3, side * 0.12), 0.06, iron)
-			_box(knee, Vector3(0.26, 0.09, 0.26), iron, Vector3(0, -WALK_ALT - 0.33, side * 0.12))
-			_legs_on.append([hip, knee, side, i * PI * 0.5 + (0.0 if side > 0 else PI)])
+	var pairs := 4 if f > 3.5 else (3 if f > 2.5 else 2)
+	_pace = 0.12 + 0.25 * f
+	for i in pairs:
+		for side in [1, -1]:
+			var hip := Vector3(((i + 0.5) / pairs - 0.5) * f * 1.08, 0.25, side * f * 0.42)
+			var rest := Vector3(hip.x, 0.0, hip.z + side * (f * 0.17 + 0.12))
+			# neighbours and opposites take turns, and each pair is a little later than the one before it
+			_legs_on.append({"hip": hip, "rest": rest, "turn": fposmod(0.5 * (i + (0 if side > 0 else 1)) + 0.09 * i, 1.0),
+				"foot": rest, "from": rest, "up": false, "parts": _leg_parts()})
 	var pm := PlaneMesh.new()
 	pm.size = Vector2.ONE * f * 1.2
 	_shade = _mesh(self, pm, Mats.unit_base(Color.BLACK, 0.0, 0.75), Vector3(0, 0.03, 0), Vector3.ZERO, true)
-	_stand(0.0, 0.0)
+	_pose_legs()
 
-## k: 0 = it stands on the ground, its legs away; 1 = it walks. `stride` turns the legs.
-func _stand(k: float, stride: float) -> void:
-	lift = WALK_ALT * k
-	_model_root.position.y = lift + 0.05 * k * sin(stride * 2.0)
-	_model_root.rotation.x = 0.018 * k * sin(stride)
-	_shade.visible = k > 0.03
-	for l in _legs_on:
-		var hip: Node3D = l[0]
-		hip.visible = k > 0.03
-		var swing: float = sin(stride + float(l[3]))
-		hip.position.y = 0.25 + lift
-		hip.rotation.y = 0.32 * swing * k
-		(l[1] as Node3D).position.y = 0.12 + 0.22 * k * maxf(0.0, cos(stride + float(l[3])))
-		(l[1] as Node3D).scale.y = maxf(0.05, k)
+func _leg_parts() -> Array:
+	var iron := Mats.metal(Color(0.2, 0.2, 0.24), 0.5, 0.7)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	return [_strut(self, Vector3.ZERO, Vector3.UP, 0.075, brass), _strut(self, Vector3.ZERO, Vector3.UP, 0.06, iron),
+		_box(self, Vector3(0.26, 0.09, 0.26), iron, Vector3.ZERO)]
 
+## It gets up, walks and sits down. A foot stands still on the street while the building passes over it, then it is lifted
+## and set down ahead; how fast the legs go follows from the way it really makes.
 func _walk(delta: float) -> void:
 	var going := bool(data.get("walking", false))
-	if going:
-		_stride_t += delta * 5.5
-	_stand(move_toward(lift / WALK_ALT, 1.0 if going else 0.0, delta * 1.4), _stride_t)
+	var way := position - _walked_from
+	_walked_from = position
+	if not going and _risen == 0.0:
+		return
+	_risen = move_toward(_risen, 1.0 if going else 0.0, delta * 1.4)
+	way.y = 0.0
+	var made := way.length()
+	if made > 0.0001:
+		_heading = way / made
+	var steps := going and _risen >= 0.5
+	if steps:
+		_gait = fposmod(_gait + minf(made * STANCE / _pace, 0.3), 1.0)
+	for l in _legs_on:
+		var rest: Vector3 = position + l.rest
+		var ahead := rest + _heading * _pace * 0.5
+		var p := fposmod(_gait + float(l.turn), 1.0)
+		if not going:
+			l.foot = (l.foot as Vector3).move_toward(rest, delta * 2.0)
+			l.up = false
+		elif not steps:
+			l.foot = rest
+		elif p >= STANCE:
+			if not l.up:
+				l.from = l.foot
+				l.up = true
+			var t := (p - STANCE) / (1.0 - STANCE)
+			l.foot = (l.from as Vector3).lerp(ahead, smoothstep(0.0, 1.0, t)) + Vector3(0, 0.34 * sin(PI * t), 0)
+		elif l.up:
+			l.foot = ahead
+			l.up = false
+		elif (l.foot as Vector3).distance_to(rest) > _pace * 1.6:
+			l.foot = rest             # it was not watched for a while
+	_pose_legs()
+
+func _pose_legs() -> void:
+	var k := _risen
+	lift = WALK_ALT * k
+	_model_root.position.y = lift + 0.05 * k * sin(_gait * TAU * 2.0)
+	_model_root.rotation.x = 0.018 * k * sin(_gait * TAU)
+	_shade.visible = k > 0.03
+	for l in _legs_on:
+		for part: Node3D in l.parts:
+			part.visible = k > 0.03
+		if k > 0.03:
+			var hip: Vector3 = l.hip + Vector3(0, _model_root.position.y, 0)
+			_pose_leg(l.parts, hip, hip.lerp((l.foot as Vector3) - position, smoothstep(0.0, 0.5, k)) if k < 0.5 else (l.foot as Vector3) - position)
+
+## Thigh, shin and foot between the hip and the place where the foot stands; the knee points up and out.
+func _pose_leg(parts: Array, hip: Vector3, foot: Vector3) -> void:
+	foot.y = maxf(foot.y, 0.0) + 0.05
+	var line := foot - hip
+	var bone := maxf(line.length() * 0.52, 0.95 * _risen)
+	var out := Vector3(0, 0.6, signf(hip.z))
+	var along := line.normalized()
+	out = (out - along * out.dot(along)).normalized()
+	var knee := (hip + foot) * 0.5 + out * sqrt(maxf(0.0, bone * bone - line.length_squared() * 0.25))
+	_span(parts[0], hip, knee)
+	_span(parts[1], knee, foot)
+	parts[2].position = foot
+
+## Lays a strut that is one tile long between two places.
+func _span(strut: Node3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	strut.transform = Transform3D(Basis(x, d, x.cross(y)), (a + b) * 0.5)
 
 ## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
 ## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
