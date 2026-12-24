@@ -1,0 +1,169 @@
+extends SceneTree
+## Takes the pictures of the game's own screen that the website's cards show (docs/web.md, "The flight").
+##
+##   scripts/godot_offscreen.py --path game -s ../scripts/web_shots.gd -- --out=<dir> --plan=<plan.json> [--replay=<file>]
+##
+## The plan is a list of shots. Each names a replay, a tick, a place to look at, and who looks:
+##   {"name": "build", "replay": "<file>", "tick": 4080, "at": [58, 60], "dist": 20, "seat": 1, "pick": "worker"}
+## (without "replay" the one from the command line).
+## "seat" 0 or 1 shows the screen the person in that seat has: their fog, their command card, their picks.
+## The orders come from the replay, so the match on the screen is the one that was played. Without "seat" it
+## is the replay screen a spectator sees. "pick" selects units: a type, or "army" for all who fight and are near.
+##
+##   --live=<live.json>   instead: play a match with a coached model in real time, type it orders, and
+##                        photograph the screen after each of its decisions. Needs the model's server.
+
+class SeatDriver extends MatchDriver:
+	## The replay of a match, sat down to in one of its seats.
+	var seat := 0
+
+	func is_human(p: int) -> bool:
+		return p == seat
+
+	func submit_human(_player: int, _cmd: Dictionary) -> Dictionary:
+		return {"ok": true}   # the recorded orders move this match
+
+var out := ""
+var g: GameScreen
+var poses := {}
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var o := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		o[kv[0]] = kv[1] if kv.size() > 1 else "true"
+	out = str(o.get("out", ""))
+	if out == "":
+		printerr("web_shots: --out=<dir> is needed")
+		quit(2)
+		return
+	DirAccess.make_dir_recursive_absolute(out)
+	AudioManager.install(root)
+	Settings.apply()
+	Settings.apply_render_scale()
+	if o.has("live"):
+		await _live(JSON.parse_string(FileAccess.get_file_as_string(str(o.live))))
+	else:
+		var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(o.plan)))
+		for shot in (plan.shots if plan is Dictionary else plan):
+			if shot.has("live"):
+				continue   # taken in the match with a model (--live)
+			if not shot.has("replay"):
+				shot["replay"] = str(o.get("replay", ""))
+			await _shot(shot)
+	quit()
+
+
+func _shot(s: Dictionary) -> void:
+	g = GameScreen.new()
+	root.add_child(g)
+	if s.has("seat"):
+		var d := SeatDriver.new()
+		d.seat = int(s.seat)
+		g.driver = d
+		g.add_child(d)
+		if not d.start_replay(str(s.replay)):
+			quit(1)
+			return
+		d.replay_mode = false   # the screen is laid out as for the person who played
+		g._begin()
+		d.replay_mode = true
+	else:
+		g.start_replay(str(s.replay))
+	for c in g.hud.root.get_children():
+		if c is ObjectiveCard:
+			c.queue_free()
+	g.set_auto_cam(false, false)
+	g.show_cam_label = false
+	g.driver.set_speed(float(s.get("speed", 1.0)))
+	g.driver.seek(int(s.tick) - int(30 * g.driver.speed))
+	g._refresh_view()
+	g.world.cam.dist = float(s.get("dist", 21.0))
+	g.world.cam._target_dist = g.world.cam.dist
+	g.look_at_tile(Vector2(s.at[0], s.at[1]), false)
+	_pick(s)
+	while int(g.sim.tick) < int(s.tick):
+		await process_frame
+	g.driver.paused = false
+	await _save(str(s.name))
+	g.queue_free()
+	g = null
+	for i in 4:
+		await process_frame
+
+
+func _pick(s: Dictionary) -> void:
+	var want := str(s.get("pick", ""))
+	if want == "" or not s.has("seat"):
+		return
+	var at := Vector2(s.at[0], s.at[1])
+	var found: Array = []
+	for id in g.world.visuals:
+		var v: EntityVisual = g.world.visuals[id]
+		if v.owner_id != int(s.seat) or v.last_known:
+			continue
+		var near := Vector2(v.position.x, v.position.z).distance_to(at)
+		if near < float(s.get("reach", 14.0)) and (v.type == want or (want == "army" and v.kind == "unit" and v.type != "worker")):
+			found.append([near, int(id)])
+	found.sort()
+	if want != "army":
+		found = found.slice(0, int(s.get("count", 1)))
+	g._set_selection(found.map(func(f): return f[1]), false)
+
+
+func _save(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	var c := g.world.cam
+	root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+	poses[name] = {"at": [snappedf(c.position.x, 0.001), snappedf(c.position.z, 0.001)], "dist": snappedf(c.dist, 0.001)}
+	var f := FileAccess.open(out + "/shots.json", FileAccess.WRITE)   # after each: a long match may be cut short
+	f.store_string(JSON.stringify(poses))
+	f.close()
+	print(JSON.stringify({"shot": name, "tick": int(g.sim.tick), "pose": poses[name]}))
+
+
+## A real match with a coached model, in real time: {"config": {...}, "seat": 0, "orders": [{"tick", "text"}], "until": <tick>}
+func _live(plan: Dictionary) -> void:
+	var cfg := MatchSetup.default_quick_config("hackers", "suits")
+	cfg.merge(plan.config, true)
+	cfg["replay_path"] = out + "/live.replay.json"
+	cfg["trace_path"] = out + "/live.jsonl"
+	g = GameScreen.new()
+	root.add_child(g)
+	g.start(cfg)
+	var seat := int(plan.get("seat", 0))
+	var count := [0]
+	var due := [false]
+	g.driver.decision.connect(func(p, _r): if p == seat: due[0] = true)
+	var orders: Array = plan.get("orders", [])
+	while not g.driver.finished and int(g.sim.tick) < int(plan.get("until", 9000)):
+		await process_frame
+		if not orders.is_empty() and int(g.sim.tick) >= int(orders[0].tick):
+			var text := str(orders.pop_front().text)
+			var box: LineEdit = g.hud.thinking.order_edit(seat)
+			box.grab_focus()
+			for i in text.length():   # typed, so the picture before sending is of a real order too
+				var k := InputEventKey.new()
+				k.pressed = true
+				k.unicode = text.unicode_at(i)
+				root.push_input(k)
+				await process_frame
+			await _save("order_%05d_typed" % int(g.sim.tick))
+			var enter := InputEventKey.new()
+			enter.pressed = true
+			enter.keycode = KEY_ENTER
+			root.push_input(enter)
+		if due[0]:
+			due[0] = false
+			count[0] += 1
+			for i in 12:
+				await process_frame
+			await _save("turn_%05d" % int(g.sim.tick))
+	g.queue_free()   # leaving saves the match
+	for i in 6:
+		await process_frame

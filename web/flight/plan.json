@@ -1,0 +1,13 @@
+{
+	"match": { "ruleset": "v2", "map": "district_two", "seed": 7, "p0": "scripted:hard", "p1": "scripted:hard", "f0": "suits", "f1": "hackers" },
+	"bake": { "tick": 6216, "tracks": "4040:4400,6120:6480,7330:7690" },
+	"start": { "at": [57, 56], "dist": 33, "distTall": 36, "pitch": 41, "yaw": 9, "lift": -0.06 },
+	"end": { "at": [36, 41], "dist": 58, "distTall": 74, "pitch": 58, "yaw": 0 },
+	"shots": [
+		{ "name": "build", "tick": 4090, "at": [57, 61.5], "dist": 21, "seat": 1, "pick": "worker", "cut": [800, 100, 800, 800] },
+		{ "name": "fight", "tick": 6216, "at": [34, 18.5], "dist": 21, "seat": 1, "pick": "army", "cut": [420, 60, 640, 640] },
+		{ "name": "think", "live": "turn_03000", "at": [24, 14], "dist": 21, "cut": [1080, 40, 520, 520] },
+		{ "name": "order", "live": "turn_06300", "at": [17, 13], "dist": 21, "cut": [1080, 40, 520, 520] },
+		{ "name": "replay", "tick": 7420, "at": [21, 12], "dist": 22, "speed": 2, "cut": [560, 0, 900, 900] }
+	]
+}

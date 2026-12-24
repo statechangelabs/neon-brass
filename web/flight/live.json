@@ -1,0 +1,18 @@
+{
+	"config": {
+		"seed": 7,
+		"map": "district_two",
+		"players": [
+			{ "faction": "hackers", "controller": { "type": "llm", "backend": "ollama", "model": "qwen3.5:4b", "max_think_ms": 20000, "mode": "coached",
+				"strategy": { "fields": { "opening": "timing", "masts": "contest" }, "notes": "Keep training infantry." } } },
+			{ "faction": "suits", "controller": { "type": "scripted", "level": "easy" } }
+		]
+	},
+	"seat": 0,
+	"orders": [
+		{ "tick": 2600, "text": "Build a second barracks and train infantry." },
+		{ "tick": 4600, "text": "Attack their base with everyone." },
+		{ "tick": 6200, "text": "Pull back to base." }
+	],
+	"until": 8400
+}
