@@ -15,6 +15,8 @@ extends RefCounted
 #                                       llm:remote:<provider>:<model> and remote_api:<provider>:<model>,
 #                                       e.g. llm:remote:openrouter:anthropic/claude-sonnet-5.5
 #        profile:<name>                 a bot profile (game/ai/profiles/<name>.md, docs/profiles.md)
+#        --p2= and --p3= add a third and a fourth seat (v2, docs/seats.md); a seat not named is scripted:normal
+#   --seats=2|3|4   how many seats; --teams=ffa|2v2 or one name per seat, e.g. --teams=a,b,a,b
 #   --f0=hackers|suits --f1=...   --trace=<path> --replay-out=<path> --match-id=<id>
 #   --map=<res://...json | name | pool> --dev (force dev fake sim + bots) --allow-fake-llm
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
@@ -92,6 +94,16 @@ static func controller_from_shorthand(s: String) -> Dictionary:
 	return {"type": type}
 
 
+## "ffa" (or "none"): nobody has allies. "2v2": seats 0 and 1 against 2 and 3. Else one name per seat, comma-separated.
+static func teams_from(s: String, n: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	out.resize(n)
+	var parts := s.split(",") if s.contains(",") else (PackedStringArray(["a", "a", "b", "b"]) if s == "2v2" else PackedStringArray())
+	for i in mini(n, parts.size()):
+		out[i] = parts[i].strip_edges()
+	return out
+
+
 ## A Remote API seat from "<provider>:<model>" or "<model>" (#75, docs/ai.md). A first part that names no provider is
 ## part of the model id, so remote_api:<model> gives the same config it always has.
 static func remote_controller(rest: String) -> Dictionary:
@@ -123,6 +135,8 @@ static func build_config(opts: Dictionary) -> Dictionary:
 			return {"config": {}, "error": "cannot read match config '%s' (resolved %s)" % [src, U.resolve_path(src)]}
 		cfg = v
 	cfg = apply_overrides(cfg, opts)
+	if src in ["default", "true", ""] and not opts.has("map") and cfg["players"].size() > 2:
+		cfg.erase("map")   # the default map has two starts: the sim picks one with room (docs/seats.md)
 	if opts.has("scenario"):
 		return with_scenario(cfg, opts)
 	return {"config": cfg, "error": ""}
@@ -193,10 +207,26 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 	var players: Array = cfg.get("players", [])
 	while players.size() < 2:
 		players.append({"faction": "hackers" if players.is_empty() else "suits", "controller": {"type": "scripted"}})
-	for i in range(2):
+	var want := players.size()
+	for i in 4:
+		if opts.has("p%d" % i) or opts.has("f%d" % i):
+			want = maxi(want, i + 1)
+	if opts.has("seats"):
+		want = clampi(int(opts["seats"]), 2, 4)
+	while players.size() < want:
+		players.append({"faction": "hackers" if players.size() % 2 == 0 else "suits", "controller": {"type": "scripted", "level": "normal"}})
+	players = players.slice(0, want)
+	for i in want:
 		if opts.has("p%d" % i):
 			players[i]["controller"] = controller_from_shorthand(str(opts["p%d" % i]))
 		if opts.has("f%d" % i):
 			players[i]["faction"] = str(opts["f%d" % i])
+	if opts.has("teams"):
+		var names := teams_from(str(opts["teams"]), want)
+		for i in want:
+			if names[i] == "":
+				players[i].erase("team")
+			else:
+				players[i]["team"] = names[i]
 	cfg["players"] = players
 	return cfg
