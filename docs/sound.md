@@ -33,6 +33,11 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
   one that matters least by then; a farther one is dropped. Twice as many shots at once get louder by about 1 dB, not 3.
 - **Place.** Left and right follow the screen. The edge of the screen is 3 dB quieter than its middle; beyond it a sound falls off
   fast and is muffled; `reach` says how far it carries. Zooming out makes everything a little quieter.
+- **Each unit has a voice of its own** (`spread`). Units of a troop stand so close on the screen that all their rifles would come from one
+  spot. So each keeps a pitch, a place a little left or right of the true one, and some stand farther back in the street, duller and with
+  a little echo.
+- **Room for what would drown** (`front`). The Hackers' arc gun runs on a bus of its own; the rest of the battle steps back by up to
+  4.5 dB while it fires.
 - **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
 - **Loops.** `loops` in the table are engines, fires and saws that run as long as a unit of that kind is on the picture, only the
   nearest one or two of a kind. They fall silent when the match is paused or over.

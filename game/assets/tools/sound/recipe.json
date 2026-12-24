@@ -4,7 +4,7 @@
   "hit_metal": {"max_s": 0.5, "low_cut_hz": 90},
   "hit_heavy": {"max_s": 1.1, "fade_s": 0.3},
   "cannon": {"from": [{"raw": "cannon_b"}], "max_s": 1.7, "fade_s": 0.6},
-  "emp": {"from": [{"raw": "emp_b"}], "under": {"raw": "emp_c", "use": [0, 1, 2, 3], "high_cut_hz": 5000, "db": -9}, "max_s": 0.85, "fade_s": 0.3},
+  "emp": {"from": [{"raw": "emp_b", "use": [0, 1], "under": {"raw": "arc_buzz", "use": [0, 5], "high_cut_hz": 14000, "db": -1}}, {"raw": "emp_b", "use": [2, 3], "under": {"raw": "arc_zap", "use": [0, 1], "high_cut_hz": 14000, "db": -1}}], "max_s": 0.95, "fade_s": 0.2, "low_cut_hz": 40},
   "bang": {"max_s": 1.2, "fade_s": 0.4},
   "explosion": {"under": {"raw": "explosion_big", "use": [0, 1], "high_cut_hz": 900, "db": 0}, "max_s": 2.0, "fade_s": 0.8},
   "explosion_big": {"from": [{"raw": "explosion_big", "use": [0, 1]}, {"raw": "explosion_big_b", "use": [0, 2]}], "max_s": 4.5, "fade_s": 1.5, "stereo": true},
