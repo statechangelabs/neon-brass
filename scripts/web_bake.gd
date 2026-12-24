@@ -104,7 +104,7 @@ func _run() -> void:
 		await _sides()
 	if parts.has("mesh"):
 		_mesh()
-	if o.has("tracks"):
+	if o.has("tracks") and parts.has("units"):   # the units' sheet holds the kinds the tracks name
 		_tracks(_match(o), str(o.tracks))
 	if parts.has("units"):
 		await _units()
