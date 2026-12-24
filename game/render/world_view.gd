@@ -174,9 +174,25 @@ func _apply_look() -> void:
 		m.set_shader_parameter("look_detail", Look.k("detail"))
 
 ## Buildings and brass nodes change during a match: restamp them when that set changes.
+var _lm_wait := 0
+var _lm_sum := 0
+
 func _update_lightmap() -> void:
 	if not Look.on("lightmap"):
 		return
+	# has a building, an ore field or a mast come, gone or changed hands? Asked five times a second, by numbers alone
+	_lm_wait -= 1
+	if _lm_wait > 0 and _lm_key != "":
+		return
+	_lm_wait = 4
+	var sum := 17
+	for id in visuals:
+		var v: EntityVisual = visuals[id]
+		if v.kind != "unit":
+			sum = (sum * 31 + int(id) * 8 + (v.owner_id + 2) * 100003 + (4 if v.last_known else 0) + (2 if float(v.data.get("progress", 1.0)) >= 1.0 else 0)) & 0x3fffffffffff
+	if sum == _lm_sum:
+		return
+	_lm_sum = sum
 	var rects: Array = []
 	var points: Array = []
 	var key := PackedStringArray()
@@ -1075,6 +1091,9 @@ func _process(delta: float) -> void:
 	_process_inner(delta)
 	Perf.add("world_interp", pt)
 
+const EVERYWHERE := Rect2(-1e6, -1e6, 2e6, 2e6)
+var near := EVERYWHERE        # what the camera shows and some tiles around it: only there anything moves (new look)
+
 func _process_inner(delta: float) -> void:
 	if _warm_step >= 0:
 		_prewarm()
@@ -1100,8 +1119,15 @@ func _process_inner(delta: float) -> void:
 		_jam_sparks(delta)
 	# Units grow a little as the camera pulls back so armies stay readable when zoomed out.
 	var us := clampf(cam.dist / 26.0, 1.0, 1.45) if cam else 1.0
+	near = _view_rect(4.0) if Foundry.on() and cam and _warm_step < 0 else EVERYWHERE
 	for id in visuals:
 		var v: EntityVisual = visuals[id]
+		if not v.airship and not near.has_point(Vector2(v._cur.x, v._cur.z)):
+			if not v.resting:
+				v.rest()
+			continue
+		if v.resting:
+			v.wake()
 		if v.kind == "unit":
 			v.scale = Vector3(us, 1.0, us)
 		var tp: Variant = null

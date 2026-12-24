@@ -35,6 +35,7 @@ def draw(item, letter, common, until):
     other = "" if letter == "a" else " This is another design than the first one that comes to mind: other outline, other arrangement, same description."
     ask = ("Generate one image with your image generation tool, in landscape format, and save it as picture.png in the current folder." + along +
            " The tool may run in the background: do not end your turn until picture.png exists in this folder and you have checked its pixel size."
+           " In the shell use only cp, ls, sips, file and sleep, one plain command at a time, without pipes, && or redirections; everything else is refused."
            " Then answer in one line with that size. The description of the image, to be passed on word for word: " +
            item["prompt"] + other + " " + common[item["kind"]])
     try:

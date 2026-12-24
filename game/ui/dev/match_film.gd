@@ -114,7 +114,10 @@ func _process(_d: float) -> bool:
 		acc -= 1.0 / Sim.TICKS_PER_SEC
 		_step()
 		var evs: Array = sim.events_since(seen)
-		world.sync(sim.view(-1))
+		var view := sim.view(-1)
+		var pt := Perf.t0()
+		world.sync(view)
+		Perf.add("sync", pt)
 		world.play_events(evs, 1.0)
 		director.on_events(evs, sim.tick)
 		seen = sim.tick

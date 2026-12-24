@@ -137,13 +137,18 @@ static func _falloff(d: float, r: float) -> float:
 	var t := clampf(1.0 - d / r, 0.0, 1.0)
 	return t * t * (3.0 - 2.0 * t) * (0.12 + 0.88 * t * t)
 
-func _stamp(rgba: PackedFloat32Array, pos: Vector2, c: Color, radius: float, energy: float, shadows: bool) -> void:
+func _stamp(rgba: PackedFloat32Array, pos: Vector2, c: Color, radius: float, energy: float, shadows: bool, only := Rect2i()) -> void:
 	var tw := W * PX
 	var th := H * PX
 	var x0 := maxi(0, int((pos.x - radius) * PX))
 	var x1 := mini(tw - 1, int((pos.x + radius) * PX))
 	var y0 := maxi(0, int((pos.y - radius) * PX))
 	var y1 := mini(th - 1, int((pos.y + radius) * PX))
+	if only.has_area():
+		x0 = maxi(x0, only.position.x)
+		y0 = maxi(y0, only.position.y)
+		x1 = mini(x1, only.end.x - 1)
+		y1 = mini(y1, only.end.y - 1)
 	for py in range(y0, y1 + 1):
 		for px in range(x0, x1 + 1):
 			var t := Vector2((px + 0.5) / PX, (py + 0.5) / PX)
@@ -222,52 +227,114 @@ func bake() -> void:
 		_static[i * 4 + 3] = up[i]
 	for l in _lights:
 		_stamp(_static, l[0], l[1], l[2], l[3], true)
+	_img = null
 	compose([], [])
 
 ## Static layer + dynamic stamps. `rects`: [Rect2 footprint (tiles), Color, energy, height] per
 ## building (darkens its base, pools its team colour); `points`: [Vector2, Color, radius,
-## energy] for small sources (brass nodes). Only the stamped texels are touched in script.
+## energy] for small sources (brass nodes). Only the places where something came, went or changed are
+## drawn again: a new house costs its own surroundings and not the whole map.
+var _now := {}                       # what is stamped at present, as text -> its area in texels
+
 func compose(rects: Array, points: Array) -> void:
 	var tw := W * PX
 	var th := H * PX
-	var data := _static.duplicate()
+	var all := Rect2i(0, 0, tw, th)
+	var next := {}
 	for p in points:
-		_stamp(data, p[0], p[1], p[2], p[3], false)
+		var r: float = p[2]
+		next["p" + str(p)] = _texels(Rect2(p[0] - Vector2(r, r), Vector2(r, r) * 2.0)).intersection(all)
 	for r in rects:
-		var rect: Rect2 = r[0]
-		var c: Color = r[1]
-		var e: float = r[2]
-		var reach := 1.7
-		var bh: float = r[3] if r.size() > 3 else 0.0
-		var cast := sun_offset * bh                  # roof corner -> shadow tip
-		var cast_len := cast.length()
-		var steps := int(ceil(cast_len * 3.0))
-		var g := rect.grow(reach).merge(Rect2(rect.position - cast, rect.size).grow(0.5))
-		for py in range(maxi(0, int(g.position.y * PX)), mini(th, int(g.end.y * PX) + 1)):
-			for px in range(maxi(0, int(g.position.x * PX)), mini(tw, int(g.end.x * PX) + 1)):
-				var t := Vector2((px + 0.5) / PX, (py + 0.5) / PX)
-				var dx := maxf(maxf(rect.position.x - t.x, t.x - rect.end.x), 0.0)
-				var dy := maxf(maxf(rect.position.y - t.y, t.y - rect.end.y), 0.0)
-				var d := sqrt(dx * dx + dy * dy)
-				var i := (py * tw + px) * 4
-				if cast_len > 0.01 and d > 0.0:
-					# inside the footprint swept away from the light?
-					for k in range(1, steps + 1):
-						var f := float(k) / steps
-						if rect.has_point(t + cast * f):
-							var sh := clampf((1.0 - f) * cast_len / 0.6 + 0.4, 0.0, 1.0)
-							data[i + 3] = minf(data[i + 3], lerpf(1.0, SHADOW_FLOOR, sh))
-							break
-				if d >= reach:
-					continue
-				data[i + 3] = minf(data[i + 3], clampf(0.25 + d / 0.9, 0.0, 1.0))
-				var k := _falloff(d, reach) * e
-				data[i] += c.r * k
-				data[i + 1] += c.g * k
-				data[i + 2] += c.b * k
-	_img = Image.create_from_data(tw, th, false, Image.FORMAT_RGBAF, data.to_byte_array())
-	_img.convert(Image.FORMAT_RGBAH)
-	if texture == null:
+		next["r" + str(r)] = _texels(_reach_of(r)).intersection(all)
+	if _img == null:
+		_data = _static.duplicate()
+		for p in points:
+			_stamp(_data, p[0], p[1], p[2], p[3], false)
+		for r in rects:
+			_stamp_rect(_data, r, all)
+		_img = Image.create_from_data(tw, th, false, Image.FORMAT_RGBAF, _data.to_byte_array())
+		_img.convert(Image.FORMAT_RGBAH)
 		texture = ImageTexture.create_from_image(_img)
-	else:
+		_now = next
+		return
+	var areas: Array = []
+	for k in next:
+		if not _now.has(k):
+			_join(areas, next[k])
+	for k in _now:
+		if not next.has(k):
+			_join(areas, _now[k])
+	_now = next
+	for area: Rect2i in areas:
+		if not area.has_area():
+			continue
+		for y in range(area.position.y, area.end.y):      # back to what never changes, then everything that reaches in here
+			var from := (y * tw + area.position.x) * 4
+			for i in range(from, from + area.size.x * 4):
+				_data[i] = _static[i]
+		for p in points:
+			var r: float = p[2]
+			if _texels(Rect2(p[0] - Vector2(r, r), Vector2(r, r) * 2.0)).intersects(area):
+				_stamp(_data, p[0], p[1], p[2], p[3], false, area)
+		for r in rects:
+			if _texels(_reach_of(r)).intersects(area):
+				_stamp_rect(_data, r, area)
+		var part := PackedFloat32Array()
+		for y in range(area.position.y, area.end.y):
+			part.append_array(_data.slice((y * tw + area.position.x) * 4, (y * tw + area.end.x) * 4))
+		var img := Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RGBAF, part.to_byte_array())
+		img.convert(Image.FORMAT_RGBAH)
+		_img.blit_rect(img, Rect2i(Vector2i.ZERO, area.size), area.position)
+	if not areas.is_empty():
 		texture.update(_img)
+
+var _data := PackedFloat32Array()    # static layer and stamps, as they are now
+const REACH := 1.7                   # how far a building's own light runs over the street
+
+static func _texels(r: Rect2) -> Rect2i:
+	var from := Vector2i((r.position * PX).floor())
+	return Rect2i(from, Vector2i((r.end * PX).ceil()) + Vector2i.ONE - from)
+
+func _reach_of(r: Array) -> Rect2:
+	var rect: Rect2 = r[0]
+	var cast := sun_offset * (float(r[3]) if r.size() > 3 else 0.0)      # roof corner -> shadow tip
+	return rect.grow(REACH).merge(Rect2(rect.position - cast, rect.size).grow(0.5))
+
+static func _join(areas: Array, area: Rect2i) -> void:
+	for i in areas.size():
+		if (areas[i] as Rect2i).grow(2).intersects(area):
+			areas[i] = (areas[i] as Rect2i).merge(area)
+			return
+	areas.append(area)
+
+func _stamp_rect(data: PackedFloat32Array, r: Array, area: Rect2i) -> void:
+	var tw := W * PX
+	var rect: Rect2 = r[0]
+	var c: Color = r[1]
+	var e: float = r[2]
+	var cast := sun_offset * (float(r[3]) if r.size() > 3 else 0.0)
+	var cast_len := cast.length()
+	var steps := int(ceil(cast_len * 3.0))
+	var g := _texels(_reach_of(r)).intersection(area)
+	for py in range(g.position.y, g.end.y):
+		for px in range(g.position.x, g.end.x):
+			var t := Vector2((px + 0.5) / PX, (py + 0.5) / PX)
+			var dx := maxf(maxf(rect.position.x - t.x, t.x - rect.end.x), 0.0)
+			var dy := maxf(maxf(rect.position.y - t.y, t.y - rect.end.y), 0.0)
+			var d := sqrt(dx * dx + dy * dy)
+			var i := (py * tw + px) * 4
+			if cast_len > 0.01 and d > 0.0:
+				# inside the footprint swept away from the light?
+				for k in range(1, steps + 1):
+					var f := float(k) / steps
+					if rect.has_point(t + cast * f):
+						var sh := clampf((1.0 - f) * cast_len / 0.6 + 0.4, 0.0, 1.0)
+						data[i + 3] = minf(data[i + 3], lerpf(1.0, SHADOW_FLOOR, sh))
+						break
+			if d >= REACH:
+				continue
+			data[i + 3] = minf(data[i + 3], clampf(0.25 + d / 0.9, 0.0, 1.0))
+			var k := _falloff(d, REACH) * e
+			data[i] += c.r * k
+			data[i + 1] += c.g * k
+			data[i + 2] += c.b * k
