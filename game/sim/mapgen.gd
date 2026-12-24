@@ -13,17 +13,17 @@ extends RefCounted
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
-const VERSION := 1
+const VERSION := 2
 const SIZES := ["small", "medium", "large", "huge"]
 ## What the map is about: the one large thing that decides how it is played.
 const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river", "canals", "oldtown", "common"]
 ## Edge of the square whose area the map has, by seats: two / three and four.
 const EDGE := {"small": [80, 100], "medium": [104, 128], "large": [144, 172], "huge": [208, 248]}
-const MAX_ATTEMPTS := 80
-## What a number is worth, in thousandths of a tile of walking for each of its own steps (tenths of a tile, tiles for the
-## gates, tenths of a percent for the land), and how far two sides may be apart (docs/generated-maps.md).
-const WORTH := {"natural": -100, "thirds": -70, "centre": -20, "risk_natural": 15, "risk_thirds": 15, "gates": -600, "land": 10, "masts": 30}
-const LIMITS := {"score": 3000, "natural": 30, "thirds": 30, "centre": 60, "gates": 3, "land": 180, "masts": 40}
+const MAX_ATTEMPTS := 160
+## How far two sides may be apart in each number (walks in tenths of a tile, gates in tiles, land in tenths of a percent).
+## Every number has to be close by itself. Version 1 added them up with weights; those did not name the winner of 40 test
+## matches, and nobody knows better ones yet (docs/generated-maps.md).
+const LIMITS := {"natural": 15, "nearest_third": 10, "thirds": 20, "centre": 40, "risk_natural": 120, "risk_thirds": 40, "gates": 2, "land": 140, "masts": 30}
 const SEEDS := 1000000000           # map seeds are 0 to 999,999,999: short enough to read out and exact in any JSON
 const FAR := 1 << 28
 
@@ -83,7 +83,7 @@ static func make(recipe: Dictionary, opts: Dictionary = {}) -> Dictionary:
 
 
 ## Is this config "map" a wish for a made map? "new" (the match's seed makes it), "new-large", "new-canals-5531", or a made
-## map's own name, "gen1-2-medium-canals-5531".
+## map's own name, "gen2-2-medium-canals-5531".
 static func asks(map: String) -> bool:
 	return map == "new" or map.begins_with("new-") or (map.begins_with("gen") and map.substr(3, 1).is_valid_int() and map.contains("-"))
 
@@ -277,7 +277,7 @@ func _attempt() -> String:
 				return "no way between two homes"
 	if not loose and _uneven_walks():
 		return "walks between homes differ"
-	if not loose and _apart(_reach()) > LIMITS.land:
+	if not loose and _apart(_reach()) > _limit("land"):
 		return "one side has much more land"
 	var bad := _place_fields()
 	if bad != "":
@@ -1132,7 +1132,7 @@ func _place_fields() -> String:
 	for w in _walks():
 		apart = mini(apart, w[0])
 	# [kind, shortest and longest walk from home, least and most the enemy's walk is of ours in percent, how unlike two seats' may be]
-	var want := [["third", 200, 300, 140, 900, 25], ["third", 260, 400, 125, 600, 35], ["centre", 280, maxi(560, apart * 7 / 10), 100, 150, 40]]
+	var want := [["third", 200, 300, 140, 900, 12], ["third", 260, 400, 125, 600, 25], ["centre", 280, maxi(560, apart * 7 / 10), 100, 150, 40]]
 	if big >= 2:
 		want.insert(2, ["third", 330, 600, 115, 600, 45])
 		want.append(["remote", 420, maxi(900, apart * 8 / 10), 100, 900, 80])
@@ -1150,20 +1150,30 @@ func _place_fields() -> String:
 	return ""
 
 
-## The natural's depot and nodes: anywhere in its yard with the ways through it left free, as near as possible to a walk
-## that is the same for every seat.
+## The natural's depot and nodes: anywhere in its yard with the ways through it left free, about the same walk for every seat.
 func _naturals() -> bool:
-	var goal := _rr(118, 150)
+	var lists := []
+	var least := 0                # a walk every seat can have lies between these two
+	var most := FAR
 	for p in seats:
-		if loose:
-			goal = _rr(100, 210)
 		var h: Dictionary = homes[p]
 		var r: Array = h.nat
 		var home_nodes: Array = sites[p][4]
-		var best := []
-		var bs := FAR
+		var l := []
+		var near := FAR
+		var far := 0
 		for y in range(r[1] + 3, r[1] + r[3] - 5):
 			for x in range(r[0] + 3, r[0] + r[2] - 5):
+				var clear := true
+				for n in home_nodes:
+					var ax: int = 2 * (n[0] - x) - 2
+					var ay: int = 2 * (n[1] - y) - 2
+					if ax * ax + ay * ay < 21 * 21:     # a depot counts brass within ten tiles as its own, wall or not
+						clear = false
+						break
+				if not clear:
+					continue
+				var walk := -1
 				for way in 8:
 					var arc := (x + y + way) & 1
 					var ok := true
@@ -1176,22 +1186,30 @@ func _naturals() -> bool:
 						for d in h.gates + ([h.door] if not h.door.is_empty() else []):
 							if _meet(_grow(d, 2), one):
 								ok = false
-					for n in home_nodes:
-						var ax: int = 2 * (n[0] - x) - 2
-						var ay: int = 2 * (n[1] - y) - 2
-						if ax * ax + ay * ay < 21 * 21:     # a depot counts brass within ten tiles as its own, wall or not
-							ok = false
-							break
 					if not ok:
 						continue
-					var walk := _to(p, [x, y, 3, 3])
-					var sc := absi(walk - goal) * 8 + _next() % 60
-					if sc < bs:
-						bs = sc
-						best = [x, y, way, arc]
-		if best.is_empty():
+					if walk < 0:
+						walk = _to(p, [x, y, 3, 3])
+					l.append([walk, x, y, way, arc])
+					near = mini(near, walk)
+					far = maxi(far, walk)
+		if l.is_empty():
 			return false
-		_add_site("natural", p, best[0], best[1], best[2], best[3])
+		lists.append(l)
+		least = maxi(least, near)
+		most = mini(most, far)
+	var goal := clampi(_rr(118, 150), mini(least, most), most)
+	for p in seats:
+		if loose:
+			goal = _rr(100, 210)
+		var best := []
+		var bs := FAR
+		for o in lists[p]:
+			var sc := absi(o[0] - goal) * 8 + _next() % 60
+			if sc < bs:
+				bs = sc
+				best = o
+		_add_site("natural", p, best[1], best[2], best[3], best[4])
 	return true
 
 
@@ -1538,7 +1556,6 @@ static func plan(map: Dictionary, most: int = 26) -> Dictionary:
 ##   ways      how many gates
 ##   open      share of the ground eight tiles round each third that is free, in percent
 ##   land      share of the map it reaches before any enemy, in percent times ten
-##   score     all of it in one number, larger is better, in thousandths of a tile of walking (WORTH)
 ##   masts     to the masts, nearest first; mast_lead: for each, the nearest enemy's walk less its own, best first
 func numbers() -> Array:
 	var out := []
@@ -1575,10 +1592,6 @@ func numbers() -> Array:
 		o.masts.sort()
 		o.mast_lead.sort()
 		o.mast_lead.reverse()
-		var t := _terms(o)
-		o["score"] = 0
-		for k in WORTH:
-			o.score += WORTH[k] * t[k]
 		out.append(o)
 	return out
 
@@ -1616,10 +1629,10 @@ static func _mean(a: Array) -> int:
 	return n / maxi(1, a.size())
 
 
-## The numbers of one seat that count for the score. More than 24 tiles cannot be held as a line, so beyond that it is all
-## the same how open a home is.
+## The numbers of one seat that are compared. More than 24 tiles cannot be held as a line, so beyond that it is all the
+## same how open a home is.
 static func _terms(n: Dictionary) -> Dictionary:
-	return {"natural": n.natural, "thirds": _mean(n.thirds), "centre": _mean(n.centre), "risk_natural": n.risk[0], "risk_thirds": _mean(n.risk.slice(1, 1 + n.thirds.size())),
+	return {"natural": n.natural, "nearest_third": n.thirds.min(), "thirds": _mean(n.thirds), "centre": _mean(n.centre), "risk_natural": n.risk[0], "risk_thirds": _mean(n.risk.slice(1, 1 + n.thirds.size())),
 		"gates": mini(24, n.gates), "land": n.land, "masts": _mean(n.mast_lead.map(func(x): return clampi(x, -300, 300)))}
 
 
@@ -1678,12 +1691,16 @@ func _openness(cx: int, cy: int) -> int:
 	return free * 100 / all
 
 
+## Between three or four sides the best and the worst are compared, and they lie further apart than two do.
+func _limit(k: String) -> int:
+	return LIMITS[k] * (3 if seats > 2 and not teams else 2) / 2
+
+
 ## What of the numbers is further apart between two sides than LIMITS allows, or "".
 func _over(num: Array) -> String:
 	var t := num.map(func(n): return _terms(n))
 	for k in LIMITS:
-		var a: Array = num.map(func(n): return n.score) if k == "score" else t.map(func(x): return x[k])
-		if _apart(a) > LIMITS[k]:
+		if _apart(t.map(func(x): return x[k])) > _limit(k):
 			return k
 	return ""
 

@@ -5,6 +5,7 @@ check_maps.py, which reads the rules with code of its own.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ import profiles
 import run_batch
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else common.find_godot()
+VERSION = re.search(r"const VERSION := (\d+)", (common.GAME_DIR / "sim" / "mapgen.gd").read_text()).group(1)
 CHECK = common.GAME_DIR / "data" / "maps" / "check_maps.py"
 
 
@@ -97,7 +99,7 @@ class InTheGame(unittest.TestCase):
             run = lambda *a: run_batch.parse_summary(subprocess.run([GODOT, "--headless", "--path", str(common.GAME_DIR), "-s", "res://runner/cli_main.gd", "--", *a],
                                                                     capture_output=True, text=True, timeout=600).stdout)
             s = run("--match=default", "--ruleset=v2", "--map=new-small-basin", "--seed=12", "--max-ticks=600", f"--trace={trace}", f"--replay-out={replay}")
-            self.assertEqual(s["map"], "gen1-2-small-basin-12")
+            self.assertEqual(s["map"], f"gen{VERSION}-2-small-basin-12")
             start = common.read_jsonl(trace)[0]
             self.assertEqual((start["map"], start["config"]["map"]["gen"]["seed"]), (s["map"], 12))
             self.assertTrue(run(f"--verify-replay={replay}")["ok"])

@@ -29,7 +29,7 @@ func _state(t) -> void:
 	var s := sim("new-medium-canals")
 	var name: String = s.map_name
 	var text := Prompt.state_text_v2(s.observe(0))
-	t.check(not text.contains(name) and not text.contains("gen1") and not text.contains("77"), "the text has neither the map's name nor its seed")
+	t.check(not text.contains(name) and not text.contains("canals") and not text.contains("77"), "the text has neither the map's name nor its seed")
 	t.check(text.contains("Ground plan") and text.contains("~") and text.contains("H") and text.contains("E"), "it has the plan with water and both headquarters")
 	t.check(text.contains("ways in:") and text.contains("On foot from your hq: the enemy hq"), "the gates and the way to the enemy")
 	t.check(text.contains("nobody has looked at yet"), "and where to look for brass")

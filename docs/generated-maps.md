@@ -11,7 +11,7 @@ Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `
 | `new` | a map of its own for every match, made from the match's seed |
 | `new-large`, `new-canals`, `new-small-basin` | the same, of this size or kind |
 | `new-canals-5531` | this map seed, whatever the match's seed |
-| `gen1-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
+| `gen2-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
 
 ```sh
 scripts/play.sh --play --map=new-basin
@@ -48,23 +48,27 @@ A map is fair when two equal players win equally often from either side of it. T
 
 All walks are real ones, on foot, round houses and over bridges, measured the way the simulation's units walk. (`game/sim/selftest_maps.gd` sends infantry and tanks: they took at most 3.6 tiles longer or shorter than the number says, on walks of 12 to 35 tiles.)
 
-| Number, per seat | What it says | Worth, in tiles of walking |
+| Number, per seat | What it says | Two sides may differ by |
 |---|---|---|
-| `natural`, `thirds`, `centre`, `remotes` | the walk from the headquarters to each of its own brass fields | 1, 0.7 and 0.2 per tile; remotes 0 |
-| `risk` | the nearest enemy's walk to the same fields: how exposed they are | 0.15 per tile, natural and thirds |
-| `gates` | how wide home and natural are open together: the sum of their gates, or without walls the free tiles on the narrowest line round both. More than 24 counts as 24, since nobody holds such a line | 0.6 per tile |
-| `land` | the share of the open ground it reaches before any other seat | 0.1 per percent |
-| `mast_lead` | for every mast the nearest enemy's walk less its own | 0.3 per tile, on average |
-| `foes`, `ally` | the walks to the other headquarters | not weighed; the maker keeps them within 12 % of each other |
-| `open` | how much of the ground round each third is free | not weighed |
+| `natural` | the walk from the headquarters to the natural | 1.5 tiles |
+| `thirds` | the walks to its thirds: the nearest one, and all on average | 1 and 2 tiles |
+| `centre` | the walk to its rich field near the middle | 4 tiles |
+| `risk` | the nearest enemy's walk to the natural, and to the thirds on average: how exposed they are | 12 and 4 tiles |
+| `gates` | how wide home and natural are open together: the sum of their gates, or without walls the free tiles on the narrowest line round both. More than 24 counts as 24, since nobody holds such a line | 2 tiles |
+| `land` | the share of the open ground it reaches before any other seat | 14 % |
+| `mast_lead` | for every mast the nearest enemy's walk less its own, on average | 3 tiles |
+| `foes`, `ally` | the walks to the other headquarters | 12 % |
+| `remotes`, `open` | the walk to far fields; how much of the ground round each third is free | not compared |
+
+Allies count as their mean. Between three or four sides alone the best and the worst are compared, and the limits are half as wide again. A map that breaks one limit is thrown away.
 
 The mining itself needs no number: every home is one of eight turns of the same plan, and every other field one of two plans with the same walk, so workers earn the same everywhere (the self-test lets every seat of three maps gather for two minutes: within 4 %).
 
-The column on the right adds the numbers up to one `score`. Between allies the mean counts, and with three or four sides the best and the worst are compared. A map is thrown away when two sides differ by more than 3 tiles in the score, or by more than `LIMITS` in one number alone: 3 tiles to the natural or on average to the thirds, 6 to the centre field, 3 tiles of gates, 18 % of the land. So no single way of playing should find a great advantage on one side, even if the weights are wrong for it.
+Every number has to be close **by itself**. Version 1 of the maker added them up with weights, so that a wide gate could make up for a near field. Those weights failed their test (next section), and nobody has better ones yet. Until then nothing is traded for anything.
 
 ## Does the measure predict who wins?
 
-**Not the first one.** The weights in the table above were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played from both sides: 40 matches of two equal scripted bots, both factions, four ways of playing, up to 15 game minutes.
+**The first one does not.** It added the numbers up, with weights that were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played from both sides: 40 matches of two equal scripted bots, both factions, four ways of playing, up to 15 game minutes.
 
 | | |
 |---|---|
@@ -74,7 +78,11 @@ The column on the right adds the numbers up to one `score`. Between allies the m
 | of those, the favoured start | 6 |
 | Favoured side had more brass after six minutes | 23 of 40 |
 
-So the ground decides a good deal, since a start that wins once mostly wins again, but not by these numbers in this mix. With 40 matches one can say no more than that the guess is wrong; which numbers would be right cannot be read from so few. Two leads from the same matches, found by looking for them and therefore to be tested on new ones: the walk to the *nearest* third (rank correlation 0.60 with winning, over 20 maps), and a bias of the bot itself, below.
+So the ground decides a great deal, and the measure does not see to whose good. What the same 40 matches still tell:
+
+- **They were decided in fights, not by brass.** After five and six minutes the later winner was ahead in brass gathered in 20 and 18 of 32 matches, hardly more than half; 16 of the 32 were over before minute nine. The measure weighs mostly the walk to brass.
+- **One number stands out, and it is not to be trusted yet**: on 11 of 13 maps the winner had the shorter walk to its *nearest* third (rank correlation 0.60 over 20 maps). It is the best of 25 numbers that were tried, and the best of 25 looks this good by luck in 13 % of cases. It also named the winner in 10 of 10 rush matches, in which nobody ever takes a third, so it must stand for something else.
+- Width and number of gates, room to build, distance of the masts, the land, and the place where the bot gathers its army on the way of the enemy do not tell winners from losers on these maps (0.3 or less).
 
 **The bias.** Homes whose back corner lies at the lower right had 10 % less brass than their opponents by the fifth minute, those at the upper left 5 % more, no matter which seat played there. That is not the ground. `game/sim/dev/turned.gd` plays one map turned and mirrored in all eight ways, which must come out the same each time.
 
@@ -111,7 +119,7 @@ A thrown-away map costs only time: the next attempt goes on from the same seed. 
 
 **The wish is short, the record is whole.** A config, an online match or a match file of The Circuit asks for a map by a few words or a seed. When the simulation has made it, it puts the map itself into the config, so the trace's first line and the replay hold every tile (10 to 60 KB).
 
-Why not the seed and the maker's version alone? Then every replay ever saved would need every version of the maker to stay in the game, unchanged, and a mistake in one could never be put right. With the map inside, a replay plays without the maker. Why not the whole map in the wish as well? Because then nobody could write it down, say it, or type it in to play it again. A full name (`gen1-...`) is refused by a game with another version of the maker, with a message, and never answered with a different map.
+Why not the seed and the maker's version alone? Then every replay ever saved would need every version of the maker to stay in the game, unchanged, and a mistake in one could never be put right. With the map inside, a replay plays without the maker. Why not the whole map in the wish as well? Because then nobody could write it down, say it, or type it in to play it again. A full name (`gen2-...`) is refused by a game with another version of the maker, with a message, and never answered with a different map.
 
 Online, both machines make the map from the same name; the first exchange compares the state of the match at tick 0, so a difference shows before anybody moves.
 
