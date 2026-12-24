@@ -415,7 +415,9 @@ func _on_text(txt: String) -> void:
 		"error":
 			var err := str(m.get("error", "error"))
 			var msg := str(m.get("message", err))
-			if state == "playing":
+			if state == "playing" and err == "server_restarted":     # a match server from before three and four says it so
+				_finish("server restarted", -1, {"message": msg, "error": err})
+			elif state == "playing":
 				_finish("connection_lost", 1 - seat if n_seats() == 2 else -1, {"message": msg, "error": err})
 			else:
 				_closing_on_purpose = true
