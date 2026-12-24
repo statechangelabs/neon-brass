@@ -70,7 +70,7 @@ The column on the right adds the numbers up to one `score`. Between allies the m
 |---|---|
 | Matches decided | 32 of 40 |
 | Won by the side the measure favours | 14 of 32 (44 %; a coin gives 50 %) |
-| Maps on which the same start won both matches | 14 of 20 |
+| Maps with both matches decided on which the same start won both | 14 of 15 (by luck 1 in 2,000) |
 | of those, the favoured start | 6 |
 | Favoured side had more brass after six minutes | 23 of 40 |
 
@@ -80,7 +80,9 @@ So the ground decides a good deal, since a start that wins once mostly wins agai
 
 <!-- BIAS -->
 
-Until a measure has passed such a test, a made map is *even by construction* (each side's fields, enemies and masts are about equally far) and not *shown to be fair*. The next test is planned as: the new measure written down first, 60 maps at random, not picked, both sides, 240 matches; about 50 minutes of one processor.
+Until this is settled, a made map is *even by construction* (each side's fields, enemies and masts are about equally far, number by number) and not *shown to be fair*.
+
+**The next test** needs no weights at all, and waits for the word of the project owner: 20 maps that the maker lets through, chosen by the first seeds and not by hand, played in exactly the same way. If they are fair, the start that won once should win the second match on about half of them, against 14 of 15 here. Only after that is it worth asking which numbers matter; for that the maps have to come at random and there must be more of them, about 60 maps and 240 matches.
 
 **What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, once from each side, so what is left between them is the ground. That makes a small advantage visible: two equal machines repeat it every time, where two people would not. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
 
