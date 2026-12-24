@@ -2,6 +2,8 @@ class_name FactionBanner
 extends Control
 ## The leader of a side and its name in brass, on the match setup page of the new look (docs/new-look.md, "Pages").
 
+const FACES := {"suits": 0.36, "hackers": 0.42, "breakers": 0.42, "lamplighters": 0.50, "caravan": 0.42}   # how far down the drawing the eyes are
+
 var _side := ""
 var _tall := 0.0
 var _face := TextureRect.new()
@@ -40,7 +42,7 @@ func _fit() -> void:
 	var a := _face.texture as AtlasTexture
 	var full: Vector2 = a.atlas.get_size()
 	var h := minf(full.y, full.x * size.y / size.x)
-	a.region = Rect2(0, minf(full.y * 0.05, full.y - h), full.x, h)
+	a.region = Rect2(0, clampf(full.y * float(FACES.get(_side, 0.4)) - h * 0.5, 0.0, full.y - h), full.x, h)
 	# the name takes the empty right side of the drawing, as large as it fits
 	var words := str(GameData.faction_info(_side).get("title", _side.to_upper())).replace(" ", "\n")
 	var tall_letters := 60 if _tall > 120.0 else 34

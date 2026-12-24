@@ -330,7 +330,7 @@ func _notice_box() -> VBoxContainer:
 	if _notice == null:
 		_notice = PanelContainer.new()
 		_notice.name = "UpdateNotice"
-		_notice.add_theme_stylebox_override("panel", UiTheme.panel(Art.MAGENTA.darkened(0.2)))
+		_notice.add_theme_stylebox_override("panel", BrassPlate.panel(Art.MAGENTA.darkened(0.2)))
 		_notice.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		_notice.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_notice.offset_left = -440
@@ -361,10 +361,12 @@ func _show_notice() -> void:
 	var yes := UiTheme.button("Update", func(): _start_update(), "Download v%s, check it, install it and restart" % str(_update.version))
 	yes.name = "UpdateButton"
 	yes.custom_minimum_size = Vector2(130, 40)
+	BrassPlate.dress(yes, false)
 	h.add_child(yes)
 	var later := UiTheme.button("Later", func(): _hide_notice(), "Ask again next time the game starts")
 	later.name = "LaterButton"
 	later.custom_minimum_size = Vector2(110, 40)
+	BrassPlate.dress(later, false)
 	h.add_child(later)
 	v.add_child(h)
 

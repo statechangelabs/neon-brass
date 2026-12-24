@@ -585,6 +585,8 @@ func _paint_end(v: VBoxContainer, title: String, color: Color) -> void:
 	v.add_theme_constant_override("separation", 18)
 	if color == Art.LIME:                                   # won: the two colors of the city; anything else keeps its own
 		color = Art.CYAN
+	elif color.r > 0.9 and color.g < 0.3 and color.b < 0.4:     # lost: red that stays red where a tube burns white
+		color = Color(1.0, 0.05, 0.04)
 	var other := Art.MAGENTA if color == Art.CYAN else color
 	var sign := BrassTitle.make(title, 150 if title.length() < 11 else 92, color, other, true)
 	sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

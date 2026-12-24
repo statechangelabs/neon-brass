@@ -62,6 +62,7 @@ var _sides: OptionButton
 var _sides_lbl: Label
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
+var _panel: PanelContainer
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 ## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
 ## {status: loading|ok|failed, models, error}.
@@ -188,6 +189,7 @@ func _ready() -> void:
 	p.offset_top = -430   # tall enough for the orders form (docs/orders.md); cards scroll past that
 	p.offset_bottom = 430
 	add_child(p)
+	_panel = p
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
@@ -307,7 +309,7 @@ func _show_seats() -> void:
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
-		_cards[i].custom_minimum_size.y = (300 + (182 if _all_slots[i].banner else 0)) if n == 2 else 270
+		_cards[i].custom_minimum_size.y = 300 if n == 2 else 270
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
 	_slots = _all_slots.slice(0, n)
 
@@ -845,9 +847,16 @@ func _lbl(t: String) -> Label:
 
 func _refresh() -> void:
 	var humans := 0
+	if _slots[0].banner and online == "":           # two seats without forms need less room than the orders form does
+		var plain := _slots.size() == 2 and _slots.all(func(s: Dictionary) -> bool: return slot_type(s) in ["human", "scripted"])
+		for c: Control in _cards.slice(0, 2):
+			c.custom_minimum_size.y = 434 if plain else (482 if _slots.size() == 2 else 270)
+		_panel.offset_top = -360 if plain else -430
+		_panel.offset_bottom = 360 if plain else 430
 	for s in _slots:
 		if s.banner:
-			(s.banner as FactionBanner).show_side(slot_faction(s), 268.0 if seats() == 2 else 92.0)
+			# where a model or a profile is set up, the portrait makes room for it
+			(s.banner as FactionBanner).show_side(slot_faction(s), 92.0 if seats() > 2 else (268.0 if slot_type(s) in ["human", "scripted"] else 104.0))
 		var t := slot_type(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)
