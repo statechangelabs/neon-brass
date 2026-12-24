@@ -3,7 +3,7 @@
  "rules": {"alight_pct": 50, "burn_ticks": 240, "fall_ticks": 70, "glide": 2000, "crash_radius": 2500},
  "damage": {"rifle": 100, "bolt": 50, "charge": 25, "cannon": 25, "blast": 25},
  "bomb": {"light": 100, "armoured": 60, "structure": 250, "gasbag": 100},
- "crash": {"light": 100, "armoured": 100, "structure": 250, "gasbag": 100},
+ "crash": {"light": 60, "armoured": 100, "structure": 250, "gasbag": 100},
  "unit": {
   "role": "slow bomber in the air: wrecks guns and buildings under it; rifles bring it down; burns from half strength on, then crashes on whatever is below",
   "armor_class": "gasbag",
