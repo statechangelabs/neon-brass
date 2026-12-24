@@ -21,9 +21,12 @@ static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: 
 	if faction == "lamplighters":   # docs/lamplighters.md
 		r.insert(1, ["ui.icon.build", "Your people are strong in your LIGHT and weak outside it. Put up LAMPS (worker, N), each within reach of the one before. Cut one, and all beyond it goes dark."])
 	if GameData.airships:   # docs/airships.md
-		r.insert(r.size() - 1, ["ui.icon.attack",
-			"The others may send AIRSHIPS. They wreck guns and buildings under them. A touch of your Cutters' torch sets them on fire, and they crash on whatever is below." if faction == "breakers" else
-			"AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."])
+		var text := "AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."
+		if faction == "breakers":
+			text = "The others may send AIRSHIPS. They wreck guns and buildings under them. A touch of your Cutters' torch sets them on fire, and they crash on whatever is below."
+		elif faction == "lamplighters":
+			text = "The others may send AIRSHIPS. They wreck guns and buildings under them. Your Searchlights see them from afar, your Lampmen's rifles set them on fire, and they crash on whatever is below."
+		r.insert(r.size() - 1, ["ui.icon.attack", text])
 	return r
 
 static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
