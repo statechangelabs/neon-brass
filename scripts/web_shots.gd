@@ -153,7 +153,12 @@ func _live(plan: Dictionary) -> void:
 	var seat := int(plan.get("seat", 0))
 	var count := [0]
 	var due := [false]
-	g.driver.decision.connect(func(p, _r): if p == seat: due[0] = true)
+	var said := [0]
+	var heard := func(p: int, r: Dictionary) -> void:
+		if p == seat:
+			due[0] = true
+			said[0] += int(str(r.get("thinking", "")).strip_edges() != "")
+	g.driver.decision.connect(heard)
 	var orders: Array = plan.get("orders", [])
 	while not g.driver.finished and int(g.sim.tick) < int(plan.get("until", 9000)):
 		await process_frame
@@ -178,6 +183,9 @@ func _live(plan: Dictionary) -> void:
 		if due[0]:
 			due[0] = false
 			count[0] += 1
+			if count[0] >= 6 and said[0] == 0:
+				printerr("web_shots: the model plays without a word in its panel; try \"native_tools\": false for its seat")
+				break
 			for i in 12:
 				await process_frame
 			await _save("turn_%05d" % int(g.sim.tick))

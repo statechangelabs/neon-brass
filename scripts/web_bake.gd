@@ -211,6 +211,8 @@ func _sort_things() -> void:
 
 func _camera() -> void:
 	root.disable_3d = true   # one viewport only: the ink pass knows one camera
+	world.process_mode = Node.PROCESS_MODE_DISABLED   # everything stands still for its picture
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_vp = SubViewport.new()
 	_vp.world_3d = root.find_world_3d()
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -234,12 +236,10 @@ func _shoot(yaw: float, pitch: float, mid: Vector2, size: int, scale: float) -> 
 	_cam.near = dist - 130.0
 	_cam.far = dist + 130.0
 	_cam.global_transform = Transform3D(b, b.x * mid.x - b.y * mid.y + b.z * dist)
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	for i in 3:
-		await process_frame
+	await process_frame
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var img := _vp.get_texture().get_image()
-	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	img.convert(Image.FORMAT_RGB8)
 	return img
 
@@ -293,19 +293,33 @@ func _near() -> void:
 	var inner := (SHEET - GUTTER * 2) / ppt
 	var cols := ceili(r.size.x / inner)
 	var rows := ceili(r.size.y / inner)
+	# What is done is written down after every sheet, so a run that was cut short goes on from there.
+	var log_path := out + "/near.json"
+	var done: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(log_path)) if FileAccess.file_exists(log_path) else {}
 	var kept := {}
 	for layer in LAYERS:
-		_lit(layer.begins_with("glow"))
-		_show(layer.ends_with("city"), layer.ends_with("ground"))
+		var had: Dictionary = done.get(layer, {})
+		done[layer] = had
+		var lit := false
 		var list: Array = []
 		for j in rows:
 			for i in cols:
-				var mid := r.position + Vector2((i + 0.5) * inner, (j + 0.5) * inner)
-				var img: Image = await _shoot(0.0, PITCH, mid, SHEET, ppt)
-				if _empty(img):
-					continue
-				img.save_png("%s/%s_%d_%d.png" % [out, layer, i, j])
-				list.append([i, j])
+				var key := "%d_%d" % [i, j]
+				if not had.has(key):
+					if not lit:
+						lit = true
+						_lit(layer.begins_with("glow"))
+						_show(layer.ends_with("city"), layer.ends_with("ground"))
+					var mid := r.position + Vector2((i + 0.5) * inner, (j + 0.5) * inner)
+					var img: Image = await _shoot(0.0, PITCH, mid, SHEET, ppt)
+					had[key] = 0 if _empty(img) else 1
+					if had[key]:
+						img.save_png("%s/%s_%s.png" % [out, layer, key])
+					var f := FileAccess.open(log_path, FileAccess.WRITE)
+					f.store_string(JSON.stringify(done))
+					f.close()
+				if int(had[key]) == 1:
+					list.append([i, j])
 		kept[layer] = list
 	_info["near"] = {"cols": cols, "rows": rows, "inner": inner, "gutter": GUTTER, "size": SHEET, "sheets": kept}
 
