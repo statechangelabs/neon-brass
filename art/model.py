@@ -345,7 +345,8 @@ def hit(ray, cam, at):
 
 def cut(p, t, c, ray, cam, parts):
     """Cuts what moves out of the raw form. A part is a round piece around a picture point `at`, `r` picture points wide,
-    from `low` (share of the height) upward; `reach` = [length, half width] adds what sticks out to the front, such as guns."""
+    from `low` (share of the height) upward; `reach` = [length, half width] adds what sticks out to the front, such as guns.
+    `lid` = how much of `r` the dark floor in the cut covers: less where `r` takes in everything above the cut."""
     lo, hi = p.min(0), p.max(0)
     left, out = np.ones(len(t), bool), []
     mid = p[t].mean(1)
@@ -368,7 +369,7 @@ def cut(p, t, c, ray, cam, parts):
         inside &= left
         left &= ~inside
         a = np.linspace(0, 2 * np.pi, 33)[:-1]      # both sides of the cut get a floor
-        ring = np.stack([o[0] + np.cos(a) * r * .97, np.full(32, y0), o[2] + np.sin(a) * r * .97], 1)
+        ring = np.stack([o[0] + np.cos(a) * r * q.get("lid", .97), np.full(32, y0), o[2] + np.sin(a) * r * q.get("lid", .97)], 1)
         lid = np.vstack([ring, [[o[0], y0, o[2]]]])
         fan = np.array([[32, (i + 1) % 32, i] for i in range(32)])
         dark = np.tile([[.05, .045, .04]], (33, 1))
