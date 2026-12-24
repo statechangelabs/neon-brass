@@ -22,7 +22,7 @@ func _init(world: WorldView) -> void:
 	_walls.resize(w.W * w.H)
 	for y in w.H:
 		for x in w.W:
-			_walls[y * w.W + x] = 1 if w._tile(x, y) == "#" else 0
+			_walls[y * w.W + x] = 1 if w._tile(x, y) in ["#", "="] else 0      # nobody is pushed into a house or a canal
 
 func _free(p: Vector2) -> bool:
 	var x := int(p.x)
