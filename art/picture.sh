@@ -1,6 +1,8 @@
 #!/bin/bash
 # Draws the source picture of one or more things of the set with the GPT image model, through Codex:
 #   art/picture.sh --back <id>...   draws the same thing from behind, from its front picture: art/sources/<id>_back.webp
+#   art/picture.sh --high <id>...   draws a figure as the game sees it, from the front and from behind:
+#                                   art/sources/<id>_high.webp and <id>_highback.webp
 #   art/picture.sh --plan <id>...   draws a building's roof straight from above and its front wall straight on:
 #                                   art/sources/<id>_roof.webp and <id>_front.webp
 #   art/picture.sh --views <id>...  draws an airship, then the same one straight from above and straight from the side:
@@ -27,13 +29,17 @@ side() { local id=$1 what=$2 d="$PWD/$W/pictures/$1_$2" words; mkdir -p "$d"; ma
     if [ "$what" = roof ]; then echo "The attached picture shows a building. Draw only its roof, as a plan: seen exactly straight down from above, like an architect's drawing made real, without any perspective. No wall can be seen. The outline is one exact rectangle whose four sides run parallel to the sides of the picture; the front edge of the building is at the bottom. The rectangle nearly fills the picture. Everything that lies on the roof is in the same place, in the same materials, colors and wear as in the attached picture, and is seen straight from above too."
     elif [ "$what" = top ]; then echo "The attached picture shows an airship. Draw the very same airship seen exactly straight down from above, like a plan made real, without any perspective. Its long axis lies exactly level, the nose points to the right of the picture, the tail to the left, and it nearly fills the picture from left to right. The hull is perfectly symmetrical about that axis. Only what can be seen from straight above is drawn: the back of the hull and the fins. The cabin, the propellers and everything below the hull are hidden by it."
     elif [ "$what" = flank ]; then echo "The attached picture shows an airship. Draw the very same airship seen exactly from its right side, level, without any perspective. Its long axis lies exactly level, the nose points to the right of the picture, the tail to the left, and it nearly fills the picture from left to right. The whole hull, the fins, and what hangs under the belly are seen. The propellers are left out; only their hubs are there."
+    elif [ "$what" = high ] || [ "$what" = highback ]; then
+      local from="from the front"; [ "$what" = highback ] && from="from behind"
+      echo "The attached picture shows one figure. Draw the very same figure in the very same pose, seen $from by a camera high above that looks down at sixty degrees, as in a strategy game. The top of the head or helmet, the shoulders, the pack and the upper side of the arms are nearest to the camera and take most of the picture; the legs and boots are short below them. Size, proportions, materials, colors, wear and lit cyan parts are the same. The helmet, the shoulders and the pack are clear large shapes with strong light and dark, so that the figure can be told from others when it is only sixty pixels tall. The large cyan parts are as large as in the attached picture. One figure alone, whole in the picture."
     else echo "The attached picture shows a building. Draw only its front wall, seen exactly straight on at eye level, like an architect's elevation made real, without any perspective. No roof and no side wall can be seen; the wall ends at its upper edge in one straight level line. The outline is one exact rectangle whose sides run parallel to the sides of the picture; it nearly fills the picture from left to right and is transparent above and below. Doors, windows, lamps, pipes, brick and trim are in the same places, materials, colors and wear as in the attached picture."; fi
     [ -z "$words" ] || echo "$words"
     echo "Soft even studio light from all sides; nothing casts a shadow. Everything outside it is fully transparent. No ground, no text."
   } | codex exec -s workspace-write --skip-git-repo-check --ephemeral -C "$d" -i "$d/ref.png" -o "$d/last.txt" - > "$d/run.log" 2>&1
   cwebp -quiet -q 90 -alpha_q 100 "$d/picture.png" -o "art/sources/${id}_$what.webp"; echo "$id $what: $(cat "$d/last.txt")"; }
 plan() { side "$1" roof & side "$1" front; wait; }
+high() { side "$1" high & side "$1" highback; wait; }
 views() { [ -f "art/sources/$1.webp" ] || one "$1"; side "$1" top & side "$1" flank; wait; }
 
-do=one; [ "$1" = --back ] && { do=back; shift; }; [ "$1" = --plan ] && { do=plan; shift; }; [ "$1" = --views ] && { do=views; shift; }
+do=one; [ "$1" = --back ] && { do=back; shift; }; [ "$1" = --plan ] && { do=plan; shift; }; [ "$1" = --views ] && { do=views; shift; }; [ "$1" = --high ] && { do=high; shift; }
 for id in "$@"; do $do "$id" & done; wait

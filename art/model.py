@@ -150,7 +150,7 @@ def picture(path):
     return im[..., :3], im[..., 3]
 
 
-def fit(p, t, c, rgb, a, asked, back=False):
+def fit(p, t, c, rgb, a, asked, back=False, known=False):
     """Finds the camera a picture was seen from, by outline and color."""
     H, W = a.shape
     fs = min(1.0, 30000 / len(t))
@@ -187,7 +187,7 @@ def fit(p, t, c, rgb, a, asked, back=False):
 
     first = level(56)
     # a raw form may lie on any of four sides; the picture from behind is looked for where the front one leaves it
-    turns = [asked[1] + 180] if back else [asked[1] + q for q in (0, 90, 180, 270)]
+    turns = [asked[1] + 180] if back else ([asked[1]] if known else [asked[1] + q for q in (0, 90, 180, 270)])
     tries = [start(max(2, asked[0] + e), z + y, d) for e in (-14, 0, 9) for z in turns for y in (-14, 0, 14) for d in (2.2, 5)]
     tries = sorted(tries, key=first)[:5]
     size = np.array([6, 6, .8, .06 * W, .03 * W, .03 * W])
@@ -360,12 +360,14 @@ def finish(item, raw, check):
     pics, src = [], os.path.join(ROOT, "art", "sources", id)
     dense_tri_color = c[t].mean(1)
     dense = RayMeshIntersector(trimesh.Trimesh(p, t, process=False))
-    for end, back in (("", False), ("_back", True)):
+    for end, back in (("", False), ("_back", True), ("_high", False), ("_highback", True)):
         if os.path.exists(src + end + ".webp"):
             rgb, a = picture(src + end + ".webp")
             asked = item.get("seen", ASKED[kind])
-            cam, err = fit(p, t, c, rgb, a, asked, back)
-            if not back:
+            if "high" in end:       # as the game sees it
+                asked = (58, asked[1])
+            cam, err = fit(p, t, c, rgb, a, asked, back, bool(end))
+            if not end:
                 q = 90 * round((cam.v[1] - asked[1]) / 90)
                 if q % 360:         # turn the form so that its front looks toward +Z
                     r = np.radians(q)
@@ -374,7 +376,7 @@ def finish(item, raw, check):
                     dense = RayMeshIntersector(trimesh.Trimesh(p, t, process=False))
             say(f"{'back' if back else 'front'} picture seen from {cam.v[0]:.0f} degrees up, {cam.v[1]:.0f} around, distance {cam.d:.1f}, misfit {err:.3f}")
             flow, k = settle(dense, dense_tri_color, cam, rgb, a)
-            pics.append((rgb, a, cam, flow, k))
+            pics.append((rgb, a, cam, flow, k, end))
     count, side = BUDGET[kind]
     count = item.get("triangles", count)
     spots = {k: [hit(dense, pics[0][2], q) for q in item.get(k, [])] for k in ("smoke",)} if pics else {}
@@ -408,7 +410,8 @@ def finish(item, raw, check):
     w = 1 / np.maximum(dist, 3e-3)
     base = (c[idx] * w[..., None]).sum(1) / w.sum(1, keepdims=True)
     total, paint, mask = np.zeros(len(P)), np.zeros((len(P), 3)), np.zeros((len(P), 3))
-    for rgb, a, cam, flow, k in pics:
+    high = any("high" in q[5] for q in pics)
+    for rgb, a, cam, flow, k, end in pics:
         inside = cv2.erode((a > .97).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
         mk = marks(rgb, least=max(5, rgb.shape[1] // 160))
         for flip in ((1, 1, 1), (-1, 1, 1)) if item.get("mirror", kind in ("vehicle", "character")) else ((1, 1, 1),):
@@ -424,7 +427,7 @@ def finish(item, raw, check):
             ok = (xy > 2).all(1) & (xy < rgb.shape[1] - 3).all(1)
             g = smooth(.12, .5, face) * free * ok * look(inside, xy)
             # one picture wins each place: the first where both see it, a mirrored one only where nothing else does
-            g = g ** 3 * (1 if flip[0] > 0 else .01) * (1 if rgb is pics[0][0] else .12)
+            g = g ** 3 * (1 if flip[0] > 0 else .01) * ((1 if "high" in end else .1) if high else (1 if not end else .12))
             total += g
             paint += look(rgb, xy) * g[:, None]
             mask += look(mk, xy) * g[:, None]
@@ -460,7 +463,7 @@ def finish(item, raw, check):
     os.makedirs(OUT, exist_ok=True)
     more, poses = {}, []
     if kind == "character":
-        rgb, a, cam, _, _ = pics[0]
+        rgb, a, cam = pics[0][:3]
         J = {k: x - v0 for k, x in person.joints(cam, dense, rgb.shape[1], item.get("joints")).items()}
         moves, stride = person.clips(J, person.rest(J), item.get("armed", True))
         person.write(os.path.join(OUT, id + ".glb"), v, n, uv, f2, J, moves)

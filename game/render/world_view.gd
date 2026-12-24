@@ -171,7 +171,7 @@ func _update_lightmap() -> void:
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
 		elif v.kind == "resource":
-			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.4, 1.5])
+			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.0, 1.3])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
 			points.append([Vector2(v.position.x, v.position.z), v.mast_color(), 2.6, 1.1])
@@ -524,7 +524,7 @@ func _build_city() -> void:
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
 		if Foundry.houses():
 			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
-			for hm in ["city_a", "city_b", "city_c"]:
+			for hm in Foundry.HOUSES.filter(Foundry.has):
 				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
 		elif not kit.is_empty():
 			# kit buildings: own seeded RNG, so the shared _rng sequence (signs, lights, skyline)

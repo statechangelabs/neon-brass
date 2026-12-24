@@ -413,7 +413,7 @@ func _build_resource_sprite() -> bool:
 
 # --------------------------------------------------------------- the new look (docs/new-look.md)
 ## How tall the people and how long the vehicles stand, in tiles.
-const FOUNDRY_TALL := {"worker": 1.25, "infantry": 1.4}
+const FOUNDRY_TALL := {"worker": 1.4, "infantry": 1.6}
 const FOUNDRY_LONG := {"tank": 2.3}
 var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
 var _foundry: Node3D
@@ -499,6 +499,15 @@ func _build_foundry_building(id: String) -> void:
 		var way := str(pr.get("moves", "")).split(" ")
 		if way.size() > 1:
 			_movers.append([foot, way[0], float(way[1])])
+	if type == "hq" and faction == "hackers":
+		# the old telegraph exchange still carries its name over the door
+		var sm := Mats.sign_mat(4, 0.0, 0.0)
+		if sm:
+			var tex: Texture2D = sm.get_shader_parameter("tex")
+			var q := QuadMesh.new()
+			q.size = Vector2(k * 0.40, k * 0.40 * tex.get_height() / float(tex.get_width()))
+			var plate := _mesh(_model_root, q, sm, Vector3(0, k * 0.47, k * 0.47), Vector3(-0.5, 0, 0), true)
+			plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var parts: Dictionary = Foundry.facts(id).get("parts", {})
 	for nm in parts:
 		var how := str(parts[nm]).split(" ")
@@ -509,7 +518,7 @@ func _build_foundry_building(id: String) -> void:
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:
 	if kind == "resource" and Foundry.has(type):
-		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.28, 1.5])
+		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.24, 0.9])
 		return
 	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
 		return
@@ -791,7 +800,7 @@ func _build_resource_model() -> bool:
 		height = 0.8
 		footprint = 1.2
 		_body = _model_root
-		_model_root.add_child(Foundry.thing(type, Color.BLACK, 1.9, 0.0, float((id * 137) % 360)))
+		_model_root.add_child(Foundry.thing(type, Color.BLACK, 1.55, 0.0, float((id * 137) % 360)))
 		return true
 	var e := Models.entry("model.resource." + type)
 	if e.is_empty():

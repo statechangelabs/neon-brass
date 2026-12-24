@@ -30,8 +30,8 @@ def make(check):
     C[:352, 356:] = cut(.43, .045, .585, .165, 156, 352)
     C[356:] = cut(.23, .85, .75, .955, SIDE, 156)
     v = np.linspace(0, 1, 352)[:, None]
-    Mk[:352, :352, 1] = .30 + .70 * v ** 2.2          # brightest at the root
-    Mk[:352, 356:, 1] = .28
+    Mk[:352, :352, 1] = .10 + .75 * v ** 2.6          # brightest at the root
+    Mk[:352, 356:, 1] = .08
     b = B.Build()
     rng = np.random.default_rng(5)
     for lean, turn, high, r in CROWN:

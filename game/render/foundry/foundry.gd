@@ -174,7 +174,8 @@ static func _rails(tile: Callable, w: int, h: int, columns: bool) -> Vector4:
 	return Vector4(out[0], out[1], out[2], out[3])
 
 # ------------------------------------------------------------------ city
-const HOUSES := ["city_a", "city_b", "city_c"]
+const HOUSES := ["city_a", "city_b", "city_c", "city_d", "city_e"]
+const RARE := {"city_c": 0.55}        # the bright glass halls are the spice, not the meal
 
 static func houses() -> bool:
 	return has(HOUSES[0]) and has(HOUSES[1]) and has(HOUSES[2])
@@ -191,19 +192,24 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 	else:
 		for r in _rectangles(comp):
 			_split(r, rng, lots)
+	var last := ""
 	for lot: Rect2i in lots:
 		var best := ""
 		var score := 1e9
 		for id in HOUSES:
+			if not has(id):
+				continue
 			var size: Array = facts(id).size
-			var d := absf(log((lot.size.x / float(lot.size.y)) / (float(size[0]) / float(size[2])))) + rng.randf() * 0.45
+			var d := absf(log((lot.size.x / float(lot.size.y)) / (float(size[0]) / float(size[2])))) + rng.randf() * 0.6 \
+				+ float(RARE.get(id, 0.0)) + (0.9 if id == last else 0.0)
 			if d < score:
 				score = d
 				best = id
+		last = best
 		var size: Array = facts(best).size
 		var n := thing(best, Color.BLACK, 1.0)
 		var k := Vector3(lot.size.x * 0.97 / float(size[0]), 0, lot.size.y * 0.97 / float(size[2]))
-		k.y = clampf(sqrt(k.x * k.z) * rng.randf_range(0.8, 1.0), 0.0, 4.3 / float(size[1]))
+		k.y = clampf(sqrt(k.x * k.z) * rng.randf_range(0.8, 1.15), 0.0, 4.3 / float(size[1]))
 		n.scale = k
 		n.position = Vector3(lot.position.x + lot.size.x * 0.5, 0, lot.position.y + lot.size.y * 0.5)
 		w.add_child(n)

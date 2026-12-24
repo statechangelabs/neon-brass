@@ -136,7 +136,9 @@ void fragment() {
 	// Every lamp stands in the wet stone as a streak toward the viewer; the stones break it up.
 	vec2 wob = vec2(slope.x * 0.9 + (n3 - 0.5) * 0.12, slope.y * 1.6);
 	vec3 streak = texture(glint_tex, (t + wob) / map_size).rgb * mix(1.5, 2.3, pool_at);
-	float mirror = mix(mix(0.25, 1.0, smoothstep(0.35, 0.75, height)), 1.15, pool_at) * mix(1.0, 0.45, pave) * film;
+	// single stones catch the light and others do not; only standing water shows it whole
+	float glitter = smoothstep(0.40, 0.80, height) * (0.25 + 1.5 * smoothstep(0.35, 0.75, vnoise(t * vec2(4.7, 7.3) + 7.0))) + 0.10;
+	float mirror = mix(glitter, 1.0, pool_at) * mix(1.0, 0.45, pave) * film;
 
 	float open = mix(0.42, 1.0, lm.a);
 	float fog = mix(1.0, texture(fog_tex, uv).r, fog_enabled);

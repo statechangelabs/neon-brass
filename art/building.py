@@ -13,8 +13,14 @@ heights are shares of the building's width:
               {"box": [...], "h": .1, "wall": y}             the plan shows its front wall too, from the box down to y,
               {"box": [...], "h": .1, "vault": .09}          a round vault that runs from back to front,
               {"box": [...], "h": .3, "top": [x0, y0, x1, y1]}   leaning sides, such as a mansard roof
+              {"house": [x0, y0, x1, y1], "h": 0, "rise": .2, "cover": [y0, y1], "gable": [y0, y1]}
+                                                             a steep roof from back to front; the plan shows its slates in
+                                                             "cover" and its front gable, lying flat, in "gable"
+              {"mast": [x, y], "foot": .1, "tall": .8, "metal": [x, y], "lamp": [x, y]}
+                                                             a lattice mast; its metal and its lamp take their color from there
               "on": .3                                       it stands on something that high
     "stack": [v0, v1, n]                                     the band of the front wall that comes n times, for more floors
+    "front_cut": v                                           leave out what the front picture shows above v
     "clean": [x, y], "wipe": [[x0, y0, x1, y1]]              a bare piece of roof, and places to cover with it
     "parapet": [width, height]                               the rim around the roof
     "props": [{"id": "mast_hackers", "at": [x, y], "tall": .8, "turn": 0, "moves": "sweep .5"}]
@@ -74,6 +80,8 @@ def make(item, check):
     id = item["id"]
     src = os.path.join(M.ROOT, "art", "sources", id)
     roof, front = rectangle(src + "_roof.webp"), rectangle(src + "_front.webp")
+    if "front_cut" in item:
+        front = front[int(item["front_cut"] * len(front)):]
     if "stack" in item:         # more floors: a band of the front wall, from v0 to v1, comes n times
         v0, v1, n = item["stack"]
         a, z = int(v0 * len(front)), int(v1 * len(front))
@@ -109,6 +117,8 @@ def make(item, check):
     px = lambda x, y: (int(round(x * WIDE)), int(round(y * rh)))
     for f in item.get("forms", []):
         z = np.zeros((rh, WIDE), np.float32)
+        if "house" in f or "mast" in f:
+            continue
         if "box" in f:
             cv2.rectangle(z, px(*f["box"][:2]), px(*f["box"][2:]), 1, -1)
         else:
@@ -157,7 +167,50 @@ def make(item, check):
         b.face([P(*i0, top), P(*i0, H), P(*i1, H), P(*i1, top)], [R(*i0), R(*i0), R(*i1), R(*i1)], [.8, .45, .45, .8])
     n = 0
     for g in item.get("forms", []):
-        h, base = g["h"], H + g.get("on", 0)
+        h, base = g.get("h", 0), H + g.get("on", 0)
+        if "house" in g:
+            x0, y0, x1, y1 = g["house"]
+            (c0, c1), (g0, g1), xm = g["cover"], g["gable"], (x0 + x1) / 2
+            eave, peak = base + h, base + h + g["rise"]
+            b.face([P(x0, y0, eave), P(x0, y1, eave), P(xm, y1, peak), P(xm, y0, peak)], [R(x0, c0), R(x0, c1), R(xm, c1), R(xm, c0)], [.7, .7, 1, 1])
+            b.face([P(xm, y0, peak), P(xm, y1, peak), P(x1, y1, eave), P(x1, y0, eave)], [R(xm, c0), R(xm, c1), R(x1, c1), R(x1, c0)], [1, 1, .7, .7])
+            b.face([P(x0, y1, eave), P(x1, y1, eave), P(xm, y1, peak)], [R(x0, g1), R(x1, g1), R(xm, g0)])
+            b.face([P(x1, y0, eave), P(x0, y0, eave), P(xm, y0, peak)], [R(x1, c0), R(x0, c0), R(xm, c0 + .03)], [.6, .6, .8])
+            continue
+        if "mast" in g:
+            x, y = g["mast"]
+            foot, up, m, lamp = g["foot"] / 2, g["tall"], g["metal"], g["lamp"]
+            O = P(x, y, base)
+
+            def beam(a, z, w, at=m, ao=1.0):
+                a, z = O + a, O + z
+                d = (z - a) / np.linalg.norm(z - a)
+                u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0])
+                u /= np.linalg.norm(u)
+                v = np.cross(d, u)
+                k = [(u + v) * w, (u - v) * w, (-u - v) * w, (-u + v) * w]
+                for i in range(4):
+                    j = (i + 1) % 4
+                    Q = [a + k[i], a + k[j], z + k[j], z + k[i]]
+                    if np.cross(Q[1] - Q[0], Q[2] - Q[0]) @ (k[i] + k[j]) < 0:
+                        Q = Q[::-1]
+                    e = .008
+                    b.face(Q, [R(at[0] - e, at[1] - e), R(at[0] + e, at[1] - e), R(at[0] + e, at[1] + e), R(at[0] - e, at[1] + e)], [ao] * 4)
+            half = lambda t: foot * (1 - .80 * t)
+            corner = lambda i, t: np.array([(1, 1, -1, -1)[i % 4] * half(t), t * up, (1, -1, -1, 1)[i % 4] * half(t)])
+            floors = [0, .27, .50, .70, .87, 1]
+            for i in range(4):
+                beam(corner(i, 0), corner(i, 1), .0085)
+                for t0, t1 in zip(floors[:-1], floors[1:]):
+                    beam(corner(i, t1), corner(i + 1, t1), .0055)
+                    beam(corner(i, t0), corner(i + 1, t1), .0042, ao=.8)
+                    beam(corner(i + 1, t0), corner(i, t1), .0042, ao=.8)
+            beam(np.array([0, up, 0]), np.array([0, up * 1.13, 0]), .020, lamp)
+            beam(np.array([0, up * 1.13, 0]), np.array([0, up * 1.16, 0]), .026)
+            beam(np.array([0, up * 1.16, 0]), np.array([0, up * 1.38, 0]), .004)
+            for t, w in ((1.22, .055), (1.29, .035)):
+                beam(np.array([-w, up * t, 0]), np.array([w, up * t, 0]), .0035)
+            continue
         if "box" in g:
             x0, y0, x1, y1 = g["box"]
             c = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]       # back left, front left, front right, back right

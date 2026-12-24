@@ -61,7 +61,7 @@ void fragment() {
 	float lum = max(c.r, max(c.g, c.b));
 	float rough = mix(0.62, mix(0.30, 0.46, calm), m.b);
 	float metal = m.b * mix(0.55, 0.35, calm);
-	c = mix(c, c * vec3(0.74, 0.68, 0.60), m.b * calm);
+	c = mix(c, c * vec3(0.95, 0.86, 0.72), m.b * calm);
 	if (hurt > 0.0) {   // soot that grows, with embers in its cracks
 		float n = noise3(lpos * 5.0) * 0.6 + noise3(lpos * 13.0) * 0.4;
 		float soot = smoothstep(0.75 - hurt * 0.55, 1.0 - hurt * 0.55, n);
@@ -72,8 +72,8 @@ void fragment() {
 		rough = mix(rough, 0.9, soot);
 		glow += vec3(1.0, 0.32, 0.06) * ember * (1.2 + 0.8 * sin(TIME * 3.0 + n * 40.0));
 	}
-	vec3 lamp = team.rgb * lum * team_energy * m.r + c * m.g * warm_energy;
-	c = mix(c, team.rgb * 0.35 * lum, m.r);
+	vec3 lamp = team.rgb * lum * mix(team_energy, mix(0.42, team_energy, smoothstep(0.90, 0.99, lum)), calm) * m.r + c * m.g * warm_energy * vec3(1.12, 0.90, 0.70);
+	c = mix(c, team.rgb * mix(0.35, 0.80, calm) * lum, m.r);
 	// light pools of the street reach up the walls and onto whatever stands in them
 	vec4 pool = texture(light_tex, (wpos.xz + wnorm.xz * 0.6) / map_size);
 	vec3 bounce = pool.rgb * exp(-wpos.y * 0.75) * (0.55 + 0.45 * clamp(0.6 - wnorm.y, 0.0, 1.0));
