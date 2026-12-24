@@ -72,6 +72,14 @@ Every number has to be close **by itself**. Version 1 of the maker added them up
 
 **What this run cannot say, because it was laid out wrongly.** Each map was played twice with the seats exchanged, 40 matches in all, but with the same seed. The seat number changes next to nothing, so the second match was a copy of the first: exactly alike for 2 to 15 minutes. That the same start won both on 14 of 15 maps looks like a strong effect of the ground and is none; it is one match counted twice. There are 20 observations and not 40, and whether these uneven maps are lopsided at all is **not known**. `map_matches.gd` now gives every match a seed of its own.
 
+| Two matches on one map, same bots, same plan | exactly alike for |
+|---|---|
+| one seed, seats exchanged (20 maps) | 71 % of the match on average, 5 of 20 to the end |
+| different seeds (one map, 4 matches) | 2 to 5 of 15 minutes, the opening; all results different |
+| different seeds, and each bot starts to decide at a tick drawn from the seed (`--stagger=60`; one map, 3 matches) | not one minute |
+
+`python3 harness/map_fairness.py copies won.jsonl` shows this for any batch. Look there first.
+
 **Looking for a better measure in these 20 matches** led nowhere, and that is worth knowing before somebody tries again. 31 numbers were compared with who won, among them the walks to every field, width and number of gates, room to build, masts, land, where the bot gathers its army, and the free ground at the place where the armies meet halfway. The best, the walk to the nearest third, looks as good as that by luck in 13 % of cases, and it also named the winner of rush matches, in which nobody takes a third. The matches were decided in fights: after five and six minutes the later winner was ahead in brass about as often as not.
 
 **The bias.** Homes whose back corner lies at the lower right had 10 % less brass than their opponents by the fifth minute, those at the upper left 5 % more, no matter which seat played there. That is not the ground. `game/sim/dev/turned.gd` plays one map turned and mirrored in all eight ways, which must come out the same each time.
@@ -80,7 +88,7 @@ Every number has to be close **by itself**. Version 1 of the maker added them up
 
 Until this is settled, a made map is *even by construction* (each side's fields, enemies and masts are about equally far, number by number) and not *shown to be fair*.
 
-**The new measure, and how it can fail** (written down on 2026-12-24, before any further match). A map is called fair when every number in the table above is within its limit; no weights. The test: 20 maps that the maker lets through, by the first 20 seeds from 4000 on and not picked by hand, and beside them 20 uneven ones made with `--loose` from the same seeds; every map four times, with four seeds and the seats taken in turn; 160 matches, about half an hour of one processor. On a fair map all four matches go to the same start in one case of eight, so on 2 or 3 of 20 maps.
+**The new measure, and how it can fail** (written down on 2026-12-24, before any further match). A map is called fair when every number in the table above is within its limit; no weights. The test: 20 maps that the maker lets through, by the first 20 seeds from 4000 on and not picked by hand, and beside them 20 uneven ones made with `--loose` from the same seeds; every map four times, with four seeds, staggered bots and the seats taken in turn; 160 matches, about half an hour of one processor. On a fair map all four matches go to the same start in one case of eight, so on 2 or 3 of 20 maps.
 
 - If one start wins all four on 6 or more of the 20 maps that passed, the measure has failed (luck alone does that in 3 % of cases).
 - If that does not happen, and does happen on the uneven ones, the measure stands for now.
