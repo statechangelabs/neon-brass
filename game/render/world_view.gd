@@ -1320,6 +1320,13 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 	match str(ev.type):
 		"shot":
 			var src: EntityVisual = visuals.get(int(ev.get("from", -1)))
+			if str(ev.get("weapon", "")) == "bomb" and src and src.airship:      # its bomb falls where the sim says
+				var under := src.airship.global_position - Vector3(0, 0.8, 0)
+				var way := float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+				var hit: EntityVisual = visuals.get(int(ev.get("to", -1)))
+				var to := Vector3(float(ev.tx), 0, float(ev.ty)) if ev.has("tx") else (hit.global_position if hit else under)
+				Airship.bomb(vfx, marks, under, Vector3(to.x, 0, to.z), way)
+				return
 			var dst: EntityVisual = visuals.get(int(ev.get("to", -1)))
 			var a := src.muzzle_world() if src else p + Vector3(0, 0.5, 0)
 			var b := dst.aim_world() if dst else a + Vector3(1, 0, 0)

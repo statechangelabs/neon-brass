@@ -25,6 +25,11 @@ process/size_limit=0
 detect_3d/compress_to=0
 """
 for f in glob.glob(ROOT + "/game/assets/*/foundry/*.webp"):
-    if not os.path.exists(f + ".import"):
+    old = open(f + ".import").read() if os.path.exists(f + ".import") else ""
+    if "valid=false" in old:            # it was read while it was being written; Godot remembers that and would not try again
+        for m in glob.glob(ROOT + "/game/.godot/imported/" + os.path.basename(f) + "-*.md5"):
+            os.remove(m)
+        old = ""
+    if not old:
         open(f + ".import", "w").write(TEXT)
         print(os.path.relpath(f, ROOT))

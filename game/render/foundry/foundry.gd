@@ -61,7 +61,7 @@ static func thing(id: String, team: Color, wide := 0.0, tall := 0.0, yaw := 0.0)
 	var size: Array = facts(id).size
 	var s := tall / float(size[1]) if tall > 0.0 else wide / maxf(float(size[0]), float(size[2]))
 	n.scale = Vector3.ONE * s
-	n.rotation.y = deg_to_rad(yaw)
+	n.rotation.y = deg_to_rad(yaw + float(facts(id).get("turn", 0.0)))      # some forms do not stand quite straight
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
 		mi.material_override = material(id)

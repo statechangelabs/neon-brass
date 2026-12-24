@@ -87,7 +87,8 @@ func _build() -> void:
 		m.name = c.name
 		m.mesh = (c as MeshInstance3D).mesh
 		m.material_override = _mat(id, str(c.name))
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# its shadow on the street and the roofs gives it weight; ribs and gas throw none
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if str(c.name).begins_with("Skin") or str(c.name).begins_with("Turret") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visible = not (str(c.name).begins_with("Frame") or str(c.name).begins_with("Gas"))
 		if str(c.name).begins_with("Turret"):
 			m.position = (c as Node3D).position

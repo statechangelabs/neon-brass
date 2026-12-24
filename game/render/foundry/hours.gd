@@ -18,7 +18,10 @@ static func data() -> Dictionary:
 	return _file
 
 var seed := 0
-var hold := ""                        # one light held still, "" = moving
+var hold := "":                       # one light held still, "" = moving
+	set(v):
+		hold = v
+		_last = -1.0
 var lapse := 1.0                      # above 1: time runs faster (clips)
 var _won_at := -1.0                   # second at which somebody won
 var _last := -1.0

@@ -523,7 +523,7 @@ def finish(item, raw, check):
         poses = [person.pose_mesh(moves[m][1][i], person.rest(J), v, n, idx, w) for m, i in (("idle", 0), ("walk", 0), ("walk", 6), ("walk", 12), (last, 0), (last, 8))]
     else:
         write_glb(os.path.join(OUT, id + ".glb"), v, n, uv, f2, belongs, [(q["name"], q["pivot"] - (v0 if i else 0)) for i, q in enumerate(pieces)])
-    note(id, dict(size=np.round(hi - lo, 4).tolist(), triangles=len(f2), parts={q["name"]: q.get("moves", "") for q in parts}, **more,
+    note(id, dict(size=np.round(hi - lo, 4).tolist(), triangles=len(f2), parts={q["name"]: q.get("moves", "") for q in parts}, **({"turn": item["turn"]} if "turn" in item else {}), **more,
                   **{k: np.round(np.array(x) - v0, 4).tolist() for k, x in spots.items() if x}))
     im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
     im(C).save(os.path.join(OUT, id + "_color.webp"), quality=92, method=6)

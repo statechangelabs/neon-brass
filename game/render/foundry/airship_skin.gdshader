@@ -35,13 +35,14 @@ void fragment() {
 	float scorch = smoothstep(-0.16, -0.02, b);
 	float seam = smoothstep(-0.045, 0.0, b) * step(b, 0.0) + (b > 0.0 && COLOR.g > 0.5 ? 0.8 * (1.0 - smoothstep(0.0, 0.05, rag)) : 0.0);
 	float dead = 1.0 - scorch;
-	vec3 lamp = (team.rgb * lum * 1.9 * m.r + c * m.g * 1.3) * lit * dead * mix(0.45, 1.0, lamps);
-	c = mix(c, team.rgb * 0.35 * lum, m.r);
+	vec3 lamp = (team.rgb * lum * mix(0.55, 1.9, smoothstep(0.88, 0.99, lum)) * m.r + c * m.g * 1.9) * lit * dead * mix(0.45, 1.0, lamps);
+	c = mix(c, team.rgb * 0.60 * lum, m.r);
 	c = mix(c, vec3(0.012, 0.010, 0.009), scorch * 0.95);
 	float rim = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; c *= 0.35; }
-	ALBEDO = c * 1.25;
-	METALLIC = m.b * 0.5 * dead;
+	// iron is darker in its hollows and brighter on its worn edges than the drawing's even light shows it
+	ALBEDO = c * mix(0.70, 1.55, smoothstep(0.10, 0.42, lum));
+	METALLIC = max(m.b * 0.5, (1.0 - COLOR.g) * 0.35) * dead;
 	ROUGHNESS = mix(0.38, 0.9, scorch);
 	EMISSION = lamp + heat(seam * 0.8) * seam * 1.35 + heat(0.45) * smoothstep(-0.10, 0.0, b) * step(b, 0.0) * 0.35
 		+ (c * 0.8 + 0.03) * rim * vec3(0.30, 0.42, 0.62) * step(0.0, wnorm.y);

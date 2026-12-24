@@ -415,6 +415,7 @@ func _build_resource_sprite() -> bool:
 ## How tall the people and how long the vehicles stand, in tiles.
 # how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
 const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.65), "tank": Vector2(2.5, 0),
+	"antiarmor": Vector2(0, 1.8), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0),
 	"infantry_breakers": Vector2(0, 1.75), "infantry_caravan": Vector2(1.9, 0), "tank_hackers": Vector2(0, 2.35),
 	"tank_breakers": Vector2(2.7, 0), "tank_lamplighters": Vector2(2.4, 0), "tank_caravan": Vector2(3.0, 0)}
 
@@ -436,17 +437,7 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 	_foundry = Foundry.thing(id, _team, size.x, size.y, 90.0)
 	_body.add_child(_foundry)
 	height = float(Foundry.facts(id).size[1]) * _foundry.scale.y
-	var tn := _foundry.find_child("Turret", true, false) as Node3D
-	if tn:
-		var xf := _foundry.transform * Models._rel(tn, _foundry)
-		_turret = Node3D.new()
-		_turret.position = xf.origin
-		_body.add_child(_turret)
-		tn.get_parent().remove_child(tn)
-		_turret.add_child(tn)
-		tn.transform = Transform3D(xf.basis, Vector3.ZERO)
-		var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
-		_muzzle = Vector3(b.end.x, b.get_center().y, 0)
+	_free_turret()
 	for leg in ["LegL", "LegR"]:                      # a walking machine: stiff legs that swing about the hip
 		var l := _foundry.find_child(leg, true, false) as Node3D
 		if l:
@@ -466,7 +457,7 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 		_anim.seek(fmod(self.id * 0.37, _anim.current_animation_length))
 		var gun := "rifle_" + faction
 		var sks := _foundry.find_children("*", "Skeleton3D", true, false)
-		if mt != "worker" and Foundry.has(gun) and not sks.is_empty():
+		if mt == "infantry" and Foundry.has(gun) and not sks.is_empty():   # the others carry theirs on them
 			arm(sks[0], id, gun, _team)
 	if mt == "worker":
 		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
@@ -514,21 +505,31 @@ func _build_foundry_building(id: String) -> void:
 		var way := str(pr.get("moves", "")).split(" ")
 		if way.size() > 1:
 			_movers.append([foot, way[0], float(way[1])])
-	if type == "hq" and faction == "hackers":
-		# the old telegraph exchange still carries its name over the door
-		var sm := Mats.sign_mat(4, 0.0, 0.0)
-		if sm:
-			var tex: Texture2D = sm.get_shader_parameter("tex")
-			var q := QuadMesh.new()
-			q.size = Vector2(k * 0.40, k * 0.40 * tex.get_height() / float(tex.get_width()))
-			var plate := _mesh(_model_root, q, sm, Vector3(0, k * 0.47, k * 0.47), Vector3(-0.5, 0, 0), true)
-			plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var parts: Dictionary = Foundry.facts(id).get("parts", {})
 	for nm in parts:
 		var how := str(parts[nm]).split(" ")
 		var pn := _foundry.find_child(nm, true, false) as Node3D
 		if pn and how.size() > 1:
 			_movers.append([pn, how[0], float(how[1])])
+	_free_turret()
+
+## The part called Turret gets a node of its own that looks toward +X, like the unit it sits on.
+func _free_turret() -> void:
+	var tn := _foundry.find_child("Turret", true, false) as Node3D
+	if tn == null:
+		return
+	var home := _foundry.get_parent() as Node3D
+	var xf := _foundry.transform * Models._rel(tn, _foundry)
+	_turret = Node3D.new()
+	_turret.position = xf.origin
+	home.add_child(_turret)
+	tn.get_parent().remove_child(tn)
+	_turret.add_child(tn)
+	tn.transform = Transform3D(xf.basis, Vector3.ZERO)
+	if kind == "building":                     # buildings are placed with their front toward the camera
+		tn.transform = Transform3D(Basis(Vector3.UP, PI / 2.0) * xf.basis, Vector3.ZERO)
+	var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
+	_muzzle = Vector3(b.end.x, b.get_center().y, 0)
 
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:

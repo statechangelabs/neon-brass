@@ -274,8 +274,8 @@ def make(item, check):
     blocked |= (nn_ * see).sum(1) < .10
     for (P, other, ao), no in zip(later, blocked):
         q = C.project(P)
-        ix = np.clip(q.astype(int), 0, [WIDE - 1, tall - 1])
-        gone = no or (A1[ix[:, 1], ix[:, 0]] < .9).any()
+        ix = np.clip((q.mean(0) * .3 + q * .7).astype(int), 0, [WIDE - 1, tall - 1])
+        gone = no or (A1[ix[:, 1], ix[:, 0]] < .5).any()
         b.face(P, other if gone else uv(P), [ao] * len(P))
     Mk = M.marks(rgb, least=7, paint=True)
     if item.get("team") is False:

@@ -51,11 +51,11 @@ func _initialize() -> void:
 
 ## Close while it comes over the roofs, wider when it falls.
 func _look() -> void:
-	var k := smoothstep(2.2, 7.5, t)
-	var d := lerpf(14.0, 18.0, k)
+	var k := smoothstep(0.6, 7.2, t)
+	var d := lerpf(12.5, 17.5, smoothstep(2.5, 7.5, t))
 	world.cam.dist = d
 	world.cam._target_dist = d
-	world.cam.focus(Vector2(17.5, 9.8).lerp(Vector2(13.0, 11.5), k))
+	world.cam.focus(Vector2(21.6, 9.2).lerp(Vector2(11.6, 12.4), k))
 
 func _place(s: Array, at: float) -> Vector3:
 	var p: Vector2 = s[1] + s[2] * 1.95 * at
