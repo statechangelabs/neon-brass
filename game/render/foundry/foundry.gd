@@ -76,7 +76,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
 			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else 1.85)
 			m.set_shader_parameter("edge", 0.05)
-			m.set_shader_parameter("calm", 1.0)
+			# people are 60 pixels tall and need calm surfaces; machines are larger and keep their rivets
+			m.set_shader_parameter("calm", 1.0 if id.get_slice("_", 0) in ["worker", "infantry", "antiarmor"] and id != "infantry_caravan" else 0.55)
 			if not id.begins_with("rifle"):
 				if _line == null:
 					_line = ShaderMaterial.new()

@@ -30,7 +30,7 @@
   "hq_lamplighters": {"size": [1.0, 0.9453, 0.9763], "triangles": 2518, "relief": true, "cut": true, "parts": {}},
   "hq_suits": {"size": [1.0, 0.5923, 1.0019], "triangles": 2256, "relief": true, "cut": false, "parts": {}},
   "infantry_breakers": {"size": [0.7377, 0.9997, 0.4772], "triangles": 4500, "parts": {}, "stride": 0.748},
-  "infantry_caravan": {"size": [0.412, 0.6425, 1.0136], "triangles": 6997, "parts": {}},
+  "infantry_caravan": {"size": [0.4132, 0.8205, 1.0164], "triangles": 6999, "parts": {}},
   "infantry_hackers": {"size": [0.6185, 0.9972, 0.4684], "triangles": 4495, "parts": {}, "stride": 0.6321},
   "infantry_lamplighters": {"size": [0.603, 1.0012, 0.4264], "triangles": 4499, "parts": {}, "stride": 0.6754},
   "infantry_suits": {"size": [0.7182, 1.0097, 0.3663], "triangles": 4491, "parts": {}, "stride": 0.6774},
