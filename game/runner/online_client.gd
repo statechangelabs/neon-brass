@@ -17,7 +17,7 @@ extends Node
 signal lobby(state: String, info: Dictionary)          # connecting | waiting {code, expires_ms} | peer_joined | peer_left | searching {waiting}
 signal started(msg: Dictionary)
 signal input_received(msg: Dictionary)
-signal peer_changed(state: String, grace_ms: int)      # left | back
+signal peer_changed(state: String, grace_ms: int, seat: int)   # left | back | gone
 signal connection_changed(state: String, secs_left: float)   # ok | reconnecting
 signal ended(reason: String, winner: int, msg: Dictionary)
 signal failed(error: String, message: String)
@@ -245,6 +245,12 @@ func _send_text(txt: String) -> void:
 		_ws.send_text(txt)
 
 
+## Closing the game is leaving the match: the others need not wait for somebody who will not come back.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and state == "playing":
+		leave()
+
+
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if _ws == null:
@@ -365,15 +371,17 @@ func _on_text(txt: String) -> void:
 			elif ps == "left_lobby":
 				lobby.emit("peer_left", {"code": code})
 			else:
-				peer_changed.emit(ps, int(m.get("grace_ms", 0)))
+				peer_changed.emit(ps, int(m.get("grace_ms", 0)), int(info.seat))
 		"start":
 			start_msg = m
 			seat = int(m.get("you", seat))
 			state = "playing"
 			started.emit(m)
 		"resume":
-			if bool(m.get("peer_away", false)):
-				peer_changed.emit("left", grace_ms)
+			var away: Array = (m.get("away", [1 - seat] if bool(m.get("peer_away", false)) else []) as Array).map(func(p): return int(p))
+			for p in n_seats():
+				if p != seat:
+					peer_changed.emit("left" if p in away else "back", grace_ms, p)
 		"in":
 			var n := int(m.get("n", -1))
 			var from := int(m.get("s", 1 - seat))
@@ -395,6 +403,12 @@ func _on_text(txt: String) -> void:
 			seat = int(m.get("seat", -1))
 			lobby.emit("matched", {"code": code})
 			_connect_to("/v1/room/%s?ticket=%s" % [code, ticket])
+		"end" when state in ["lobby", "searching", "connecting"]:   # it never started: whoever waits has to hear of it
+			var gone := str(m.get("reason", ""))
+			_closing_on_purpose = true
+			state = "ended"
+			failed.emit(gone, {"cancelled": "The player who made this match has left it.", "expired": "The code ran out before everybody was here. Make a new one."}.get(
+				gone, "The match server closed this match (%s)." % gone))
 		"end":
 			_finish(str(m.get("reason", "")), int(m.get("winner", -1)), m)
 		"error":

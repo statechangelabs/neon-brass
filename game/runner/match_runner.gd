@@ -323,6 +323,10 @@ func tick_once() -> void:
 	else:
 		_flush_pending()
 	sim.step()
+	if lockstep != null:
+		for p in agents.size():
+			if is_out(p):
+				lockstep.seat_out(p)
 	if circuit != null:
 		circuit.step(sim)
 	_collect_events()

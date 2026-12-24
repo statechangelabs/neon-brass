@@ -31,6 +31,9 @@ var cmds_received := 0
 var batches_received := 0
 var error := ""            # a protocol violation by the other side ("" while fine)
 
+const FOREVER := 1 << 40
+var _left := {}            # seats out of the match: nobody waits for them any more, and their orders are not played
+
 var _remote := {}          # seat -> {tick -> Array of that seat's commands for it, in arrival order}
 var _upto := {}            # other seat -> how far it has promised
 var _out: Array = []       # [[tick, cmd]] waiting for the next batch
@@ -58,6 +61,16 @@ func can_step(x: int) -> bool:
 ## The first tick a command made now can apply at.
 func next_free_tick() -> int:
 	return horizon + 1
+
+
+## Seat p is out (docs/seats.md). The sim says so on every machine at the same tick, so all stop waiting there.
+func seat_out(p: int) -> void:
+	if p == seat or _left.has(p):
+		return
+	_left[p] = true
+	_remote[p].clear()
+	_upto[p] = FOREVER
+	peer_upto = _upto.values().min()
 
 
 ## Own commands (canonical §5 dicts) that apply at `tick` (>= next_free_tick()); they go out with the next batch.
@@ -101,7 +114,7 @@ func receive(msg: Dictionary) -> String:
 		error = "a batch from seat %d, which is not another seat of this match" % from
 		return error
 	var cs: Variant = msg.get("c", [])
-	if cs is Array:
+	if cs is Array and not _left.has(from):
 		for e in cs:
 			if not (e is Array) or e.size() != 2 or not (e[1] is Dictionary):
 				continue

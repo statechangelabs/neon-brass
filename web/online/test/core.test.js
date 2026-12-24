@@ -324,7 +324,66 @@ test("three seats: a dropped player catches up on both others, or is out after t
   assert.equal(s[1].last("end").reason, "finished");
   const all = room_of(3);
   for (const x of all.s) all.room.closed(x);
+  assert.equal(all.room.live(), true, "one fault on the way can drop all of them: they have their time to come back");
+  all.io.t += LIMITS.GRACE_MS;
+  all.room.alarm();
   assert.equal(all.room.live(), false);
+});
+
+test("three seats: nothing reaches a returning player before their hello, so no batch is skipped", () => {
+  const { room, s } = room_of(3);
+  const tickets = s.map((x) => x.inbox[0].ticket);
+  room.message(s[2], batch(0, 5));
+  room.closed(s[1]);
+  room.message(s[2], batch(1, 9));
+  room.closed(s[2]);
+  const [b, c] = [sock("b2"), sock("c2")];
+  room.connect(b, tickets[1]);
+  room.connect(c, tickets[2]);
+  room.message(c, batch(2, 12)); // resent before b has said what it is missing
+  room.message(c, hello({}, { have: {} }));
+  assert.deepEqual(ins(b), []);
+  room.message(b, hello({}, { have: { 0: 0, 2: 1 } }));
+  assert.deepEqual(ins(b).map((m) => m.n), [1, 2]);
+  assert.deepEqual([b.last("resume").away, b.last("resume").peer_away], [[], false]);
+  room.message(c, batch(3, 14));
+  assert.deepEqual(ins(b).map((m) => m.n), [1, 2, 3]);
+});
+
+test("three seats: the last player keeps their time to come back when the others leave", () => {
+  const { room, s } = room_of(3);
+  room.message(s[0], JSON.stringify({ t: "leave" }));
+  room.closed(s[2]);
+  room.message(s[1], JSON.stringify({ t: "leave" }));
+  assert.equal(room.live(), true);
+  const back = sock("back");
+  room.connect(back, s[2].inbox[0].ticket);
+  room.message(back, hello({}, { have: {} }));
+  assert.equal(ins(back).filter((m) => m.c.length === 1 && m.c[0][1].tool === "surrender").length, 2);
+  room.message(back, JSON.stringify({ t: "over", tick: 60, winner: 2, hash: "h" }));
+  assert.deepEqual([back.last("end").reason, back.last("end").winner], ["finished", 2]);
+});
+
+test("three seats: one voice does not end the match for the others; two of three do", () => {
+  const { io, room, s } = room_of(3);
+  const over = (i, winner) => room.message(s[i], JSON.stringify({ t: "over", tick: 900, winner, hash: "h" }));
+  const wait = () => {
+    io.t += LIMITS.OVER_WAIT_MS;
+    for (const x of s) room.message(x, JSON.stringify({ t: "ping", ts: 1 }));
+    room.alarm();
+  };
+  over(0, 0);
+  wait();
+  assert.equal(room.live(), true);
+  over(0, 1);
+  over(1, 1);
+  wait();
+  assert.deepEqual([s[2].last("end").reason, s[2].last("end").winner, s[2].last("end").agree], ["finished", 1, false]);
+  const lobby = new RoomCore(host());
+  const a = sock("a");
+  lobby.create(a, "K7Q2MX");
+  lobby.message(a, JSON.stringify({ t: "desync", tick: 1 }));
+  assert.equal(lobby.live(), true);
 });
 
 test("four seats: different ends are a desync", () => {

@@ -253,7 +253,7 @@ func is_human(p: int) -> bool:
 
 ## Online: the other player's seat (played on their machine).
 func is_online_seat(p: int) -> bool:
-	return online != null and p >= 0 and p <= 1 and str(runner.agents[p].get("type", "")) == "online"
+	return online != null and p >= 0 and p < n_seats() and str(runner.agents[p].get("type", "")) == "online"
 
 func set_speed(s: float) -> void:
 	if online:   # both players run the same clock

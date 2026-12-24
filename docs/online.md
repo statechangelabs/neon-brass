@@ -143,7 +143,11 @@ Whoever makes a match code may ask for three or four seats, or two against two (
 - **Somebody leaves, or does not come back in time:** the match goes on. The server adds a `surrender` to that seat's
   batches at the first tick it had not promised, and promises the rest of the match for it. So every copy of the game
   takes that side out at the same tick, and replays show it as an order.
-- The match is over when everybody still in the room has reported the same end.
+- Nobody waits for a seat that is out of the match, and orders it still sends are not played. Whoever is out may stay
+  and watch, with any connection.
+- The match is over when everybody still in the room has reported the same end. If some stay silent for 15 s, the end
+  that more than half of them reported counts (of two, the one that was reported); a single report among more does not.
+- If everybody drops at once, or the last player does, the room keeps their 30 seconds.
 - A room of two sends exactly the messages it always did, so installed games keep working with a new server. A game that
   does not know three seats can still take a seat in such a room by its code; it would then stop with a desync.
 
@@ -155,7 +159,7 @@ Whoever makes a match code may ask for three or four seats, or two against two (
 |---|---|
 | `src/core.js` | all of the logic: codes, rooms, the queue, relaying, reconnects, timeouts, the end. No Cloudflare APIs, so the tests drive it with fake sockets and a fake clock. |
 | `src/worker.js` | the routes, and the `Room` and `Lobby` Durable Objects that wrap the classes in core.js |
-| `test/core.test.js` | 17 unit tests (`npm test`, or `node --test 'test/*.test.js'`) |
+| `test/core.test.js` | the unit tests (`npm test`, or `node --test 'test/*.test.js'`) |
 | `wrangler.toml` | the Worker `neon-brass-online` and its two SQLite-backed Durable Object classes (the free plan includes these) |
 
 | Route | What |

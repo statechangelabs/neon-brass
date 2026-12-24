@@ -114,7 +114,7 @@ func _play() -> void:
 	om.attach(runner, client)
 	if opts.has("debug"):
 		client.connection_changed.connect(func(st, secs): _emit({"event": "debug", "connection": st, "secs": secs, "tick": int(runner.sim.tick), "close": [client.last_close_code, client.last_close_reason]}))
-		client.peer_changed.connect(func(st, g): _emit({"event": "debug", "peer": st, "grace_ms": g, "tick": int(runner.sim.tick)}))
+		client.peer_changed.connect(func(st, g, p): _emit({"event": "debug", "peer": st, "seat": p, "grace_ms": g, "tick": int(runner.sim.tick)}))
 	_emit({"event": "start", "code": client.code, "seat": client.seat, "rules": client.start_msg.get("rules", {}),
 		"seats": client.start_msg.get("seats", [])})
 	var drop_at := int(opts.get("drop-at", -1))

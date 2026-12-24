@@ -115,7 +115,7 @@ export function closeNote(obj) {
 }
 
 function seat() {
-  return { ticket: "", ws: null, info: null, log: [], away_since: 0, last_seen: 0, over: null, used: false, upto: -1, gone: false };
+  return { ticket: "", ws: null, info: null, log: [], away_since: 0, last_seen: 0, over: null, used: false, upto: -1, gone: false, ready: false };
 }
 
 /**
@@ -215,7 +215,7 @@ export class RoomCore {
     const i = r.seats.findIndex((s) => s.ticket !== "" && s.ticket === ticket);
     if (i < 0) return this._refuse(ws, "bad_ticket", "This seat is not yours.");
     const s = r.seats[i];
-    if (s.gone) return this._refuse(ws, "match_over", "You left this match.");
+    if (s.gone) return this._refuse(ws, "match_over", "You are out of this match: you left it, or were away for too long.");
     if (s.ws && s.ws !== ws) this.io.close(s.ws, 4000, "replaced");
     const was_away = s.away_since > 0;
     this._attach(ws, i);
@@ -227,6 +227,7 @@ export class RoomCore {
     const r = this.room;
     const s = r.seats[i];
     s.ws = ws;
+    s.ready = false; // until its hello says what it already has, so that nothing reaches it out of order
     s.used = true;
     s.away_since = 0;
     s.last_seen = this.io.now();
@@ -276,6 +277,7 @@ export class RoomCore {
         if (this.many() && i > 0) return this.closed(ws);
         return this.end("cancelled", -1, { by: i });
       case "desync":
+        if (r.state !== "playing") return;
         return this.end("desync", -1, { by: i, tick: Number(m.tick) || 0 });
       case "ping":
         return this._send(i, { t: "pong", ts: m.ts ?? 0 });
@@ -290,6 +292,7 @@ export class RoomCore {
       return this._refuse(r.seats[i].ws, "protocol", "The other copy of the game speaks a different online protocol: update both to the same version.");
     }
     const s = r.seats[i];
+    s.ready = true;
     if (r.state === "open") {
       s.info = sanitizeSeat(m.seat);
       if (i === 0 && r.mode === "code" && r.rules === null) {
@@ -304,7 +307,8 @@ export class RoomCore {
       // A reconnect: replay what the other player sent since this client last heard from them.
       const have = (k) => Math.max(0, Math.floor(Number(this.many() ? (m.have || {})[k] : m.have) || 0));
       const others = this._others(i);
-      this._send(i, { t: "resume", rules: r.rules, seats: r.seats.map((x) => x.info), you: i, peer_away: others.some((k) => r.seats[k].away_since > 0) });
+      const away = others.filter((k) => r.seats[k].away_since > 0);
+      this._send(i, { t: "resume", rules: r.rules, seats: r.seats.map((x) => x.info), you: i, peer_away: away.length > 0, ...(this.many() ? { away } : {}) });
       for (const k of others) for (const t of r.seats[k].log.slice(have(k))) this.io.send(s.ws, t);
     }
   }
@@ -338,7 +342,7 @@ export class RoomCore {
     const s = this.room.seats[i];
     s.log.push(text);
     if (Number.isFinite(upto)) s.upto = Math.max(s.upto, upto);
-    for (const k of this._others(i)) if (this.room.seats[k].ws) this.io.send(this.room.seats[k].ws, text);
+    for (const x of this._others(i).map((k) => this.room.seats[k])) if (x.ws && x.ready) this.io.send(x.ws, text);
   }
 
   /** A player of three or four is gone for good: their side gives up at the first tick they had not promised. */
@@ -351,15 +355,19 @@ export class RoomCore {
     s.ws = null;
     this._relay(i, JSON.stringify({ t: "in", n: s.log.length, s: i, u: FOREVER, c: [[s.upto + 1, { tool: "surrender" }]] }), FOREVER);
     this._tell(i, { t: "peer", state: "gone" });
-    if (this.room.seats.every((x) => x.gone || x.ws === null)) return this.end("aborted", -1, { detail: "all_left" });
+    if (this.room.seats.every((x) => x.gone)) return this.end("aborted", -1, { detail: "all_left" });
     this._settle();
     if (this.live()) this._schedule();
   }
 
+  /** Three or four: who counts for the end of the match. Whoever is away and has not reported it does not. */
+  _in_room() {
+    return this.room.seats.filter((s) => !s.gone && !(s.away_since > 0 && !s.over));
+  }
+
   /** Ends the match once every player still in the room has reported the end. */
   _settle() {
-    const r = this.room;
-    const in_room = r.seats.filter((s) => !s.gone && !(s.away_since > 0 && !s.over));
+    const in_room = this._in_room();
     const said = in_room.map((s) => s.over);
     if (in_room.length === 0 || said.some((o) => o === null)) return;
     const a = said[0];
@@ -369,6 +377,19 @@ export class RoomCore {
     return this.end("desync", -1, { reports: said });
   }
 
+  /** Three or four, and somebody still has not reported the end: what more than half of them say counts, one voice does not. */
+  _majority() {
+    const in_room = this._in_room();
+    const groups = new Map();
+    for (const { over } of in_room) if (over) groups.set(JSON.stringify(over), (groups.get(JSON.stringify(over)) || 0) + 1);
+    const [key, n] = [...groups].sort((x, y) => y[1] - x[1])[0] || ["", 0];
+    if (n * 2 > in_room.length || (n > 0 && in_room.length <= 2)) {
+      const o = JSON.parse(key);
+      return this.end("finished", o.winner, { tick: o.tick, hash: o.hash, agree: false });
+    }
+    this.room.over_deadline = this.io.now() + LIMITS.OVER_WAIT_MS;
+  }
+
   _over(i, m) {
     const r = this.room;
     if (r.state !== "playing") return;
@@ -376,10 +397,12 @@ export class RoomCore {
     if (this.many()) {
       this._settle();
       if (!this.live()) return;
+      r.over_deadline ||= this.io.now() + LIMITS.OVER_WAIT_MS;
+      return this._schedule();
     }
     const a = r.seats[0].over;
     const b = r.seats[1].over;
-    if (!this.many() && a && b) {
+    if (a && b) {
       if (a.tick === b.tick && a.winner === b.winner && a.hash === b.hash) {
         return this.end("finished", a.winner, { tick: a.tick, hash: a.hash, agree: true });
       }
@@ -408,7 +431,6 @@ export class RoomCore {
     if (s.over) return this._schedule(); // finished on its side; the over-wait decides
     s.away_since = this.io.now();
     if (this.many()) {
-      if (r.seats.every((x) => x.gone || x.ws === null)) return this.end("aborted", -1, { detail: "all_left" });
       this._tell(i, { t: "peer", state: "left", grace_ms: LIMITS.GRACE_MS });
       this._settle();
       if (this.live()) this._schedule();
@@ -431,7 +453,10 @@ export class RoomCore {
     if (r.lost) return this.end("aborted", -1, { detail: "server_restarted" });
     if (now >= r.expires) return this.end(r.state === "open" ? "expired" : "aborted", -1, { detail: r.state === "open" ? "code_unused" : "too_long" });
     if (r.state === "playing") {
-      if (r.over_deadline && now >= r.over_deadline) {
+      if (r.over_deadline && now >= r.over_deadline && this.many()) {
+        this._majority();
+        if (!this.live()) return;
+      } else if (r.over_deadline && now >= r.over_deadline) {
         const rep = r.seats.map((s) => s.over).find((o) => o !== null);
         return this.end("finished", rep.winner, { tick: rep.tick, hash: rep.hash, agree: false });
       }

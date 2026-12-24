@@ -19,9 +19,9 @@ var lockstep: RefCounted
 var seat := 0
 var peer_seat: Dictionary = {}   # the other player's seat summary from the server (of three or four: the next seat's)
 var seats: Array = []            # every seat's summary
-var peer_away := false
-var peer_grace_ms := 0
-var _peer_away_at := 0
+var peer_away: bool:             # somebody the match still needs has lost their connection
+	get: return not away_seats().is_empty()
+var _away_until := {}            # seat -> when their time to come back is over (ms)
 var reconnecting := false
 var _stall_since := 0
 var _done := false
@@ -112,11 +112,21 @@ func waiting_secs() -> float:
 	return (Time.get_ticks_msec() - _stall_since) / 1000.0 if _stall_since > 0 else 0.0
 
 
-## Seconds left for the other player to reconnect (0 when they are connected).
+## The other seats that have lost their connection and are still in the match, in order.
+func away_seats() -> Array:
+	var out: Array = _away_until.keys().filter(func(p): return not runner.is_out(p))
+	out.sort()
+	return out
+
+
+## The other seats whose orders for the next tick are missing.
+func waiting_for() -> Array:
+	return lockstep.waiting_for(int(runner.sim.tick))
+
+
+## Seconds left for the other player to reconnect (0 when they are connected); of several, for the last of them.
 func peer_secs_left() -> float:
-	if not peer_away:
-		return 0.0
-	return maxf(0.0, (peer_grace_ms - (Time.get_ticks_msec() - _peer_away_at)) / 1000.0)
+	return maxf(0.0, away_seats().reduce(func(a, p): return maxf(a, (int(_away_until[p]) - Time.get_ticks_msec()) / 1000.0), 0.0))
 
 
 func is_over() -> bool:
@@ -154,11 +164,11 @@ func _on_desync(tick: int, mine: String, theirs: String) -> void:
 	_end_off_board(maxi(2, seats.size()), "desync", msg)
 
 
-func _on_peer(state: String, grace_ms: int) -> void:
-	peer_away = state == "left"
-	if peer_away:
-		peer_grace_ms = grace_ms
-		_peer_away_at = Time.get_ticks_msec()
+func _on_peer(state: String, grace_ms: int, p: int) -> void:
+	if state == "left":
+		_away_until[p] = Time.get_ticks_msec() + grace_ms
+	else:
+		_away_until.erase(p)
 
 
 func _on_connection(state: String, _secs: float) -> void:
