@@ -4,6 +4,7 @@ extends "res://ui/dev/match_film.gd"
 ##   scripts/godot_offscreen.py --fixed-fps 60 --path game -s res://ui/dev/match_cost.gd -- --look=foundry --replay=/abs/x.replay.json \
 ##       --from=5600 --seconds=12 --runup=3 --out=/abs/folder
 var parts := {}
+var began := 0
 
 func _initialize() -> void:
 	at = [1e9]
@@ -20,7 +21,9 @@ func _process(d: float) -> bool:
 		var p := Perf.take()
 		for k: String in p:
 			_note(k, int(p[k]) / 1000.0)
-	if t < seconds and not done:
+	if began == 0:
+		began = Time.get_ticks_msec()
+	if t < seconds and not done and Time.get_ticks_msec() - began < 70000:      # by the clock it ends with what it has
 		return false
 	var names := parts.keys()
 	for k in names:
@@ -30,7 +33,7 @@ func _process(d: float) -> bool:
 	names.sort_custom(func(x, y): return _sum(x) > _sum(y))
 	for k in names.slice(0, 10):
 		var l: Array = parts[k]
-		print("match cost %s: middle %.2f ms, a tenth below %.2f, %d times, %.1f ms a second" % [k, l[l.size() / 2], l[l.size() / 10], l.size(), _sum(k) / seconds])
+		print("match cost %s: middle %.2f ms, a tenth below %.2f, %d times, %.1f ms a second" % [k, l[l.size() / 2], l[l.size() / 10], l.size(), _sum(k) / maxf(t, 0.1)])
 	return true
 
 func _note(k: String, ms: float) -> void:
