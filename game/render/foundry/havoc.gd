@@ -302,7 +302,7 @@ func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
 		ground = false
 	var foot := Vector3(p.x, p.y if not ground else 0.0, p.z)
 	flash(p + Vector3(0, 0.35 * size, 0), Color(1.6, 1.0, 0.5), 2.5 * size, 0.13, 0.6)
-	wash(foot, Color(1.0, 0.55, 0.22), 3.0 + 2.6 * size, 0.40 + 0.28 * size, 1.9)
+	wash(foot, Color(1.0, 0.47, 0.17), 2.8 + 2.3 * size, 0.40 + 0.28 * size, 1.6)
 	var f := fx._fx(foot + Vector3(0, 0.7 * size, 0), 0.35 + 0.25 * size)
 	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 7.0 * size, 4.2 + 3.6 * size)
 	if l:

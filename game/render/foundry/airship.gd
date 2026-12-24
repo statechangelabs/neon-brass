@@ -422,8 +422,8 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 		marks.debris(p, 16, size * 1.2, team)
 	var havoc: Havoc = Foundry.world.havoc if is_instance_valid(Foundry.world) else null
 	if havoc:                                    # it tears up the street, opens the houses it comes down on and burns on for long
-		havoc.flash(p + Vector3(0, 0.8, 0), Color(1.7, 1.05, 0.6), 4.2 * size, 0.16, 0.5)
-		havoc.wash(p, Color(1.0, 0.55, 0.24), 9.0 if first else 6.0, 1.5 if first else 0.8, 2.2)
+		havoc.flash(p + Vector3(0, 0.8, 0), Color(1.5, 0.8, 0.4), 2.6 * size, 0.14, 0.6)
+		havoc.wash(p, Color(1.0, 0.44, 0.15), 7.0 if first else 4.5, 1.3 if first else 0.8, 1.3)
 		havoc.throw_stones(p, 26, 6.5, Havoc.STONE, 0.8, 1.2)
 		havoc.throw_stones(p + Vector3(0, 0.5, 0), 14, 7.5, Havoc.IRON, 1.0, 1.4)
 		havoc._dust(p, 2.0 * size, 7, 2.6)
