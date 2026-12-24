@@ -9,10 +9,11 @@
 		]
 	},
 	"seat": 0,
+	"light": "night",
 	"orders": [
 		{ "tick": 2600, "text": "Build a second barracks and train infantry." },
 		{ "tick": 4600, "text": "Attack their base with everyone." },
-		{ "tick": 6200, "text": "Pull back to base." }
+		{ "tick": 6200, "text": "Pull back to base.", "light": ["night", "grey", 0.75] }
 	],
 	"until": 8400
 }

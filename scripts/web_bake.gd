@@ -10,9 +10,11 @@ extends SceneTree
 ##
 ## What it writes, in <dir>:
 ##   ground_<c>_<r>.png, city_<c>_<r>.png   the map from the game's camera angle, SHEET px a side with a
-##                          GUTTER px border, in two layers: the street alone, and what stands on it
-##   ground_far.png, city_far.png           the same, whole, small: shown until a sheet has come
-##   east.png, west.png                     the standing things from both sides, for the walls the game's
+##                          GUTTER px border, in two layers: the street alone, and what stands on it.
+##                          In plain even light, all lamps out: the page brings sun and sky itself
+##   glowground_*, glowcity_*               the same by the city's own lights alone: lamps, signs, windows
+##   <layer>_far.png                        each layer whole and small: shown until a sheet has come
+##   east.png, west.png, gloweast, glowwest the standing things from both sides, for the walls the game's
 ##                                          angle does not show
 ##   city.bin               triangles of what stands: 16-bit positions, one byte for the picture they use
 ##   units.png              every kind of unit in the tracks, from the game's angle, facing eight ways; five poses
@@ -23,6 +25,7 @@ extends SceneTree
 ## The lens is a very long one from far away, so that sheets meet without a step; the ink pass
 ## cannot read a truly parallel camera.
 
+const EVEN := 2.4          # energy of the even light: bright enough for the darkest wall to keep its drawing
 const PITCH := 62.0        # CameraRig.pitch_deg
 const SHEET := 1024
 const GUTTER := 8
@@ -36,6 +39,7 @@ const FAR_SIZE := 1024
 const UNIT_SHEET := 2048
 const UNIT_CELL := 108     # px: 2.25 tiles at 48 px a tile, room for a tank and its ring
 const UNIT_LIFT := 0.18    # tiles the middle of a cell lies above the unit's feet, for what flies
+const LAYERS := ["ground", "city", "glowground", "glowcity"]
 const WALKS := ["worker", "infantry", "antiarmor"]
 const TRACK_STEP := 4      # ticks between two samples of a unit's place
 const ORIGIN := 20.0       # added before quantising, so nothing is negative
@@ -54,7 +58,11 @@ var _signs: Array[MeshInstance3D] = []   # flat boards in front of walls: photog
 var _info := {}
 
 
+var Light: GDScript   # web_light.gd, beside this file (outside the project, so no res:// path)
+
+
 func _initialize() -> void:
+	Light = load((get_script() as Script).resource_path.get_base_dir() + "/web_light.gd")
 	_run.call_deferred()
 
 
@@ -100,6 +108,10 @@ func _run() -> void:
 		_tracks(_match(o), str(o.tracks))
 	if parts.has("units"):
 		await _units()
+	var last: Variant = JSON.parse_string(FileAccess.get_file_as_string(out + "/city.json")) if FileAccess.file_exists(out + "/city.json") else null
+	if last is Dictionary:   # a part of the bake: what it did not do stays
+		_info.merge(last)
+	_info["even"] = EVEN
 	var js := FileAccess.open(out + "/city.json", FileAccess.WRITE)
 	js.store_string(JSON.stringify(_info))
 	js.close()
@@ -253,14 +265,38 @@ func _extent() -> Rect2:
 	return Rect2(-MARGIN, y0, W + MARGIN * 2.0, (H + MARGIN) * s - y0)
 
 
+## The even light without lamps, or the lamps without any other light.
+func _lit(glow: bool) -> void:
+	var env: Environment = world._env.environment
+	env.ambient_light_color = Color.WHITE
+	env.ambient_light_energy = 0.0 if glow else EVEN
+	world._moon.light_energy = 0.0
+	env.glow_enabled = glow
+	if world._ink_fx:
+		world._ink_fx.mist = 0.4 if glow and Look.on("mist") else 0.0
+	Light.shine(world, 1.0 if glow else 0.0, Vector2.ZERO)
+	if not glow:   # the bases' pools of team colour are light too
+		var img: Image = world.lightmap.texture.get_image()
+		for y in img.get_height():
+			for x in img.get_width():
+				img.set_pixel(x, y, Color(0, 0, 0, img.get_pixel(x, y).a))
+		var dark := ImageTexture.create_from_image(img)
+		for m in world._look_mats:
+			m.set_shader_parameter("light_tex", dark)
+	else:
+		for m in world._look_mats:
+			m.set_shader_parameter("light_tex", world.lightmap.texture)
+
+
 func _near() -> void:
 	var r := _extent()
 	var inner := (SHEET - GUTTER * 2) / ppt
 	var cols := ceili(r.size.x / inner)
 	var rows := ceili(r.size.y / inner)
 	var kept := {}
-	for layer in ["ground", "city"]:
-		_show(layer == "city", layer == "ground")
+	for layer in LAYERS:
+		_lit(layer.begins_with("glow"))
+		_show(layer.ends_with("city"), layer.ends_with("ground"))
 		var list: Array = []
 		for j in rows:
 			for i in cols:
@@ -287,8 +323,9 @@ func _empty(img: Image) -> bool:
 func _far() -> void:
 	var r := _extent()
 	var span := maxf(r.size.x, r.size.y)
-	for layer in ["ground", "city"]:
-		_show(layer == "city", layer == "ground")
+	for layer in LAYERS:
+		_lit(layer.begins_with("glow"))
+		_show(layer.ends_with("city"), layer.ends_with("ground"))
 		# drawn large and shrunk, so thin things do not flicker away
 		var img: Image = await _shoot(0.0, PITCH, r.position + Vector2(span, span) * 0.5, FAR_SIZE * 4, FAR_SIZE * 4 / span)
 		img.resize(FAR_SIZE, FAR_SIZE, Image.INTERPOLATE_LANCZOS)
@@ -304,9 +341,12 @@ func _sides() -> void:
 	for side in [["east", SIDE_YAW], ["west", -SIDE_YAW]]:
 		var b := _basis(side[1], SIDE_PITCH)
 		var mid := Vector2(b.x.dot(mid3), -b.y.dot(mid3))
-		var img: Image = await _shoot(side[1], SIDE_PITCH, mid, SIDE_SIZE * 2, scale * 2.0)
-		img.resize(SIDE_SIZE, SIDE_SIZE, Image.INTERPOLATE_LANCZOS)
-		img.save_png("%s/%s.png" % [out, side[0]])
+		for glow in [false, true]:
+			_lit(glow)
+			var px := SIDE_SIZE if glow else SIDE_SIZE / 2   # windows are fine drawing, bare walls are not
+			var img: Image = await _shoot(side[1], SIDE_PITCH, mid, px * 2, scale * 2.0 * px / SIDE_SIZE)
+			img.resize(px, px, Image.INTERPOLATE_LANCZOS)
+			img.save_png("%s/%s%s.png" % [out, "glow" if glow else "", side[0]])
 		sides[side[0]] = {"right": _v(b.x), "up": _v(b.y), "mid": [mid.x, mid.y], "span": SIDE_SIZE / scale}
 	_info["sides"] = sides
 
@@ -403,6 +443,7 @@ func _light(m: Mesh) -> Mesh:
 ## what differs between the two is how much of the street shows through.
 func _units() -> void:
 	_show(false, false)
+	_lit(false)
 	var cell := UNIT_CELL / 48.0
 	var cols := UNIT_SHEET / UNIT_CELL
 	var s := sin(deg_to_rad(PITCH))
@@ -452,13 +493,11 @@ func _units() -> void:
 	if n > cols * cols:
 		printerr("web_bake: %d unit pictures do not fit the sheet" % n)
 	var env: Environment = world._env.environment
-	env.glow_enabled = false   # a glow has no edge to cut along
 	var mid := Vector2(300.0 + UNIT_SHEET / 48.0 * 0.5, UNIT_SHEET / 48.0 * 0.5)
 	var black: Image = await _shoot(0.0, PITCH, mid, UNIT_SHEET, 48.0)
 	env.background_color = Color.WHITE
 	var white: Image = await _shoot(0.0, PITCH, mid, UNIT_SHEET, 48.0)
 	env.background_color = Color.BLACK
-	env.glow_enabled = true
 	for v in made:
 		v.queue_free()
 	var b := black.get_data()

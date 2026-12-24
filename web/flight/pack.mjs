@@ -80,11 +80,14 @@ for (const kind of Object.values(info.near?.sheets || {})) kind.sort((a, b) => a
 // --- The pictures ---
 for (const f of readdirSync(to)) if (/\.(avif|webp)$/.test(f)) rmSync(join(to, f));
 let total = 0;
-for (const f of readdirSync(from).filter((f) => f.endsWith(".png"))) {
+for (const f of readdirSync(from).filter((f) => f.endsWith(".png") && f !== "half.png")) {
 	const src = join(from, f), name = f.slice(0, -4);
 	const dst = join(to, name + (name === "units" ? ".webp" : ".avif"));
 	if (name === "units") run("cwebp", ["-quiet", "-q", "82", "-alpha_q", "80", "-m", "6", src, "-o", dst]);
-	else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "52", "-s", "6", "-j", "4", "-y", "420", src, dst]);
+	else if (name.startsWith("glowground_") && name !== "glowground_far") { // pools of light are soft: half the size will do
+		run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", src, "-vf", "scale=iw/2:-1:flags=area", join(from, "half.png")]);
+		run("avifenc", ["-q", "55", "-s", "6", "-j", "4", "-y", "420", join(from, "half.png"), dst]);
+	} else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "50", "-s", "6", "-j", "4", "-y", "420", src, dst]);
 	total += statSync(dst).size;
 }
 console.log(`pictures: ${(total / 1e6).toFixed(2)} MB in ${to}`);
@@ -100,9 +103,20 @@ writeFileSync(join(to, "city.json"), JSON.stringify(info));
 const plan = JSON.parse(readFileSync(join(here, "plan.json"), "utf8"));
 const read = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch { return {}; } };
 const poses = screens ? read(join(screens, "shots.json")) : {}, livePoses = screens ? read(join(screens, "live/shots.json")) : {};
-const stops = [{ free: true, el: ".hero", ...plan.start }];
-for (const { name, at, dist, cut, wide, live } of plan.shots) stops.push({ name, at, dist, cut, wide, ...(live ? livePoses[live] : poses[name]) });
-stops.push({ free: true, last: true, el: ".landed", ...plan.end });
+// Each stop has one of the shared lights, or a mix of two, as numbers.
+const { lights } = [join(here, "../../game/data/light.json"), join(here, "light.json")].map(read).find((f) => f.lights);
+const linear = (hex) => [1, 3, 5].map((i) => +((parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(4));
+function light(spec) {
+	const [a, b, t] = typeof spec === "string" ? [spec, spec, 0] : spec, out = {};
+	for (const k in lights[a]) {
+		const hex = typeof lights[a][k] === "string", [u, v] = [lights[a][k], lights[b][k]].map((x) => (hex ? linear(x) : x));
+		out[k] = hex ? u.map((x, i) => +(x + (v[i] - x) * t).toFixed(4)) : +(u + (v - u) * t).toFixed(4);
+	}
+	return out;
+}
+const stops = [{ free: true, el: ".hero", ...plan.start, light: light(plan.start.light) }];
+for (const { name, at, dist, cut, wide, live, light: l } of plan.shots) stops.push({ name, at, dist, cut, wide, light: light(l), ...(live ? livePoses[live] : poses[name]) });
+stops.push({ free: true, last: true, el: ".landed", ...plan.end, light: light(plan.end.light) });
 writeFileSync(join(to, "stops.js"), `// Written by web/flight/pack.mjs from web/flight/plan.json and the poses the pictures were taken from.\nexport const STOPS = ${JSON.stringify(stops, null, "\t")};\n`);
 
 // --- The game's screen: "wide" (or all of it) at two sizes, "cut" for phones, and "detail", held closer ---

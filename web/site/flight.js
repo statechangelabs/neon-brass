@@ -4,14 +4,16 @@
 //
 // Files in /flight/: city.json (sizes, lamps, where units went), city.bin (the shape), *_far (the whole map,
 // small), ground_c_r and city_c_r (the map in sheets, fetched as the camera nears them), east / west
-// (walls the game's angle does not show), units (every unit from eight sides).
+// (walls the game's angle does not show), units (every unit from eight sides). All of these are taken in
+// even light without lamps; glow* are the same by the city's own lights alone. Sun, sky, weather and
+// shadows are put together here from the light of each stop (stops.js, web/flight/light.json), so the day
+// passes as the visitor flies.
 
 const DEG = Math.PI / 180;
 const LENS = Math.tan(12.5 * DEG); // CameraRig.FOV is 25 degrees
 const DIST_K = 1.7311;             // CameraRig.DIST_K
 const SHOT = [1600, 900];          // the game's screen, in the units of the plan's cuts
 const TICKS = 20;                  // the simulation's ticks a second
-const LIFT = "0.70";               // how far the city is lit up in flight: 1 not at all, smaller is brighter
 const LEVELS = 4;                  // sizes kept of a sheet; its border is 8 px, so no more
 const root = document.documentElement;
 
@@ -20,19 +22,26 @@ const mix = (a, b, t) => a + (b - a) * t;
 const ease = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-const HEAD = "#version 300 es\nprecision highp float;\nprecision highp sampler2DArray;\n";
-const HAZE = `
-uniform vec3 uEye; uniform float uLift;
-// In flight the city is lit up, its colours kept, so that the map reads on a phone in daylight; at a stop
-// it has the light of the game's own picture.
-vec3 lift(vec3 c) {
-	float l = dot(c, vec3(0.299, 0.587, 0.114)) + 0.004;
-	return mix(c, min(c * (pow(l, ${LIFT}) * 1.1 / l), vec3(1.0)), uLift);
-}
+const HEAD = "#version 300 es\nprecision highp float;\nprecision highp sampler2DArray; precision highp sampler2DShadow;\n";
+const AIR = `
+uniform vec3 uEye, uAir; uniform vec2 uHaze; // thickness, exposure
+// Everything is added up as light; this is the way to the screen.
+vec3 screen(vec3 c) { c *= uHaze.y; return pow(c / (1.0 + c * 0.22), vec3(0.4545)); }
 vec3 haze(vec3 c, vec3 p) {
-	float d = length(p.xz - uEye.xz);
-	return lift(mix(c, vec3(0.020, 0.030, 0.052), 1.0 - exp(-pow(d * 0.0115, 2.4))));
+	float d = length(p.xz - uEye.xz) * uHaze.x;
+	return screen(mix(c, uAir, 1.0 - exp(-pow(d, 2.4))));
 }`;
+const SUN = `
+uniform vec3 uSky, uSun, uDir; uniform float uEven; uniform float uLamps;
+uniform mat4 uShadeCam; uniform sampler2DShadow uShade;
+float open(vec3 p, vec3 n) { // 1 in the sun, 0 in the shade of something
+	vec3 q = (uShadeCam * vec4(p + n * 0.12, 1.0)).xyz * 0.5 + 0.5;
+	if (q.x <= 0.0 || q.y <= 0.0 || q.x >= 1.0 || q.y >= 1.0) return 1.0;
+	vec2 e = 1.1 / vec2(textureSize(uShade, 0));
+	return 0.25 * (texture(uShade, q + vec3(-e.x, -e.y * 0.4, 0.0)) + texture(uShade, q + vec3(e.x * 0.4, -e.y, 0.0))
+		+ texture(uShade, q + vec3(e.x, e.y * 0.4, 0.0)) + texture(uShade, q + vec3(-e.x * 0.4, e.y, 0.0)));
+}
+vec3 light(vec3 p, vec3 n) { return (uSky * (0.78 + 0.22 * n.y) + uSun * max(dot(n, uDir), 0.0) * open(p, n)) / uEven; }`;
 const CITY_V = HEAD + `
 in vec4 aPos;
 uniform mat4 uCam; uniform vec2 uQuant; uniform vec4 uView; // sin and cos of the game's pitch, the picture's corner
@@ -47,39 +56,53 @@ void main() {
 }`;
 const CITY_F = HEAD + `
 in vec3 vPos; in vec2 vUv; flat in int vPic;
-uniform sampler2DArray uSheets; uniform sampler2D uFar, uEastT, uWestT;
+uniform sampler2DArray uSheets, uGlows; uniform sampler2D uFar, uGlowFar, uEastT, uWestT, uGlowEast, uGlowWest;
 uniform vec4 uGrid;            // columns, tiles a sheet, pixels a tile, border in pixels
-uniform vec4 uSheet[64];       // two sheets each: which layer holds it (-1 none), how far it has faded in
-uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize;
-out vec4 color;${HAZE}
+uniform vec4 uSheet[48], uGlow[48]; // two sheets each: which layer holds it (-1 none), how far it has faded in
+uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize; uniform float uWet;
+out vec4 color;${AIR}${SUN}
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
-	vec3 c;
+	vec3 c, g;
 	if (vPic == 0) {
 		vec2 dx = dFdx(vUv), dy = dFdy(vUv);
 		vec2 f = vUv / uFarSpan;
 		c = textureGrad(uFar, f, dx / uFarSpan, dy / uFarSpan).rgb;
+		g = textureGrad(uGlowFar, f, dx / uFarSpan, dy / uFarSpan).rgb;
 		vec2 cell = floor(vUv / uGrid.y);
 		int i = int(cell.y * uGrid.x + cell.x);
-		vec4 pair = i >= 0 && i < 128 ? uSheet[i / 2] : vec4(-1.0);
-		vec2 sheet = i % 2 == 0 ? pair.xy : pair.zw;
-		if (cell.x >= 0.0 && cell.x < uGrid.x && sheet.x >= 0.0) {
-			vec2 q = ((vUv - cell * uGrid.y) * uGrid.z + uGrid.w) / 1024.0;
+		if (cell.x >= 0.0 && cell.x < uGrid.x && i >= 0 && i < 96) {
+			vec3 q = vec3(((vUv - cell * uGrid.y) * uGrid.z + uGrid.w) / 1024.0, 0.0);
 			float k = uGrid.z / 1024.0;
-			c = mix(c, textureGrad(uSheets, vec3(q, sheet.x), dx * k, dy * k).rgb, sheet.y);
+			vec4 pair = uSheet[i / 2]; vec2 s = i % 2 == 0 ? pair.xy : pair.zw;
+			if (s.x >= 0.0) { q.z = s.x; c = mix(c, textureGrad(uSheets, q, dx * k, dy * k).rgb, s.y); }
+			pair = uGlow[i / 2]; s = i % 2 == 0 ? pair.xy : pair.zw;
+			if (s.x >= 0.0) { q.z = s.x; g = mix(g, (uEdge > 0.5 ? textureGrad(uGlows, q, dx * k, dy * k) : textureGrad(uSheets, q, dx * k, dy * k)).rgb, s.y); }
 		}
 	} else {
 		vec2 q = (vUv - (vPic == 1 ? uMids.xy : uMids.zw)) / uSideSpan + 0.5;
 		c = (vPic == 1 ? texture(uEastT, q) : texture(uWestT, q)).rgb;
+		g = (vPic == 1 ? texture(uGlowEast, q) : texture(uGlowWest, q)).rgb;
 	}
-	vec2 past = max(-vPos.xz, vPos.xz - uSize);
-	float beyond = max(past.x, past.y);
-	if (uEdge < 0.5 && beyond > 0.0) c = mix(c, vec3(0.020, 0.030, 0.052), max(smoothstep(0.0, 9.0, beyond) * 0.85, 0.96 * (1.0 - smoothstep(0.0, 6.5, vPos.y))));
+	vec3 n = vec3(0.0, 1.0, 0.0);
+	if (uEdge < 0.5) { n = normalize(cross(dFdx(vPos), dFdy(vPos)) + vec3(0.0, 1e-6, 0.0)); if (dot(n, uEye - vPos) < 0.0) n = -n; }
+	vec3 a = lin(c), sum = a * light(vPos, n) + lin(g) * uLamps;
 	if (uEdge > 0.5) {
+		// The street is wet: it gives back the sky, and the sun in a long streak where the stones stand up.
+		vec3 v = normalize(uEye - vPos), h = normalize(v + uDir + vec3(0.0, dot(a, vec3(6.0)) * 0.5, 0.0));
+		float stones = smoothstep(0.02, 0.12, dot(a, vec3(0.33)));
+		sum += (uAir * 0.10 * pow(1.0 - v.y, 2.0) + uSun * 0.35 * pow(max(h.y, 0.0), 60.0) * open(vPos, n)) * uWet * (0.35 + stones);
 		vec2 e = min(vPos.xz, uSize - vPos.xz);
-		c = mix(vec3(0.020, 0.030, 0.052), c, smoothstep(-0.2, 3.5, min(e.x, e.y)));
+		sum = mix(uAir, sum, smoothstep(-0.2, 3.5, min(e.x, e.y)));
+	} else {
+		vec2 past = max(-vPos.xz, vPos.xz - uSize);
+		float beyond = max(past.x, past.y);
+		if (beyond > 0.0) sum = mix(sum, uAir, max(smoothstep(0.0, 9.0, beyond) * 0.8, 0.96 * (1.0 - smoothstep(0.0, 6.5, vPos.y))));
 	}
-	color = vec4(haze(c, vPos), 1.0);
+	color = vec4(haze(sum, vPos), 1.0);
 }`;
+const SHADE_V = HEAD + "in vec4 aPos; uniform mat4 uShadeCam; uniform vec2 uQuant; void main() { gl_Position = uShadeCam * vec4(aPos.xyz / uQuant.x - vec3(uQuant.y, 0.0, uQuant.y), 1.0); }";
+const SHADE_F = HEAD + "void main() {}";
 const UNIT_V = HEAD + `
 in vec2 aCorner; in vec4 aUnit; in float aHigh; // x, z, picture, alpha; signs hang at a height
 uniform mat4 uCam; uniform vec4 uCell; uniform vec2 uPitch; // cells a row, tiles a cell, lift, cell share of the sheet
@@ -95,11 +118,15 @@ void main() {
 	vA = aUnit.w; vPos = foot;
 }`;
 const UNIT_F = HEAD + `
-in vec2 vUv; in float vA; in vec3 vPos; uniform sampler2D uUnits; out vec4 color;${HAZE}
+in vec2 vUv; in float vA; in vec3 vPos; uniform sampler2D uUnits; out vec4 color;${AIR}${SUN}
 void main() {
 	vec4 t = texture(uUnits, vUv);
 	if (t.a < 0.01) discard;
-	color = vec4(haze(t.rgb / t.a, vPos) * t.a, t.a) * vA;
+	vec3 c = min(t.rgb / t.a, vec3(1.0)), a = pow(c, vec3(2.2));
+	// Rings, lamps and tubes are pure and bright: they shine by themselves. The rest stands in the light.
+	float high = max(c.r, max(c.g, c.b)), own = vPos.y > 0.0 ? 1.0 : smoothstep(0.35, 0.7, (high - min(c.r, min(c.g, c.b))) * high);
+	vec3 sum = a * mix(light(vPos, vec3(0.0, 1.0, 0.0)) * 1.15, vec3(vPos.y > 0.0 ? 0.35 + 0.65 * uLamps : 0.9), own);
+	color = vec4(haze(sum, vPos) * t.a, t.a) * vA;
 }`;
 // Light: soft discs for lamps and signs, streaks for shots. a and b are the two ends (the same for a disc).
 const GLOW_V = HEAD + `
@@ -179,7 +206,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	if (!gl) throw new Error("WebGL 2 is not available");
 	const info = await (await fetch("/flight/city.json", { cache: "no-cache" })).json();
 	const V = info.view, sinP = Math.sin(V.pitch * DEG), cosP = Math.cos(V.pitch * DEG), near = info.near;
-	const pCity = program(gl, CITY_V, CITY_F), pUnit = program(gl, UNIT_V, UNIT_F), pGlow = program(gl, GLOW_V, GLOW_F), pRain = program(gl, RAIN_V, RAIN_F);
+	const pCity = program(gl, CITY_V, CITY_F), pUnit = program(gl, UNIT_V, UNIT_F), pGlow = program(gl, GLOW_V, GLOW_F), pRain = program(gl, RAIN_V, RAIN_F), pShade = program(gl, SHADE_V, SHADE_F);
 
 	// --- Pictures -------------------------------------------------------------------------------
 	const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
@@ -201,46 +228,53 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	gl.bindTexture(gl.TEXTURE_2D, dark);
 	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
 	filter(gl.TEXTURE_2D);
-	const tex = { ground: dark, city: dark, east: dark, west: dark, units: dark };
+	const tex = {};
+	for (const k of ["ground", "city", "glowground", "glowcity", "east", "west", "gloweast", "glowwest", "units"]) tex[k] = dark;
 
-	// The sheets share one stack of layers. Each layer is lent to a sheet the camera is near, nearest first,
-	// and taken back from the one farthest away.
-	const room = phone ? 10 : 22;
-	const stack = gl.createTexture();
-	gl.bindTexture(gl.TEXTURE_2D_ARRAY, stack);
-	gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, gl.RGB8, near.size, near.size, room);
-	filter(gl.TEXTURE_2D_ARRAY);
-	gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, LEVELS - 1);
-	const layers = Array(room).fill(null), sheets = [];
-	for (const kind of ["ground", "city"]) for (const [c, r] of near.sheets[kind]) sheets.push({ kind, c, r, i: r * near.cols + c, layer: -1, shown: 0, want: 1e9 });
+	// The sheets share two stacks of layers: one for the drawing and the lit windows, one of half the size for
+	// the pools of light on the street, which are soft. A layer is lent to a sheet the camera is near, nearest
+	// first, and taken back from the one farthest away.
+	function stackOf(size, room) {
+		const t = gl.createTexture();
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+		gl.texStorage3D(gl.TEXTURE_2D_ARRAY, LEVELS, gl.RGB8, size, size, room);
+		filter(gl.TEXTURE_2D_ARRAY);
+		gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, LEVELS - 1);
+		return { t, size, layers: Array(room).fill(null) };
+	}
+	const drawing = stackOf(near.size, phone ? 14 : 28), pools = stackOf(near.size / 2, phone ? 8 : 14), sheets = [];
+	for (const kind of ["ground", "city", "glowground", "glowcity"]) for (const [c, r] of near.sheets[kind]) {
+		sheets.push({ kind, c, r, i: r * near.cols + c, stack: kind === "glowground" ? pools : drawing, layer: -1, shown: 0, want: 1e9 });
+	}
 	const small = document.createElement("canvas"), brush = small.getContext("2d");
 	function lend(sheet, img) {
+		const { t, size, layers } = sheet.stack;
 		let l = layers.indexOf(null);
 		if (l < 0) {
 			const far = layers.reduce((a, b) => (b.want > a.want ? b : a));
 			if (far.want <= sheet.want) return;
 			l = far.layer; far.layer = -1;
 		}
-		gl.bindTexture(gl.TEXTURE_2D_ARRAY, stack);
-		gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, near.size, near.size, 1, gl.RGB, gl.UNSIGNED_BYTE, img);
+		gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+		gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, l, size, size, 1, gl.RGB, gl.UNSIGNED_BYTE, img);
 		for (let k = 1; k < LEVELS; k++) {
-			small.width = small.height = near.size >> k;
+			small.width = small.height = size >> k;
 			brush.imageSmoothingQuality = "high";
 			brush.drawImage(img, 0, 0, small.width, small.width);
 			gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, k, 0, 0, l, small.width, small.width, 1, gl.RGB, gl.UNSIGNED_BYTE, small);
 		}
 		layers[l] = sheet; sheet.layer = l; sheet.shown = performance.now();
 	}
+	const placed = (s) => s.stack.layers.includes(null) || s.stack.layers.some((q) => q.want > s.want); // is there a layer for it
 	let fetching = 0, misses = 0, dead = false;
 	function keepUp() {
-		if (dead || fetching >= 2) return;
-		const next = sheets.filter((s) => s.layer < 0 && !s.coming && s.want < 1e6).sort((a, b) => a.want - b.want)[0];
+		if (dead || fetching >= 3) return;
+		const next = sheets.filter((s) => s.layer < 0 && !s.coming && s.want < 1e6 && placed(s)).sort((a, b) => a.want - b.want)[0];
 		if (!next) return;
-		const full = !layers.includes(null);
-		if (full && layers.every((s) => s.want <= next.want)) return;
 		next.coming = true; fetching++;
 		bitmap(`/flight/${next.kind}_${next.c}_${next.r}.avif?v=${info.v}`).then((img) => { if (!dead) lend(next, img); img.close(); misses = 0; }, () => { misses++; })
 			.finally(() => { fetching--; setTimeout(() => { next.coming = false; keepUp(); }, misses ? 1500 * misses : 0); keepUp(); });
+		keepUp();
 	}
 
 	// --- Shapes ---------------------------------------------------------------------------------
@@ -255,8 +289,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	const Q = info.mesh.quant, O = info.mesh.origin, W = info.map.w, H = info.map.h;
 	const vCity = gl.createVertexArray();
 	gl.bindVertexArray(vCity);
-	buffer(verts); attribute(pCity.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
-	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+	const bCity = buffer(verts), iCity = gl.createBuffer(); attribute(pCity.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iCity);
 	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
 	const vGround = gl.createVertexArray();
 	gl.bindVertexArray(vGround);
@@ -278,6 +312,19 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	attribute(pGlow.a("aA"), 3, gl.FLOAT, 44, 0, true); attribute(pGlow.a("aB"), 3, gl.FLOAT, 44, 12, true);
 	attribute(pGlow.a("aTint"), 4, gl.FLOAT, 44, 24, true); attribute(pGlow.a("aR"), 1, gl.FLOAT, 44, 40, true);
 	const vNone = gl.createVertexArray();
+
+	// The sun's own view of the city, for the shadows.
+	const SHADE = phone ? 1024 : 2048, shade = gl.createTexture(), shadeBuffer = gl.createFramebuffer(), shadeCam = new Float32Array(16);
+	gl.bindTexture(gl.TEXTURE_2D, shade);
+	gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADE, SHADE);
+	for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, shadeBuffer);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shade, 0);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	const vShade = gl.createVertexArray();
+	gl.bindVertexArray(vShade);
+	gl.bindBuffer(gl.ARRAY_BUFFER, bCity); attribute(pShade.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iCity);
 
 	// --- Camera ---------------------------------------------------------------------------------
 	let width = 0, height = 0, poses = [], marks = [];
@@ -348,12 +395,48 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		const c = [street(0, 0), street(width, 0), street(0, height), street(width, height)], mid = street(width / 2, height * 0.55);
 		const x0 = Math.min(...c.map((q) => q[0])), x1 = Math.max(...c.map((q) => q[0])), z0 = Math.min(...c.map((q) => q[1])), z1 = Math.max(...c.map((q) => q[1]));
 		for (const s of sheets) {
-			const l = V.x + s.c * near.inner, t = V.y + s.r * near.inner, b = t + near.inner, up = s.kind === "city" ? 5 * cosP : 0;
+			const l = V.x + s.c * near.inner, t = V.y + s.r * near.inner, b = t + near.inner, up = s.kind.endsWith("city") ? 5 * cosP : 0;
 			if (l > x1 || l + near.inner < x0 || t > z1 * sinP || b + up < z0 * sinP) continue;
 			const dx = l + near.inner / 2 - mid[0], dz = (t + near.inner / 2) / sinP - mid[1], d = Math.hypot(dx, dz);
-			if (d < 62) s.want = Math.min(s.want, d + weight + (s.kind === "city" ? 6 : 0));
+			if (d < 62) s.want = Math.min(s.want, d + weight + { ground: 0, city: 4, glowcity: 6, glowground: 8 }[s.kind]);
 		}
 	}
+
+	// --- The light of the hour: between two stops, a mix of theirs ---------------------------------
+	const sun = { dir: [0, 1, 0] };
+	function hour(q) {
+		const k = Math.min(Math.floor(q), stops.length - 1), a = stops[k].light, b = stops[Math.min(k + 1, stops.length - 1)].light, u = ease(q - k), m = {};
+		for (const n in a) m[n] = Array.isArray(a[n]) ? a[n].map((v, i) => mix(v, b[n][i], u)) : mix(a[n], b[n], u);
+		const az = m.from * DEG, h = m.height * DEG;
+		m.dir = [Math.sin(az) * Math.cos(h), Math.sin(h), -Math.cos(az) * Math.cos(h)];
+		m.sunLight = m.sun.map((v) => v * m.sun_energy); m.skyLight = m.sky.map((v) => v * m.sky_energy);
+		// In flight the exposure opens a little when it is dark, as an eye does; at a stop it is the game's.
+		const dark = 1 - smooth(0.35, 1.1, m.sky_energy);
+		m.exposure = 1 + 0.9 * dark * bright;
+		return Object.assign(sun, m);
+	}
+	function castShadows() {
+		const s = sun.dir, l = Math.hypot(s[0], s[2]) || 1, r = [s[2] / l, 0, -s[0] / l], up = [s[1] * r[2], s[2] * r[0] - s[0] * r[2], -s[1] * r[0]];
+		const R = phone ? 34 : 52, mid = street(width / 2, height * 0.5), step = 2 * R / SHADE, d = (v) => v[0] * mid[0] + v[2] * mid[1];
+		const a = Math.round(d(r) / step) * step, b = Math.round(d(up) / step) * step, c = d(s); // whole texels, so the edges do not swim
+		for (let i = 0; i < 3; i++) { shadeCam[i * 4] = r[i] / R; shadeCam[i * 4 + 1] = up[i] / R; shadeCam[i * 4 + 2] = -s[i] / 90; shadeCam[i * 4 + 3] = 0; }
+		shadeCam[12] = -a / R; shadeCam[13] = -b / R; shadeCam[14] = c / 90; shadeCam[15] = 1;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, shadeBuffer);
+		gl.viewport(0, 0, SHADE, SHADE); gl.colorMask(false, false, false, false);
+		gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT);
+		gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
+		gl.useProgram(pShade.p); gl.uniformMatrix4fv(pShade.at.uShadeCam, false, shadeCam); gl.uniform2f(pShade.at.uQuant, Q, O);
+		gl.bindVertexArray(vShade); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+		gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	}
+	function lightUniforms(at, unit) {
+		gl.uniform3fv(at.uSky, sun.skyLight); gl.uniform3fv(at.uSun, sun.sunLight); gl.uniform3fv(at.uDir, sun.dir); gl.uniform1f(at.uEven, info.even);
+		gl.uniform1f(at.uLamps, sun.lamps); gl.uniformMatrix4fv(at.uShadeCam, false, shadeCam); gl.uniform1i(at.uShade, unit);
+		air(at);
+	}
+	function air(at) { gl.uniform3fv(at.uAir, sun.air); gl.uniform2f(at.uHaze, mix(0.0085, 0.0165, sun.haze), sun.exposure); }
+	const screen = (c) => c.map((v) => { v *= sun.exposure; return Math.pow(v / (1 + v * 0.22), 0.4545); });
 
 	// --- What moves -----------------------------------------------------------------------------
 	const kinds = info.units.kinds, cols = Math.floor(info.units.size / info.units.cell);
@@ -382,25 +465,25 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 
 	// --- One frame ------------------------------------------------------------------------------
 	let p = 0, bright = 1, last = 0, raf = 0, px = 0, py = 0, tx = 0, ty = 0, slow = 0, stillSince = 0, odd = false, wished = 0, shownAt = 0;
-	const held = new Float32Array(256), times = [];
+	const held = new Float32Array(192), times = [];
 	const trackOf = (q) => clamp(q < 1.5 ? 0 : q < 2.5 ? 1 : 2, 0, info.tracks ? info.tracks.length - 1 : 0);
 	let track = 0, trackIn = 0;
-	function sheetUniforms(kind, now) {
+	function sheetUniforms(kind, now, where) {
 		held.fill(-1);
 		for (const s of sheets) if (s.kind === kind && s.layer >= 0) { held[s.i * 2] = s.layer; held[s.i * 2 + 1] = clamp((now - s.shown) / 700, 0, 1); }
-		gl.uniform4fv(pCity.at.uSheet, held);
+		gl.uniform4fv(where, held);
 	}
 	function use(unit, target, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); }
 	function draw(now) {
 		const t = now / 1000;
+		castShadows();
 		gl.viewport(0, 0, canvas.width, canvas.height);
-		const night = [0.020, 0.030, 0.052], l = 0.030, k = mix(1, Math.pow(l + 0.004, +LIFT) * 1.1 / (l + 0.004), bright);
-		gl.clearColor(night[0] * k, night[1] * k, night[2] * k, 1);
+		gl.clearColor(...screen(sun.air), 1);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
 		gl.useProgram(pCity.p);
 		const u = pCity.at, S = info.sides;
-		gl.uniformMatrix4fv(u.uCam, false, cam); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uLift, bright); gl.uniform2f(u.uQuant, Q, O);
+		gl.uniformMatrix4fv(u.uCam, false, cam); gl.uniform3fv(u.uEye, eye); gl.uniform2f(u.uQuant, Q, O);
 		gl.uniform4f(u.uView, sinP, cosP, V.x, V.y); gl.uniform4f(u.uGrid, near.cols, near.inner, (near.size - 2 * near.gutter) / near.inner, near.gutter);
 		gl.uniform1f(u.uFarSpan, info.far.span); gl.uniform2f(u.uSize, W, H);
 		if (S) {
@@ -408,11 +491,15 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			gl.uniformMatrix3fv(u.uEast, false, m(S.east)); gl.uniformMatrix3fv(u.uWest, false, m(S.west));
 			gl.uniform1f(u.uSideSpan, S.east.span); gl.uniform4f(u.uMids, ...S.east.mid, ...S.west.mid);
 		}
-		gl.uniform1i(u.uSheets, 0); gl.uniform1i(u.uFar, 1); gl.uniform1i(u.uEastT, 2); gl.uniform1i(u.uWestT, 3);
-		use(0, gl.TEXTURE_2D_ARRAY, stack); use(2, gl.TEXTURE_2D, tex.east); use(3, gl.TEXTURE_2D, tex.west); use(1, gl.TEXTURE_2D, tex.ground);
-		sheetUniforms("ground", now); gl.uniform1f(u.uEdge, 1);
+		const on = [["uSheets", gl.TEXTURE_2D_ARRAY, drawing.t], ["uGlows", gl.TEXTURE_2D_ARRAY, pools.t], ["uFar", gl.TEXTURE_2D, tex.ground], ["uGlowFar", gl.TEXTURE_2D, tex.glowground],
+			["uEastT", gl.TEXTURE_2D, tex.east], ["uWestT", gl.TEXTURE_2D, tex.west], ["uGlowEast", gl.TEXTURE_2D, tex.gloweast], ["uGlowWest", gl.TEXTURE_2D, tex.glowwest]];
+		on.forEach(([name, target, texture], i) => { gl.uniform1i(u[name], i); use(i, target, texture); });
+		use(8, gl.TEXTURE_2D, shade);
+		lightUniforms(u, 8); gl.uniform1f(u.uWet, 0.25 + 0.75 * sun.rain);
+		sheetUniforms("ground", now, u.uSheet); sheetUniforms("glowground", now, u.uGlow); gl.uniform1f(u.uEdge, 1);
 		gl.bindVertexArray(vGround); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-		use(1, gl.TEXTURE_2D, tex.city); sheetUniforms("city", now); gl.uniform1f(u.uEdge, 0);
+		use(2, gl.TEXTURE_2D, tex.city); use(3, gl.TEXTURE_2D, tex.glowcity);
+		sheetUniforms("city", now, u.uSheet); sheetUniforms("glowcity", now, u.uGlow); gl.uniform1f(u.uEdge, 0);
 		gl.bindVertexArray(vCity); gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
 
 		gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -424,9 +511,9 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const n = people(tr, at, a);
 			gl.useProgram(pUnit.p); gl.bindVertexArray(vUnit);
 			gl.bindBuffer(gl.ARRAY_BUFFER, bUnit); gl.bufferSubData(gl.ARRAY_BUFFER, 0, unitData.subarray(0, n * 5));
-			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); gl.uniform1f(pUnit.at.uLift, bright); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
+			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); lightUniforms(pUnit.at, 8); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
 			gl.uniform4f(pUnit.at.uCell, cols, info.units.tiles, info.units.lift, info.units.cell / info.units.size);
-			gl.uniform1i(pUnit.at.uUnits, 4); use(4, gl.TEXTURE_2D, tex.units);
+			gl.uniform1i(pUnit.at.uUnits, 9); use(9, gl.TEXTURE_2D, tex.units);
 			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
 			for (const [when, who, x0, z0, x1, z1] of tr.shots) {
 				const age = at - when;
@@ -437,14 +524,15 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 				else lights = light(lights, [x0, 0.55, z0], [x0, 0.55, z0], c, 0.7 * a * (1 - age / 2.5), 0.5);
 			}
 		}
-		for (const at of info.glows) lights = light(lights, at, at, [1, 0.8, 0.58], 0.34, 0.9);
+		for (const at of info.glows) lights = light(lights, at, at, [1, 0.8, 0.58], 0.34 * sun.lamps, 0.9);
 		signs.forEach((q, i) => {
 			const at = [q.x, q.y, q.z + 0.1], flick = 0.8 + 0.2 * Math.sin(t * (1.3 + (i % 5) * 0.4) + i * 2.1);
-			lights = light(lights, at, at, q.tint, 0.3 * flick, 1.7);
+			lights = light(lights, at, at, q.tint, 0.3 * flick * sun.lamps, 1.7);
 		});
+		const steam = screen(sun.skyLight.map((v, k) => (v + sun.sunLight[k] * 0.4) * 0.5));
 		for (let i = 0; i < info.steam.length; i++) for (let j = 0; j < 3; j++) {
 			const s = info.steam[i], k = (t * 0.28 + j / 3 + i * 0.37) % 1, at = [s[0] + k * 0.5, s[1] + k * 1.7, s[2]];
-			lights = light(lights, at, at, [0.55, 0.62, 0.75], 0.17 * Math.sin(k * Math.PI), 0.35 + k * 0.75);
+			lights = light(lights, at, at, steam, 0.17 * Math.sin(k * Math.PI), 0.35 + k * 0.75);
 		}
 		gl.blendFunc(gl.ONE, gl.ONE);
 		gl.useProgram(pGlow.p); gl.bindVertexArray(vGlow);
@@ -453,8 +541,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lights);
 		gl.disable(gl.DEPTH_TEST);
 		gl.useProgram(pRain.p); gl.bindVertexArray(vNone);
-		gl.uniform1f(pRain.at.uTime, t); gl.uniform2f(pRain.at.uRain, 0.12, phone ? 0.9 : 1);
-		gl.drawArrays(gl.LINES, 0, phone ? 240 : 520);
+		gl.uniform1f(pRain.at.uTime, t); gl.uniform2f(pRain.at.uRain, 0.12, (phone ? 0.9 : 1) * (0.5 + 1.1 * sun.rain));
+		gl.drawArrays(gl.LINES, 0, 2 * Math.round((phone ? 200 : 480) * sun.rain));
 	}
 	function frame(now) {
 		raf = requestAnimationFrame(frame);
@@ -480,6 +568,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			keepUp();
 		}
 		aim(p, now / 1000, px, py);
+		hour(p);
 		bright = 1;
 		stops.forEach((s, k) => { if (!s.free) bright = Math.min(bright, smooth(0.04, 0.3, Math.abs(p - k))); });
 		stops.forEach((s, k) => {
@@ -490,8 +579,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	}
 
 	// --- Begin ----------------------------------------------------------------------------------
-	const [ground, city] = await Promise.all([bitmap("/flight/ground_far.avif?v=" + info.v), bitmap("/flight/city_far.avif?v=" + info.v)]);
-	tex.ground = whole(ground); tex.city = whole(city);
+	const picture = (n, end) => bitmap(`/flight/${n}.${end || "avif"}?v=${info.v}`);
+	await Promise.all(["ground", "city", "glowground", "glowcity"].map(async (k) => { tex[k] = whole(await picture(k + "_far")); }));
 	measure();
 	p = along(scrollY); track = trackOf(p); trackIn = performance.now() / 1000 - 1;
 	const pointer = (e) => { if (e.pointerType === "mouse") { tx = e.clientX / innerWidth * 2 - 1; ty = 1 - e.clientY / innerHeight * 2; } };
@@ -508,14 +597,12 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	document.addEventListener("visibilitychange", sight); canvas.addEventListener("webglcontextlost", lost);
 	aim(p, 0, 0, 0); wishes(0); keepUp();
 	sight();
-	Promise.all([bitmap("/flight/units.webp?v=" + info.v), info.sides && bitmap("/flight/east.avif?v=" + info.v), info.sides && bitmap("/flight/west.avif?v=" + info.v)]).then(([a, b, c]) => {
-		if (dead) return;
-		tex.units = whole(a, true); if (b) { tex.east = whole(b); tex.west = whole(c); }
-	}).catch(() => { /* a city without its people still flies */ });
+	Promise.all([["units", "webp"], ["gloweast"], ["glowwest"], ["east"], ["west"]].map(async ([k, end]) => { const img = await picture(k, end); if (!dead) tex[k] = whole(img, k === "units"); }))
+		.catch(() => { /* a city without its people still flies */ });
 	// Shown once what is in front of the camera is sharp, or after two and a half seconds as it is.
 	const begun = performance.now(), wait = setInterval(() => {
 		if (dead) return clearInterval(wait);
-		const missing = sheets.some((s) => s.want < 26 && s.layer < 0);
+		const missing = sheets.some((s) => s.want < 26 && s.layer < 0 && placed(s));
 		if (!missing || performance.now() - begun > 2500) { clearInterval(wait); shownAt = performance.now(); onReady(); }
 	}, 80);
 	return {
@@ -525,10 +612,10 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const k = Math.min(Math.floor(q), marks.length - 1), m = marks[k], next = marks[k + 1];
 			return q === k || !next ? (m.from + Math.min(m.to, m.from + innerHeight)) / 2 * (k ? 1 : 0) : m.to + (next.from - m.to) * (q - k);
 		},
-		settled: () => p === along(scrollY) && !sheets.some((s) => s.want < 40 && (s.layer < 0 || performance.now() - s.shown < 900) && !(s.layer < 0 && layers.every((l) => l && l.want <= s.want))),
+		settled: () => p === along(scrollY) && !sheets.some((s) => s.want < 40 && (s.layer < 0 || performance.now() - s.shown < 900) && !(s.layer < 0 && !placed(s))),
 		stats() {
 			const s = [...times].sort((a, b) => a - b);
-			return { p: +p.toFixed(3), fps: Math.round(1000 / (times.reduce((a, b) => a + b, 0) / Math.max(1, times.length))), worst: Math.round(s[Math.floor(s.length * 0.95)] || 0), dpr, sheets: layers.filter(Boolean).length, readyAfter: Math.round(shownAt) };
+			return { p: +p.toFixed(3), fps: Math.round(1000 / (times.reduce((a, b) => a + b, 0) / Math.max(1, times.length))), worst: Math.round(s[Math.floor(s.length * 0.95)] || 0), dpr, sheets: drawing.layers.filter(Boolean).length + pools.layers.filter(Boolean).length, readyAfter: Math.round(shownAt) };
 		},
 	};
 }
