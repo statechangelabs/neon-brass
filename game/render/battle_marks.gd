@@ -6,7 +6,7 @@ extends Node3D
 ## Presentation only: fed from the same events as the VFX, never read by the simulation.
 
 const MARK_SHADER := preload("res://render/shaders/marks.gdshader")
-const MAX_MARKS := 160
+const MAX_MARKS := 320
 const MAX_DEBRIS := 480
 
 var _marks: MultiMesh
@@ -68,12 +68,15 @@ func scorch(pos: Vector3, size: float, cracks: float = 0.0, strength: float = 1.
 	_marks.visible_instance_count = mini(_mark_i, MAX_MARKS)
 	var b := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, 1.0, size))
 	# later marks sit a hair higher so overlapping ones do not z-fight
-	_marks.set_instance_transform(i, Transform3D(b, Vector3(pos.x, 0.012 + 0.00002 * i, pos.z)))
+	_marks.set_instance_transform(i, Transform3D(b, Vector3(pos.x, 0.012 + 0.00001 * i, pos.z)))
 	_marks.set_instance_custom_data(i, Color(_rng.randf(), cracks, _now, strength))
 
 ## `count` chunks thrown around `pos` within `radius`: dark iron, brass and a few in `team`.
 func debris(pos: Vector3, count: int, radius: float, team: Color) -> void:
 	if _debris == null:
+		return
+	if Foundry.on() and is_instance_valid(Foundry.world) and Foundry.world.havoc:      # there it flies before it lies
+		Foundry.world.havoc.throw_stones(pos, count, 2.6 * radius + 1.5, Havoc.IRON, 0.8, 0.9)
 		return
 	for n in count:
 		var i := _debris_i % MAX_DEBRIS

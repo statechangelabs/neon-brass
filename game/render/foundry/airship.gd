@@ -139,6 +139,7 @@ func _build() -> void:
 	add_child(sh)
 	# in flight its lamps light the street below in its owner's color: that way one sees where it is, and whose
 	_lamp = OmniLight3D.new()
+	_lamp.light_cull_mask = Vfx.NOT_THE_STREET
 	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.25)
 	_lamp.light_energy = 2.4
 	_lamp.omni_range = 4.6
@@ -237,6 +238,10 @@ func ignite(at: Variant = null) -> void:
 	_light.omni_range = 5.0 + long
 	_light.shadow_enabled = false
 	add_child(_light)
+	_light.light_cull_mask = Vfx.NOT_THE_STREET
+	if not is_inside_tree():                    # a match opened in the middle, with a ship already on fire
+		_apply()
+		return
 	var p := _ship.to_global(wound)
 	Foundry.puff(fx, p, 1.5, 0.7, 1.0, Color(0.05, 0.045, 0.05, 0.8), 1.4, Vector3.ZERO, Color(team, 0.8))
 	fx.sparks(p, Color(1.0, 0.6, 0.2), 24, 5.0)
@@ -419,7 +424,20 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 	if marks:
 		marks.scorch(p, size * 1.25)
 		marks.debris(p, 16, size * 1.2, team)
-	Foundry.fire(fx, p, size * 1.25, 11.0)
+	var havoc: Havoc = Foundry.world.havoc if is_instance_valid(Foundry.world) else null
+	if havoc:                                    # it tears up the street, opens the houses it comes down on and burns on for long
+		havoc.flash(p + Vector3(0, 0.8, 0), Color(1.5, 0.8, 0.4), 2.6 * size, 0.14, 0.6)
+		havoc.wash(p, Color(1.0, 0.44, 0.15), 7.0 if first else 4.5, 1.3 if first else 0.8, 1.3)
+		havoc.throw_stones(p, 26, 6.5, Havoc.STONE, 0.8, 1.2)
+		havoc.throw_stones(p + Vector3(0, 0.5, 0), 14, 7.5, Havoc.IRON, 1.0, 1.4)
+		havoc._dust(p, 2.0 * size, 7, 2.6)
+		havoc._shake_houses(p, 1.9 * size)
+		for i in 3:
+			havoc.fire(p + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.7, 0.7)) * size, size * randf_range(0.7, 1.15), randf_range(16.0, 30.0))
+		if first:
+			havoc.ring(p, 6.5, Havoc.HOT, 1.0)
+	else:
+		Foundry.fire(fx, p, size * 1.25, 11.0)
 	if first:
 		_shock(p)
 		var l := fx._flash_light(self, Color(1.0, 0.7, 0.45), 9.0, 13.0)

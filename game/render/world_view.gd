@@ -30,6 +30,8 @@ var _fog_mats: Array[ShaderMaterial] = []
 var _visible := PackedByteArray()
 var _env: WorldEnvironment
 var _rain: CPUParticles3D
+var weather: Weather          # rain, mist and lightning of the new look
+var havoc: Havoc              # its fire, wrecks and ruins
 var _rng := RandomNumberGenerator.new()
 var _vents: Array = []
 var fog_version := 0
@@ -111,7 +113,12 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	_build_city()
 	_build_props()
 	_apply_look()
-	_build_rain()
+	if Foundry.on():
+		weather = Weather.new()
+		add_child(weather)
+		weather.setup(self)
+	else:
+		_build_rain()
 	set_rain(bool(Settings.get_value("render", "rain", true)))   # Settings > Rain (#33)
 	vfx = Vfx.new()
 	add_child(vfx)
@@ -119,6 +126,10 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 		marks = BattleMarks.new()
 		add_child(marks)
 		vfx.ground_scorch = not Look.on("marks")   # the decals replace the fading sprite
+	if Foundry.on():
+		havoc = Havoc.new()
+		add_child(havoc)
+		havoc.setup(self)
 	cam = CameraRig.new()
 	cam.bounds = Rect2(0, 0, W, H)
 	add_child(cam)
@@ -225,6 +236,8 @@ func _update_lightmap() -> void:
 
 func _register_fog(m: ShaderMaterial) -> void:
 	_look_mats.append(m)
+	if lightmap and lightmap.texture:            # made after the light map: _apply_look has passed by
+		m.set_shader_parameter("light_tex", lightmap.texture)
 	m.set_shader_parameter("fog_tex", _fog_tex)
 	m.set_shader_parameter("map_size", Vector2(W, H))
 	m.set_shader_parameter("fog_enabled", 1.0 if fog_enabled else 0.0)
@@ -385,6 +398,8 @@ func _prewarm_spawn() -> void:
 			vfx.mast_flash(p, c)
 			_end_sweep(vfx.sweep(p, 3.0, c))
 	vfx.explosion(at, 4.0, Art.team_color(0))
+	if havoc:
+		_warm_nodes.append_array(havoc.warm(at))
 	vfx.steam_burst(at, 4)
 	vfx.steam_puff(at)
 	vfx.scorch(at, 1.0)
@@ -474,6 +489,8 @@ func _build_ground() -> void:
 			mi.mesh = pm
 			mi.material_override = mat
 			mi.position = Vector3(cx + CHUNK * 0.5, 0, cy + CHUNK * 0.5)
+			if Foundry.on():
+				mi.layers = Vfx.STREET_LAYER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 	if Foundry.on():
@@ -1049,6 +1066,8 @@ func match_won() -> void:
 
 func set_rain(on: bool) -> void:
 	rain_on = on
+	if weather:
+		weather.on = on
 	if _rain:
 		_rain.emitting = on
 		_rain.visible = on
@@ -1231,7 +1250,10 @@ func sync(view: Dictionary) -> void:
 				_falling[id] = [gone.airship, _now]
 			if crowd:
 				crowd.leave(id, gone.drift)
-			gone.queue_free()
+			if havoc:                           # dead or only out of sight: its "death" comes with the same tick
+				havoc.keep(id, gone)
+			else:
+				gone.queue_free()
 			visuals.erase(id)
 	if Foundry.on():
 		if crowd == null:
@@ -1421,6 +1443,8 @@ func play_events(events: Array, sim_speed: float = 1.0) -> void:
 		if not view.has_point(Vector2(p.x, p.z)) and et != "hq_destroyed" and not et in UNCULLED_EVENTS:
 			var tgt: EntityVisual = visuals.get(int(ev.get("to", -1))) if str(ev.type) == "shot" else null
 			if tgt == null or not view.has_point(Vector2(tgt.position.x, tgt.position.z)):
+				if havoc and et == "death":       # not in the picture, but whoever looks there later finds the wreck
+					havoc.died(int(ev.get("to", -1)), str(ev.get("unit_type", "")), p, Art.team_color(int(ev.get("owner", -1))), false)
 				continue
 		var owner := int(ev.get("owner", -1))
 		var col := Art.team_color(owner)
@@ -1453,10 +1477,14 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if Foundry.on() and fac == "breakers" and ut in ["infantry", "antiarmor", "tank", "bastion", "raider"]:
 				Foundry.close_blow(vfx, a, b, col, ut)
 				return
-			if Foundry.on() and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
-				Foundry.volley(vfx, a, b, col, not ut in ["infantry", "raider"])
-				if ut == "tank" or ut == "bastion":
-					cam.add_shake(0.06)
+			if havoc and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
+				match ut:
+					"tank": havoc.cannon(a, b, col, 1.0)
+					"bastion": havoc.cannon(a, b, col, 1.25)
+					"antiarmor": havoc.cannon(a, b, col, 0.85, true)
+					"turret": havoc.rifle(a, b, col, 7)
+					"raider": havoc.rifle(a, b, col, 6)
+					_: havoc.rifle(a, b, col, 4)
 				return
 			match ut:
 				"tank":
@@ -1480,8 +1508,11 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
 					var shell := Color(1.0, 0.78, 0.4) if fac == "hackers" else Art.AMBER
-					if Foundry.on():
+					if havoc:
 						Foundry.lob(vfx, a, dst.global_position if dst else b, col, fl)
+						havoc.flash(a, Havoc.HOT * 2.0, 1.5, 0.12)
+						havoc.spray(a, Havoc.HOT, 12, 6.0, Vector3(0, 0.8, 0))
+						havoc._dust(Vector3(a.x, 0, a.z), 1.2, 5, 1.2)
 					else:
 						vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
 					vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.0)
@@ -1513,6 +1544,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				_:
 					vfx.bolt(a, b, col, "laser")
 					vfx.muzzle(a, col, 0.45)
+		"hit" when havoc:
+			havoc.hit(visuals.get(int(ev.get("to", -1))), p)
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
@@ -1550,6 +1583,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				size = 1.4
 			elif ut in ["hq", "barracks", "factory", "depot", "lab", "refinery"]:
 				size = 2.6
+			if havoc and ut != "airship" and havoc.died(int(ev.get("to", -1)), ut, p, col):
+				return
 			vfx.death(p, ut, col)
 			if marks:
 				# what the fight leaves behind (#49): scorch (cracked paving under big blasts)
@@ -1585,6 +1620,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			var src2: EntityVisual = visuals.get(int(ev.get("from", -1)))
 			var a2 := src2.global_position + Vector3(0, 0.5, 0) if src2 else p + Vector3(-1, 0.5, 0)
 			vfx.arc(a2, p + Vector3(0, 0.4, 0), Art.LIME)
+		"hq_destroyed" when havoc:             # its "death" has drawn the fall
+			pass
 		"hq_destroyed":
 			vfx.explosion(p, 4.0, col)
 			cam.add_shake(1.0)

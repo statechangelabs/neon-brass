@@ -200,6 +200,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 		_aim_turret(delta, target_pos)
 	if kind == "building" and _foundry:
 		_foundry_tick(delta)
+	elif _foundry and _anim == null and not airship:
+		_burn_tick()
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
 	if _shade:
@@ -466,7 +468,10 @@ var airship: Airship            # an airship keeps its own node: it outlives the
 var _foundry_meshes: Array = []
 var _foundry_state := Vector3(-1, -1, -1)
 
+var model_id := ""
+
 func _build_foundry_unit(id: String, mt: String) -> void:
+	model_id = id
 	footprint = float(MODEL_FOOTPRINT.get(mt, 1.0))
 	_body = Node3D.new()
 	_model_root.add_child(_body)
@@ -532,6 +537,7 @@ func _build_airship() -> void:
 	_model_root.add_child(airship)
 
 func _build_foundry_building(id: String) -> void:
+	model_id = id
 	_body = _model_root
 	# a gun tower's barrels reach over its two tiles, so that its foot fills them
 	_foundry = Foundry.thing(id, _team, footprint * 0.98 * (1.3 if type in ["turret", "bastion"] and not Foundry.real(id).ends_with("hackers") else (1.12 if type in ["turret", "bastion"] else 1.0)))
@@ -616,6 +622,8 @@ func _foundry_tick(delta: float) -> void:
 	var soot := clampf((0.72 - hp) / 0.72, 0.0, 1.0) if p >= 1.0 else 0.0
 	var stands := 99.0 if p >= 1.0 else 0.05 + height * p
 	var now := Vector3(lamps, snappedf(soot, 0.02), stands)
+	if p >= 1.0 and not last_known and soot != _foundry_state.y and Foundry.world.havoc and _tip_over():
+		Foundry.world.havoc.wear(self, hp)
 	if now.is_equal_approx(_foundry_state):
 		return
 	_foundry_state = now
@@ -628,6 +636,45 @@ func _foundry_tick(delta: float) -> void:
 		m.set_instance_shader_parameter("lit", now.x)
 		m.set_instance_shader_parameter("hurt", now.y)
 		m.set_instance_shader_parameter("built", now.z)
+
+## Houses break; gun towers and masts stand until they fall as a whole.
+func _tip_over() -> bool:
+	return Foundry.facts(model_id).has("roof")
+
+var _fire := [-1, 0.0]          # the fire that rides on a badly hit vehicle, see Havoc.move
+var _soot := -1.0
+
+## A vehicle that takes hits turns black, then smokes, then burns.
+func _burn_tick() -> void:
+	var havoc := Foundry.world.havoc
+	if havoc == null:
+		return
+	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
+	var soot := snappedf(clampf((0.8 - hp) / 0.8, 0.0, 1.0), 0.05)
+	if soot != _soot:
+		_soot = soot
+		for m: MeshInstance3D in _model_root.find_children("*", "MeshInstance3D", true, false):
+			if m.material_override is ShaderMaterial:
+				m.set_instance_shader_parameter("hurt", soot)
+	if hp < 0.5 and hp > 0.0:
+		if _fire[0] < 0 or havoc._lit.get(_fire[0], -1.0) != _fire[1]:
+			var i := havoc.fire(global_position, 0.5, 1e6, 0.4)
+			_fire = [i, havoc._lit[i]]
+		havoc.move(_fire[0], _fire[1], global_position + Vector3(0, height * 0.55, 0), 0.45 if hp > 0.28 else 0.85)
+	elif _fire[0] >= 0:
+		havoc.out(_fire[0], _fire[1])
+		_fire = [-1, 0.0]
+
+## Hands its fire over to whoever draws what comes after it.
+func take_fire() -> Array:
+	var f := _fire
+	_fire = [-1, 0.0]
+	return f
+
+func _exit_tree() -> void:
+	if _fire[0] >= 0 and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.out(_fire[0], _fire[1], 0.5)
+		_fire = [-1, 0.0]
 
 # --------------------------------------------------------------- CC0 models (#16)
 ## Default unit footprints (selection ring / team base) when the manifest gives none.
@@ -1182,6 +1229,29 @@ func _build_building() -> void:
 			_box(_model_root, Vector3(s * 0.8, 1.2, s * 0.8), wall, Vector3(0, 0.7, 0))
 
 ## Construction scaffold (amber neon wireframe); the model rises with progress.
+func _foundry_scaffold(s: float) -> void:
+	var iron := Mats.metal(Color(0.16, 0.12, 0.08), 0.5, 0.6)
+	var plank := Mats.metal(Color(0.13, 0.09, 0.055), 0.9, 0.0)
+	var top := maxf(height * 1.05, 0.7)
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			var at := Vector3(cx * s * 0.49, 0, cz * s * 0.49)
+			_box(_scaffold, Vector3(0.07, top, 0.07), iron, at + Vector3(0, top * 0.5, 0))
+			_box(_scaffold, Vector3(0.10, 0.12, 0.10), Mats.glow(_team, 2.2), at + Vector3(0, top + 0.08, 0), true)
+	for side in [-1, 1]:
+		for m in [-0.16, 0.16]:
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(m * s, top * 0.5, side * s * 0.49))
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(side * s * 0.49, top * 0.5, m * s))
+		for y in [top * 0.45, top * 0.92]:
+			_box(_scaffold, Vector3(s, 0.03, 0.15), plank, Vector3(0, y, side * s * 0.52))
+			_box(_scaffold, Vector3(0.15, 0.03, s), plank, Vector3(side * s * 0.52, y, 0))
+		var brace := _box(_scaffold, Vector3(s * 1.02, 0.03, 0.03), iron, Vector3(0, top * 0.5, side * s * 0.50))
+		brace.rotation.z = side * atan2(top, s) * 0.8
+	var bp := Node3D.new()                 # update_from lifts it as the walls grow
+	bp.name = "buildplane"
+	_scaffold.add_child(bp)
+	_scaffold.visible = false
+
 func _build_scaffold() -> void:
 	var s := footprint
 	_scaffold = Node3D.new()
@@ -1189,6 +1259,9 @@ func _build_scaffold() -> void:
 	# team-coloured corner posts (whose site), amber rails at energy ~1.2 so they don't bloom white
 	var wire := Mats.glow(Art.AMBER, 1.2)
 	var post := Mats.glow(_team, 1.4)
+	if Foundry.on():                       # iron poles and rails with a lantern of the owner on each corner
+		_foundry_scaffold(s)
+		return
 	for cx in [-1, 1]:
 		for cz in [-1, 1]:
 			_box(_scaffold, Vector3(0.08, height, 0.08), post, Vector3(cx * s * 0.47, height * 0.5, cz * s * 0.47), true)
