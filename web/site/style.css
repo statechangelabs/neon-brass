@@ -230,6 +230,8 @@ p { margin: 0 0 1em; }
 .dl.is-you .dl-act { color: #fff; }
 .mobile-note { margin: 26px auto 0; max-width: 30em; color: var(--amber); }
 .source-note { margin: 30px auto 0; max-width: 42em; color: var(--dim); font-size: 15px; }
+.dl-need { font: 500 13px/1.3 var(--body); color: #a9b4d2; }
+.first-start { margin: 0 auto 30px; max-width: 44em; font-size: 16px; line-height: 1.55; color: #dfe6fa; text-wrap: pretty; }
 .dl-meta { font: 500 12px/1.3 var(--mono); color: #7d88a6; }
 .dl-meta:empty { display: none; }
 .part p code { font: 400 0.88em/1 var(--mono); }

@@ -42,60 +42,52 @@ the Netlify account on that machine; no secret is in the repository or in GitHub
 
 ## The flight
 
-The visitor scrolls and flies over a real map of the game, from one base to the other. The
-flight stops five times, at pictures of the game's own screen: building, fighting, the thinking
-panel, an order to a model, the replay. Nothing is modelled or drawn for the page. At a stop the
-camera takes the pose the picture was taken from, with the game's own lens (`CameraRig`), so the
-picture lies on the city and the city goes on around it.
+The visitor scrolls and flies over a city at war: six battles at night and in rain, with a heavy dusk at the opening and a
+short break of light at the end. Between them the flight stops five times, at pictures of the game's own screen: building,
+fighting, the thinking panel, an order to a model, the replay. Nothing is modelled or drawn for the page.
 
-**The light.** The day passes on the way: dusk at the opening, night and rain in the middle, grey
-before morning, and dawn over the same place at the end. The city is therefore photographed twice
-by the game's renderer: in plain even light with every lamp out, and by its own lamps, signs and
-windows alone. `flight.js` puts sun, sky, shadows and weather between the two. The lights are a
-handful of numbers in one file that the game and the page share: `game/data/light.json` once the
-game has it, until then `web/flight/light.json`. `plan.json` gives every stop one of them, or a mix
-of two, and `scripts/web_light.gd` sets the same light on the game's world when it photographs the
-screen for that stop.
+**The battles are real.** `web/flight/war.json` prepares them: which sides, who stands where, who is told what and when.
+The simulation plays them (`scripts/web_war.gd`), the game draws them in its own look, and what falls, falls by its rules.
+
+**How one can fly over a film.** The game's camera never turns, so everything is drawn to be seen from one angle.
+`web_war.gd` films a battle from that angle through a very long lens, which makes the picture as flat as a map, and films
+beside it how high every point stands above the street. `flight.js` follows the line of sight of every point of the window
+down through those heights. So gunships float, houses hide what is behind them, and the visitor steers the camera while the
+film runs on. Round each film lies the same place, empty, in the same light. Soldiers and machines have no height of their
+own there: at the size they have, each rivet with a height only tore them apart. Rain, mist, clouds and lightning are made
+in the page. A film begins again under a flash of lightning.
 
 **Take it again from the game as it is now:**
 
 ```sh
-scripts/web_flight.sh                    # match, screens, city, packing, first view: no window opens
-scripts/web_flight.sh --only=live        # the two pictures with a model: a real match with a local model
+scripts/web_flight.sh                    # match, cards, battles, films, first view: no window opens
+BATTLE=tower scripts/web_flight.sh --only=war,films     # one battle
 node web/flight/look.mjs /tmp/look       # look at it in Chrome without a window, at desktop and phone size
+scripts/godot_offscreen.py --fixed-fps 30 --path game -s "$PWD/scripts/web_war.gd" -- --look=foundry \
+    --war="$PWD/web/flight/war.json" --battle=tower --out=/tmp/tower --clip     # the same battle as a clip of its own, 1920 by 1080
 ```
 
-`web/flight/plan.json` says which match, which moments, where the camera looks and which part of
-each picture phones get. `web/flight/live.json` is the match with the model and the orders typed
-to it. That match runs in real time and never twice the same, so its pictures are chosen by hand:
-`plan.json` names them under `live`. A scripted bot plays the opening of that match at high speed and
-then hands its side to the model, so that the model decides over two armies and not over an empty street.
-From there on every plan, command and second on the screen is the model's own.
-The match on the page is kept as `web/flight/coached.replay.json`, and the replay stop shows it again:
-what became of the order.
+`web/flight/cards.json` says which matches and which moments the pictures of the interface show, and which part of each phones
+get. The three with a model come from one match, kept as `web/flight/coached.replay.json`: a local model decided it, a scripted
+bot had played its opening, and the order in it was typed by a person's stand-in. `web/flight/live.json` is the recipe for such
+a match (`web_shots.gd --live`); it runs in real time and never twice the same.
 
 | Piece | What |
 |---|---|
 | `web/site/index.html`, `style.css` | the page, written first as a calm one: still pictures with words beside them |
 | `web/site/flight-on.js` | before the first paint: lays the page out for flying, unless the visitor asked for reduced motion or less data, or has no WebGL 2 |
 | `web/site/main.js` | the download buttons, the version and date, and starting the flight; back to the calm page if it fails |
-| `web/site/flight.js` | the flight: camera, city, units, shots, lamps, steam and rain, in WebGL 2 without a library |
-| `web/site/flight/` | what the bake wrote (below); `stops.js` holds the poses |
-| `scripts/web_bake.gd` | photographs the map through `WorldView`, from the game's camera angle, in two lights and two layers (the street; what stands on it), copies the shape of what stands, photographs every unit from eight sides, and writes down where the units of a match went |
-| `scripts/web_shots.gd` | photographs the game's screen at the plan's moments, as the person in a seat sees it or as a replay; `--live` plays a match with a coached model and types it orders |
-| `scripts/web_light.gd` | sets one of the shared lights on the game's world from outside, until `WorldView.set_light` does it |
-| `web/flight/pack.mjs` | simplifies the shape, compresses the pictures, writes the stops |
+| `web/site/flight.js` | the flight: camera, films, heights and weather, in WebGL 2 without a library |
+| `web/site/flight/` | the films and places (`films.mjs` wrote them); `war.json` with the way of the camera; `stops.js` |
+| `scripts/web_war.gd` | plays and films the battles, for the page or as clips |
+| `scripts/web_shots.gd` | photographs the game's screen, as the person in a seat sees it, as a coach does, or as a replay |
+| `web/flight/films.mjs`, `cards.mjs` | pack films and pictures for the page |
 | `scripts/godot_offscreen.py` | runs Godot with real rendering and no window, for these and for `scripts/make_video.sh` (`GODOT=scripts/godot_offscreen.py`) |
 
-**How it stays quick.** The flight's own first view, a still picture, shows at once
-(`img/flight-first-*.webp`). The whole map in small and its shape come first and are enough to
-fly; the sharp sheets follow, two at a time, nearest first, and the ones left behind give their
-place back. When frames come slowly the flight draws fewer pixels. When nobody scrolls it draws
-half the frames.
-
-**A change of the look** needs only `scripts/web_flight.sh`, as long as `WorldView` builds the map
-and `EntityVisual` the units. Everything keeps its name; `flight.js` asks for the files with their
-version (`?v=`), so nobody sees half of an old city.
+**How it stays quick.** The flight's own first view, a still picture, shows at once (`img/flight-first-*.webp`). The heights
+of the city, the first place and the first picture of its film are enough to begin; the film follows, and the next battle is
+fetched while one looks at this one. Films left behind are given back. Phones get smaller films. When frames come slowly the
+flight draws fewer pixels. Where a browser will not play a film by itself, its first picture stays.
 
 The words are by two language models that judged each other's; pull request 125 keeps both
 versions and the choice.

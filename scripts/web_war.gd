@@ -9,6 +9,7 @@ extends SceneTree
 ##
 ## --clip films the same battle as a clip of its own instead: 1920 by 1080, through the camera the game is played with, in
 ## its rain, without the interface. "clip" in the battle says from where to where: [x, y, distance], twice.
+## --clip=upright does it 1080 by 1920, along "upright".
 ##
 ## Writes <dir>/c_0001.jpg (what one sees) and <dir>/h_0001.png (how high above the street each point of it stands,
 ## black 0, white TALL tiles, at half the size), and <dir>/battle.json (where the film lies on the map, and every
@@ -19,6 +20,7 @@ const PITCH := 57.0        # CameraRig.pitch_deg in the new look
 const LENS := 1.0          # degrees
 const FPS := 30.0
 const TALL := 12.0
+const RINGS := 0.18
 const ROOF := 0.40         # how high a building's roof lies, in its own widths; masts and chimneys stand above it
 const HEIGHT_LAYER := 1 << 19        # what the camera of heights sees: the houses, and stand-ins for what fights
 
@@ -34,6 +36,7 @@ var _groups := {}          # name -> [entity ids]
 var _said: Array = []
 var _plate := false
 var _clip := false
+var _upright := false
 var _blocks := {}          # entity id -> its stand-in in the heights
 var _flat: ShaderMaterial
 var _glow: ShaderMaterial  # the light of a lamplighter's lamp, soft at its edge
@@ -53,6 +56,7 @@ func _run() -> void:
 	every = int(o.get("every", 1))
 	_plate = o.has("plate")
 	_clip = o.has("clip")
+	_upright = str(o.get("clip", "")) == "upright"
 	war = JSON.parse_string(FileAccess.get_file_as_string(str(o.war)))
 	for b in war.battles:
 		if b.name == str(o.battle):
@@ -127,6 +131,9 @@ func _prepare() -> void:
 		world.set_rain(true)
 	else:
 		world._env.environment.fog_enabled = false     # the haze is distance, and this lens is far away
+		if world.weather:
+			world.weather.visible = false              # rain, mist and clouds are the page's: they hang in the air before its camera
+			world.weather.process_mode = Node.PROCESS_MODE_DISABLED
 	world.set_light(light)
 
 
@@ -203,7 +210,7 @@ func _cameras() -> void:
 	root.disable_3d = true
 	_materials()
 	if _clip:
-		_color = _view(Vector2i(1920, 1080), 0xFFFFF & ~HEIGHT_LAYER)
+		_color = _view(Vector2i(1080, 1920) if _upright else Vector2i(1920, 1080), 0xFFFFF & ~HEIGHT_LAYER)
 		_color.msaa_3d = Viewport.MSAA_4X
 		return
 	var ppt := float(war.ppt)
@@ -270,10 +277,15 @@ func _sync() -> void:
 			_blocks[id] = m
 		if v.kind == "mast" and v._cap_mat:            # rings that tell a player something, and hide the street from a visitor
 			v._cap_mat.set_shader_parameter("fill", 0.0)
-			v._cap_mat.set_shader_parameter("base", Color(v.mast_color(), 0.16))
+			v._cap_mat.set_shader_parameter("base", Color(v.mast_color(), 0.0))
 		if v._light and v._light.material_override != _glow:
 			v._light.material_override = _glow
 			(v._light.mesh as PlaneMesh).size *= 1.25
+	for k in Mats._cache:                              # the rings under soldiers and machines: a breath of them
+		if str(k).begins_with("ubase"):
+			(Mats._cache[k] as ShaderMaterial).set_shader_parameter("ring", RINGS)
+	for id in world._sinking:
+		world._sinking[id].ring.visible = false
 	for a: Airship in _ships(world):
 		for m: MeshInstance3D in a._meshes:
 			if not is_instance_valid(m):
@@ -340,7 +352,7 @@ func _view(size: Vector2i, mask: int) -> SubViewport:
 
 ## The clip's camera, `k` of its way along.
 func _steer(k: float) -> void:
-	var at: Array = spec.get("clip", [[spec.area[0], spec.area[1], 21.0], [spec.area[0], spec.area[1], 16.0]])
+	var at: Array = spec.get("upright" if _upright else "clip", [[spec.area[0], spec.area[1], 21.0], [spec.area[0], spec.area[1], 16.0]])
 	var a := Vector3(at[0][0], at[0][1], at[0][2])
 	var p := a.lerp(Vector3(at[1][0], at[1][1], at[1][2]), smoothstep(0.0, 1.0, k))
 	var b := Basis(Vector3.RIGHT, deg_to_rad(-PITCH))

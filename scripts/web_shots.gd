@@ -1,11 +1,11 @@
 extends SceneTree
 ## Takes the pictures of the game's own screen that the website's cards show (docs/web.md, "The flight").
 ##
-##   scripts/godot_offscreen.py --path game -s ../scripts/web_shots.gd -- --out=<dir> --plan=<plan.json> --lights=<light.json> [--replay=<file>]
+##   scripts/godot_offscreen.py --path game -s ../scripts/web_shots.gd -- --out=<dir> --plan=<cards.json> [--replay=<file>] [--only=<shot>]
 ##
 ## The plan is a list of shots. Each names a replay, a tick, a place to look at, and who looks:
 ##   {"name": "build", "replay": "<file>", "tick": 4080, "at": [58, 60], "dist": 20, "seat": 1, "pick": "worker"}
-## (without "replay" the one from the command line). "match" names a replay kept beside the plan. "light" is one of the shared lights or a mix: ["dusk", "night", 0.5].
+## (without "replay" the one from the command line). "match" names a replay kept beside the plan. "light" is one of game/data/light.json or a mix: ["dusk", "night", 0.5].
 ## "seat" 0 or 1 shows the screen the person in that seat has: their fog, their command card, their picks.
 ## The orders come from the replay, so the match on the screen is the one that was played. Without "seat" it
 ## is the replay screen a spectator sees. "pick" selects units: a type, or "army" for all who fight and are near.
@@ -27,15 +27,18 @@ class SeatDriver extends MatchDriver:
 var out := ""
 var g: GameScreen
 var poses := {}
-var lights := ""   # web/flight/light.json
-
-
-var Light: GDScript   # web_light.gd, beside this file (outside the project, so no res:// path)
 
 
 func _initialize() -> void:
-	Light = load((get_script() as Script).resource_path.get_base_dir() + "/web_light.gd")
 	_run.call_deferred()
+
+
+## A light of game/data/light.json, or a mix of two: ["night", "dawn", 0.35].
+func _light(spec: Variant) -> void:
+	var all: Dictionary = Hours.data().lights
+	var l: Dictionary = (all[spec] as Dictionary).duplicate() if spec is String else Hours._mix(all[spec[0]], all[spec[1]], float(spec[2]))
+	l["wet"] = 1.0
+	g.world.set_light(l)
 
 
 func _run() -> void:
@@ -49,7 +52,6 @@ func _run() -> void:
 		quit(2)
 		return
 	DirAccess.make_dir_recursive_absolute(out)
-	lights = str(o.get("lights", ""))
 	AudioManager.install(root)
 	Settings.apply()
 	Settings.apply_render_scale()
@@ -57,7 +59,10 @@ func _run() -> void:
 		await _live(JSON.parse_string(FileAccess.get_file_as_string(str(o.live))))
 	else:
 		var plan: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(o.plan)))
+		var only := str(o.get("only", ""))
 		for shot in (plan.shots if plan is Dictionary else plan):
+			if only != "" and shot.name != only:
+				continue
 			if shot.has("live"):
 				continue   # taken in the match with a model (--live)
 			if shot.has("match"):   # another match than the plan's, kept beside it
@@ -92,7 +97,7 @@ func _shot(s: Dictionary) -> void:
 	g.set_auto_cam(false, false)
 	g.show_cam_label = false
 	if s.has("light"):
-		Light.apply(g.world, Light.resolve(s.light, lights))
+		_light(s.light)
 	g.driver.set_speed(float(s.get("speed", 1.0)))
 	g.driver.seek(int(s.tick) - int(s.get("lead", 30 * g.driver.speed)))
 	g._refresh_view()
@@ -169,7 +174,7 @@ func _live(plan: Dictionary) -> void:
 	root.add_child(g)
 	g.start(cfg)
 	if plan.has("light"):
-		Light.apply(g.world, Light.resolve(plan.light, lights))
+		_light(plan.light)
 	g.world.cam.edge_scroll = false
 	g.world.cam.keys_enabled = false
 	var seat := int(plan.get("seat", 0))
@@ -200,7 +205,7 @@ func _live(plan: Dictionary) -> void:
 		if not orders.is_empty() and int(g.sim.tick) >= int(orders[0].tick):
 			var order: Dictionary = orders.pop_front()
 			if order.has("light"):
-				Light.apply(g.world, Light.resolve(order.light, lights))
+				_light(order.light)
 			var text := str(order.text)
 			_watch(seat)
 			var box: LineEdit = g.hud.thinking.order_edit(seat)
