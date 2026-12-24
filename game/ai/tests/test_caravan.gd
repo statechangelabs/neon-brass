@@ -59,4 +59,28 @@ func run(t) -> bool:
 	t.check(walks >= 1, "a base whose field is dug out walks to the next (%d times)" % walks)
 	t.check(m._order.any(func(e): return e.type == "barracks" and e.owner == 0) and m.players[0].units_built > 10, "it plays on (%d units)" % m.players[0].units_built)
 	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys()).left(700)])
+
+	# a field no wide street leads to is asked for once, and then another
+	var lost = BotV2.new(0, {"level": "hard"}, "caravan")
+	var k := sim()
+	for e in k._order:
+		if e.kind == 2 and Vector2(e.x - k.players[0].start_x * 1000, e.y - k.players[0].start_y * 1000).length() < 11000.0:
+			e.amount = 30
+	k.players[0].explored.fill(1)
+	var asked := []
+	var told := []
+	for i in 1600:
+		if i % 20 == 0:
+			var d: Dictionary = lost.decide(k.observe(0), {"tick": k.tick, "last_results": told})
+			lost._explored.fill(1)     # late in a match it has been everywhere on its side
+			told = []
+			for c in d.commands:
+				if c.tool == "use_ability" and c.ability == "walk":
+					asked.append([c.unit, c.x, c.y])
+					told.append({"cmd": c, "result": {"ok": false, "error": "bad_placement", "detail": "no street that leads there is wide enough"}})
+				elif not c.tool in ["wait", "note"]:
+					told.append({"cmd": c, "result": k.submit(0, c)})
+		k.step()
+	t.check(asked.size() >= 2, "refused one field, it tries another: %s" % [asked])
+	t.check(range(asked.size()).all(func(a): return asked.find(asked[a]) == a), "and never the same one again soon: %s" % [asked])
 	return true

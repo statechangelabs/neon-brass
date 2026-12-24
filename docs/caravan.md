@@ -53,7 +53,7 @@ under it when it settles.
 
 `scripted_bot_v2.gd`, section "Caravan". When the field around a drop-off is nearly dug out, that building walks to the next
 free field, one at a time and only when no enemy waits there. A Hold built at home for its population has no field at all, so
-it walks out to one as well. Everything else it plays like the others.
+it walks out to one as well. A field no wide street leads to is left alone for two minutes, and the next one is tried. Everything else it plays like the others.
 
 ## Checks
 
