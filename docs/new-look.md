@@ -109,6 +109,10 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Breakers | all, the Crawler and a heap of wreckage included | all; the Magnet Post was drawn on tracks although it is a building |
 | Lamplighters, Caravan | one soldier and one machine each | headquarters |
 
+## Times, for sound
+
+In seconds, after the event of the simulation that starts them. A bomb falls for 0.6. A shot-down airship falls for as long as `fall_ticks` says (3.5): its back breaks at about half of it, and after the bow has hit the street the middle follows at 0.5 and the stern at 0.86; the wreck burns for 11 and is gone at 20. The Crusher's jaws are shut from 0.10 to 0.22 and open again at 0.75. The Cutter's saw idles, runs up within 0.3 of a strike, stays at full speed for 1.0 after the last one and runs down in about 1.4. Gun towers flare up when they fire and fade over 0.6.
+
 ## Still open
 
 - The rest of the Lamplighters and the Caravan. Twenty of their types borrow a model until theirs is made (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
