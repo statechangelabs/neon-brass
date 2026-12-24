@@ -54,6 +54,8 @@ static func run_from_args(args: PackedStringArray = PackedStringArray()) -> bool
 			_fail(built["error"])
 			return true
 		var cfg: Dictionary = built["config"]
+		if opts.has("ui-selftest"):
+			return false  # the UI's own test plays the match through input, with or without a display
 		if not is_headless() and not bool(cfg.get("headless", true)) and not opts.has("headless-run"):
 			return false  # rendered match: UI lane drives it via prepare_match()
 		_match_async(cfg)

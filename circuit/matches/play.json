@@ -1,0 +1,38 @@
+{
+  "circuit": 1,
+  "id": "play",
+  "game": "neon-brass",
+  "seed": "9340d07a2a9d7ba8914745fd53862cb8",
+  "rules": {},
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "contestant": {
+        "circuit": 1,
+        "id": "you",
+        "version": 1,
+        "name": "You",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "person"
+        }
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "contestant": {
+        "circuit": 1,
+        "id": "tin-soldier",
+        "version": 1,
+        "name": "Tin Soldier",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "easy"
+        }
+      }
+    }
+  ]
+}

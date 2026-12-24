@@ -10,6 +10,8 @@ extends Node
 ##   --match=<cfg.json>        rendered match when the config has "headless": false
 ##   --replay=<replay.json>    rendered replay playback (thinking from the sidecar)
 ##   --seed= --p0= --p1= --f0= --f1= --speed=   overrides (same syntax as runner/cli.gd)
+##   --close-after=<sec>       with --match: quit this long after the match is decided (unattended Circuit matches,
+##                             docs/circuit.md); without it the window stays on the result
 ##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
@@ -78,6 +80,8 @@ func _ready() -> void:
 		_start_replay(str(opts.replay))
 	elif opts.has("match"):
 		_start_match({}, _args)
+		if opts.has("close-after"):
+			_close_after(float(opts["close-after"]))
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
@@ -287,6 +291,14 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	g.rematch_requested.connect(_rematch)
 	_screen = g
 	_apply_cam()
+
+func _close_after(secs: float) -> void:
+	var d: MatchDriver = (_screen as GameScreen).driver
+	if d.error != "":   # the match never started: nobody is there to press the button on the error card
+		printerr("match error: ", d.error)
+		get_tree().quit(1)
+		return
+	d.game_over.connect(func(_w): get_tree().create_timer(secs).timeout.connect(func(): get_tree().quit()))
 
 func _start_replay(path: String) -> void:
 	_clear()
