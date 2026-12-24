@@ -1,11 +1,13 @@
 // Every built and moving thing of the new look (docs/new-look.md), made by art/model.py.
 // color_tex: its colors. mask_tex: red = lit in the owner's color, green = glows warm, blue = metal.
+#include "res://render/foundry/ruin.gdshaderinc"
 uniform sampler2D color_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_tex : filter_linear_mipmap_anisotropic;   // buildings: slope of bricks and slates
 uniform float relief = 0.0;
 uniform float lamps = 1.0;              // how strongly lamps and windows burn at this hour (Hours)
 uniform float cloud = 0.0;
+uniform float wet = 0.0;                // rain on roofs, coats and armor: what looks up shines
 uniform sampler2D light_tex : filter_linear, repeat_disable;   // LightMap: rgb = light on the street
 uniform sampler2D fog_tex : filter_linear;                     // 1 = seen now, 0.5 = seen before
 uniform vec2 map_size = vec2(64.0);
@@ -22,6 +24,9 @@ uniform float lift = 1.0;               // people and vehicles are small and tak
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;      // lamps and windows: 0 = dark, above 1 = at work
 instance uniform float hurt = 0.0;     // 0 = whole, 1 = about to fall
+instance uniform float broken = 0.0;   // buildings: 0 = whole, 1 = fallen; what is above the ragged line is gone
+uniform vec3 body = vec3(1.0);          // wide, high up to the eaves, deep, in the model's own measure
+instance uniform float wound = 0.0;    // 0 to 1: the side it was hit from
 instance uniform float built = 99.0;   // height up to which it stands; the rest is not there yet
 #ifdef FADE
 uniform float fade = 0.30;
@@ -69,6 +74,18 @@ void fragment() {
 		float seam = smoothstep(built - 0.16, built, wpos.y);
 		glow += vec3(1.0, 0.55, 0.2) * seam * seam * 2.2 * (0.6 + 0.4 * noise3(wpos * 9.0 + TIME * 3.0));
 	}
+	if (broken > 0.001 && relief > 0.0) {
+		float top = ruin_top(lpos.xz / body.xz, broken, wound);
+		float h = lpos.y / body.y;
+		if (h > top) discard;
+		float grit = noise3(wpos * 13.0) * 0.6 + noise3(wpos * 29.0) * 0.4;
+		float charred = smoothstep(top - 0.42, top - 0.02, h + (grit - 0.5) * 0.22);      // black far into what still stands
+		float torn = smoothstep(top - 0.045, top, h);
+		c *= 1.0 - 0.93 * charred;
+		m *= 1.0 - charred;
+		glow += vec3(1.0, 0.27, 0.04) * (torn * torn * smoothstep(0.38, 0.72, grit) * 1.1 + charred * smoothstep(0.66, 0.80, grit) * 0.9)
+			* (0.7 + 0.3 * sin(TIME * 2.7 + grit * 40.0));
+	}
 	float lum = max(c.r, max(c.g, c.b));
 	float rough = mix(0.62, mix(0.30, 0.46, calm), m.b);
 	float metal = m.b * mix(0.55, 0.35, calm);
@@ -100,9 +117,11 @@ void fragment() {
 	c *= mix(1.0, mix(0.50, 1.45, smoothstep(0.25, 1.35, wpos.y)), calm);   // light head and shoulders, dark feet
 	ALBEDO = c * mix(0.55, 1.0, ground) * vis;
 	METALLIC = metal;
-	ROUGHNESS = rough;
+	float up = smoothstep(0.35, 0.9, wnorm.y) * smoothstep(0.75, 1.0, wet);
+	ROUGHNESS = mix(rough, rough * mix(0.55, 0.85, calm), up);
+	ALBEDO *= 1.0 - 0.18 * up;
 	SPECULAR = 0.5 * vis;
-	ALBEDO *= 1.0 - 0.28 * cloud * smoothstep(0.35, 0.75, noise3(vec3(wpos.xz * 0.055 + TIME * 0.022, 0.0)));
+	ALBEDO *= 1.0 - 0.45 * cloud * smoothstep(0.35, 0.75, noise3(vec3(wpos.xz * 0.055 + TIME * 0.035, 0.0)));
 	EMISSION = (lamp * lit * mix(0.35, 1.0, lamps) + glow + c * bounce * 2.4 * lamps + (c * 0.8 + 0.04) * rim * vec3(0.30, 0.42, 0.62) * wnorm.y * step(0.0, wnorm.y)
 		+ team.rgb * smoothstep(0.62, 0.95, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * edge) * vis;
 #ifdef FADE

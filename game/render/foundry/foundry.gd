@@ -103,10 +103,14 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 		if bool(facts(id).get("relief", false)):
 			m.set_shader_parameter("relief_tex", load(DIR + real(id) + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
+			if not id in HOUSES:
+				m.set_shader_parameter("lift", 1.55)              # what belongs to a side stands out from the dark city
+			var size: Array = facts(id).size
+			m.set_shader_parameter("body", Vector3(float(size[0]), float(size[1]) * float(facts(id).get("eaves", 1.0)), float(size[2])))
 		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
 			var tower: bool = id.get_slice("_", 0) in ["turret", "bastion", "sensor"]      # buildings: dark against the street like the others
 			m.set_shader_parameter("tower", 1.0 if tower else 0.0)
-			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else (1.0 if tower else 1.85))
+			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else (1.3 if tower else 2.15))
 			m.set_shader_parameter("edge", 0.05)
 			# people are 60 pixels tall and need calm surfaces; machines are larger and keep their rivets
 			m.set_shader_parameter("calm", 1.0 if id.get_slice("_", 0) in ["worker", "infantry", "antiarmor"] and id != "infantry_caravan" else (0.15 if tower else 0.55))
@@ -121,6 +125,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("owned", 1.0)
 			var g: Vector3 = GRADE[side]
 			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
+		if id in HOUSES:
+			m.set_shader_parameter("grade", Vector3(0.52, 0.64, 0.86))      # slate and wet brick: the city is the dark behind the fight
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:
@@ -295,7 +301,7 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 		for y in lot.size.y:
 			for x in lot.size.x:
 				w._tower_at[lot.position + Vector2i(x, y)] = w._blocks.size()
-		w._blocks.append({"meshes": n.find_children("*", "MeshInstance3D", true, false), "tank": null, "faded": false, "hold": 0.0,
+		w._blocks.append({"meshes": n.find_children("*", "MeshInstance3D", true, false), "tank": null, "faded": false, "hold": 0.0, "id": best, "model": n,
 			"box": AABB(Vector3(lot.position.x, 0, lot.position.y), Vector3(lot.size.x, top, lot.size.y))})
 		w._max_tower_h = maxf(w._max_tower_h, top)
 		# the windows of the front stand in the wet street before it
@@ -303,12 +309,14 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 			for i in lot.size.x * 2:
 				w.lightmap.add_core(Vector2(lot.position.x + 0.25 + i * 0.5, lot.end.y + 0.1), Color(1.0, 0.56, 0.22), 0.16, rng.randf_range(0.2, 1.1))
 			w.lightmap.add_light(Vector2(lot.position.x + lot.size.x * 0.5, lot.end.y + 0.5), Color(1.0, 0.58, 0.26), 0.8 + lot.size.x * 0.5, 0.55)
-			if lot.size.x >= 3 and rng.randf() < 0.45:
+			if lot.size.x >= 2 and rng.randf() < 0.75:
 				_sign(w, lot, top, rng)
 
 ## A shop sign on two iron posts at the front edge of a roof; the street below shows its light.
 static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenerator) -> void:
 	var i := rng.randi() % Mats.SIGNS.size()
+	if not Mats.SIGNS[i][3]:                          # painted boards are the exception, neon is the rule
+		i = rng.randi() % Mats.SIGNS.size()
 	var mat := Mats.sign_mat(i, 0.3 if rng.randf() < 0.25 else 0.0, rng.randf() * 10.0)
 	if mat == null:
 		return
@@ -327,6 +335,8 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 	m.position = at
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(m)
+	var parts: Array = [m]
+	w._blocks[-1]["sign"] = parts                       # it comes down with its wall (Havoc)
 	for side in [-1, 1]:
 		var post := MeshInstance3D.new()
 		var b := BoxMesh.new()
@@ -336,9 +346,10 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 		post.position = at + Vector3(side * wide * 0.36, -high * 0.35, -0.14)
 		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(post)
+		parts.append(post)
 	var col: Color = Mats.SIGNS[i][1]
 	var e := float(Mats.SIGNS[i][2])
-	w.lightmap.add_light(Vector2(at.x, lot.end.y + 0.8), col, 3.0, 1.3 * e)
+	w.lightmap.add_light(Vector2(at.x, lot.end.y + 0.9), col, 3.8, 1.7 * e)
 	for k in 4:
 		w.lightmap.add_core(Vector2(at.x + (k - 1.5) * wide * 0.22, lot.end.y + 0.12), col, 0.2, 1.1 * e)
 
@@ -419,6 +430,40 @@ static func edge(w: int, h: int) -> Node3D:
 			n.add_child(b)
 	return n
 
+## Lightning into a roof: one jagged stem with a few arms, white, gone in a third of a second.
+static func bolt(fx: Vfx, a: Vector3, b: Vector3) -> void:
+	var f := fx._fx(Vector3.ZERO, 0.34)
+	var im := ImmediateMesh.new()
+	var stem: Array = [a]
+	for i in range(1, 15):
+		stem.append(a.lerp(b, i / 15.0) + Vector3(randf_range(-0.55, 0.55), 0, randf_range(-0.35, 0.35)))
+	stem.append(b)
+	var arms: Array = [[stem, 0.055]]
+	for n in 4:
+		var from := randi_range(3, 11)
+		var arm: Array = [stem[from]]
+		var way := Vector3(randf_range(-1, 1), -0.8, randf_range(-0.6, 0.6)).normalized()
+		for i in 4:
+			arm.append((arm[-1] as Vector3) + way * 0.7 + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)))
+		arms.append([arm, 0.022])
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for arm: Array in arms:
+		var p: Array = arm[0]
+		for i in p.size() - 1:
+			var x := Vector3(float(arm[1]), 0, 0)
+			for v: Vector3 in [p[i] - x, p[i] + x, p[i + 1] + x, p[i] - x, p[i + 1] + x, p[i + 1] - x]:
+				im.surface_add_vertex(v)
+	im.surface_end()
+	var m := MeshInstance3D.new()
+	m.mesh = im
+	m.material_override = Mats.glow(Color(0.78, 0.86, 1.0), 9.0)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(m)
+	f.on_update = func(n: Vfx.Fx, _k: float, _d: float) -> void:
+		m.visible = n.age < 0.12 or n.age > 0.20
+	fx.sparks(b, Color(0.8, 0.9, 1.0), 14, 4.0)
+	puff(fx, b, 1.4, 1.6, 0.2, Color(0.10, 0.10, 0.12, 0.5), 0.6)
+
 static func steam(at: Vector3) -> Node3D:
 	var p := CPUParticles3D.new()
 	p.amount = 9
@@ -471,6 +516,9 @@ static var _puff_mesh: QuadMesh
 
 ## One puff at `pos` that lives `life` seconds, `size` tiles wide; see fire.gdshader for heat and tint.
 static func puff(fx: Vfx, pos: Vector3, size: float, life: float, heat: float, tint: Color, rise := 0.4, drift := Vector3.ZERO, gas := Color(0, 0, 0, 0)) -> void:
+	if is_instance_valid(world) and world.havoc:
+		world.havoc.puff(pos, size, life, heat, tint, Vector3(drift.x, drift.y + rise, drift.z), gas)
+		return
 	if _puff_mat == null:
 		_puff_mat = ShaderMaterial.new()
 		_puff_mat.shader = preload("res://render/foundry/fire.gdshader")
@@ -501,6 +549,9 @@ static func blast(fx: Vfx, pos: Vector3, size: float, gas := Color(0, 0, 0, 0)) 
 
 ## A wreck or a wall that burns for a while.
 static func fire(fx: Vfx, pos: Vector3, size: float, life: float) -> void:
+	if is_instance_valid(world) and world.havoc:
+		world.havoc.fire(pos + Vector3(0, 0.1, 0), size, life * 1.6)
+		return
 	var f := fx._fx(pos, life)
 	var l := fx._flash_light(f, Color(1.0, 0.5, 0.2), 1.6 * size, 3.0 + 2.0 * size)
 	var wait := [0.0, 0.0]
