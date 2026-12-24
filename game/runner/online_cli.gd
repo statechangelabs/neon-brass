@@ -9,6 +9,7 @@ extends SceneTree
 ##   --p=<controller>          this seat (runner/cli.gd shorthand or JSON; default scripted:normal)
 ##   --faction=hackers|suits   default hackers
 ##   --seed= --speed= --input-delay= --max-ticks= --ruleset= --map=   the rules (--create only)
+##   --seats=3|4 [--teams=2v2] how many play (--create only, docs/seats.md)
 ##   --code-file=<path>        --create: write the match code there once the server gives it
 ##   --out=<dir>               trace and replay folder (default traces/online, recordings/online)
 ##   --drop-at=<tick> [--offline-secs=<s>]   drop the connection at that tick, stay offline that long, reconnect
@@ -64,6 +65,10 @@ func _main() -> void:
 			rules["seed"] = int(opts.seed)
 		if opts.has("map"):
 			rules["map"] = str(opts.map)
+		if opts.has("seats"):
+			rules["seats"] = int(opts.seats)
+		if opts.has("teams"):
+			rules["teams"] = str(opts.teams)
 		client.create(seat, rules)
 	elif opts.has("quick"):
 		client.quick(seat)
@@ -109,7 +114,7 @@ func _play() -> void:
 	om.attach(runner, client)
 	if opts.has("debug"):
 		client.connection_changed.connect(func(st, secs): _emit({"event": "debug", "connection": st, "secs": secs, "tick": int(runner.sim.tick), "close": [client.last_close_code, client.last_close_reason]}))
-		client.peer_changed.connect(func(st, g): _emit({"event": "debug", "peer": st, "grace_ms": g, "tick": int(runner.sim.tick)}))
+		client.peer_changed.connect(func(st, g, p): _emit({"event": "debug", "peer": st, "seat": p, "grace_ms": g, "tick": int(runner.sim.tick)}))
 	_emit({"event": "start", "code": client.code, "seat": client.seat, "rules": client.start_msg.get("rules", {}),
 		"seats": client.start_msg.get("seats", [])})
 	var drop_at := int(opts.get("drop-at", -1))

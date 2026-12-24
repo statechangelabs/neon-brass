@@ -146,16 +146,30 @@ class OnlineMatchTest(unittest.TestCase):
                                   "--faction=suits", f"--out={t / 'model'}", "--timeout=120"),
             "bad": client_cmd(f"--server={url}", "--join=ZZZZZZ", "--p=scripted:easy", "--timeout=60"),
         }
-        procs = {}
-        outs = []
-        cls.logs = {}
+        cls.logs, cls.elapsed = {}, {}
+        cls._play(runs)
+        # A match of three (docs/online.md): the third player leaves, the other two play on. After the others, so that
+        # fewer copies of the game run at once.
+        three = [f"--out={t / 'three'}", "--timeout=200"]
+        cls._play({
+            "three_a": client_cmd(f"--server={url}", "--create", "--p=scripted:normal", "--seats=3", "--speed=10", "--input-delay=20", "--max-ticks=1500",
+                                  f"--code-file={t / 'three_code.txt'}", *three),
+            "three_b": client_cmd(f"--server={url}", f"--join-file={t / 'three_code.txt'}", "--p=scripted:easy", "--faction=suits", "--drop-at=300",
+                                  "--offline-secs=1", *three),
+            "three_c": client_cmd(f"--server={url}", f"--join-file={t / 'three_code.txt'}", "--p=scripted:easy", "--leave-at=700", *three),
+        })
+        cls.res = {name: result(path) for name, path in cls.logs.items()}
+
+    @classmethod
+    def _play(cls, runs: dict) -> None:
+        t = cls.tmp
+        procs, outs = {}, []
         for name, cmd in runs.items():
             cls.logs[name] = t / f"{name}.log"
             outs.append(open(cls.logs[name], "w"))
             procs[name] = subprocess.Popen(cmd, stdout=outs[-1], stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
             if name == "quick_a":
                 time.sleep(1.0)   # quick_a waits in the queue first, so it gets seat 0
-        cls.elapsed = {}
         t0 = time.time()
         for name, p in procs.items():
             try:
@@ -165,7 +179,6 @@ class OnlineMatchTest(unittest.TestCase):
             cls.elapsed[name] = time.time() - t0
         for f in outs:
             f.close()
-        cls.res = {name: result(path) for name, path in cls.logs.items()}
 
     @classmethod
     def _stop_server(cls):
@@ -260,6 +273,19 @@ class OnlineMatchTest(unittest.TestCase):
         # A model turn takes MODEL_SECS; neither game ever waited anywhere near that long for the other.
         for r in (a, b):
             self.assertLess(r["max_wait_secs"], MODEL_SECS / 2, r)
+
+    def test_three_players_one_leaves_and_the_others_play_on(self):
+        a, b, c = (self._result(f"three_{x}") for x in "abc")
+        self.assertEqual({a["seat"], b["seat"], c["seat"]}, {0, 1, 2})
+        self.assertEqual(c["reason"], "forfeit")
+        for k in ("winner", "reason", "ticks", "final_hash_hex"):
+            self.assertEqual(a[k], b[k], k)
+        self.assertEqual([a["ticks"], a["reason"], b["drops"]], [1500, "tick_cap", 1])
+        self.assertTrue(a["server_end"].get("agree"), a["server_end"])
+        rep = json.loads(Path(a["replay"]).read_text())
+        gone = [x for x in rep["actions"] if x["cmd"]["tool"] == "surrender"]
+        self.assertEqual([x["player"] for x in gone], [c["seat"]], "the server took the leaver out")
+        self.assertEqual(rep["places"][c["seat"]], 3)
 
     def test_unknown_code_is_refused(self):
         r = self.res["bad"]
