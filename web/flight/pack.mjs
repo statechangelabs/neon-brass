@@ -105,11 +105,11 @@ const read = (f) => { try { return JSON.parse(readFileSync(f, "utf8")); } catch 
 const poses = screens ? read(join(screens, "shots.json")) : {}, livePoses = screens ? read(join(screens, "live/shots.json")) : {};
 // Each stop has one of the shared lights, or a mix of two, as numbers.
 const { lights } = [join(here, "../../game/data/light.json"), join(here, "light.json")].map(read).find((f) => f.lights);
-const linear = (hex) => [1, 3, 5].map((i) => +((parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(4));
+const rgb = (hex) => [1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4));
 function light(spec) {
 	const [a, b, t] = typeof spec === "string" ? [spec, spec, 0] : spec, out = {};
 	for (const k in lights[a]) {
-		const hex = typeof lights[a][k] === "string", [u, v] = [lights[a][k], lights[b][k]].map((x) => (hex ? linear(x) : x));
+		const hex = typeof lights[a][k] === "string", [u, v] = [lights[a][k], lights[b][k]].map((x) => (hex ? rgb(x) : x));
 		out[k] = hex ? u.map((x, i) => +(x + (v[i] - x) * t).toFixed(4)) : +(u + (v - u) * t).toFixed(4);
 	}
 	return out;

@@ -25,8 +25,9 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 const HEAD = "#version 300 es\nprecision highp float;\nprecision highp sampler2DArray; precision highp sampler2DShadow;\n";
 const AIR = `
 uniform vec3 uEye, uAir; uniform vec2 uHaze; // thickness, exposure
-// Everything is added up as light; this is the way to the screen.
-vec3 screen(vec3 c) { c *= uHaze.y; return pow(c / (1.0 + c * 0.22), vec3(0.4545)); }
+// The game adds its lights up in the values of the screen, so this does too; the curve keeps bright roofs
+// from burning out.
+vec3 screen(vec3 c) { return 1.0 - exp(-c * uHaze.y); }
 vec3 haze(vec3 c, vec3 p) {
 	float d = length(p.xz - uEye.xz) * uHaze.x;
 	return screen(mix(c, uAir, 1.0 - exp(-pow(d, 2.4))));
@@ -61,7 +62,6 @@ uniform vec4 uGrid;            // columns, tiles a sheet, pixels a tile, border 
 uniform vec4 uSheet[48], uGlow[48]; // two sheets each: which layer holds it (-1 none), how far it has faded in
 uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize; uniform float uWet;
 out vec4 color;${AIR}${SUN}
-vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
 void main() {
 	vec3 c, g;
 	if (vPic == 0) {
@@ -86,11 +86,11 @@ void main() {
 	}
 	vec3 n = vec3(0.0, 1.0, 0.0);
 	if (uEdge < 0.5) { n = normalize(cross(dFdx(vPos), dFdy(vPos)) + vec3(0.0, 1e-6, 0.0)); if (dot(n, uEye - vPos) < 0.0) n = -n; }
-	vec3 a = lin(c), sum = a * light(vPos, n) + lin(g) * uLamps;
+	vec3 a = c, sum = a * light(vPos, n) + g * uLamps * 1.25;
 	if (uEdge > 0.5) {
 		// The street is wet: it gives back the sky, and the sun in a long streak where the stones stand up.
-		vec3 v = normalize(uEye - vPos), h = normalize(v + uDir + vec3(0.0, dot(a, vec3(6.0)) * 0.5, 0.0));
-		float stones = smoothstep(0.02, 0.12, dot(a, vec3(0.33)));
+		vec3 v = normalize(uEye - vPos), h = normalize(v + uDir + vec3(0.0, dot(a, vec3(0.33)) * 1.4, 0.0));
+		float stones = smoothstep(0.15, 0.6, dot(a, vec3(0.33)));
 		sum += (uAir * 0.10 * pow(1.0 - v.y, 2.0) + uSun * 0.35 * pow(max(h.y, 0.0), 60.0) * open(vPos, n)) * uWet * (0.35 + stones);
 		vec2 e = min(vPos.xz, uSize - vPos.xz);
 		sum = mix(uAir, sum, smoothstep(-0.2, 3.5, min(e.x, e.y)));
@@ -122,10 +122,10 @@ in vec2 vUv; in float vA; in vec3 vPos; uniform sampler2D uUnits; out vec4 color
 void main() {
 	vec4 t = texture(uUnits, vUv);
 	if (t.a < 0.01) discard;
-	vec3 c = min(t.rgb / t.a, vec3(1.0)), a = pow(c, vec3(2.2));
+	vec3 c = min(t.rgb / t.a, vec3(1.0)), a = c;
 	// Rings, lamps and tubes are pure and bright: they shine by themselves. The rest stands in the light.
 	float high = max(c.r, max(c.g, c.b)), own = vPos.y > 0.0 ? 1.0 : smoothstep(0.35, 0.7, (high - min(c.r, min(c.g, c.b))) * high);
-	vec3 sum = a * mix(light(vPos, vec3(0.0, 1.0, 0.0)) * 1.15, vec3(vPos.y > 0.0 ? 0.35 + 0.65 * uLamps : 0.9), own);
+	vec3 sum = a * mix(light(vPos, vec3(0.0, 1.0, 0.0)) * 1.15, vec3(vPos.y > 0.0 ? 0.7 + 1.1 * uLamps : 1.6), own);
 	color = vec4(haze(sum, vPos) * t.a, t.a) * vA;
 }`;
 // Light: soft discs for lamps and signs, streaks for shots. a and b are the two ends (the same for a disc).
@@ -411,8 +411,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		m.dir = [Math.sin(az) * Math.cos(h), Math.sin(h), -Math.cos(az) * Math.cos(h)];
 		m.sunLight = m.sun.map((v) => v * m.sun_energy); m.skyLight = m.sky.map((v) => v * m.sky_energy);
 		// In flight the exposure opens a little when it is dark, as an eye does; at a stop it is the game's.
-		const dark = 1 - smooth(0.35, 1.1, m.sky_energy);
-		m.exposure = 1 + 0.9 * dark * bright;
+		const dark = 1 - smooth(0.6, 1.4, m.sky_energy + m.sun_energy * 0.3);
+		m.exposure = 1 + mix(0.3, 0.8, dark) * bright;
 		return Object.assign(sun, m);
 	}
 	function castShadows() {
@@ -436,7 +436,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		air(at);
 	}
 	function air(at) { gl.uniform3fv(at.uAir, sun.air); gl.uniform2f(at.uHaze, mix(0.0085, 0.0165, sun.haze), sun.exposure); }
-	const screen = (c) => c.map((v) => { v *= sun.exposure; return Math.pow(v / (1 + v * 0.22), 0.4545); });
+	const screen = (c) => c.map((v) => 1 - Math.exp(-v * sun.exposure));
 
 	// --- What moves -----------------------------------------------------------------------------
 	const kinds = info.units.kinds, cols = Math.floor(info.units.size / info.units.cell);
