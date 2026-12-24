@@ -134,7 +134,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core.add_child(trail)
 	trail.position = Vector3(-length * 0.9, 0, 0)
-	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), 0.75 if style != "shell" else 1.1)
+	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), (0.75 if style != "shell" else 1.1) * (0.6 if Foundry.on() else 1.0))
 	var dir := (b - a).normalized()
 	if dir.length() > 0.01:
 		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
@@ -144,7 +144,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 		var p := a.lerp(b, k)
 		p.y += sin(k * PI) * arc
 		n.global_position = p
-		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0))
+		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0)) * (0.6 if Foundry.on() else 1.0)
 	f.on_done = func(_n: Fx) -> void:
 		impact(b, color, 0.6 if style != "shell" else 1.0)
 
@@ -204,7 +204,7 @@ func sparks(pos: Vector3, color: Color, amount: int, vel: float) -> void:
 	var g: Gradient = _ramps.get(color)
 	if g == null:
 		g = Gradient.new()
-		g.set_color(0, color.lerp(Color.WHITE, 0.6) * 2.0)
+		g.set_color(0, color.lerp(Color.WHITE, 0.6 if not Foundry.on() else 0.25) * 2.0)
 		g.set_color(1, Color(color.r, color.g, color.b, 0.0))
 		_ramps[color] = g
 	p.color_ramp = g
@@ -279,6 +279,8 @@ func death(pos: Vector3, unit_type: String, team: Color) -> void:
 			smoke(air - Vector3(0, 0.5, 0), 0.6)
 		_:
 			explosion(pos, 0.6, team)
+			if Foundry.on():
+				return
 			pulse(pos, team, 1.2, 0.45)
 			var deb := Art.texture("vfx.debris")
 			if deb:
@@ -286,6 +288,9 @@ func death(pos: Vector3, unit_type: String, team: Color) -> void:
 
 ## Flickering fire billboard (vfx.fire) with a light, then smoke.
 func burn(pos: Vector3, size: float, life: float) -> void:
+	if Foundry.on():
+		Foundry.fire(self, pos, size, life)
+		return
 	var tex := Mats.tex(Art.texture("vfx.fire"))
 	var f := _fx(pos + Vector3(0, 0.35 * size, 0), life)
 	var sp: Sprite3D = null
@@ -577,6 +582,9 @@ func _beam(parent: Node3D, a: Vector3, b: Vector3, thick: float, mat: Material) 
 func steam_puff(pos: Vector3, size: float = 0.9) -> void:
 	if get_child_count() >= FX_SOFT:
 		return
+	if Foundry.on():
+		Foundry.puff(self, pos, size * 1.5, 2.8, 0.0, Color(0.30, 0.31, 0.35, 0.34), 0.8, Vector3(0.18, 0, -0.06))
+		return
 	var frames := Mats.texs(Art.frame_textures("vfx.steam"))
 	var f := _fx(pos, 1.6)
 	var sp := Sprite3D.new()
@@ -656,18 +664,28 @@ func explosion(pos: Vector3, size: float = 1.0, tint: Color = Color(1.0, 0.55, 0
 		rm.albedo_color.a = (1.0 - k) * (1.0 - k) * 0.7
 		if l:
 			l.light_energy = 7.0 * size * (1.0 - k) * (1.0 - k)
-	flipbook("vfx.fireball", pos + Vector3(0, 0.5 * size, 0), 2.0 * size, 0.6 + 0.2 * size, false, Color(1, 1, 1, 0.95))
-	flipbook("vfx.flash", pos + Vector3(0, 0.6 * size, 0), 2.4 * size, 0.25, true, Color(1.0, 0.9, 0.7, 0.9))
-	ground_flipbook("vfx.explosion", pos, 2.2 * size, 0.5 + 0.15 * size)
+	if Foundry.on():
+		fire.visible = false
+		neon.visible = false
+		ring.visible = false
+		Foundry.blast(self, pos, size)
+	else:
+		flipbook("vfx.fireball", pos + Vector3(0, 0.5 * size, 0), 2.0 * size, 0.6 + 0.2 * size, false, Color(1, 1, 1, 0.95))
+		flipbook("vfx.flash", pos + Vector3(0, 0.6 * size, 0), 2.4 * size, 0.25, true, Color(1.0, 0.9, 0.7, 0.9))
+		ground_flipbook("vfx.explosion", pos, 2.2 * size, 0.5 + 0.15 * size)
 	scorch(pos, size)
 	sparks(pos + Vector3(0, 0.3, 0), Color(1.0, 0.6, 0.2), int(28 * size * quality) + 4, 6.0 * size)
 	sparks(pos + Vector3(0, 0.3, 0), tint, int(10 * size * quality) + 2, 4.0 * size)
-	smoke(pos, size)
+	if not Foundry.on():
+		smoke(pos, size)
 	var d := Vector2(pos.x - focus.x, pos.z - focus.z).length()
 	shake.emit(0.3 * size * clampf(1.2 - d / 28.0, 0.0, 1.0))
 
 func smoke(pos: Vector3, size: float = 1.0) -> void:
 	if saturated():
+		return
+	if Foundry.on():
+		Foundry.puff(self, pos + Vector3(0, 0.4, 0), 1.9 * size, 2.4, 0.0, Color(0.06, 0.06, 0.07, 0.5), 0.7, Vector3(0.25, 0, -0.1))
 		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true

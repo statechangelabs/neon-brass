@@ -600,6 +600,7 @@ func scenario_obs() -> Dictionary:
 	return sc if sc is Dictionary else {}
 
 func _on_game_over(w: int) -> void:
+	world.match_won()
 	if _ended:
 		return
 	_ended = true

@@ -30,9 +30,99 @@ func setup(w: int, h: int, blocked: PackedByteArray) -> void:
 	W = w
 	H = h
 	_blocked = blocked
+	GPX = 8 if maxi(w, h) <= 84 else (6 if maxi(w, h) <= 136 else 5)
 
 func add_light(pos: Vector2, color: Color, radius: float, energy: float) -> void:
 	_lights.append([pos, color, radius, energy])
+
+## The lamps themselves (new look), as the wet street shows them: each lamp, sign or window is drawn
+## out from its foot toward the viewer into one soft streak (render/foundry/street.gdshader).
+var GPX := 8                          # places per tile; fewer on large maps, see setup()
+const STREAK := 5.0                   # how far a streak runs, in tiles
+var glints: ImageTexture
+var _cores: Array = []                # [Vector2 tile pos, Color, radius, energy]
+var _glint_static := PackedFloat32Array()
+
+func add_core(pos: Vector2, color: Color, radius: float, energy: float) -> void:
+	_cores.append([pos, color, radius, energy])
+
+## Draws one streak into `data`, which holds the whole map or only `area` of it.
+func _streak(data: PackedFloat32Array, l: Array, area := Rect2i()) -> void:
+	if not area.has_area():
+		area = Rect2i(0, 0, W * GPX, H * GPX)
+	var p: Vector2 = l[0] * GPX
+	var c: Color = l[1] * float(l[3])
+	var r: float = l[2] * GPX
+	for y in range(maxi(area.position.y, int(p.y - r * 1.5)), mini(area.end.y, int(p.y + STREAK * GPX))):
+		var d := (y + 0.5 - p.y) / (STREAK * GPX)          # 0 at the foot, 1 at the end
+		var along := exp(-d * 2.9) * (1.0 - d) if d > 0.0 else exp(-pow((y + 0.5 - p.y) / r, 2.0) * 1.6)
+		var wide := r * (1.0 + maxf(d, 0.0) * 1.1)
+		for x in range(maxi(area.position.x, int(p.x - wide * 2.2)), mini(area.end.x, int(p.x + wide * 2.2) + 1)):
+			var e := (x + 0.5 - p.x) / wide
+			var k := exp(-e * e * 1.6) * along
+			var i := ((y - area.position.y) * area.size.x + x - area.position.x) * 4
+			data[i] += c.r * k
+			data[i + 1] += c.g * k
+			data[i + 2] += c.b * k
+
+var _glint_img: Image
+var _glint_now := {}                  # the moving lamps drawn at present, as text -> their area
+
+func _streak_area(l: Array) -> Rect2i:
+	var p: Vector2 = l[0] * GPX
+	var r: float = l[2] * GPX
+	var wide := r * 2.1 * 2.2
+	var from := Vector2i(int(p.x - wide), int(p.y - r * 1.5))
+	return Rect2i(from, Vector2i(int(p.x + wide) + 2, int(p.y + STREAK * GPX) + 1) - from).intersection(Rect2i(0, 0, W * GPX, H * GPX))
+
+func compose_glints(moving: Array) -> void:
+	if _glint_img == null:
+		_glint_static.resize(W * H * GPX * GPX * 4)
+		for l in _cores:
+			_streak(_glint_static, l)
+		_glint_img = Image.create_from_data(W * GPX, H * GPX, false, Image.FORMAT_RGBAF, _glint_static.to_byte_array())
+		_glint_img.convert(Image.FORMAT_RGBAH)
+	# only the places where a lamp came, went or changed are drawn again
+	var next := {}
+	for l in moving:
+		next[str(l)] = _streak_area(l)
+	var dirty: Array = []
+	for k in next:
+		if not _glint_now.has(k):
+			dirty.append(next[k])
+	for k in _glint_now:
+		if not next.has(k):
+			dirty.append(_glint_now[k])
+	_glint_now = next
+	var areas: Array = []
+	for d: Rect2i in dirty:                # neighbors are drawn as one
+		var joined := false
+		for i in areas.size():
+			if (areas[i] as Rect2i).grow(2).intersects(d):
+				areas[i] = (areas[i] as Rect2i).merge(d)
+				joined = true
+				break
+		if not joined and d.has_area():
+			areas.append(d)
+	for area: Rect2i in areas:
+		_draw_area(area, moving)
+	if glints == null:
+		glints = ImageTexture.create_from_image(_glint_img)
+	elif not areas.is_empty():
+		glints.update(_glint_img)
+
+func _draw_area(area: Rect2i, moving: Array) -> void:
+	var tw := W * GPX
+	var data := PackedFloat32Array()
+	for y in area.size.y:
+		var from := ((area.position.y + y) * tw + area.position.x) * 4
+		data.append_array(_glint_static.slice(from, from + area.size.x * 4))
+	for l in moving:
+		if _streak_area(l).intersects(area):
+			_streak(data, l, area)
+	var img := Image.create_from_data(area.size.x, area.size.y, false, Image.FORMAT_RGBAF, data.to_byte_array())
+	img.convert(Image.FORMAT_RGBAH)
+	_glint_img.blit_rect(img, Rect2i(Vector2i.ZERO, area.size), area.position)
 
 func _is_blocked(x: float, y: float) -> bool:
 	var ix := int(x)

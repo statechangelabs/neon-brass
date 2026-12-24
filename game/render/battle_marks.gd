@@ -80,13 +80,13 @@ func debris(pos: Vector3, count: int, radius: float, team: Color) -> void:
 		_debris_i += 1
 		var a := _rng.randf() * TAU
 		var d := radius * (0.15 + 0.85 * sqrt(_rng.randf()))
-		var s := _rng.randf_range(0.6, 1.7)
+		var s := _rng.randf_range(0.6, 1.7) if not Foundry.on() else _rng.randf_range(0.25, 0.8)
 		var b := Basis.from_euler(Vector3(_rng.randf_range(-0.25, 0.25), _rng.randf() * TAU, _rng.randf_range(-0.25, 0.25))).scaled(Vector3(s, s * _rng.randf_range(0.6, 1.6), s))
 		_debris.set_instance_transform(i, Transform3D(b, Vector3(pos.x + cos(a) * d, 0.03 * s, pos.z + sin(a) * d)))
 		var pick := _rng.randf()
 		var c := Color(0.07, 0.07, 0.08)
 		if pick > 0.85:
-			c = Color(team.r, team.g, team.b) * 0.55
+			c = Color(team.r, team.g, team.b) * 0.55 if not Foundry.on() else Color(0.26, 0.17, 0.07)
 		elif pick > 0.55:
 			c = Art.BRASS_DARK
 		_debris.set_instance_color(i, Mats.col(c))
