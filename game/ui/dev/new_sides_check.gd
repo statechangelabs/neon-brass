@@ -361,7 +361,7 @@ func _put_lamp(from: Vector2, side: Vector2, offs: Array) -> int:
 	return -1
 
 
-## The Caravan's Flagship is sent off with J and a click, floats, sets down, and burns when it is shot at in the air.
+## The Caravan's Flagship is sent off with J and a click, walks on its legs, and settles where it was sent.
 func _caravan() -> void:
 	await _open("caravan", "suits")
 	var hq: int = _mine("hq")[0]
@@ -372,40 +372,30 @@ func _caravan() -> void:
 		g.sim.players[0].explored[i] = 1
 	await _look(at.x + side.x * 4, at.y + side.y * 3)
 	await _click(_at(hq))
-	_check("fly_offered", [g.selection, _button("fly").get("hotkey", "")], [[hq], "J"])
-	_check("bags_folded", v._bags != null and v.lift < 0.01)
+	_check("walk_offered", [g.selection, _button("walk").get("hotkey", "")], [[hq], "J"])
+	_check("it_stands", v._legs_on.size() == 8 and v.lift < 0.01 and not v._legs_on[0][0].visible)
 	sent.clear()
 	await _key(KEY_J)
-	_check("fly_mode", [g.mode, g.build_type], ["fly", "hq"])
+	_check("walk_mode", [g.mode, g.build_type], ["walk", "hq"])
 	var goal := at
 	for off in [Vector2(9, 3), Vector2(8, 5), Vector2(6, 7), Vector2(10, 0), Vector2(7, 2)]:
 		var sp: Vector2 = g.world.cam.tile_to_screen(at + Vector2(off.x * side.x, off.y * side.y))
 		_move(sp)
 		await _frames(2)
 		var gt = g._ghost_tile(sp)
-		if gt != null and g._landing_why(gt) == "":
+		if gt != null and g._settle_why(gt) == "":
 			goal = Vector2(gt) + Vector2(2, 2)
 			await _click(sp)
 			break
 	_check("sent_off", [sent, g.mode], [["use_ability:ok"], ""])
 	await _ticks(30)
 	await create_timer(1.2).timeout
-	_check("it_floats", [v.data.get("aloft", false), v.lift > 2.0], [true, true])
-	await _ticks(300)
+	_check("it_walks_on_its_legs", [v.data.get("walking", false), v.lift > 1.0, v._legs_on[0][0].visible], [true, true, true])
+	await _ticks(400)
 	await create_timer(1.2).timeout
-	_check("it_set_down_there", [v.data.get("aloft", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
-	await _ticks(210)
-	var hut: int = g.sim.debug_spawn(0, "barracks", int(goal.x + side.x * 5), int(goal.y + side.y * 3))
-	await _ticks(3)
-	g.sim.submit(0, {"tool": "use_ability", "unit": hut, "ability": "fly", "x": int(goal.x + side.x * 14), "y": int(goal.y + side.y * 3)})
-	await _ticks(20)
-	var h: Node3D = g.world.visuals[hut]
-	g.sim._damage(g.sim.ents[hut], 230, 1, -1)
-	await _ticks(4)
-	_check("it_burns_in_the_air", [h.data.get("burning", false), h._flames.is_empty()], [true, false])
-	g.sim._damage(g.sim.ents[hut], 9999, 1, -1)
-	await _ticks(5)
-	_check("it_falls_where_all_can_see", g.world._sinking.has(hut))
-	await _ticks(80)
-	_check("and_is_gone", [g.world._sinking.has(hut), g.world.visuals.has(hut)], [false, false])
+	_check("it_settled_there", [v.data.get("walking", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
+	await _click(_at(hq))
+	sent.clear()
+	await _key(KEY_J)
+	_check("it_rests_first", [g.mode, sent], ["", []])
 	await _close()

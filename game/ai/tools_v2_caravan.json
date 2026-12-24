@@ -226,7 +226,7 @@
     "type": "function",
     "function": {
       "name": "research",
-      "description": "Start a research at your finished, idle lab. Upgrades: weapons, armor, logistics, mobility. Doctrines, one per game: swarm, overclock (Hackers); fortress, drone_wing (Suits). Caravan: tailwind or fireproof.",
+      "description": "Start a research at your finished, idle lab. Upgrades: weapons, armor, logistics, mobility. Doctrines, one per game: swarm, overclock (Hackers); fortress, drone_wing (Suits). Caravan: long_strides or iron_knees.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -245,8 +245,8 @@
               "overclock",
               "fortress",
               "drone_wing",
-              "tailwind",
-              "fireproof"
+              "long_strides",
+              "iron_knees"
             ],
             "description": "Tech id."
           }
@@ -321,7 +321,7 @@
     "type": "function",
     "function": {
       "name": "use_ability",
-      "description": "Use an ability: hijack (Hackers infantry, target an enemy worker), jam (Hackers tank after overclock, target an enemy building that shoots), sweep (Suits hq, x and y anywhere on the map). Also fly (any finished Caravan building, its id as unit): it lifts off and sets its top-left corner down at x,y.",
+      "description": "Use an ability: hijack (Hackers infantry, target an enemy worker), jam (Hackers tank after overclock, target an enemy building that shoots), sweep (Suits hq, x and y anywhere on the map). Also walk (any finished Caravan building, its id as unit): it gets up and settles with its top-left corner at x,y.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -335,9 +335,9 @@
               "hijack",
               "jam",
               "sweep",
-              "fly"
+              "walk"
             ],
-            "description": "hijack, jam or sweep. Or fly."
+            "description": "hijack, jam or sweep. Or walk."
           },
           "target": {
             "type": "integer",

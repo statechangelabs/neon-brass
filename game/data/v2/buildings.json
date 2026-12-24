@@ -80,9 +80,9 @@
    "range": 6500,
    "cooldown": 20,
    "weapon": "bolt",
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 45
+   "walk_speed": 45
   }
  },
  "barracks": {
@@ -136,9 +136,9 @@
    "vision": 6000,
    "cost": 140,
    "build_ticks": 440,
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 65
+   "walk_speed": 65
   }
  },
  "factory": {
@@ -196,9 +196,9 @@
    "vision": 6000,
    "cost": 225,
    "build_ticks": 600,
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 60
+   "walk_speed": 60
   }
  },
  "depot": {
@@ -242,9 +242,9 @@
    "vision": 7000,
    "cost": 110,
    "build_ticks": 360,
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 60
+   "walk_speed": 60
   }
  },
  "turret": {
@@ -328,9 +328,9 @@
    "cooldown": 20,
    "projectile_ticks": 0,
    "weapon": "bolt",
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 75
+   "walk_speed": 75
   }
  },
  "lab": {
@@ -428,9 +428,9 @@
     "tailwind",
     "fireproof"
    ],
-   "ability": "fly",
+   "ability": "walk",
    "ability_cooldown": 200,
-   "fly_speed": 60
+   "walk_speed": 60
   }
  },
  "sensor": {

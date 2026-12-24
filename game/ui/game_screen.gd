@@ -1063,7 +1063,7 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"sweep": _enter_mode("sweep")             # v2 Suits HQ
 		"jam": _enter_mode("jam")                 # v2 Hackers tank (Overclock)
 		"crash": _crash_airships()                # Hackers airship (docs/airships.md)
-		"fly": _start_fly()                       # Caravan building (docs/caravan.md)
+		"walk": _start_walk()                     # Caravan building (docs/caravan.md)
 		"cancel":
 			var b := _own_selected().filter(func(i): return world.visuals[i].kind == "building")
 			if not b.is_empty():
@@ -1126,7 +1126,7 @@ func _mode_hint() -> String:
 			return "Place %s (Shift: keep placing)" % GameData.display_name(build_type, factions[local_player])
 		"sweep": return "SWEEP: click the map or minimap (%d◆)" % _sweep_cost()
 		"jam": return "JAM: click an enemy turret or HQ"
-		"fly": return "FLY: click where %s sets down. In the air it does nothing, and rifles set it on fire" % GameData.display_name(build_type, factions[local_player])
+		"walk": return "WALK: click where %s settles. On its legs it does nothing else, and tank hunters hurt it most" % GameData.display_name(build_type, factions[local_player])
 	return ""
 
 func _ghost_tile(sp: Vector2) -> Variant:
@@ -1159,13 +1159,13 @@ func _placement_ok(tile: Vector2i) -> bool:
 
 func _update_hover() -> void:
 	var mp := get_viewport().get_mouse_position()
-	world.hovered_id = world.entity_at_screen(mp) if not mode in ["build", "fly"] else -1
+	world.hovered_id = world.entity_at_screen(mp) if not mode in ["build", "walk"] else -1
 	var cur := "ui.cursor.default"
 	match mode:
 		"attack_move": cur = "ui.cursor.attack"
 		"hijack": cur = "ui.cursor.ability"
 		"build": cur = "ui.cursor.build"
-		"rally", "fly": cur = "ui.cursor.move"
+		"rally", "walk": cur = "ui.cursor.move"
 		"sweep", "jam": cur = "ui.cursor.ability"
 		_:
 			if world.hovered_id >= 0 and not _own_selected().is_empty():
@@ -1181,10 +1181,10 @@ func _update_hover() -> void:
 		var gt = _ghost_tile(mp)
 		if gt != null:
 			world.show_ghost(build_type, gt, _placement_ok(gt), factions[local_player])
-	elif mode == "fly":
+	elif mode == "walk":
 		var gt = _ghost_tile(mp)
 		if gt != null:
-			world.show_ghost(build_type, gt, _landing_why(gt) == "", factions[local_player])
+			world.show_ghost(build_type, gt, _settle_why(gt) == "", factions[local_player])
 	if GameData.is_v2():
 		_update_rings(mp)
 
@@ -1213,16 +1213,16 @@ func _mode_click(sp: Vector2, shift: bool) -> void:
 		"sweep":
 			if t != null:
 				_sweep_at(t)
-		"fly":
+		"walk":
 			var gt = _ghost_tile(sp)
-			var b := _flyer()
+			var b := _walker()
 			if gt != null and b >= 0:
-				var why := _landing_why(gt)
+				var why := _settle_why(gt)
 				if why != "":
-					hud.alert("It cannot set down there: %s" % why, V2_RED, 1.8)
+					hud.alert("It cannot settle there: %s" % why, V2_RED, 1.8)
 					AudioManager.ui("ui.error")
 					return
-				_submit({"tool": "use_ability", "unit": b, "ability": "fly", "x": gt.x, "y": gt.y})
+				_submit({"tool": "use_ability", "unit": b, "ability": "walk", "x": gt.x, "y": gt.y})
 				_marker(Vector3(gt.x + GameData.footprint(build_type) * 0.5, 0, gt.y + GameData.footprint(build_type) * 0.5), Art.AMBER)
 		"jam":
 			var tanks := _own_units_selected("tank")
@@ -1676,8 +1676,8 @@ func _update_command_card_v2() -> void:
 					cmds.append({"id": "train", "arg": ut, "label": _cmd_label(GameData.display_name(ut, fac), tb, "%d◆" % GameData.cost(ut, fac)),
 						"hotkey": V2_TRAIN_KEYS[i] if i < V2_TRAIN_KEYS.size() else "", "enabled": tb.is_empty(),
 						"tooltip": GameData.blurb(ut) + ("" if tb.is_empty() else "\n" + str(tb.long))})
-				if str(GameData.stat(v.type, fac, "ability", "")) == "fly":
-					cmds.append({"id": "fly", "label": "Fly", "hotkey": "J", "tooltip": "It lifts off and sets down where you click. In the air it does nothing; at half its strength it burns, and setting it down puts the fire out."})
+				if str(GameData.stat(v.type, fac, "ability", "")) == "walk":
+					cmds.append({"id": "walk", "label": "Walk", "hotkey": "J", "tooltip": "It gets up and walks through the streets to where you click. On its legs it does nothing else, and tank hunters hurt it most."})
 				if v.type == "hq" and str(GameData.stat("hq", fac, "ability", "")) == "sweep":
 					var sb := _sweep_block(id)
 					cmds.append({"id": "sweep", "label": _cmd_label("Sweep", sb, "%d◆" % _sweep_cost()), "hotkey": "X", "enabled": sb.is_empty(),
@@ -1890,8 +1890,8 @@ func _key_v2(kc: int) -> bool:
 				_enter_mode("sweep")
 			return true
 		KEY_J:
-			if _flyer() >= 0:
-				_start_fly()
+			if _walker() >= 0:
+				_start_walk()
 				return true
 			if not _own_units_selected("airship").is_empty() and str(GameData.stat("airship", fac, "ability", "")) == "crash":
 				_crash_airships()
@@ -1907,30 +1907,30 @@ func _key_v2(kc: int) -> bool:
 			return true
 	return false
 
-## The first selected building of ours that can fly, -1 when there is none (docs/caravan.md).
-func _flyer() -> int:
+## The first selected building of ours that can walk, -1 when there is none (docs/caravan.md).
+func _walker() -> int:
 	for id in _own_selected():
 		var v: EntityVisual = world.visuals[id]
-		if v.kind == "building" and float(v.data.get("progress", 1.0)) >= 1.0 and str(GameData.stat(v.type, factions[local_player], "ability", "")) == "fly":
+		if v.kind == "building" and float(v.data.get("progress", 1.0)) >= 1.0 and str(GameData.stat(v.type, factions[local_player], "ability", "")) == "walk":
 			return id
 	return -1
 
-func _start_fly() -> void:
-	var b := _flyer()
+func _start_walk() -> void:
+	var b := _walker()
 	if b < 0:
 		return
 	var wait := int(_own_building_obs(b).get("ability_ready_in", 0))
-	if wait > 0 and not bool(world.visuals[b].data.get("aloft", false)):
-		hud.alert("It has just set down: ready in %d s" % _secs(wait), V2_RED, 1.6)
+	if wait > 0 and not bool(world.visuals[b].data.get("walking", false)):
+		hud.alert("It has just settled: ready in %d s" % _secs(wait), V2_RED, 1.6)
 		AudioManager.ui("ui.error")
 		return
-	_enter_mode("fly")
+	_enter_mode("walk")
 	build_type = world.visuals[b].type
 
-## Why the building that is about to fly cannot set down at tile `gt`, "" when it can.
-func _landing_why(gt: Vector2i) -> String:
-	var b := _flyer()
-	return str(sim._landing_error(local_player, sim.ents[b], gt.x, gt.y)) if b >= 0 and sim.ents.has(b) else "nothing to send"
+## Why the building that is about to walk cannot settle at tile `gt`, "" when it can.
+func _settle_why(gt: Vector2i) -> String:
+	var b := _walker()
+	return str(sim._walk_error(local_player, sim.ents[b], gt.x, gt.y)) if b >= 0 and sim.ents.has(b) else "nothing to send"
 
 func _crash_airships() -> void:
 	for id in _own_units_selected("airship"):

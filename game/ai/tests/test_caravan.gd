@@ -16,28 +16,28 @@ func run(t) -> bool:
 	var x := ["caravan"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("aravan"), "plain v2 tools do not mention them")
-	for c in [{"tool": "use_ability", "unit": 5, "ability": "fly", "x": 3, "y": 4}, {"tool": "research", "building": 5, "tech": "tailwind"}]:
+	for c in [{"tool": "use_ability", "unit": 5, "ability": "walk", "x": 3, "y": 4}, {"tool": "research", "building": 5, "tech": "long_strides"}]:
 		t.check(Tools.validate(c, 64, 64, "v2", false, true, x).ok and not Tools.validate(c, 64, 64, "v2").ok, "%s only in a match with the Caravan" % c.tool)
 	var s := sim()
 	var o: Dictionary = s.observe(0)
 	t.eq([Rules.extras_of(o), Rules.extras_of(s.observe(1))], [x, x], "both seats are told that the Caravan plays")
 	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, Rules.seats_of(o), x)
-	for part in ["FLYING BUILDINGS", "In the air it does nothing", "puts the fire out", "Outrider", "Harpooner", "tailwind", "fireproof", "60% faster"]:
+	for part in ["WALKING BUILDINGS", "On its legs it does nothing else", "a street as wide as the building", "Outrider", "Harpooner", "long_strides", "iron_knees", "60% faster"]:
 		t.check(sys.contains(part), "the rules say: %s" % part)
 	t.check(not Prompt.system_prompt_rules(false, false, 6, true, "v2").contains("Caravan"), "a match of Hackers and Suits is not told of them")
 	var hq = s._order.filter(func(e): return e.type == "hq")[0]
-	t.check(s.submit(0, {"tool": "use_ability", "unit": hq.id, "ability": "fly", "x": hq.tx + 2, "y": hq.ty + 2}).ok, "the Flagship may overlap its own ground")
+	t.check(s.submit(0, {"tool": "use_ability", "unit": hq.id, "ability": "walk", "x": hq.tx + 2, "y": hq.ty + 2}).ok, "the Flagship may overlap its own ground")
 	for i in 4:
 		s.step()
 	var user: String = Prompt.user_message_rules(s.observe(0), {}, [], "caravan")
-	t.check(user.begins_with("You play the CARAVAN.") and user.contains("In the air: hq %d" % hq.id), "the state says what is in the air")
+	t.check(user.begins_with("You play the CARAVAN.") and user.contains("Walking: hq %d" % hq.id), "the state says what is on its legs")
 
 	# the bot: when its field is dug out, the base goes to the next
 	var bot = BotV2.new(0, {"level": "hard"}, "caravan")
 	var m := sim()
 	var refused := {}
 	var n := 0
-	var flights := 0
+	var walks := 0
 	for i in 7000:
 		if i == 4000:
 			for e in m._order:   # the home field is nearly empty
@@ -50,11 +50,11 @@ func run(t) -> bool:
 				var r: Dictionary = m.submit(0, c)
 				if not r.ok:
 					n += 1
-					refused[str([c.tool, c.get("ability", c.get("building", "")), r.get("error"), r.get("detail", "")])] = true
-				elif c.get("ability", "") == "fly":
-					flights += 1
+					refused[str([i, c.tool, c.get("ability", c.get("building", "")), c.get("unit", ""), r.get("error"), r.get("detail", "")])] = true
+				elif c.get("ability", "") == "walk":
+					walks += 1
 		m.step()
-	t.check(flights >= 1, "a base whose field is dug out flies to the next (%d flights)" % flights)
+	t.check(walks >= 1, "a base whose field is dug out walks to the next (%d times)" % walks)
 	t.check(m._order.any(func(e): return e.type == "barracks" and e.owner == 0) and m.players[0].units_built > 10, "it plays on (%d units)" % m.players[0].units_built)
-	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys()).left(300)])
+	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys()).left(700)])
 	return true

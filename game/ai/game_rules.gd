@@ -361,7 +361,7 @@ const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 ## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
 const CLASSIC := ["hackers", "suits"]
 const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"],
-	"lamplighters": ["long_chain", "limelight"], "caravan": ["tailwind", "fireproof"]}
+	"lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 
 
 static func _pct(v: float) -> String:
@@ -512,19 +512,16 @@ static func lamplighters_reference() -> PackedStringArray:
 	return L
 
 
-## The FLYING BUILDINGS section, for a match one of whose sides is the Caravan: numbers from data/v2/caravan.json.
+## The WALKING BUILDINGS section, for a match one of whose sides is the Caravan: numbers from the data files.
 static func caravan_reference() -> PackedStringArray:
 	var L := PackedStringArray()
-	var air: Dictionary = _Caravan.data().air
 	var hq := entry("hq", _Caravan.FACTION, "v2")
-	var slow := float(hq.fly_speed) * 20.0
-	var fast := float(entry("turret", _Caravan.FACTION, "v2").fly_speed) * 20.0
-	L.append("FLYING BUILDINGS (Caravan only)")
-	L.append("- Every finished building of the Caravan can fly: use_ability with its id as unit, ability fly and x,y, the tile where its top-left corner sets down. The ground must be explored and free. It drifts there in a straight line over everything, %s tiles/s (hq) to %s (turret), and may lift off again %s s after it set down." % [
-		_tiles(slow), _tiles(fast), _secs(float(hq.ability_cooldown))])
-	L.append("- In the air it does nothing: it does not train, shoot, research or take brass. Rifles do full damage to it, turrets and hqs %d%%, everything else %d%%." % [int(_Caravan.data().damage.bolt), int(_Caravan.data().damage.cannon)])
-	L.append("- At %d%% of its hp a building in the air catches fire and is down within %s s; setting it down in time puts the fire out. If it falls, it is lost and does %d damage to whoever stands below." % [
-		_Airships.rule("alight_pct"), _secs(float(_Airships.rule("burn_ticks"))), int(air.crash_dmg)])
+	var gun := entry("turret", _Caravan.FACTION, "v2")
+	L.append("WALKING BUILDINGS (Caravan only)")
+	L.append("- Every finished building of the Caravan can walk: use_ability with its id as unit, ability walk and x,y, the tile where its top-left corner settles. The ground must be explored and free, and a street as wide as the building must lead there. It walks %s tiles/s (hq) to %s (turret), and may get up again %s s after it settled." % [
+		_tiles(float(hq.walk_speed) * 20.0), _tiles(float(gun.walk_speed) * 20.0), _secs(float(hq.ability_cooldown))])
+	L.append("- On its legs it does nothing else: it does not train, shoot, research or take brass, and it counts as armoured, so anti-armour weapons hurt it most. Turrets and hqs shoot at it as at a unit.")
+	L.append("- If the place is taken when it arrives, it settles on the nearest free ground within %d tiles." % int(_Caravan.data().walk.settle))
 	L.append("- Their infantry fires while it moves, also under a plain move order. Their antiarmor slows what it hits.")
 	return L
 

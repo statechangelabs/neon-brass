@@ -234,26 +234,26 @@
   "mend_add": 1,
   "text": "in the light, their units hit 15% harder still and mend twice as fast"
  },
- "tailwind": {
-  "name": "Tailwind",
+ "long_strides": {
+  "name": "Long Strides",
   "faction": "caravan",
   "cost": 150,
   "ticks": 900,
   "requires": "lab",
   "doctrine": true,
   "effects": [],
-  "fly_pct": 60,
-  "text": "buildings fly 60% faster and may lift off again at once"
+  "walk_pct": 60,
+  "text": "buildings walk 60% faster and may get up again at once"
  },
- "fireproof": {
-  "name": "Fireproof Bags",
+ "iron_knees": {
+  "name": "Iron Knees",
   "faction": "caravan",
   "cost": 175,
   "ticks": 1000,
   "requires": "lab",
   "doctrine": true,
   "effects": [],
-  "alight_pct": 25,
-  "text": "buildings in the air and airships catch fire at 25% of their hp, not at 50%"
+  "less_pct": 35,
+  "text": "buildings take 35% less damage while they walk"
  }
 }

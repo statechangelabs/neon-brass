@@ -17,9 +17,9 @@ var _closing := false
 static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "", sides: Array = []) -> Array:
 	var r := _rules_rows(spectate, seats, allies)
 	if spectate and sides.has("caravan"):
-		r.insert(1, ["ui.icon.build", "The CARAVAN's whole base can FLY. In the air a building does nothing, and rifles set it on fire; it saves itself by setting down in time."])
+		r.insert(1, ["ui.icon.build", "The CARAVAN's whole base WALKS through the streets: it leaves a field that is dug out, or a place where the blow will land. On its legs a building is helpless."])
 	if faction == "caravan":   # docs/caravan.md
-		r.insert(1, ["ui.icon.build", "All your buildings can FLY: select one, press J and click where it sets down. In the air it does nothing, and rifles set it on fire; setting it down puts the fire out."])
+		r.insert(1, ["ui.icon.build", "All your buildings can WALK: select one, press J and click where it settles. On its legs it does nothing else, and tank hunters hurt it most. No street, no way."])
 	if spectate and sides.has("breakers"):
 		r.insert(1, ["ui.icon.resource.brass", "The BREAKERS have no depots: they cut up whatever dies, and their CRAWLER, a smelter on wheels, rolls to where the brass is."])
 	if spectate and sides.has("lamplighters"):

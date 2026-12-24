@@ -1043,17 +1043,14 @@ func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
 	var v := EntityVisual.new()
 	add_child(v)
 	var facing := float(ev.get("facing", 0.0))
-	var what := str(ev.get("unit_type", "airship"))
-	var ship := what == "airship"   # else a building of the Caravan's (docs/caravan.md)
-	var fp: float = 1.0 if ship else float(GameData.footprint(what))
-	v.setup({"id": id, "kind": "unit" if ship else "building", "type": what, "owner": owner, "x": p.x, "y": p.z, "hp": 0, "max_hp": 1, "facing": facing, "burning": true, "aloft": true},
-		factions[owner] if owner >= 0 and owner < factions.size() else "", fp)
+	v.setup({"id": id, "kind": "unit", "type": "airship", "owner": owner, "x": p.x, "y": p.z, "hp": 0, "max_hp": 1, "facing": facing, "burning": true},
+		factions[owner] if owner >= 0 and owner < factions.size() else "", 1.0)
 	var to := Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z)))
 	# where it comes down, and how far the crash reaches: time to get out from under it
 	v.hide_team_ring()
 	var ring := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2.ONE * 2.0 * (float(GameData.airship_rule("crash_radius")) / 1000.0 if ship else GameData.building_crash_radius(what))
+	pm.size = Vector2.ONE * 2.0 * float(GameData.airship_rule("crash_radius")) / 1000.0
 	ring.mesh = pm
 	ring.material_override = Vfx.ground_ring_mat(Color(1.0, 0.5, 0.12, 0.75), 0.07, 0.12, 20.0)
 	(ring.material_override as ShaderMaterial).set_shader_parameter("arc", Color(1.0, 0.24, 0.08, 1.0))
@@ -1397,17 +1394,16 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"crash":
 			var suits: bool = owner >= 0 and owner < factions.size() and factions[owner] == "suits"
 			var ship: Dictionary = _sinking.get(int(ev.get("from", -1)), {})
-			var what := str(ev.get("unit_type", "airship"))
-			var long: float = (5.0 if suits else 3.5) if what == "airship" else float(GameData.footprint(what)) + 0.8
-			vfx.airship_crash(p, float(ship.get("facing", 0.0)), long, (1.7 if suits else 1.5) if what == "airship" else long * 0.6)
+			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5)
 			_sunk(int(ev.get("from", -1)))
 			cam.add_shake(0.6)
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
-		"lift", "land":   # docs/caravan.md
+		"rise", "settle":   # docs/caravan.md
 			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
-		"death" when int(ev.get("fall_ticks", 0)) > 0:
+			cam.add_shake(0.12)
+		"death" when str(ev.get("unit_type", "")) == "airship":
 			vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
 			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
 		"death":

@@ -204,9 +204,9 @@ const EXTRAS := {
 		"enums": {"build.building": ["lamp"], "research.tech": ["long_chain", "limelight"]},
 		"desc": {"build": " Lamplighters: lamp, 1x1, within reach of your hq, a depot or another lamp.", "research": " Lamplighters: long_chain or limelight."}},
 	"caravan": {   # docs/caravan.md
-		"enums": {"use_ability.ability": ["fly"], "research.tech": ["tailwind", "fireproof"]},
-		"desc": {"use_ability": " Also fly (any finished Caravan building, its id as unit): it lifts off and sets its top-left corner down at x,y.",
-			"use_ability.ability": " Or fly.", "research": " Caravan: tailwind or fireproof."}},
+		"enums": {"use_ability.ability": ["walk"], "research.tech": ["long_strides", "iron_knees"]},
+		"desc": {"use_ability": " Also walk (any finished Caravan building, its id as unit): it gets up and settles with its top-left corner at x,y.",
+			"use_ability.ability": " Or walk.", "research": " Caravan: long_strides or iron_knees."}},
 }
 
 static var _by_name: Dictionary = {}
