@@ -37,7 +37,8 @@ Takes three to five of the second rifle are nearly one recording, and so are two
 A model that hears (Gemini) was given old and new sounds on one tape without being told which is which. It called the first rifle, tank gun
 and arc gun a clack, a breech and breaking glass, so they were asked for again with the blast in front. The rifles, the arc
 gun and the small explosion in the game are laid together from two recordings each (`recipe.json`): the character of one over the low end
-of another. Even so the listener takes the arc for a flame, not for electricity.
+of another. The arc gun is the
+punch of its second recording with a trace of the third: the third alone was taken for a flame, never for electricity.
 
 Takes of one file must be clearly different from each other, not the same recording again. These are guns being fired: anyone who hears one take alone must say at once "a gun was fired". The muzzle blast is nearly everything one hears; the mechanism of the weapon is at most a faint trace afterwards, never a clack, a latch or a clang.
 

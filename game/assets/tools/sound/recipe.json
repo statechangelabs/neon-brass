@@ -4,7 +4,7 @@
   "hit_metal": {"max_s": 0.5, "low_cut_hz": 90},
   "hit_heavy": {"max_s": 1.1, "fade_s": 0.3},
   "cannon": {"from": [{"raw": "cannon_b"}], "max_s": 1.7, "fade_s": 0.6},
-  "emp": {"from": [{"raw": "emp_c"}], "under": {"raw": "emp_b", "use": [0, 1, 2], "high_cut_hz": 3500, "db": 2}, "max_s": 1.2, "fade_s": 0.3},
+  "emp": {"from": [{"raw": "emp_b"}], "under": {"raw": "emp_c", "use": [0, 1, 2, 3], "high_cut_hz": 5000, "db": -9}, "max_s": 0.85, "fade_s": 0.3},
   "bang": {"max_s": 1.2, "fade_s": 0.4},
   "explosion": {"under": {"raw": "explosion_big", "use": [0, 1], "high_cut_hz": 900, "db": 0}, "max_s": 2.0, "fade_s": 0.8},
   "explosion_big": {"from": [{"raw": "explosion_big", "use": [0, 1]}, {"raw": "explosion_big_b", "use": [0, 2]}], "max_s": 4.5, "fade_s": 1.5, "stereo": true},
@@ -22,7 +22,6 @@
   "grab": {"max_s": 0.8, "fade_s": 0.2, "gap_s": 0.5},
   "seat_out": {"max_s": 6, "fade_s": 1, "gap_s": 3, "stereo": true},
   "airship_engine_suits": {"loop": true, "from": [{"raw": "airship_engine_suits_b"}]},
-  "airship_engine_hackers": {"loop": true, "from": [{"raw": "airship_engine_hackers_b"}], "high_cut_hz": 600},
   "airship_fire_loop": {"loop": true},
   "crawler_loop": {"loop": true},
   "saw_loop": {"loop": true}

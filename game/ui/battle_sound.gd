@@ -132,7 +132,7 @@ func on_view(entities: Array, focus: Vector2, dist: float, factions: Array) -> v
 			var pl := _player()
 			pl.stream = _streams[wanted[key].id][0]
 			pl.volume_db = -50.0
-			pl.pitch_scale = _rng.randf_range(0.97, 1.03)
+			pl.pitch_scale = float(loops[wanted[key].id].get("pitch", 1.0)) * _rng.randf_range(0.97, 1.03)
 			pl.position = _pan(wanted[key].x)
 			pl.play(_rng.randf() * pl.stream.get_length())     # two engines of one kind must not run in step
 			_beds[key] = {"player": pl, "want": wanted[key].vol}
@@ -234,7 +234,7 @@ func _start(q: Dictionary) -> void:
 	var group := str(e.get("group", ""))
 	# a crowd of one kind gets quieter one by one: twice as many shots are louder, but not twice as loud
 	var rec: Array = _recent.get(group, []).filter(func(t): return _clock - t < CROWD_S)
-	var vol: float = q.vol - 1.5 * log(1.0 + rec.size()) / log(2.0) + _rng.randf_range(-1.0, 1.0) * float(e.get("level_var", 1.5))
+	var vol: float = q.vol - 2.0 * log(1.0 + rec.size()) / log(2.0) + _rng.randf_range(-1.0, 1.0) * float(e.get("level_var", 1.5))
 	var v := _voice(id, group, vol, int(e.get("max", 4)), int((groups.get(group, {}) as Dictionary).get("max", 6)))
 	if v == null:
 		stats.throttled = int(stats.get("throttled", 0)) + 1

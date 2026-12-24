@@ -30,7 +30,7 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 - **A tick is spread.** The game steps 20 times a second and all shots of a step arrive together. They start at random moments
   within that step, as a volley does, not as one.
 - **Limits.** Each sound (`max`) and each kind (`groups`) has a number of voices. At the limit a nearer sound takes the place of the
-  one that matters least by then; a farther one is dropped. Twice as many shots at once get louder by about 1.5 dB, not 3.
+  one that matters least by then; a farther one is dropped. Twice as many shots at once get louder by about 1 dB, not 3.
 - **Place.** Left and right follow the screen. The edge of the screen is 3 dB quieter than its middle; beyond it a sound falls off
   fast and is muffled; `reach` says how far it carries. Zooming out makes everything a little quieter.
 - **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
