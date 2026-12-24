@@ -102,7 +102,7 @@ It waits for the project owner's word, like every larger run.
 
 ## How a map is made
 
-`MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers (xorshift32), no clock and no files:
+`MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers, no clock and no files:
 
 1. **Homes.** Places on a ring, evenly spread and then pushed, drawn again until everybody is about as far from the others. Each home gets its yard, the natural beside it, and gates. On large maps the ring lies further in, with land behind the homes.
 2. **The large thing** of the map's kind.
@@ -117,7 +117,31 @@ A thrown-away map costs only time: the next attempt goes on from the same seed. 
 
 ## Sizes
 
-<!-- SIZES -->
+| Size | Two seats | Three and four | Nearest enemy on foot |
+|---|---|---|---|
+| `small` | 80 × 80 | 100 × 100 | 35 s |
+| `medium` | 104 × 104 | 128 × 128 | 35 to 55 s |
+| `large` | 144 × 144 | 172 × 172 | 55 to 70 s |
+| `huge` | 208 × 208 | 248 × 248 | 60 to 70 s |
+
+Sides vary by up to a tenth, the area stays. Today's largest hand-made map, `frontier`, is 112 × 112, so `huge` has 3.4 times its area for two and 4.9 times for four. **The end is 256 × 256** (65,536 tiles): the pathfinder and the group orders number a tile in 16 bits. Going further means widening both, in a way that keeps the hashes of the hand-made maps.
+
+**Pace.** On `large` and `huge` the homes do not stand at the edges but further in, with land and rich brass behind them. The nearest enemy is then about a minute away on foot whatever the size; with homes at the edges of a huge map it would be nearly two. In matches of two hard bots (one per size, the same seed) the first shots at each other fell after 1.9 minutes on `frontier`, 1.6 on medium, 2.6 on large and 2.7 on huge, and the first depot outside the home stood after 2.3 to 2.7 minutes on all of them.
+
+**What size costs**, same matches, four game minutes, scripted bots, on a very busy machine (the times compare the sizes, they are not what a free machine needs):
+
+| | frontier | medium | large | huge |
+|---|---|---|---|---|
+| Tiles | 12,544 | 10,716 | 20,736 | 43,008 |
+| One simulation tick, on average (it may take 50 ms) | 2.4 ms | 3.1 ms | 2.4 ms | 2.9 ms |
+| Tiles the pathfinder opens in one tick: average, 99 of 100 below, most | 2, 33, 815 | 3, 33, 975 | 5, 79, 2,380 | 11, 23, 25,805 |
+| State text for a model, at minute four | 650 tokens | 900 | 960 | 990 |
+| Making the map, processor time | – | 0.5 s | 1.7 s | 3.4 s |
+
+So neither the simulation nor what a model reads stands in the way of size. The one thing that grows is a single long path search. On a huge map one of them can open 25,000 tiles, and the game stands still for a moment while it does. On made maps a long search therefore counts for several of the four a player may start per tick, so a large army sets out over a few ticks. If the huge maps are to be the usual ones, the pathfinder needs a coarse plan of the streets first, and tiles only near by.
+
+Frame rate has not been measured: the machine was too busy for a figure that means anything.
+
 
 ## What a match records
 
