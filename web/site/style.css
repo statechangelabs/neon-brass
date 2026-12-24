@@ -99,8 +99,8 @@ p { margin: 0 0 1em; }
 .words h2 { font: 400 clamp(27px, 2.7vw, 42px)/1.1 var(--display); color: #fff; text-wrap: balance; }
 .words p:last-child { margin: 16px 0 0; font-size: clamp(17px, 1.3vw, 19px); color: #d9e0f3; text-wrap: pretty; }
 @media (min-width: 1000px) {
-	.pane { grid-template-columns: minmax(0, 66fr) minmax(260px, 30fr); }
-	.stop:nth-of-type(even) .pane { grid-template-columns: minmax(260px, 30fr) minmax(0, 66fr); }
+	.pane { grid-template-columns: minmax(0, 70fr) minmax(260px, 28fr); }
+	.stop:nth-of-type(even) .pane { grid-template-columns: minmax(260px, 28fr) minmax(0, 70fr); }
 	.stop:nth-of-type(even) .words { order: -1; }
 }
 .rail { display: none; }
@@ -109,9 +109,9 @@ p { margin: 0 0 1em; }
 .sky canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease-out; }
 .sky canvas[data-ready] { opacity: 1; }
 [data-flight="on"] .hero { background: none; min-height: 100vh; min-height: 100svh; margin-bottom: 110vh; }
-[data-flight="on"] .hero-copy { position: relative; }
 /* A soft dark patch shaped to the words keeps them readable over whatever passes below. */
-[data-flight="on"] .hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -60px -70px -50px calc(-1 * var(--gutter)); background: radial-gradient(ellipse at 30% 60%, rgba(4, 7, 12, 0.86), rgba(4, 7, 12, 0.62) 45%, rgba(4, 7, 12, 0) 72%); }
+.hero-copy { position: relative; }
+.hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -60px -70px -50px calc(-1 * var(--gutter)); background: radial-gradient(ellipse at 30% 60%, rgba(4, 7, 12, 0.86), rgba(4, 7, 12, 0.62) 45%, rgba(4, 7, 12, 0) 72%); }
 [data-flight="on"] .stop { height: 135vh; padding: 0; margin-bottom: 85vh; }
 [data-flight="on"] .stop:last-of-type { margin-bottom: 120vh; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
@@ -131,17 +131,17 @@ p { margin: 0 0 1em; }
 @media (max-aspect-ratio: 17/20) {
 	.hero { background-image: url("/img/flight-first-tall.webp"); }
 	[data-flight="on"] .sky { background-image: url("/img/flight-first-tall.webp"); }
-	[data-flight="on"] .hero-copy::before { inset: -90px calc(-1 * var(--gutter)) -140px; background: linear-gradient(rgba(4, 7, 12, 0), rgba(4, 7, 12, 0.84) 90px, rgba(4, 7, 12, 0.84) 70%, rgba(4, 7, 12, 0)); }
+	.hero-copy::before { inset: -90px calc(-1 * var(--gutter)) -140px; background: linear-gradient(rgba(4, 7, 12, 0), rgba(4, 7, 12, 0.84) 90px, rgba(4, 7, 12, 0.84) 70%, rgba(4, 7, 12, 0)); }
 	.pane, .stop:nth-of-type(even) .pane { grid-template-columns: minmax(0, 1fr); }
 	.stop:nth-of-type(even) .words { order: 0; }
 	[data-flight="on"] .pane { align-content: start; gap: 22px; padding: 64px 16px 0; }
 	[data-flight="on"] .screen { width: min(100%, 50vh); }
-	[data-flight="on"] .words::before { inset: -30px -16px -60vh; filter: none; background: linear-gradient(rgba(4, 7, 12, 0), rgba(4, 7, 12, 0.88) 30px); }
+	[data-flight="on"] .words::before { inset: -30px -16px -90px; filter: none; background: linear-gradient(rgba(4, 7, 12, 0), rgba(4, 7, 12, 0.88) 30px, rgba(4, 7, 12, 0.88) calc(100% - 90px), rgba(4, 7, 12, 0)); }
 	[data-flight="on"] .rail { display: none; }
 }
 
 /* After the flight: the city stays below, seen through dark glass. */
-.landed { position: relative; background: linear-gradient(rgba(5, 8, 13, 0), rgba(5, 8, 13, 0.93) 260px, rgba(5, 8, 13, 0.93) calc(100% - 900px), rgba(5, 8, 13, 0.55)); }
+.landed { position: relative; background: linear-gradient(rgba(5, 8, 13, 0), rgba(5, 8, 13, 0.88) 260px, rgba(5, 8, 13, 0.88) calc(100% - 900px), rgba(5, 8, 13, 0.55)); }
 .home .footer { position: relative; z-index: 2; }
 
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px var(--gutter); padding-top: max(18px, env(safe-area-inset-top)); }

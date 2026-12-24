@@ -5,11 +5,11 @@ One landing page and two pages built from documents, `/get-started` ([get-starte
 
 | Address | Served by | Built | Downloads |
 |---|---|---|---|
-| <https://neonbrass.statechange.ai> | Netlify, site `neonbrass` | from `main` by Netlify itself (`netlify.toml`), through its GitHub app | `/download/*` leads to the address below |
+| <https://neonbrass.statechange.ai> | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
 | <https://neonbrass.rakheja.xyz> | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`, which also gives every pull request a preview address in a comment | the R2 bucket ([downloads.md](downloads.md)) |
 
-The downloads at both are always the newest release, and the page names its version and date
-from `/download/latest.json`. The first address needs the second for the files. An installed
+The downloads at both are always the newest release. The page names its version and date when it
+is opened, from `/download/latest.json`, so a release needs no new publish of the site. The first address needs the second for the files. An installed
 game looks for updates at the second ([downloads.md](downloads.md#the-game-updates-itself)).
 
 ## Quick start
@@ -23,6 +23,22 @@ The page needs no build: edit the files in `web/site/`. `/get-started` and `/cre
 with their documents. To deploy to Cloudflare from your own machine (after the one-time setup
 below, with `npx wrangler@4 login` or the two `CLOUDFLARE_*` variables): `scripts/web_deploy.sh`
 for a preview of the current branch, `--branch=main` for production.
+
+## Publishing
+
+```sh
+scripts/web_publish.sh            # shows what it would do and to which address; sends nothing
+scripts/web_publish.sh --draft    # a preview at an address of its own; the live site stays as it is
+scripts/web_publish.sh --live     # https://neonbrass.statechange.ai
+scripts/web_publish.sh --check    # does the live site serve what this checkout builds?
+```
+
+Publishing is the last step after a site change was merged. Both forms build the site, send it and
+then check the published address: every page as built, the downloads leading to the newest release.
+
+A merge changes nothing at neonbrass.statechange.ai: automatic builds are off there. `--live` works
+only from a clean checkout of `main` as it is on GitHub, after the merge. It needs one sign-in to
+the Netlify account on that machine; no secret is in the repository or in GitHub.
 
 ## The flight
 
@@ -126,8 +142,7 @@ and phones were never tested with it.
 All within free tiers at current use: Pages allows 500 deployments a month and serves static
 files for free; the download function counts against the Workers free plan's 100,000 requests a
 day (one per visit, for `/download/latest.json`, and two per download: the redirect and the
-file). Netlify builds the new address within the plan its owner already has, and only when the
-site's files change. One workflow run takes under a minute of GitHub Actions time, since only one small page
+file). Netlify serves the new address within the plan its owner already has and builds nothing. One workflow run takes under a minute of GitHub Actions time, since only one small page
 is built. R2 holds the browser builds already uploaded (about 62 MB per changed build) and the
 desktop downloads ([downloads.md](downloads.md)); 10 GB-month is free, then $0.015 per
 GB-month.

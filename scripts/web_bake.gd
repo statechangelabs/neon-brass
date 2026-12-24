@@ -16,8 +16,8 @@ extends SceneTree
 ##                                          angle does not show
 ##   city.bin               triangles of what stands: 16-bit positions, one byte for the picture they use
 ##   units.png              every unit of both sides, from the game's angle, facing eight ways; five poses
-##                          (standing, four steps of the walk) for those that walk
-##   city.json              sizes, the projections, lamps and signs, start points, where each unit's
+##                          (standing, four steps of the walk) for those that walk; and the neon signs
+##   city.json              sizes, the projections, lamps, signs, start points, where each unit's
 ##                          pictures are, and (--tracks) where the units went and shot in those ticks
 ##
 ## The lens is a very long one from far away, so that sheets meet without a step; the ink pass
@@ -50,6 +50,7 @@ var _vp: SubViewport
 var _cam: Camera3D
 var _standing: Array[GeometryInstance3D] = []
 var _lying: Array[GeometryInstance3D] = []
+var _signs: Array[MeshInstance3D] = []   # flat boards in front of walls: photographed apart, or the wall behind would carry them too
 var _info := {}
 
 
@@ -176,6 +177,15 @@ func _sort_things() -> void:
 			var box := g.global_transform * g.get_aabb()
 			if box.position.z > H + 0.5:
 				g.visible = false   # the ring of blocks south of the map: the flight would look at their backs
+				continue
+			var mesh: Mesh = (g as MeshInstance3D).mesh if g is MeshInstance3D else null
+			var mid := box.get_center()
+			if mesh is BoxMesh and (mid.x < 0.0 or mid.x > W):
+				g.visible = false   # slabs of bare light on the skyline, made to be seen from far away
+				continue
+			if mesh is QuadMesh and box.size.y > 0.2:
+				g.visible = false
+				_signs.append(g)
 				continue
 			if box.size.y < 0.08 and box.end.y < 0.15:
 				_lying.append(g)
@@ -316,13 +326,9 @@ func _mesh() -> void:
 			continue
 		var mesh := _light(( g as MeshInstance3D).mesh)
 		var xf := g.global_transform
-		if mesh is QuadMesh:
+		if mesh is SphereMesh:
 			var c := xf.origin
-			var tint := Art.AMBER
-			glows.append([snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01), "sign", tint.to_html(false)])
-		elif mesh is SphereMesh:
-			var c := xf.origin
-			glows.append([snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01), "lamp", "ffcc94"])
+			glows.append([snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)])
 		var f := mesh.get_faces()
 		var flip := xf.basis.determinant() < 0.0
 		for t in range(0, f.size(), 3):
@@ -422,6 +428,17 @@ func _units() -> void:
 						v._anim.pause()
 					v.set_process(false)
 					made.append(v)
+	var boards: Array = []
+	for g in _signs:
+		var d := MeshInstance3D.new()
+		d.mesh = g.mesh
+		d.material_override = g.material_override
+		root.add_child(d)
+		d.global_transform = Transform3D(g.global_transform.basis, Vector3(300.0 + (n % cols + 0.5) * cell, 0, (n / cols + 0.5) * cell / s))
+		made.append(d)
+		var o := g.global_transform.origin
+		boards.append({"at": n, "x": snappedf(o.x, 0.01), "y": snappedf(o.y, 0.01), "z": snappedf(o.z, 0.01)})
+		n += 1
 	if n > cols * cols:
 		printerr("web_bake: %d unit pictures do not fit the sheet" % n)
 	var env: Environment = world._env.environment
@@ -448,6 +465,16 @@ func _units() -> void:
 		rgba[i * 4 + 1] = mini(255, b[i * 3 + 1] * 255 / a)
 		rgba[i * 4 + 2] = mini(255, b[i * 3 + 2] * 255 / a)
 		rgba[i * 4 + 3] = a
+	for board in boards:   # the light a sign gives is the colour of its tubes
+		var sum := Vector3.ZERO
+		for y in range((board.at / cols) * UNIT_CELL, (board.at / cols + 1) * UNIT_CELL, 2):
+			for x in range((board.at % cols) * UNIT_CELL, (board.at % cols + 1) * UNIT_CELL, 2):
+				var i := (y * UNIT_SHEET + x) * 3
+				var c := Vector3(b[i], b[i + 1], b[i + 2]) / 255.0
+				sum += c * c.length_squared() * c.length_squared()
+		sum /= maxf(0.001, maxf(sum.x, maxf(sum.y, sum.z)))
+		board["tint"] = [snappedf(sum.x, 0.01), snappedf(sum.y, 0.01), snappedf(sum.z, 0.01)]
+	_info["signs"] = boards
 	Image.create_from_data(UNIT_SHEET, UNIT_SHEET, false, Image.FORMAT_RGBA8, rgba).save_png(out + "/units.png")
 	_info["units"] = {"size": UNIT_SHEET, "cell": UNIT_CELL, "tiles": cell, "lift": UNIT_LIFT, "kinds": where, "used": n}
 

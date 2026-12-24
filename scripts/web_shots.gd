@@ -83,6 +83,8 @@ func _shot(s: Dictionary) -> void:
 	g.driver.set_speed(float(s.get("speed", 1.0)))
 	g.driver.seek(int(s.tick) - int(30 * g.driver.speed))
 	g._refresh_view()
+	g.world.cam.edge_scroll = false   # no mouse here, which reads as one in the corner
+	g.world.cam.keys_enabled = false
 	g.world.cam.dist = float(s.get("dist", 21.0))
 	g.world.cam._target_dist = g.world.cam.dist
 	g.look_at_tile(Vector2(s.at[0], s.at[1]), false)
@@ -136,6 +138,8 @@ func _live(plan: Dictionary) -> void:
 	g = GameScreen.new()
 	root.add_child(g)
 	g.start(cfg)
+	g.world.cam.edge_scroll = false
+	g.world.cam.keys_enabled = false
 	var seat := int(plan.get("seat", 0))
 	var count := [0]
 	var due := [false]

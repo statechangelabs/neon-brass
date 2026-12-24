@@ -12,9 +12,13 @@ import { MeshoptSimplifier, MeshoptEncoder } from "meshoptimizer";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const from = process.argv[2], screens = process.argv[3];
-if (!from) { console.error("pack: name the bake folder"); process.exit(2); }
+if (!from) { console.error("pack: name the bake folder, or - to pack the screens alone"); process.exit(2); }
 const to = join(here, "../site/flight");
 mkdirSync(to, { recursive: true });
+const run = (cmd, args) => execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
+if (from !== "-") await city();
+
+async function city() {
 const info = JSON.parse(readFileSync(join(from, "city.json"), "utf8"));
 
 // --- The shape: weld, simplify to what can be seen from the air, choose each face's picture again ---
@@ -75,13 +79,12 @@ for (const kind of Object.values(info.near?.sheets || {})) kind.sort((a, b) => a
 
 // --- The pictures ---
 for (const f of readdirSync(to)) if (/\.(avif|webp)$/.test(f)) rmSync(join(to, f));
-const run = (cmd, args) => execFileSync(cmd, args, { stdio: ["ignore", "ignore", "pipe"] });
 let total = 0;
 for (const f of readdirSync(from).filter((f) => f.endsWith(".png"))) {
 	const src = join(from, f), name = f.slice(0, -4);
 	const dst = join(to, name + (name === "units" ? ".webp" : ".avif"));
 	if (name === "units") run("cwebp", ["-quiet", "-q", "82", "-alpha_q", "80", "-m", "6", src, "-o", dst]);
-	else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "52", "-s", "4", "-j", "4", "-y", "420", src, dst]);
+	else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "52", "-s", "6", "-j", "4", "-y", "420", src, dst]);
 	total += statSync(dst).size;
 }
 console.log(`pictures: ${(total / 1e6).toFixed(2)} MB in ${to}`);
@@ -90,6 +93,8 @@ const mark = createHash("sha1");
 for (const f of readdirSync(to).sort()) if (/\.(avif|webp|bin)$/.test(f)) mark.update(f).update(readFileSync(join(to, f)));
 info.v = mark.digest("hex").slice(0, 10);
 writeFileSync(join(to, "city.json"), JSON.stringify(info));
+
+}
 
 // --- The stops: the plan, with the pose each picture was really taken from ---
 const plan = JSON.parse(readFileSync(join(here, "plan.json"), "utf8"));

@@ -64,18 +64,18 @@ void main() {
 	}
 	if (uEdge > 0.5) {
 		vec2 e = min(vPos.xz, uSize - vPos.xz);
-		c *= smoothstep(-0.2, 3.5, min(e.x, e.y));
+		c = mix(vec3(0.020, 0.030, 0.052), c, smoothstep(-0.2, 3.5, min(e.x, e.y)));
 	}
 	color = vec4(haze(c, vPos), 1.0);
 }`;
 const UNIT_V = HEAD + `
-in vec2 aCorner; in vec4 aUnit; // x, z, picture, alpha
+in vec2 aCorner; in vec4 aUnit; in float aHigh; // x, z, picture, alpha; signs hang at a height
 uniform mat4 uCam; uniform vec4 uCell; uniform vec2 uPitch; // cells a row, tiles a cell, lift, cell share of the sheet
 out vec2 vUv; out float vA; out vec3 vPos;
 void main() {
-	vec3 foot = vec3(aUnit.x, 0.0, aUnit.y);
+	vec3 foot = vec3(aUnit.x, aHigh, aUnit.y);
 	vec3 up = vec3(0.0, uPitch.y, -uPitch.x);
-	vec3 p = foot + up * uCell.z + vec3(aCorner.x * uCell.y, 0.0, 0.0) + up * aCorner.y * uCell.y;
+	vec3 p = foot + up * (aHigh > 0.0 ? 0.0 : uCell.z) + vec3(aCorner.x * uCell.y, 0.0, 0.0) + up * aCorner.y * uCell.y;
 	vec4 at = uCam * vec4(p, 1.0), f = uCam * vec4(foot + vec3(0.0, 0.5, 0.35), 1.0);
 	gl_Position = vec4(at.xy, f.z / f.w * at.w, at.w);
 	float col = mod(aUnit.z, uCell.x), row = floor(aUnit.z / uCell.x);
@@ -252,11 +252,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	buffer(new Uint16Array([...g(0, 0), ...g(0, H), ...g(W, 0), ...g(W, H)])); attribute(pCity.a("aPos"), 4, gl.UNSIGNED_SHORT, 8, 0);
 	const corners = buffer(new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5]));
 
-	const MOST = 260, unitData = new Float32Array(MOST * 4);
+	const MOST = 300, unitData = new Float32Array(MOST * 5);
 	const vUnit = gl.createVertexArray();
 	gl.bindVertexArray(vUnit);
 	gl.bindBuffer(gl.ARRAY_BUFFER, corners); attribute(pUnit.a("aCorner"), 2, gl.FLOAT, 0, 0);
-	const bUnit = buffer(unitData, gl.DYNAMIC_DRAW); attribute(pUnit.a("aUnit"), 4, gl.FLOAT, 16, 0, true);
+	const bUnit = buffer(unitData, gl.DYNAMIC_DRAW); attribute(pUnit.a("aUnit"), 4, gl.FLOAT, 20, 0, true); attribute(pUnit.a("aHigh"), 1, gl.FLOAT, 20, 16, true);
 
 	const LIGHTS = 420, glowData = new Float32Array(LIGHTS * 11);
 	const vGlow = gl.createVertexArray();
@@ -308,7 +308,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	let rays;
 	function aim(p, t, px, py) {
 		const k = Math.min(Math.floor(p), poses.length - 1), a = poses[k], b = poses[Math.min(k + 1, poses.length - 1)];
-		const u = ease(p - k), far = Math.hypot(b.x - a.x, b.z - a.z), arc = Math.sin(Math.PI * u) * smooth(4, 40, far), still = 1 - smooth(0, 0.06, Math.min(p - k, k + 1 - p));
+		const u = ease(p - k), far = Math.hypot(b.x - a.x, b.z - a.z), arc = Math.sin(Math.PI * u) * smooth(4, 40, far) * smooth(-2, 12, a.z - b.z), still = 1 - smooth(0, 0.06, Math.min(p - k, k + 1 - p));
 		const drift = 1 - still;
 		const x = mix(a.x, b.x, u) + arc * 3 * Math.sign(b.x - a.x) + px * 0.5 * drift, z = mix(a.z, b.z, u);
 		const dist = mix(a.dist, b.dist, u) * (1 + arc * 0.12), pitch = (mix(a.pitch, b.pitch, u) - arc * 21 + py * 1.2 * drift + Math.sin(t * 0.19) * 0.35 * drift) * DEG;
@@ -345,9 +345,9 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 
 	// --- What moves -----------------------------------------------------------------------------
 	const kinds = info.units.kinds, cols = Math.floor(info.units.size / info.units.cell);
-	const lamps = info.glows.map(([x, y, z, k], i) => ({ x, y, z, sign: k === "sign", i }));
-	function units(track, at, alpha, n) {
-		const s = at / track.step, i = Math.floor(s), f = s - i, live = [];
+	const signs = info.signs || [];
+	function people(track, at, alpha) {
+		const s = at / track.step, i = Math.floor(s), f = s - i, live = signs.map((q) => [q.x, q.z, q.at, 1, q.y]);
 		for (const u of track.units) {
 			const j = i - u.s, last = u.p.length / 3 - 1;
 			if (j < 0 || j > last) continue;
@@ -355,11 +355,12 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const go = Math.hypot(u.p[b] - u.p[a], u.p[b + 1] - u.p[a + 1]) / 16, kind = kinds[u.k];
 			if (!kind) continue;
 			const pose = kind.poses > 1 && go > 0.05 ? 1 + Math.floor((at * 0.32 + u.s * 1.7 + (u.p[0] % 7)) % 4) : 0;
-			live.push([x, z, kind.at + u.p[a + 2] * kind.poses + pose, alpha]);
+			live.push([x, z, kind.at + u.p[a + 2] * kind.poses + pose, alpha, 0]);
 		}
 		live.sort((a, b) => a[1] - b[1]);
-		for (const q of live) if (n < MOST) unitData.set(q, n++ * 4);
-		return n;
+		live.length = Math.min(live.length, MOST);
+		live.forEach((q, n) => unitData.set(q, n * 5));
+		return live.length;
 	}
 	const TINT = [[0.35, 0.95, 1], [1, 0.32, 0.66]];
 	function light(n, a, b, tint, k, r) {
@@ -408,9 +409,9 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		if (tr && tex.units !== dark) {
 			const len = (tr.samples - 1) * tr.step, at = ((t - trackIn) * TICKS) % len;
 			const a = Math.min(smooth(0, 14, at), 1 - smooth(len - 14, len, at));
-			const n = units(tr, at, a, 0);
+			const n = people(tr, at, a);
 			gl.useProgram(pUnit.p); gl.bindVertexArray(vUnit);
-			gl.bindBuffer(gl.ARRAY_BUFFER, bUnit); gl.bufferSubData(gl.ARRAY_BUFFER, 0, unitData.subarray(0, n * 4));
+			gl.bindBuffer(gl.ARRAY_BUFFER, bUnit); gl.bufferSubData(gl.ARRAY_BUFFER, 0, unitData.subarray(0, n * 5));
 			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
 			gl.uniform4f(pUnit.at.uCell, cols, info.units.tiles, info.units.lift, info.units.cell / info.units.size);
 			gl.uniform1i(pUnit.at.uUnits, 4); use(4, gl.TEXTURE_2D, tex.units);
@@ -424,11 +425,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 				else lights = light(lights, [x0, 0.55, z0], [x0, 0.55, z0], c, 0.7 * a * (1 - age / 2.5), 0.5);
 			}
 		}
-		for (const l of lamps) {
-			const flick = l.sign ? 0.82 + 0.18 * Math.sin(t * (1.3 + (l.i % 5) * 0.4) + l.i * 2.1) : 1;
-			const at = [l.x, l.y, l.z];
-			lights = light(lights, at, at, l.sign ? [1, 0.62, 0.35] : [1, 0.8, 0.58], (l.sign ? 0.1 : 0.34) * flick, l.sign ? 1.5 : 0.9);
-		}
+		for (const at of info.glows) lights = light(lights, at, at, [1, 0.8, 0.58], 0.34, 0.9);
+		signs.forEach((q, i) => {
+			const at = [q.x, q.y, q.z + 0.1], flick = 0.8 + 0.2 * Math.sin(t * (1.3 + (i % 5) * 0.4) + i * 2.1);
+			lights = light(lights, at, at, q.tint, 0.3 * flick, 1.7);
+		});
 		for (let i = 0; i < info.steam.length; i++) for (let j = 0; j < 3; j++) {
 			const s = info.steam[i], k = (t * 0.28 + j / 3 + i * 0.37) % 1, at = [s[0] + k * 0.5, s[1] + k * 1.7, s[2]];
 			lights = light(lights, at, at, [0.55, 0.62, 0.75], 0.17 * Math.sin(k * Math.PI), 0.35 + k * 0.75);
