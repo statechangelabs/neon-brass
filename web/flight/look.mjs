@@ -62,6 +62,7 @@ try {
 		await Promise.all(["Page", "Runtime", "Log"].map((d) => cdp(d + ".enable", {}, s)));
 		const phone = w < 600;
 		await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: phone ? 2 : 1, mobile: phone }, s);
+		await cdp("Page.bringToFront", {}, s);
 		if (still) await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, s);
 		if (opt("slow", false)) { await cdp("Network.enable", {}, s); await cdp("Network.emulateNetworkConditions", { offline: false, latency: 80, downloadThroughput: 5e5, uploadThroughput: 2e5 }, s); }
 		await cdp("Page.navigate", { url }, s);
@@ -88,6 +89,10 @@ try {
 			for (const p of places) {
 				await js(`scrollTo({top: flight.scrollFor(${p}), behavior: "instant"})`);
 				for (let i = 0; i < 60; i++) { await pause(100); if (i > 8 && (await js("flight.settled()"))) break; }
+				// The picture must be of now: two drawn frames after the last change, and where the page says it is.
+				await js("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
+				const at = await js("flight.stats().p");
+				if (Math.abs(at - p) > 0.02) { failed = 1; console.log(`${w}x${h}: asked for ${p}, the flight is at ${at}, scroll ${await js("scrollY")}`); }
 				if (first) {
 					const png = join(home, `first-${w}.png`), name = w > h ? "wide" : "tall";
 					writeFileSync(png, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" }, s)).data, "base64"));
