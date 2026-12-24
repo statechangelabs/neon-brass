@@ -57,10 +57,11 @@ func thought(p: int, tick: int, text: String, ms: int) -> void:
 		_write({"t": _secs(tick), "type": "thought", "seat": p, "sees": [p], "text": text, "ms": ms})
 
 
+## data.note is the coach's own words and nothing else: the league leaves them out when it shows a match to others.
 func coached(p: int, tick: int, text: String) -> void:
 	if text != "":
 		_write({"t": _secs(tick), "type": "fact", "seat": null, "sees": [p], "do": "coach", "text": "%s's coach says: %s" % [names[p], text],
-			"data": {"seat": p}})
+			"data": {"note": text}})
 
 
 ## A turn that brought no usable answer: the game lets the player's units carry on.

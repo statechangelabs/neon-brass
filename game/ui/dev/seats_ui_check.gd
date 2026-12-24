@@ -90,6 +90,7 @@ func _watch() -> void:
 	var g := await _open(_config(["hard", "normal", "easy", "hard"]))
 	_check("watch_board", [g.seat_board != null, g.seat_board._rows.size(), g.seat_board._heads.size()], [true, 4, 0])
 	_check("watch_no_shapes", range(4).map(func(p): return g.world.team_shape(p)), [-1, -1, -1, -1])
+	_check("watch_masts", [g.seat_board._masts.holders.size(), g.seat_board._masts.need, g.seat_board._race.text], [8, 5, "5 of 8 for 4:00 wins"])
 	_check("watch_strength", g.seat_board._strength.visible and g.seat_board._strength.parts.size() == 4)
 	_check("watch_sees_all", g.seat_board.standings(g).all(func(s): return s.known))
 	_check("watch_names", range(4).map(func(p): return g.seat_name(p)), ["Hard bot", "Normal bot", "Easy bot", "Hard bot"])
