@@ -46,7 +46,7 @@ The rules a model reads are written from the same files (`AiGameRules.caravan_re
 
 ## On the screen
 
-Select a building, press `J` and click where it settles. It stands up on eight legs (`EntityVisual._stand`), and they go away
+Select a building, press `J` and click where it settles. It stands up on its legs, two to four pairs by size (`EntityVisual._walk`: a foot stands on the street while the building passes over it, then steps ahead), and they go away
 under it when it settles.
 
 ## Bot
