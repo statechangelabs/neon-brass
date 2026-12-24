@@ -26,7 +26,7 @@ extends RefCounted
 ##   foundry   real materials, a new street, sky, houses and models; replaces ink, mist and grade
 const FEATURES := ["value", "lightmap", "ink", "inkfx", "mist", "grade", "vignette", "grain", "discs", "detail", "marks", "debris", "signs"]
 const CONTENT := ["models"]
-const NEW_BY_DEFAULT := false          # true = players get the new graphics, and may switch back in the settings
+const NEW_BY_DEFAULT := true           # players get the new graphics, and may switch back in the settings
 const REPLACED := ["ink", "inkfx", "mist", "grade"]   # what the new look does without
 
 static var _state := {}
