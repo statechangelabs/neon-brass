@@ -32,14 +32,15 @@ func _initialize() -> void:
 	for id in world.visuals:
 		world.visuals[id].drift = Vector2.ZERO
 
-func _measure(what: String) -> String:
+## `real`: where the sim has them, at the same moment.
+func _measure(what: String, real := false) -> String:
 	var at := []
 	var far := 0.0
 	var walls := 0
 	for id in world.visuals:
 		var v: EntityVisual = world.visuals[id]
 		if v.kind == "unit" and v.type in ["infantry", "antiarmor"]:
-			at.append(v.position)
+			at.append(v._cur if real else v.position)
 			far = maxf(far, v.drift.length())
 			if not world.crowd._free(Vector2(v.position.x, v.position.z)) and v.drift != Vector2.ZERO:
 				walls += 1
@@ -56,7 +57,6 @@ func _measure(what: String) -> String:
 func _process(_d: float) -> bool:
 	frames += 1
 	if frames == 30:
-		print(_measure("heap"))
 		_save("heap")
 	if frames >= 30 and frames % 3 == 0:
 		sim.step()
@@ -69,7 +69,8 @@ func _process(_d: float) -> bool:
 		if frames == 60:
 			print("of it the crowd: %.2f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
 	if frames == 330:
-		print(_measure("formation"))
+		print(_measure("as the sim has them", true))
+		print(_measure("as they are drawn"))
 		_save("formation")
 		return true
 	return false
