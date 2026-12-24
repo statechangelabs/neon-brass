@@ -302,13 +302,15 @@ func _show_seats() -> void:
 	_sides.visible = online in ["", "create"] and is_v2()
 	_sides_lbl.visible = _sides.visible
 	_air.visible = online == "" and is_v2()
+	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
+		for k in range(2, slot.faction.item_count):
+			slot.faction.set_item_disabled(k, not is_v2() or online != "")
+			slot.faction.set_item_tooltip(k, "Not in online matches yet" if online != "" else "")
 	if online != "":
 		return
 	var n := seats()
 	for i in _cards.size():
 		var fac: OptionButton = _all_slots[i].faction
-		for k in range(2, fac.item_count):
-			fac.set_item_disabled(k, not is_v2())
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
