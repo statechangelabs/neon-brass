@@ -68,6 +68,21 @@
    "range": 6500,
    "cooldown": 20,
    "weapon": "bolt"
+  },
+  "caravan": {
+   "name": "Flagship",
+   "hp": 1900,
+   "armor": 2,
+   "vision": 9000,
+   "cost": 0,
+   "build_ticks": 0,
+   "dmg": 10,
+   "range": 6500,
+   "cooldown": 20,
+   "weapon": "bolt",
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 45
   }
  },
  "barracks": {
@@ -113,6 +128,17 @@
    "vision": 6000,
    "cost": 150,
    "build_ticks": 470
+  },
+  "caravan": {
+   "name": "Bunk Car",
+   "hp": 420,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 140,
+   "build_ticks": 440,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 65
   }
  },
  "factory": {
@@ -162,6 +188,17 @@
    "vision": 6000,
    "cost": 235,
    "build_ticks": 640
+  },
+  "caravan": {
+   "name": "Wheelwright",
+   "hp": 560,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 225,
+   "build_ticks": 600,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
   }
  },
  "depot": {
@@ -197,6 +234,17 @@
    "vision": 7000,
    "cost": 115,
    "build_ticks": 380
+  },
+  "caravan": {
+   "name": "Hold",
+   "hp": 440,
+   "armor": 1,
+   "vision": 7000,
+   "cost": 110,
+   "build_ticks": 360,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
   }
  },
  "turret": {
@@ -267,6 +315,22 @@
    "cooldown": 20,
    "projectile_ticks": 0,
    "weapon": "bolt"
+  },
+  "caravan": {
+   "name": "Deck Gun",
+   "hp": 400,
+   "armor": 1,
+   "vision": 7500,
+   "cost": 105,
+   "build_ticks": 310,
+   "dmg": 13,
+   "range": 6000,
+   "cooldown": 20,
+   "projectile_ticks": 0,
+   "weapon": "bolt",
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 75
   }
  },
  "lab": {
@@ -347,6 +411,26 @@
     "long_chain",
     "limelight"
    ]
+  },
+  "caravan": {
+   "name": "Chart Room",
+   "hp": 460,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 155,
+   "build_ticks": 510,
+   "trains": [],
+   "researches": [
+    "weapons",
+    "armor",
+    "logistics",
+    "mobility",
+    "tailwind",
+    "fireproof"
+   ],
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
   }
  },
  "sensor": {

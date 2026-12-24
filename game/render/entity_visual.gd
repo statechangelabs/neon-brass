@@ -91,6 +91,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 		for gi in find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_light(GameData.light_radius(type, faction))
+	if kind == "building" and str(GameData.stat(type, faction, "ability", "")) == "walk":
+		_build_walk()
 	_build_ring()
 	if _ring:
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -187,6 +189,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 		_aim_turret(delta, target_pos)
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
+	if _shade:
+		_walk(delta)
 	if _cap_mat:
 		_mast_pulse()
 	if _ping:
@@ -1039,6 +1043,10 @@ var flying := false
 var alt := FLY_ALT              # how high it flies
 var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
 var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
+var _stride_t := 0.0
+var _legs_on: Array = []        # Caravan's building (docs/caravan.md): [hip, knee, side, phase] of the legs it walks on
+var _shade: MeshInstance3D      # its shadow while it walks
+var lift := 0.0                 # how high it is drawn above the street
 var _hull: MeshInstance3D       # airship
 var _hull_size := Vector2.ZERO  # its length and width
 var _hull_col := Color.BLACK
@@ -1462,6 +1470,51 @@ func _build_airship() -> void:
 	height = alt + 0.8
 	footprint = 1.8
 	_team_base(footprint)
+
+const WALK_ALT := 1.25
+
+## Four pairs of legs, folded under the building while it stands.
+func _build_walk() -> void:
+	var f := footprint
+	var iron := Mats.metal(Color(0.2, 0.2, 0.24), 0.5, 0.7)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	for i in 4:
+		for side in [-1, 1]:
+			var hip := Node3D.new()
+			hip.position = Vector3((i - 1.5) * f * 0.27, 0.25, side * f * 0.42)
+			add_child(hip)
+			_strut(hip, Vector3.ZERO, Vector3(0, 0.12, side * f * 0.17), 0.075, brass)
+			var knee := Node3D.new()
+			knee.position = Vector3(0, 0.12, side * f * 0.17)
+			hip.add_child(knee)
+			_strut(knee, Vector3.ZERO, Vector3(0, -WALK_ALT - 0.3, side * 0.12), 0.06, iron)
+			_box(knee, Vector3(0.26, 0.09, 0.26), iron, Vector3(0, -WALK_ALT - 0.33, side * 0.12))
+			_legs_on.append([hip, knee, side, i * PI * 0.5 + (0.0 if side > 0 else PI)])
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * f * 1.2
+	_shade = _mesh(self, pm, Mats.unit_base(Color.BLACK, 0.0, 0.75), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+	_stand(0.0, 0.0)
+
+## k: 0 = it stands on the ground, its legs away; 1 = it walks. `stride` turns the legs.
+func _stand(k: float, stride: float) -> void:
+	lift = WALK_ALT * k
+	_model_root.position.y = lift + 0.05 * k * sin(stride * 2.0)
+	_model_root.rotation.x = 0.018 * k * sin(stride)
+	_shade.visible = k > 0.03
+	for l in _legs_on:
+		var hip: Node3D = l[0]
+		hip.visible = k > 0.03
+		var swing: float = sin(stride + float(l[3]))
+		hip.position.y = 0.25 + lift
+		hip.rotation.y = 0.32 * swing * k
+		(l[1] as Node3D).position.y = 0.12 + 0.22 * k * maxf(0.0, cos(stride + float(l[3])))
+		(l[1] as Node3D).scale.y = maxf(0.05, k)
+
+func _walk(delta: float) -> void:
+	var going := bool(data.get("walking", false))
+	if going:
+		_stride_t += delta * 5.5
+	_stand(move_toward(lift / WALK_ALT, 1.0 if going else 0.0, delta * 1.4), _stride_t)
 
 ## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
 ## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.

@@ -39,6 +39,7 @@ const _WebMcp = preload("res://ui/webmcp/webmcp_bridge.gd")
 const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
+var sides_preset := 0          # entry of SIDES the page opens with
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -216,7 +217,7 @@ func _ready() -> void:
 	_sides = OptionButton.new()
 	for sd in SIDES:
 		_sides.add_item(str(sd[0]))
-	_sides.select(0)
+	_sides.select(sides_preset)
 	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
 	opts.add_child(_sides)
 	opts.add_child(UiTheme.label("   Seed", 14, Art.TEXT_DIM))
@@ -235,7 +236,7 @@ func _ready() -> void:
 	opts.add_child(_ruleset)
 	_air = CheckBox.new()
 	_air.text = "Airships"
-	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.tooltip_text = "Hackers, Suits and the Caravan can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
 	_air.button_pressed = true
 	opts.add_child(_air)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))

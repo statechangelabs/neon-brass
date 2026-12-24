@@ -233,5 +233,27 @@
   "inside_dmg_pct": 15,
   "mend_add": 1,
   "text": "in the light, their units hit 15% harder still and mend twice as fast"
+ },
+ "long_strides": {
+  "name": "Long Strides",
+  "faction": "caravan",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "walk_pct": 60,
+  "text": "buildings walk 60% faster and may get up again at once"
+ },
+ "iron_knees": {
+  "name": "Iron Knees",
+  "faction": "caravan",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "less_pct": 35,
+  "text": "buildings take 35% less damage while they walk"
  }
 }
