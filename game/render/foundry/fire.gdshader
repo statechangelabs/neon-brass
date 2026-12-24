@@ -37,6 +37,6 @@ void fragment() {
 	float a = dens * tint.a * (1.0 - smoothstep(0.55, 1.0, age));
 	a *= smoothstep(1.0, 0.86, length(p));
 	vec3 flame = mix(ember(hot), gas.rgb * 2.2 * smoothstep(0.05, 0.3, hot), gas.a * (1.0 - smoothstep(0.35, 0.85, hot)));
-	ALBEDO = smoke * a + flame * a * 1.5;
+	ALBEDO = smoke * a + flame * a * mix(0.95, 0.62, gas.a);   // many puffs lie over each other: each stays modest
 	ALPHA = a;
 }

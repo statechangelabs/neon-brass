@@ -13,6 +13,6 @@ void fragment() {
 	float curl = smoothstep(0.38, 0.75, n * 0.6 + m * 0.45);
 	float face = 0.35 + 0.65 * abs(dot(NORMAL, VIEW));
 	vec3 col = mix(team.rgb * 1.7, heat(0.85), smoothstep(0.55, 0.95, curl) * (1.0 - smoothstep(0.0, 0.2, b)));
-	ALBEDO = col * here * curl * face * 0.85;
+	ALBEDO = col * here * curl * face * 0.6;
 	ALPHA = 1.0;
 }

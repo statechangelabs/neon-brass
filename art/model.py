@@ -365,7 +365,7 @@ def finish(item, raw, check):
             rgb, a = picture(src + end + ".webp")
             asked = item.get("seen", ASKED[kind])
             if "high" in end:       # as the game sees it
-                asked = (58, asked[1])
+                asked = (58, item.get("high_turn", asked[1]))
             cam, err = fit(p, t, c, rgb, a, asked, back, bool(end))
             if not end:
                 q = 90 * round((cam.v[1] - asked[1]) / 90)

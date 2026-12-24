@@ -456,16 +456,20 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 		var gun := "rifle_" + faction
 		var sks := _foundry.find_children("*", "Skeleton3D", true, false)
 		if mt != "worker" and Foundry.has(gun) and not sks.is_empty():
-			var ba := BoneAttachment3D.new()
-			ba.bone_name = "Gun"
-			sks[0].add_child(ba)
-			var long := 0.66 * float(Foundry.facts(id).size[1])
-			var g := Foundry.thing(gun, _team, long, 0.0, 90.0)   # drawn from its left side, muzzle to the left
-			g.position = Vector3(0, -float(Foundry.facts(gun).size[1]) * g.scale.y * 0.62, long * 0.20)
-			ba.add_child(g)
+			arm(sks[0], id, gun, _team)
 	if mt == "worker":
 		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
 	_team_base(footprint)
+
+## Puts a rifle into the hands of a figure: its skeleton has a bone for it that the clips move.
+static func arm(skeleton: Skeleton3D, id: String, gun: String, team: Color) -> void:
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "Gun"
+	skeleton.add_child(ba)
+	var long := 0.66 * float(Foundry.facts(id).size[1])
+	var g := Foundry.thing(gun, team, long, 0.0, 90.0)   # drawn from its left side, muzzle to the left
+	g.position = Vector3(0, -float(Foundry.facts(gun).size[1]) * g.scale.y * 0.62, long * 0.20)
+	ba.add_child(g)
 
 func _build_airship() -> void:
 	flying = true
