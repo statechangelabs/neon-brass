@@ -433,6 +433,8 @@ func _build_resource_sprite() -> bool:
 # how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
 const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.68), "tank": Vector2(2.7, 0),
 	"antiarmor": Vector2(0, 1.85), "siege": Vector2(2.35, 0), "raider": Vector2(1.75, 0), "drone": Vector2(1.3, 0), "crawler": Vector2(3.6, 0),
+	"worker_lamplighters": Vector2(0, 1.4), "raider_lamplighters": Vector2(0, 1.5), "siege_lamplighters": Vector2(2.1, 0),
+	"worker_caravan": Vector2(1.6, 0), "antiarmor_caravan": Vector2(2.3, 0), "raider_caravan": Vector2(1.8, 0), "siege_caravan": Vector2(2.5, 0),
 	"infantry_breakers": Vector2(0, 1.78), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.05),
 	"tank_breakers": Vector2(2.9, 0), "tank_lamplighters": Vector2(2.5, 0), "tank_caravan": Vector2(3.0, 0)}
 
@@ -507,8 +509,13 @@ func _build_airship() -> void:
 func _build_foundry_building(id: String) -> void:
 	_body = _model_root
 	# a gun tower's barrels reach over its two tiles, so that its foot fills them
-	_foundry = Foundry.thing(id, _team, footprint * 0.98 * (1.3 if type in ["turret", "bastion"] and faction != "hackers" else (1.12 if type in ["turret", "bastion"] else 1.0)))
+	_foundry = Foundry.thing(id, _team, footprint * 0.98 * (1.3 if type in ["turret", "bastion"] and not Foundry.real(id).ends_with("hackers") else (1.12 if type in ["turret", "bastion"] else 1.0)))
 	_model_root.add_child(_foundry)
+	if type in ["turret", "bastion", "sensor"]:         # they stand on the street and not on a base of their own: a shadow holds them there
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE * footprint * 1.75
+		var under := _mesh(_model_root, pm, Mats.unit_base(Color.BLACK, 0.0, 0.95), Vector3(0, 0.035, 0), Vector3.ZERO)
+		under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var k := _foundry.scale.x
 	height = float(Foundry.facts(id).size[1]) * k
 	for v in Foundry.facts(id).get("smoke", []):
