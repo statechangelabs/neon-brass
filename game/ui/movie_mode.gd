@@ -193,7 +193,7 @@ func _intro_card() -> Control:
 	var root := _backdrop()
 	var v := _centered(root)
 	v.add_child(_lab("NEON BRASS", 76, Art.MAGENTA, true))
-	v.add_child(_lab("HACKERS  vs  CORPORATE SUITS", 20, Art.TEXT_DIM))
+	v.add_child(_lab("HACKERS  vs  CORPORATE SUITS" if not g.multi() else ("TWO AGAINST TWO" if g.has_allies() else "EVERYONE FOR THEMSELVES"), 20, Art.TEXT_DIM))
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 40)
 	v.add_child(gap)
@@ -201,14 +201,14 @@ func _intro_card() -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 60)
 	v.add_child(row)
-	for p in 2:
+	for p in g.factions.size():
 		var col := VBoxContainer.new()
-		col.custom_minimum_size = Vector2(420, 0)
-		col.add_child(_lab("P%d  %s" % [p + 1, str(g.factions[p]).to_upper()], 34, Art.team_color(p), true))
+		col.custom_minimum_size = Vector2(420 if g.factions.size() == 2 else 270, 0)
+		col.add_child(_lab("P%d  %s" % [p + 1, str(g.factions[p]).to_upper()], 34 if g.factions.size() == 2 else 26, Art.team_color(p), true))
 		col.add_child(_lab(_ctl_desc(p), 17, Art.TEXT))
 		row.add_child(col)
-		if p == 0:
-			row.add_child(_lab("VS", 40, Art.AMBER, true))
+		if p + 1 < g.factions.size():
+			row.add_child(_lab("VS" if g.team_of(p) != g.team_of(p + 1) else "+", 40, Art.AMBER, true))
 	var gap2 := Control.new()
 	gap2.custom_minimum_size = Vector2(0, 40)
 	v.add_child(gap2)
@@ -226,8 +226,8 @@ func _outro_card() -> Control:
 	var root := _backdrop()
 	var v := _centered(root)
 	var w := int(g.sim.winner())
-	if g._ended and (w == 0 or w == 1):
-		v.add_child(_lab("P%d %s WINS" % [w + 1, str(g.factions[w]).to_upper()], 64, Art.team_color(w), true))
+	if g._ended and w >= 0 and w < g.factions.size():
+		v.add_child(_lab(g.winner_title(w), 64, Art.team_color(w), true))
 	elif g._ended:
 		v.add_child(_lab("DRAW", 64, Art.AMBER, true))
 	else:
@@ -236,7 +236,7 @@ func _outro_card() -> Control:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 24)
 	v.add_child(gap)
-	for p in 2:
+	for p in g.factions.size():
 		var s: Dictionary = stats.get(str(p), stats.get(p, {}))
 		var o: Dictionary = g.driver.obs_cache[p]
 		v.add_child(_lab("P%d %s  —  brass %d  ·  units built %d  ·  kills %d  ·  lost %d  ·  HQ %d hp" % [p + 1, str(g.factions[p]).capitalize(),
