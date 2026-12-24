@@ -1,6 +1,6 @@
 # Maps made from a seed
 
-Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another, and the sides are still meant to be equally good. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
+Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another. The sides are meant to be equally good, but **that is not shown, and there are signs against it** ([what came out](#what-came-out-160-matches-2026-12-24)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
 
 Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `map_picture.gd` (match setup), `harness/map_fairness.py` (the test of the measure), `game/data/maps/check_maps.py` (checks a map by its own reading of the rules). The map format is in [maps.md](maps.md). Depth (v2) only.
 
@@ -20,7 +20,7 @@ python3 harness/profiles.py match qwen3-rusher scripted:hard --ruleset v2 --map 
 godot --headless --path game -s res://sim/dev/make_maps.gd -- --seeds=1..12 --pictures=/tmp/maps.png
 ```
 
-In match setup the first map in the list is a new one, with its picture: a size, a kind of ground, a seed, and "Another".
+In match setup "New map (experiment)" is the last in the list. It comes with its picture, a size, a kind of ground, a seed, and "Another".
 
 **Kinds.** Each map has one large thing that decides how it is played.
 
@@ -103,7 +103,35 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 
 **What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, so what is left between them is the ground, and luck: once armies have met, the smallest difference grows. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
 
-**Not tested:** maps for three and four seats and for teams. There the same numbers are compared, with the walks between the homes kept even, but no match has been counted. Nor has it been shown that a map which passes the limits is fairer than one that does not.
+### What came out (160 matches, 2026-12-24)
+
+**The maps are not shown to be fair, and there are signs that they are not.**
+
+| | 20 maps the maker let through | 20 made without looking at fairness |
+|---|---|---|
+| One start won all four matches (limit: 6 maps) | 3 | 4 |
+| Matches without a winner after 15 minutes | 17 of 80 | 19 of 80 |
+| Win rates of the maps lie from 50 % by | 26 points, at most 38 | 31 points, at most 41 |
+| Same faction twice on a map: the same start won both | 21 of 28 | 21 of 27 |
+| One match with each faction: the same start won both | 25 of 53 | 30 of 49 |
+
+- **By the rule written down beforehand the test settles nothing.** Neither group reached the limit, and that was the case in which "such matches cannot settle the question". So many matches without a winner made it blunter than planned.
+- **Looked at in pairs, the ground does tip the match.** That was not planned but noticed in the results, so it counts as a strong hint and not as a test passed. With the same faction both matches went to the same start 42 times in 55, where luck gives half (about one chance in 10,000 for that many). The seeds are not the reason: with the maps shuffled among the same seeds this many pairs come up in less than 1 % of cases.
+- **Which start is the better one depends on the faction.** With the other faction on the same map it was 55 of 102, which is luck. So no map has a good and a bad side as such, and one list of numbers for both factions cannot find it.
+- **The maker's limits do not help against it.** The maps it let through are no better in this than the others.
+
+**What tips them.** A small lead in brass, early, that comes from how the opening of a faction fits the ground at its start. At minute 3 the same start leads in 62 of 66 pairs with the same faction, and in 55 of 129 with the other. The lead is small, 4 % in the middle of all matches at minute 5, but whoever leads in brass at minute 5 wins 66 % of the decided matches, and with the larger army at that minute 74 %. No single number of the map explains it. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three.
+
+**How far this goes.** Two equal scripted bots open the same way every time, so a small difference in the ground always falls the same way. People and models vary more, and for them nothing was counted. Three seats, four seats and teams were not counted either.
+
+**What gives both sides the same chance anyway:**
+
+- **Play in pairs.** The same map twice with changed starts, and count the two together: what one start is worth, both get once. With two different factions the map may still suit one of them better, so a comparison that has to be clean takes four matches, both factions from both starts (`harness/profiles.py` plays them so). It costs only matches, and it is the way for anything that counts.
+- **Draw the starts by lot.** On a map nobody knows this is nearly the case already: the maker sets the homes down at random, and of the maps it let through start 1 won 35 matches and start 2 won 28. On the 20 others it was 20 and 41, which luck gives in 1 % of cases, so the lot is worth having where a new map is played only once. It makes the chance equal before the match, not the match itself.
+
+So a new map is an **experiment** in the game: last in the list of match setup, never chosen by itself, never in "Pool by seed", not in quick matches, and called an experiment under its picture and beside its name during the match.
+
+`python3 harness/map_fairness.py pairs won.jsonl` counts the pairs, `sweeps` and `groups` the first and third row.
 
 ## How a map is made
 

@@ -16,7 +16,7 @@ static func map_path(m: Variant) -> String:
 ## What a map is called on screen: a made one by its title and seed, the others by their file's name.
 static func map_title(m: Dictionary) -> String:
 	if m.has("gen"):
-		return "%s (seed %d)" % [preload("res://sim/mapgen.gd").title(m), int(m.gen.seed)]
+		return "%s (seed %d, experiment)" % [preload("res://sim/mapgen.gd").title(m), int(m.gen.seed)]
 	return str(m.get("name", "map")).replace("_", " ").capitalize()
 
 ## Map JSON for rendering: the dict the sim loaded, else the file named in config.

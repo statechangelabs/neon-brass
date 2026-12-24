@@ -173,7 +173,10 @@ func _setup() -> void:
 	var ms: Node = load("res://ui/match_setup.gd").new()
 	root.add_child(ms)
 	await _frames(2)
+	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
 	ms._card.seed_box.value = 5531
+	ms._card.maps.select(ms._card.maps.item_count - 1)
+	ms._card.maps.item_selected.emit(ms._card.maps.item_count - 1)
 	var canals: int = MapCard.GROUND_NAMES.keys().find("canals")
 	ms._card._ground.select(canals)
 	ms._card._ground.item_selected.emit(canals)
@@ -183,12 +186,15 @@ func _setup() -> void:
 			break
 		await _frames(1)
 	_check("setup_new_map_picture", [ms._card._pic.texture != null, ms._card._facts.text.contains("on foot"), ms._card._made_row.visible], [true, true, true])
+	_check("setup_says_experiment", [ms._card._facts.text.contains("not shown to be fair"), SimFactory.map_title({"gen": {"seed": 7}}).contains("experiment")], [true, true])
 	ms._card.another()
 	_check("setup_another_map", ms.build_config().map != "gen%d-2-medium-canals-5531" % MapGen.VERSION and int(ms.build_config().seed) == int(ms._card.seed_box.value))
-	ms._card.maps.select(1)
-	ms._card.maps.item_selected.emit(1)
+	ms._card.maps.select(0)
+	ms._card.maps.item_selected.emit(0)
 	_check("setup_hand_made_map", [ms.build_config().map, ms._card._pic.texture != null, ms._card._made_row.visible], ["district_two", true, false])
 	ms._card.seed_box.value = 5531
+	ms._card.maps.select(ms._card.maps.item_count - 1)
+	ms._card.maps.item_selected.emit(ms._card.maps.item_count - 1)
 	ms._sides.select(3)
 	ms._sides.item_selected.emit(3)
 	var c: Dictionary = ms.build_config()

@@ -9,6 +9,7 @@ signal changed
 const MapGen := preload("res://sim/mapgen.gd")
 const Picture := preload("res://ui/map_picture.gd")
 const NEW := "new"
+const NEW_LABEL := "New map (experiment)"      # not shown to be fair: docs/generated-maps.md, "Does the measure predict who wins?"
 const SIDE := 236
 const SIZE_NAMES := {"small": "Small", "medium": "Normal", "large": "Large", "huge": "Huge"}
 const GROUND_NAMES := {"": "Any kind", "square": "Great square", "railway": "Rail yard", "harbour": "Harbour", "avenue": "Avenues", "basin": "Basin",
@@ -193,5 +194,5 @@ func _show(m: Dictionary, report: Dictionary) -> void:
 		# infantry, the slower of the two first factions, walks 2.3 tiles a second
 		f.append("%d s on foot to the nearest enemy" % roundi(_walk[m.name] / 23.0))
 	if made:
-		f.append("Nobody has played it. Brass has to be found.")
+		f.append("An experiment: new, and not shown to be fair, so one start can be better than the other. Brass has to be found.")
 	_facts.text = ". ".join(f).replace("..", ".")

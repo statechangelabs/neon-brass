@@ -7,6 +7,7 @@ game/sim/dev/map_matches.gd (one JSON line each: which start won).
     python3 harness/map_fairness.py fit   maps.jsonl won.jsonl            # which numbers matter, and how much
     python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure name the winner?
     python3 harness/map_fairness.py copies won.jsonl                      # first of all: are these different matches?
+    python3 harness/map_fairness.py pairs won.jsonl                       # does the ground decide, for one faction and for two?
     python3 harness/map_fairness.py sweeps won.jsonl fair=a.jsonl uneven=b.jsonl    # on how many maps did one start win every match?
     python3 harness/map_fairness.py groups won.jsonl fair=a.jsonl unfair=b.jsonl    # how lopsided is each group of maps?
 
@@ -218,6 +219,36 @@ def copies(won: list[dict]) -> None:
         print(f"{len(pairs)} pairs, alike for {100 * _mean(pairs):.0f}% of the match on average; {sum(p >= 1 for p in pairs)} pairs alike to the end")
 
 
+def pairs(won: list[dict]) -> str:
+    """Does the ground decide? How often two matches on one map go to the same start, with one faction and with two, and
+    how early the same start leads. Half of the pairs is luck. Give it the matches of one group of maps at a time."""
+    side = lambda w, v: v if v < 0 or not w["teams"] else v // 2
+
+    def lead(w: dict, what: str, m: int) -> int:
+        n = w["starts"] // 2 if w["teams"] else 1
+        if len(w[what][0]) < m or w["starts"] > 2 and not w["teams"]:
+            return -1
+        a, b = (sum(x[m - 1] for x in w[what][s * n:(s + 1) * n]) for s in (0, 1))
+        return -1 if a == b else int(b > a)
+
+    by = defaultdict(list)
+    for w in won:
+        by[w["map"]].append(w)
+    rows = [("won by", lambda w: side(w, w["won"]))] + [(f"brass lead, minute {m}", lambda w, m=m: lead(w, "made", m)) for m in (3, 5, 8)]
+    out = []
+    for name, f in rows:
+        n = {True: [0, 0], False: [0, 0]}
+        for v in by.values():
+            for i, a in enumerate(v):
+                for b in v[:i]:
+                    if f(a) >= 0 and f(b) >= 0:
+                        t = n[a["faction"] == b["faction"]]
+                        t[0] += f(a) == f(b)
+                        t[1] += 1
+        out.append(f"{name}: the same start in {n[True][0]} of {n[True][1]} pairs with one faction, {n[False][0]} of {n[False][1]} with two")
+    return "\n".join(out)
+
+
 def sweeps(won: list[dict], names: set) -> str:
     """On how many maps one start won every match, beside what fair maps give by luck."""
     by = defaultdict(list)
@@ -245,12 +276,16 @@ def main(argv=None) -> int:
         s = sub.add_parser(c)
         s.add_argument("won")
         s.add_argument("group", nargs="+", help="name=maps.jsonl")
-    s = sub.add_parser("copies")
-    s.add_argument("won")
+    for c in ("copies", "pairs"):
+        s = sub.add_parser(c)
+        s.add_argument("won")
     a = ap.parse_args(argv)
     won = load_lines(a.won)
     if a.cmd == "copies":
         copies(won)
+        return 0
+    if a.cmd == "pairs":
+        print(pairs(won))
         return 0
     if a.cmd in ("groups", "sweeps"):
         for g in a.group:

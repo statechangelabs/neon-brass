@@ -138,22 +138,24 @@ static func _is_v2_map(path: String) -> bool:
 	var d = JSON.parse_string(fa.get_as_text())
 	return d is Dictionary and str(d.get("ruleset", "")) == "v2"
 
-## Ruleset v2 map choices: [label, config "map" value]. A new map first, then named maps from rules.map_pool, then
-## "pool" (the sim picks map_pool[seed % n]). A missing map file is still listed (the sim
-## lane's error explains it at start); _refresh warns about it.
+## Ruleset v2 map choices: [label, config "map" value]. Named maps from rules.map_pool, then "pool" (the sim picks
+## map_pool[seed % n]), and last a new map: an experiment that nobody gets without choosing it (docs/generated-maps.md).
+## A missing map file is still listed (the sim lane's error explains it at start); _refresh warns about it.
 static func v2_map_choices(seats: int = 2, teams: bool = false) -> Array:
-	var out: Array = [["New map", MapCard.NEW]]
+	var out: Array = []
 	if seats > 2:   # docs/seats.md: the maps with that many starts
 		for m in GameData.v2_seat_maps(seats, teams):
 			out.append([str(m).replace("_", " ").capitalize(), str(m)])
-		if out.size() > 1:
+		if not out.is_empty():
 			out.append(["Pool by seed", "pool"])
+		out.append([MapCard.NEW_LABEL, MapCard.NEW])
 		return out
 	for m in GameData.v2_map_pool():
 		out.append([str(m).replace("_", " ").capitalize(), str(m)])
 	for m in GameData.v2_extra_maps():
 		out.append([str(m).replace("_", " ").capitalize() + (" (large)" if str(m) == "frontier" else ""), str(m)])
 	out.append(["Pool by seed", "pool"])
+	out.append([MapCard.NEW_LABEL, MapCard.NEW])
 	return out
 
 ## A v1 quick config switched to ruleset v2 (main.gd --ruleset=v2, match setup).
@@ -312,7 +314,8 @@ func _show_seats() -> void:
 ## The maps to choose from under the selected ruleset (Rush v1: the original maps, district_one first-choice).
 func _fill_maps() -> void:
 	if is_v2():
-		_card.offer(v2_map_choices(seats(), in_teams()), MapCard.NEW, seats(), in_teams(), true)
+		var made: bool = str(_card.picked()) == MapCard.NEW      # chosen once, it stays chosen for another number of seats
+		_card.offer(v2_map_choices(seats(), in_teams()), MapCard.NEW if made else GameData.v2_default_map(), seats(), in_teams(), true)
 		return
 	var maps := list_maps()
 	if maps.is_empty():

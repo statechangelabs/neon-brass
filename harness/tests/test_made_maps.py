@@ -72,6 +72,14 @@ class HeldOut(unittest.TestCase):
 
 
 class Fit(unittest.TestCase):
+    def test_pairs(self):
+        """Hackers always win from start 0 and suits from start 1: the ground decides with one faction, never across two."""
+        won = [{"map": m, "k": k, "turn": t, "faction": f, "teams": False, "starts": 2, "won": k, "made": [[0] * 3 + [9 - k], [0] * 3 + [8 + k]]}
+               for m in ("a", "b") for k, f in enumerate(("hackers", "suits")) for t in (0, 1)]
+        won.append({**won[0], "turn": 2, "won": -1})
+        first = map_fairness.pairs(won).split("\n")[0]
+        self.assertEqual(first, "won by: the same start in 4 of 4 pairs with one faction, 0 of 8 with two")
+
     def test_finds_what_was_put_in(self):
         """Made-up results in which only the walk to the natural counts: the fit gives it the weight and nothing else."""
         import random
