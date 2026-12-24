@@ -3275,6 +3275,10 @@ func _sensor_spot() -> Vector2i:
 					if maxi(absi(ox), absi(oy)) != r:
 						continue
 					var tl := Vector2i(int(p.x) + ox, int(p.y) + oy)
+					if _new_map:   # the same tiles in the same order as seen from the home's own corner
+						var u := oy if _swap else ox
+						var v := ox if _swap else oy
+						tl = Vector2i(_mw - 1 - (int(_mw - p.x) + u) if _far.x == 1 else int(p.x) + u, _mh - 1 - (int(_mh - p.y) + v) if _far.y == 1 else int(p.y) + v)
 					if not _is_explored(tl.x, tl.y) or _bad_spots.has(_spot_key("sensor", tl)):
 						continue
 					if _spot_ok(tl, Vector2i(1, 1), 1.5, false):
