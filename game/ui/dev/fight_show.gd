@@ -2,7 +2,10 @@ extends SceneTree
 ## Dev clip of a real fight in the new look (docs/new-look.md): the Suits march on the Hackers' base of a real map.
 ## The sim plays it; this script only places the armies, gives the order to attack and moves the camera.
 ##   scripts/godot_offscreen.py --fixed-fps 30 --path game -s res://ui/dev/fight_show.gd -- --look=foundry \
-##       --out=/abs/folder [--seconds=12] [--every=1] [--lapse=30]
+##       --out=/abs/folder [--seconds=12] [--every=1] [--lapse=30] [--at=1.5,4,8] [--no-ship]
+## --view=x,y,distance holds the camera there.
+## --lights=night,rain,dusk takes each of the --at pictures once per light, in the same moment.
+## --at saves single pictures at those seconds and nothing else. Without --look=foundry it is the fight in the first look.
 ## The gunship over them is only laid into the picture by this script: this branch's sim knows no airships yet.
 ## --lapse makes the hours of the match pass faster: 15 seconds at 24 go from dusk through the night to dawn.
 const FPS := 30.0
@@ -12,6 +15,12 @@ var out := ""
 var seconds := 15.0
 var every := 1
 var lapse := 1.0
+var at: Array = []
+var with_ship := true
+var lights: PackedStringArray = []
+var left: Array = []            # lights still to be taken at this moment
+var wait := 0
+var view: PackedFloat64Array = []
 var frame := 0
 var t := 0.0
 var acc := 0.0
@@ -27,6 +36,11 @@ func _initialize() -> void:
 		elif a.begins_with("--seconds="): seconds = float(a.substr(10))
 		elif a.begins_with("--every="): every = int(a.substr(8))
 		elif a.begins_with("--lapse="): lapse = float(a.substr(8))
+		elif a.begins_with("--at="): at = Array(a.substr(5).split_floats(","))
+		elif a.begins_with("--view="): view = a.substr(7).split_floats(",")
+		elif a.begins_with("--lights="): lights = a.substr(9).split(",")
+		elif a == "--no-ship": with_ship = false
+	with_ship = with_ship and Foundry.on()
 	DirAccess.make_dir_recursive_absolute(out)
 	sim = Sim.new({"ruleset": "v2", "seed": 7, "map": "district_two", "players": [{"faction": "hackers"}, {"faction": "suits"}]})
 	GameData.set_ruleset("v2")
@@ -116,6 +130,11 @@ func _look() -> void:
 	var d := lerpf(17.5, 15.5, k)
 	world.cam.dist = d
 	world.cam._target_dist = d
+	if view.size() == 3:
+		world.cam.dist = view[2]
+		world.cam._target_dist = view[2]
+		world.cam.focus(Vector2(view[0], view[1]))
+		return
 	world.cam.focus(Vector2(17.4, 10.6).lerp(Vector2(15.4, 12.6), k))
 
 func _process(_delta: float) -> bool:
@@ -123,6 +142,15 @@ func _process(_delta: float) -> bool:
 	if frame < 12:
 		world.sync(sim.view(-1))
 		return false
+	if not left.is_empty():
+		wait += 1
+		world.hours.hold = left[0]
+		if wait > 4:
+			wait = 0
+			root.get_viewport().get_texture().get_image().save_jpg("%s/%s_%04.1f.jpg" % [out, left.pop_front(), t], 0.92)
+			if left.is_empty():
+				world.hours.hold = Hours.setting()
+		return left.is_empty() and at.is_empty()
 	t += 1.0 / FPS
 	acc += 1.0 / FPS
 	while acc >= 1.0 / Sim.TICKS_PER_SEC:
@@ -132,9 +160,20 @@ func _process(_delta: float) -> bool:
 		world.play_events(sim.events_since(seen), 1.0)      # stamped with the tick that has just passed
 		seen = sim.tick
 	world.alpha = acc * Sim.TICKS_PER_SEC
-	_ship(1.0 / FPS)
+	if with_ship:
+		_ship(1.0 / FPS)
 	_look()
-	if frame % every == 0:
+	if not at.is_empty():
+		if t >= float(at[0]) and not lights.is_empty():
+			at.pop_front()
+			left = Array(lights)
+			if at.is_empty():
+				seconds = 1e9
+		elif t >= float(at[0]):
+			root.get_viewport().get_texture().get_image().save_jpg("%s/%04.1f.jpg" % [out, float(at.pop_front())], 0.92)
+			if at.is_empty():
+				seconds = t
+	elif frame % every == 0:
 		root.get_viewport().get_texture().get_image().save_jpg("%s/%04d.jpg" % [out, frame], 0.92)
 	if t >= seconds:
 		print("clip done, tick %d, %d entities" % [sim.tick, world.visuals.size()])

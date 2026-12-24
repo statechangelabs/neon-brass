@@ -1,0 +1,22 @@
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+// What a fire throws on the wet street around it. Same instances as blaze.gdshader.
+uniform float now = 0.0;
+uniform sampler2D relief_tex : filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying float power;
+void vertex() {
+	float t = now - INSTANCE_CUSTOM.y;
+	power = smoothstep(0.0, 0.5, t) * smoothstep(0.0, min(6.0, INSTANCE_CUSTOM.z * 0.45), INSTANCE_CUSTOM.z - t) * COLOR.a;
+	power *= 0.82 + 0.18 * sin(now * 17.0 + INSTANCE_CUSTOM.x * 60.0) * sin(now * 7.3 + INSTANCE_CUSTOM.x * 20.0);
+	float size = length(MODEL_MATRIX[0].xyz) * step(0.01, power);
+	wpos = vec3(MODEL_MATRIX[3].x, 0.045, MODEL_MATRIX[3].z) + vec3(VERTEX.x, 0.0, -VERTEX.y) * 5.6 * size;
+	VERTEX = wpos;
+	MODELVIEW_MATRIX = VIEW_MATRIX;
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 2.0);
+	float stone = texture(relief_tex, wpos.xz / 2.1).b;
+	ALBEDO = vec3(1.0, 0.42, 0.11) * k * power * 0.55 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
+}

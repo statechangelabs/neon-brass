@@ -182,6 +182,9 @@ func impact(pos: Vector3, color: Color, size: float = 0.6) -> void:
 		m.albedo_color.a = 1.0 - k
 
 func sparks(pos: Vector3, color: Color, amount: int, vel: float) -> void:
+	if Foundry.on() and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.spray(pos, color, amount, vel)
+		return
 	amount = int(amount * load_scale())
 	if amount <= 0 or saturated():
 		return
@@ -629,6 +632,9 @@ func scorch(pos: Vector3, size: float) -> void:
 
 # ------------------------------------------------------------------ explosions
 func explosion(pos: Vector3, size: float = 1.0, tint: Color = Color(1.0, 0.55, 0.15)) -> void:
+	if Foundry.on() and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.explosion(pos, size, tint, pos.y < 0.6)
+		return
 	var f := _fx(pos + Vector3(0, 0.3 * size, 0), 0.7 + size * 0.25)
 	var fire := _billboard(f, Color(1.0, 0.75, 0.35, 1.0), size)
 	var core := _billboard(f, Color(1.0, 0.95, 0.8, 1.0), size * 0.5)

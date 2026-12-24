@@ -419,7 +419,19 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 	if marks:
 		marks.scorch(p, size * 1.25)
 		marks.debris(p, 16, size * 1.2, team)
-	Foundry.fire(fx, p, size * 1.25, 11.0)
+	var havoc: Havoc = Foundry.world.havoc if is_instance_valid(Foundry.world) else null
+	if havoc:                                    # it tears up the street, opens the houses it comes down on and burns on for long
+		havoc.flash(p + Vector3(0, 0.8, 0), Color(1.7, 1.05, 0.6), 4.2 * size, 0.16, 0.5)
+		havoc.throw_stones(p, 26, 6.5, Havoc.STONE, 0.8, 1.2)
+		havoc.throw_stones(p + Vector3(0, 0.5, 0), 14, 7.5, Havoc.IRON, 1.0, 1.4)
+		havoc._dust(p, 2.0 * size, 7, 2.6)
+		havoc._shake_houses(p, 1.9 * size)
+		for i in 3:
+			havoc.fire(p + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.7, 0.7)) * size, size * randf_range(0.7, 1.15), randf_range(16.0, 30.0))
+		if first:
+			havoc.ring(p, 6.5, Havoc.HOT, 1.0)
+	else:
+		Foundry.fire(fx, p, size * 1.25, 11.0)
 	if first:
 		_shock(p)
 		var l := fx._flash_light(self, Color(1.0, 0.7, 0.45), 9.0, 13.0)
