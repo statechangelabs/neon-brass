@@ -15,7 +15,7 @@ extends SceneTree
 ##   east.png, west.png                     the standing things from both sides, for the walls the game's
 ##                                          angle does not show
 ##   city.bin               triangles of what stands: 16-bit positions, one byte for the picture they use
-##   units.png              every unit of both sides, from the game's angle, facing eight ways; five poses
+##   units.png              every kind of unit in the tracks, from the game's angle, facing eight ways; five poses
 ##                          (standing, four steps of the walk) for those that walk; and the neon signs
 ##   city.json              sizes, the projections, lamps, signs, start points, where each unit's
 ##                          pictures are, and (--tracks) where the units went and shot in those ticks
@@ -38,11 +38,11 @@ const UNIT_CELL := 108     # px: 2.25 tiles at 48 px a tile, room for a tank and
 const UNIT_LIFT := 0.18    # tiles the middle of a cell lies above the unit's feet, for what flies
 const WALKS := ["worker", "infantry", "antiarmor"]
 const TRACK_STEP := 4      # ticks between two samples of a unit's place
-const QUANT := 512.0       # position steps per tile
 const ORIGIN := 20.0       # added before quantising, so nothing is negative
 
 var out := ""
 var ppt := 48.0
+var quant := 512.0         # position steps per tile: 16 bits have to reach across the whole map
 var world: WorldView
 var W := 72
 var H := 72
@@ -96,10 +96,10 @@ func _run() -> void:
 		await _sides()
 	if parts.has("mesh"):
 		_mesh()
-	if parts.has("units"):
-		await _units()
 	if o.has("tracks"):
 		_tracks(_match(o), str(o.tracks))
+	if parts.has("units"):
+		await _units()
 	var js := FileAccess.open(out + "/city.json", FileAccess.WRITE)
 	js.store_string(JSON.stringify(_info))
 	js.close()
@@ -125,6 +125,9 @@ func _match(o: Dictionary) -> Dictionary:
 	_info["factions"] = []
 	for p in cfg.get("players", []):
 		_info.factions.append(str(p.get("faction", "")))
+	_info["teams"] = range(_info.factions.size()).map(func(i):
+		var c := Art.team_color(i)
+		return [snappedf(c.r, 0.01), snappedf(c.g, 0.01), snappedf(c.b, 0.01)])
 	_info["config_ruleset"] = str(cfg.get("ruleset", "v1"))
 	var sim: Object = load("res://runner/factory.gd").make_sim(cfg)
 	if world == null:
@@ -152,6 +155,7 @@ func _build(sim: Object) -> void:
 	world.set_rain(false)
 	W = world.W
 	H = world.H
+	quant = minf(512.0, floorf(65535.0 / (maxf(W, H) + ORIGIN * 2.0)))
 	world.sync(sim.view(-1))
 	var env: Environment = world._env.environment
 	env.fog_enabled = false          # the haze is distance, and this camera is far away; the page adds its own
@@ -348,7 +352,7 @@ func _mesh() -> void:
 					continue
 			var ids: Array = []
 			for p: Vector3 in ([a, c, b] if not flip else [a, b, c]):   # counter-clockwise for WebGL
-				var q := Vector3i(roundi((p.x + ORIGIN) * QUANT), roundi(maxf(p.y, 0.0) * QUANT), roundi((p.z + ORIGIN) * QUANT))
+				var q := Vector3i(roundi((p.x + ORIGIN) * quant), roundi(maxf(p.y, 0.0) * quant), roundi((p.z + ORIGIN) * quant))
 				var key := Vector4i(q.x, q.y, q.z, pic)
 				if not index.has(key):
 					index[key] = nv
@@ -372,7 +376,7 @@ func _mesh() -> void:
 	file.store_buffer(tris)
 	file.close()
 	var r := _extent()
-	_info["mesh"] = {"vertices": nv, "triangles": nt, "quant": QUANT, "origin": ORIGIN}
+	_info["mesh"] = {"vertices": nv, "triangles": nt, "quant": quant, "origin": ORIGIN}
 	_info["map"] = {"name": world.map.get("name", ""), "w": W, "h": H, "starts": world.map.get("starts", []), "masts": world.map.get("masts", [])}
 	_info["view"] = {"pitch": PITCH, "x": r.position.x, "y": r.position.y, "w": r.size.x, "h": r.size.y, "margin": MARGIN}
 	_info["glows"] = glows
@@ -404,10 +408,16 @@ func _units() -> void:
 	var s := sin(deg_to_rad(PITCH))
 	var made: Array = []
 	var where := {}
+	var seen := {}   # the kinds that appear in the tracks; without tracks, every kind
+	for track in _info.get("tracks", []):
+		for u in track.units:
+			seen[u.k] = true
 	var n := 0
 	for owner in _info.factions.size():
 		for t in GameData.unit_types():
 			if not GameData.faction_has(t, _info.factions[owner]):
+				continue
+			if not seen.is_empty() and not seen.has("%d:%s" % [owner, t]):
 				continue
 			var poses := 5 if WALKS.has(t) else 1
 			where["%d:%s" % [owner, t]] = {"at": n, "poses": poses}

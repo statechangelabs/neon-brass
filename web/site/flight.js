@@ -42,7 +42,7 @@ const CITY_F = HEAD + `
 in vec3 vPos; in vec2 vUv; flat in int vPic;
 uniform sampler2DArray uSheets; uniform sampler2D uFar, uEastT, uWestT;
 uniform vec4 uGrid;            // columns, tiles a sheet, pixels a tile, border in pixels
-uniform float uLayer[64]; uniform float uShown[64];
+uniform vec4 uSheet[64];       // two sheets each: which layer holds it (-1 none), how far it has faded in
 uniform float uFarSpan, uSideSpan; uniform vec4 uMids; uniform float uEdge; uniform vec2 uSize;
 out vec4 color;${HAZE}
 void main() {
@@ -53,10 +53,12 @@ void main() {
 		c = textureGrad(uFar, f, dx / uFarSpan, dy / uFarSpan).rgb;
 		vec2 cell = floor(vUv / uGrid.y);
 		int i = int(cell.y * uGrid.x + cell.x);
-		if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < uGrid.x && i < 64 && uLayer[i] >= 0.0) {
+		vec4 pair = i >= 0 && i < 128 ? uSheet[i / 2] : vec4(-1.0);
+		vec2 sheet = i % 2 == 0 ? pair.xy : pair.zw;
+		if (cell.x >= 0.0 && cell.x < uGrid.x && sheet.x >= 0.0) {
 			vec2 q = ((vUv - cell * uGrid.y) * uGrid.z + uGrid.w) / 1024.0;
 			float k = uGrid.z / 1024.0;
-			c = mix(c, textureGrad(uSheets, vec3(q, uLayer[i]), dx * k, dy * k).rgb, uShown[i]);
+			c = mix(c, textureGrad(uSheets, vec3(q, sheet.x), dx * k, dy * k).rgb, sheet.y);
 		}
 	} else {
 		vec2 q = (vUv - (vPic == 1 ? uMids.xy : uMids.zw)) / uSideSpan + 0.5;
@@ -362,7 +364,6 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		live.forEach((q, n) => unitData.set(q, n * 5));
 		return live.length;
 	}
-	const TINT = [[0.35, 0.95, 1], [1, 0.32, 0.66]];
 	function light(n, a, b, tint, k, r) {
 		if (n >= LIGHTS) return n;
 		glowData.set([...a, ...b, ...tint, k, r], n * 11);
@@ -371,13 +372,13 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 
 	// --- One frame ------------------------------------------------------------------------------
 	let p = 0, last = 0, raf = 0, px = 0, py = 0, tx = 0, ty = 0, slow = 0, stillSince = 0, odd = false, wished = 0, shownAt = 0;
-	const layer = new Float32Array(64), shown = new Float32Array(64), times = [];
+	const held = new Float32Array(256), times = [];
 	const trackOf = (q) => clamp(q < 1.5 ? 0 : q < 2.5 ? 1 : 2, 0, info.tracks ? info.tracks.length - 1 : 0);
 	let track = 0, trackIn = 0;
 	function sheetUniforms(kind, now) {
-		layer.fill(-1); shown.fill(0);
-		for (const s of sheets) if (s.kind === kind && s.layer >= 0) { layer[s.i] = s.layer; shown[s.i] = clamp((now - s.shown) / 700, 0, 1); }
-		gl.uniform1fv(pCity.at.uLayer, layer); gl.uniform1fv(pCity.at.uShown, shown);
+		held.fill(-1);
+		for (const s of sheets) if (s.kind === kind && s.layer >= 0) { held[s.i * 2] = s.layer; held[s.i * 2 + 1] = clamp((now - s.shown) / 700, 0, 1); }
+		gl.uniform4fv(pCity.at.uSheet, held);
 	}
 	function use(unit, target, t) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); }
 	function draw(now) {
@@ -419,7 +420,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			for (const [when, who, x0, z0, x1, z1] of tr.shots) {
 				const age = at - when;
 				if (age < 0 || age > 9) continue;
-				const k = clamp(age / 3, 0, 1), k0 = clamp((age - 1.6) / 3, 0, 1), c = TINT[who] || TINT[0];
+				const k = clamp(age / 3, 0, 1), k0 = clamp((age - 1.6) / 3, 0, 1), c = info.teams[who];
 				if (k0 < 1) lights = light(lights, [mix(x0, x1, k0), 0.55, mix(z0, z1, k0)], [mix(x0, x1, k), 0.5, mix(z0, z1, k)], c, 1.3 * a, 0.13);
 				if (age > 2.5) lights = light(lights, [x1, 0.45, z1], [x1, 0.45, z1], [1, 0.72, 0.4], 0.9 * a * (1 - (age - 2.5) / 6.5), 0.65);
 				else lights = light(lights, [x0, 0.55, z0], [x0, 0.55, z0], c, 0.7 * a * (1 - age / 2.5), 0.5);
