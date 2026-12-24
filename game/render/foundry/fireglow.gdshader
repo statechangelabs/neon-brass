@@ -11,8 +11,8 @@ void vertex() {
 	float t = now - INSTANCE_CUSTOM.y;
 	power = smoothstep(0.0, 0.5, t) * smoothstep(0.0, min(6.0, INSTANCE_CUSTOM.z * 0.45), INSTANCE_CUSTOM.z - t) * COLOR.a;
 	power *= 0.82 + 0.18 * sin(now * 17.0 + INSTANCE_CUSTOM.x * 60.0) * sin(now * 7.3 + INSTANCE_CUSTOM.x * 20.0);
-	tint = vec3(1.0, 0.42, 0.11);
-	float reach = 5.6;
+	tint = vec3(0.78, 0.25, 0.05);                  // many fires add up: each is an island in the dark and not a piece of day
+	float reach = 3.6;
 	if (INSTANCE_CUSTOM.w > 0.5) {
 		float k = t / max(INSTANCE_CUSTOM.z, 0.001);
 		power = step(0.0, k) * step(k, 1.0) * (1.0 - k) * (1.0 - k) * COLOR.a;
@@ -28,5 +28,5 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 2.0);
 	float stone = texture(relief_tex, wpos.xz / 2.1).b;
-	ALBEDO = tint * k * power * 0.55 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
+	ALBEDO = tint * k * power * 0.50 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
 }
