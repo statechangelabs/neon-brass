@@ -194,6 +194,8 @@ func _on_server_end(reason: String, winner: int, msg: Dictionary) -> void:
 			reason = "disconnect"
 		"desync":
 			text = "The two games diverged, so the match has no result."
+		"server restarted":
+			text = "The match server was restarted in the middle of this match, so it has no result."
 		"finished":
 			text = "The match server recorded the end before this game reached it."
 		_:

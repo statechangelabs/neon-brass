@@ -107,12 +107,20 @@ export function sanitizeSeat(s) {
 
 /**
  * The last message again, compact, as the WebSocket close reason (at most 123 bytes). Some clients (Godot's
- * WebSocketPeer) drop frames still queued when the close arrives, so the game reads its result from here too.
+ * WebSocketPeer) drop frames still queued when the close arrives, so the game reads its result from here too. A message
+ * that is too long for it is cut to its first sentence, or left out.
  */
 export function closeNote(obj) {
-  const t = JSON.stringify(obj);
-  return t.length <= 123 ? t : JSON.stringify({ t: obj.t, error: obj.error, reason: obj.reason }).slice(0, 123);
+  const short = String(obj.message ?? "").match(/^.*?[.?!](?=\s|$)/)?.[0];
+  for (const o of [obj, { ...obj, message: short }, { t: obj.t, error: obj.error, reason: obj.reason }]) {
+    const t = JSON.stringify(o);
+    if (new TextEncoder().encode(t).length <= 123) return t;
+  }
+  return JSON.stringify({ t: obj.t });
 }
+
+/** What a player is told whose match was lost with the memory of the server. Older games show the reason as it stands. */
+const RESTARTED = "server restarted";
 
 function seat() {
   return { ticket: "", ws: null, info: null, log: [], away_since: 0, last_seen: 0, over: null, used: false, upto: -1, gone: false, ready: false };
@@ -193,10 +201,15 @@ export class RoomCore {
     return this.room.seats.map((s) => s.ticket);
   }
 
-  /** Match code: another player joins, in the first free seat. */
-  join(ws) {
+  /**
+   * Match code: another player joins, in the first free seat. `can` is how many seats their game can play. Games from
+   * before matches of three and four do not say it: they are told at the door, because once such a match began with
+   * them it would end for everybody.
+   */
+  join(ws, can = 2) {
     const r = this.room;
     if (!this.live() || r.lost) return this._refuse(ws, "no_such_code", "No match with that code. Codes expire 10 minutes after they are made.");
+    if (r.seats.length > can) return this._refuse(ws, "update_needed", `This match is for ${r.seats.length} players. Update the game to join it.`);
     const free = r.seats.findIndex((s, i) => i > 0 && !s.used);
     if (r.mode !== "code" || r.state !== "open" || free < 0) return this._refuse(ws, "match_full", this.many() ? "That match has all its players." : "That match already has two players.");
     this._attach(ws, free);
@@ -207,12 +220,16 @@ export class RoomCore {
   /** A first connection with a quick-match ticket, or a reconnection with any seat's ticket. */
   connect(ws, ticket) {
     const r = this.room;
+    const i = r ? r.seats.findIndex((s) => s.ticket !== "" && s.ticket === ticket) : -1;
+    if (r && r.last && r.started && i >= 0) return this._goodbye(ws, r.last); // it ended while this player was finding the way back
     if (!this.live()) return this._refuse(ws, "match_over", "This match is over.");
-    if (r.lost) {
-      this._refuse(ws, "server_restarted", "The match server restarted and lost this match.");
-      return this.end("aborted", -1, { detail: "server_restarted" });
+    if (r.lost && i >= 0) {
+      // the server came back without the orders of this match: nobody wins, and everybody who returns is told so
+      this._goodbye(ws, { t: "end", reason: RESTARTED, winner: -1 });
+      r.seats[i].told = true;
+      if (r.seats.every((s) => s.told || !s.used)) this.end(RESTARTED, -1);
+      return;
     }
-    const i = r.seats.findIndex((s) => s.ticket !== "" && s.ticket === ticket);
     if (i < 0) return this._refuse(ws, "bad_ticket", "This seat is not yours.");
     const s = r.seats[i];
     if (s.gone) return this._refuse(ws, "match_over", "You are out of this match: you left it, or were away for too long.");
@@ -239,9 +256,14 @@ export class RoomCore {
     this._schedule();
   }
 
+  _goodbye(ws, end) {
+    this.io.send(ws, JSON.stringify(end));
+    this.io.close(ws, 1000, closeNote(end));
+  }
+
   _refuse(ws, error, message) {
     this.io.send(ws, JSON.stringify({ t: "error", error, message }));
-    this.io.close(ws, 4001, closeNote({ t: "error", error }));
+    this.io.close(ws, 4001, closeNote({ t: "error", error, message }));
   }
 
   seatOf(ws) {
@@ -450,7 +472,11 @@ export class RoomCore {
       return;
     }
     const now = this.io.now();
-    if (r.lost) return this.end("aborted", -1, { detail: "server_restarted" });
+    if (r.lost) {
+      // the players have their usual time to come back and hear of it
+      r.lost_until = r.lost_until || now + 2 * LIMITS.GRACE_MS;
+      return now >= r.lost_until ? this.end(RESTARTED, -1) : this.io.setAlarm(r.lost_until);
+    }
     if (now >= r.expires) return this.end(r.state === "open" ? "expired" : "aborted", -1, { detail: r.state === "open" ? "code_unused" : "too_long" });
     if (r.state === "playing") {
       if (r.over_deadline && now >= r.over_deadline && this.many()) {
@@ -499,6 +525,7 @@ export class RoomCore {
     const r = this.room;
     if (!this.live()) return;
     r.state = "ended";
+    r.last = { t: "end", reason, winner };
     const msg = JSON.stringify({ t: "end", reason, winner, ...extra });
     const note = closeNote({ t: "end", reason, winner, ...(extra.agree !== undefined ? { agree: extra.agree } : {}) });
     for (const s of r.seats) {
@@ -596,7 +623,7 @@ export class LobbyCore {
     for (const w of this.queue) {
       if (now - w.since >= LIMITS.QUICK_MAX_WAIT_MS) {
         this.io.send(w.ws, JSON.stringify({ t: "error", error: "no_opponent", message: "Nobody else is looking for a match right now. Try again later, or share a match code." }));
-        this.io.close(w.ws, 1000, closeNote({ t: "error", error: "no_opponent" }));
+        this.io.close(w.ws, 1000, closeNote({ t: "error", error: "no_opponent", message: "Nobody else is looking for a match right now." }));
       } else keep.push(w);
     }
     this.queue = keep;

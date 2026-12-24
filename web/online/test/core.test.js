@@ -1,7 +1,7 @@
 // Room and lobby logic with fake sockets and a fake clock: `node --test test/` from web/online (no dependencies).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RoomCore, LobbyCore, LIMITS, PROTO, normalizeCode, sanitizeSeat, sanitizeRules, newCode } from "../src/core.js";
+import { RoomCore, LobbyCore, LIMITS, PROTO, normalizeCode, sanitizeSeat, sanitizeRules, newCode, closeNote } from "../src/core.js";
 
 function host() {
   const h = {
@@ -235,7 +235,7 @@ function room_of(n, rules = {}) {
   room.create(s[0], "K7Q2MX");
   room.message(s[0], hello({ faction: "hackers", type: "human" }, { rules: { ruleset: "v2", seats: n, ...rules } }));
   for (const x of s.slice(1)) {
-    room.join(x);
+    room.join(x, 4);
     room.message(x, hello({ faction: "suits", type: "scripted" }));
   }
   return { io, room, s };
@@ -260,7 +260,7 @@ test("four seats: it starts when all are in, and every batch goes to the others 
   assert.deepEqual([0, 1, 3].map((i) => ins(s[i]).map((m) => [m.s, m.n])), [[[2, 0]], [[2, 0]], [[2, 0]]]);
   assert.equal(ins(s[2]).length, 0);
   const late = sock("late");
-  room.join(late);
+  room.join(late, 4);
   assert.equal(late.last("error").error, "match_full");
 });
 
@@ -270,14 +270,14 @@ test("three seats: the lobby keeps the code open until the last seat, and a join
   const [a, b, c, d] = ["a", "b", "c", "d"].map(sock);
   room.create(a, "ABCDEF");
   room.message(a, hello({ faction: "hackers", type: "human" }, { rules: { seats: 3 } }));
-  room.join(b);
+  room.join(b, 4);
   room.message(b, hello({ faction: "suits", type: "human" }));
   assert.equal(a.last("start"), undefined);
   room.message(b, JSON.stringify({ t: "leave" }));
   assert.equal(a.last("peer").state, "left_lobby");
   assert.equal(room.live(), true);
   for (const x of [c, d]) {
-    room.join(x);
+    room.join(x, 4);
     room.message(x, hello({ faction: "suits", type: "human" }));
   }
   assert.deepEqual([c, d].map((x) => x.last("start").you), [1, 2]);
@@ -392,6 +392,28 @@ test("four seats: different ends are a desync", () => {
   assert.equal(s[0].last("end").reason, "desync");
 });
 
+test("four seats: a game from before them is told at the door to update; the seat stays free and nobody else hears of it", () => {
+  const io = host();
+  const room = new RoomCore(io);
+  const [a, old, b] = [sock("a"), sock("old"), sock("b")];
+  room.create(a, "ABC234");
+  room.message(a, hello({ faction: "hackers", type: "human" }, { rules: { seats: 4 } }));
+  const before = a.inbox.length;
+  room.join(old); // says nothing about seats, as the games before three and four
+  assert.equal(old.last("error").error, "update_needed");
+  assert.match(old.last("error").message, /4 players.*Update the game/);
+  assert.match(JSON.parse(old.closed.reason).message, /4 players.*Update the game/); // all that Godot is sure to read
+  assert.equal(a.inbox.length, before);
+  room.join(b, 4);
+  assert.equal(b.last("welcome").seat, 1);
+  const two = new RoomCore(host());
+  const [c, d] = [sock("c"), sock("d")];
+  two.create(c, "ABC235");
+  two.message(c, hello({ faction: "hackers", type: "human" }, { rules: {} }));
+  two.join(d); // a match of two is open to them as ever
+  assert.equal(d.last("welcome").seat, 1);
+});
+
 test("a protocol mismatch is refused with a message", () => {
   const io = host();
   const room = new RoomCore(io);
@@ -407,12 +429,36 @@ test("a room restored from storage mid-match (memory lost) ends instead of hangi
   const io2 = host();
   const fresh = new RoomCore(io2);
   fresh.load(meta);
-  const b = sock("b");
+  const [a, b, again] = [sock("a"), sock("b"), sock("again")];
   fresh.connect(b, meta.seats[1].ticket);
-  assert.equal(b.last("error").error, "server_restarted");
+  assert.deepEqual([b.last("end").reason, b.last("end").winner], ["server restarted", -1]);
+  assert.deepEqual(JSON.parse(b.closed.reason), { t: "end", reason: "server restarted", winner: -1 }); // Godot reads it here
+  fresh.alarm(); // the alarm from before the restart does not take the room from the one who is still on the way
+  fresh.connect(a, meta.seats[0].ticket);
+  assert.deepEqual([a.last("end").reason, a.last("end").winner], ["server restarted", -1]);
   assert.equal(fresh.live(), false);
   assert.equal(io2.saved, null);
+  fresh.connect(again, meta.seats[1].ticket); // whoever asks once more hears the same
+  assert.equal(again.last("end").reason, "server restarted");
   assert.ok(room);
+});
+
+test("a player who comes back after the end is told how it ended, not that they lost", () => {
+  const { room, a, b } = startedRoom();
+  const ticket = b.last("welcome").ticket;
+  room.closed(b);
+  room.message(a, JSON.stringify({ t: "over", tick: 900, winner: 1, hash: "abc" }));
+  room.end("finished", 1, { tick: 900 });
+  const back = sock("back");
+  room.connect(back, ticket);
+  assert.deepEqual([back.last("end").reason, back.last("end").winner], ["finished", 1]);
+});
+
+test("the close reason carries the sentence, cut to its first one, and never more than 123 bytes", () => {
+  const long = "Nobody else is looking for a match right now. Try again later, or share a match code with a friend of yours.";
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "x", message: "Update the game." })).message, "Update the game.");
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "no_opponent", message: long })).message, "Nobody else is looking for a match right now.");
+  assert.equal(JSON.parse(closeNote({ t: "error", error: "x", message: "ä".repeat(200) })).message, undefined);
 });
 
 test("quick match pairs the first two in the queue and lets one cancel", async () => {

@@ -25,6 +25,7 @@ signal failed(error: String, message: String)
 ## A match of three or four (docs/online.md) uses the same calls: rules.seats says how many, frames then carry their
 ## sender's seat ("s"), and whoever leaves is taken out by a surrender the server adds to their frames.
 const PROTO := 1
+const MAX_SEATS := 4       # said to the server when connecting: a game that does not say it can play two
 const CONFIG_PATH := "res://data/online.json"
 const PING_MS := 2000
 const CONNECT_TIMEOUT_MS := 10000
@@ -197,7 +198,7 @@ func _url(path: String) -> String:
 		base = "ws://" + base.substr(7)
 	elif not (base.begins_with("ws://") or base.begins_with("wss://")):
 		base = "wss://" + base
-	return "%s%s%sproto=%d" % [base, path, "&" if "?" in path else "?", PROTO]
+	return "%s%s%sproto=%d&seats=%d" % [base, path, "&" if "?" in path else "?", PROTO, MAX_SEATS]
 
 
 func _connect_to(path: String) -> void:
@@ -320,6 +321,11 @@ func _lost(message: String) -> void:
 	failed.emit("connection", message)
 
 
+## How long the connection has been down (0 while it is not).
+func _away_ms() -> int:
+	return 0 if _reconnect_until == 0 else maxi(0, Time.get_ticks_msec() - (_reconnect_until - grace_ms - RECONNECT_MARGIN_MS))
+
+
 func _finish(reason: String, winner: int, msg: Dictionary) -> void:
 	if state == "ended" and not end_msg.is_empty():
 		return
@@ -414,7 +420,11 @@ func _on_text(txt: String) -> void:
 		"error":
 			var err := str(m.get("error", "error"))
 			var msg := str(m.get("message", err))
-			if state == "playing":
+			# A match server from before three and four says it so; or it has already cleared the match away. Whoever was away for
+			# less than the time everybody has cannot have lost by it.
+			if state == "playing" and (err == "server_restarted" or (err == "match_over" and _away_ms() < grace_ms)):
+				_finish("server restarted", -1, {"message": msg, "error": err})
+			elif state == "playing":
 				_finish("connection_lost", 1 - seat if n_seats() == 2 else -1, {"message": msg, "error": err})
 			else:
 				_closing_on_purpose = true
