@@ -4641,7 +4641,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 ## the seat's own base, ways: [{seat, tiles: the walk to that seat's hq, by: [[x, y], ..]}], unseen: [[x, y], ..] open
 ## ground near its base that nobody on its side has looked at, nearest first}
 func _new_ground(p: int) -> Dictionary:
-	if not _ground.has("plan"):
+	if _ground.is_empty():
 		_ground = MapGen.plan(_map_data)
 		_ground["ways"] = {}
 	if not _ground["ways"].has(p):

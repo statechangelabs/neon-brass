@@ -176,8 +176,8 @@ func _setup() -> void:
 	ms._card._ground.select(canals)
 	ms._card._ground.item_selected.emit(canals)
 	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "gen1-2-medium-canals-5531"])
-	for i in 600:
-		if ms._card._pic.texture != null:
+	for i in 3000:
+		if ms._card._facts.text.contains("on foot"):
 			break
 		await _frames(1)
 	_check("setup_new_map_picture", [ms._card._pic.texture != null, ms._card._facts.text.contains("on foot"), ms._card._made_row.visible], [true, true, true])

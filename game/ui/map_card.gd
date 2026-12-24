@@ -31,6 +31,7 @@ var _v2 := true
 var _shown := ""                 # the config value the picture is of
 var _task := -1                  # a map being made in the background
 var _result: Array = []          # [wish, {map, report}] of that task
+static var _walk := {}           # made map -> walk to the nearest enemy, in tenths of a tile
 
 
 func _init() -> void:
@@ -132,6 +133,7 @@ func _refresh() -> void:
 		_show(MapGen.known[v], {})
 		return
 	_facts.text = "Building the streets…"
+	_pic.modulate.a = 0.3            # the map before, until this one is there
 	_make()
 
 
@@ -167,15 +169,18 @@ func _exit_tree() -> void:
 
 
 func _show(m: Dictionary, report: Dictionary) -> void:
+	_pic.modulate.a = 1.0
+	if report.has("numbers"):
+		_walk[m.name] = int(report.numbers[0].foes[0])
 	var im := Picture.image(m, 6)
 	im.generate_mipmaps()
 	_pic.texture = ImageTexture.create_from_image(im)
 	var made := m.has("gen")
 	_name.text = MapGen.title(m) if made else str(m.get("name", "")).replace("_", " ").capitalize()
 	var f := PackedStringArray(["%d × %d tiles" % [int(m.width), int(m.height)]])
-	if report.has("numbers"):
+	if _walk.has(m.name):
 		# infantry, the slower of the two first factions, walks 2.3 tiles a second
-		f.append("%d s on foot to the nearest enemy" % roundi(int(report.numbers[0].foes[0]) / 23.0))
+		f.append("%d s on foot to the nearest enemy" % roundi(_walk[m.name] / 23.0))
 	if made:
 		f.append("Nobody has played it. Brass has to be found.")
 	_facts.text = ". ".join(f).replace("..", ".")

@@ -170,6 +170,9 @@ func test_fog() -> void:
 	var s := SimScript.new({"ruleset": "v2", "seed": 5531, "map": "new-medium-canals", "players": players(2)})
 	var o: Dictionary = s.observe(0)
 	check(o.map.has("new"), "the observation has the ground")
+	var opened: int = s.pf.expansions_total
+	s.observe(0)
+	check(s.pf.expansions_total == opened, "which is worked out once, not for every look")
 	var g: Dictionary = o.map.new
 	check(g.plan.size() * g.cell >= s.H and String(g.plan[0]).length() * g.cell >= s.W, "the plan covers the map")
 	check(g.gates.size() == 2 and g.base in ["walled", "moat"] and g.ways.size() == 1 and g.ways[0].tiles > 40, "gates %s, ways %s" % [g.gates, g.ways])
