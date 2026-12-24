@@ -26,7 +26,7 @@ class Installed(unittest.TestCase):
     def setUp(self):
         t = tempfile.TemporaryDirectory()
         self.addCleanup(t.cleanup)
-        self.dir = Path(t.name)
+        self.dir = Path(t.name).resolve()   # macOS has two names for its temporary folder
 
     def match(self, name, **change):
         m = json.loads((MATCHES / f"{name}.json").read_text(encoding="utf-8"))
@@ -82,6 +82,9 @@ class Installed(unittest.TestCase):
             run(self.dir / d)
             cfg = json.loads((self.dir / d / "game_config.json").read_text(encoding="utf-8").replace(str(self.dir / d), "OUT"))
             out[d] = (cfg, [p.read_text(encoding="utf-8") for p in sorted((self.dir / d / "profiles").iterdir())])
+        self.maxDiff = None
+        for seat in range(2):
+            self.assertEqual(*[out[d][0]["players"][seat] for d in ("harness", "game")])
         self.assertEqual(out["harness"], out["game"])
 
     def test_refusals_say_the_same_thing(self):
