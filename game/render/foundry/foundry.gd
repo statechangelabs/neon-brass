@@ -41,6 +41,7 @@ const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplight
 	"infantry_caravan": Vector3(1.35, 1.9, 0.55), "raider_suits": Vector3(1.35, 1.9, 0.55), "raider_hackers": Vector3(0.2, 2.2, 0.5), "tank_suits": Vector3(1.7, 2.0, 0.35),
 	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8), "bastion_hackers": Vector3(1.0, 2.6, 0.5), "bastion_suits": Vector3(0.9, 2.0, 0.3)}
 static var _pools := {}
+static var _line: ShaderMaterial
 
 ## The light a machine or a lantern throws on the wet street; `front` is the way the thing looks (+X for units).
 static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
@@ -76,6 +77,11 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else 1.85)
 			m.set_shader_parameter("edge", 0.05)
 			m.set_shader_parameter("calm", 1.0)
+			if not id.begins_with("rifle"):
+				if _line == null:
+					_line = ShaderMaterial.new()
+					_line.shader = preload("res://render/foundry/outline.gdshader")
+				m.next_pass = _line
 		var side := id.get_slice("_", id.get_slice_count("_") - 1)
 		if GRADE.has(side) and not id.begins_with("rifle"):
 			m.set_shader_parameter("owned", 1.0)

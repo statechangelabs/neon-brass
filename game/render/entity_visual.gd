@@ -415,8 +415,8 @@ func _build_resource_sprite() -> bool:
 ## How tall the people and how long the vehicles stand, in tiles.
 # how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
 const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.68), "tank": Vector2(2.7, 0),
-	"antiarmor": Vector2(0, 1.85), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0), "crawler": Vector2(3.6, 0),
-	"infantry_breakers": Vector2(0, 1.78), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.4),
+	"antiarmor": Vector2(0, 1.85), "siege": Vector2(2.35, 0), "raider": Vector2(1.75, 0), "drone": Vector2(1.3, 0), "crawler": Vector2(3.6, 0),
+	"infantry_breakers": Vector2(0, 1.78), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.05),
 	"tank_breakers": Vector2(2.9, 0), "tank_lamplighters": Vector2(2.5, 0), "tank_caravan": Vector2(3.0, 0)}
 
 static func foundry_size(id: String) -> Vector2:

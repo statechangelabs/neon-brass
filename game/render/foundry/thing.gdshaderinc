@@ -16,6 +16,7 @@ uniform float edge = 0.0;               // light in the owner's color around peo
 uniform float calm = 0.0;               // small things: duller metal and coarser detail, so that they do not glitter
 uniform float owned = 0.0;              // 1 = a thing of a side: whatever is cyan in its drawing is its owner's paint
 uniform vec3 grade = vec3(1.0);        // a side's own cast: black lacquer, rust, dust; brass, paint and lamps are left out
+uniform vec3 own = vec3(1.0);          // takes half of the sun's color back, so that at dusk every side keeps its own (Hours)
 uniform float lift = 1.0;               // people and vehicles are small and take a little more light
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;      // lamps and windows: 0 = dark, above 1 = at work
@@ -47,8 +48,8 @@ void fragment() {
 #ifdef CUT
 	if (texture(color_tex, UV).a < 0.5) discard;
 #endif
-	vec3 c = texture(color_tex, UV, calm * 1.35).rgb;
-	vec3 m = texture(mask_tex, UV, calm * 1.6).rgb;      // small lamps blur into one instead of sparkling
+	vec3 c = texture(color_tex, UV, calm * 1.9).rgb;
+	vec3 m = texture(mask_tex, UV, calm * 2.0).rgb;      // small lamps blur into one instead of sparkling
 	c *= COLOR.r * COLOR.r;                      // what lies low between other things is darker
 	m.r = max(smoothstep(0.05, 0.50, m.r), smoothstep(0.05, 0.16, min(c.g, c.b) - c.r)) * owned + m.r * (1.0 - owned);
 	c = mix(c * grade, c * 1.12, max(m.b, max(m.r, m.g)));
@@ -93,7 +94,8 @@ void fragment() {
 	float ground = smoothstep(-0.05, 0.7, wpos.y);
 	float fog = mix(1.0, texture(fog_tex, wpos.xz / map_size).r, fog_enabled);
 	float vis = mix(0.45, 1.0, smoothstep(0.6, 0.95, fog)) * smoothstep(0.15, 0.45, fog);
-	c *= lift;
+	c *= lift * own;
+	c *= mix(1.0, mix(0.50, 1.45, smoothstep(0.25, 1.35, wpos.y)), calm);   // light head and shoulders, dark feet
 	ALBEDO = c * mix(0.55, 1.0, ground) * vis;
 	METALLIC = metal;
 	ROUGHNESS = rough;

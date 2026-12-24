@@ -19,7 +19,7 @@ var seen := 0
 var army: Array = []
 var defenders: Array = []
 var ship: Airship
-var bombs := [[4.6, Vector2(12.2, 12.2)], [5.0, Vector2(10.7, 13.0)], [5.4, Vector2(9.4, 13.9)]]
+var bombs := [[4.7, Vector2(16.4, 9.6)], [5.1, Vector2(15.4, 10.3)], [5.5, Vector2(14.6, 10.9)]]
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -48,8 +48,11 @@ func _initialize() -> void:
 			else: works = int(e.id)
 	if works >= 0:
 		sim.submit(0, {"tool": "train", "building": works, "unit_type": "infantry"})
-	sim.submit(1, {"tool": "attack_move", "units": army, "x": 11.0, "y": 13.0})
-	sim.submit(0, {"tool": "attack_move", "units": defenders, "x": 17.0, "y": 11.6})
+	# both sides come on as a line and not as a heap: each one has its own place on it
+	for i in army.size():
+		sim.submit(1, {"tool": "attack_move", "units": [army[i]], "x": 14.0, "y": 6.4 + 9.6 * float((i * 7) % army.size()) / army.size()})
+	for i in defenders.size():
+		sim.submit(0, {"tool": "attack_move", "units": [defenders[i]], "x": 16.4, "y": 8.6 + 8.6 * float((i * 5) % defenders.size()) / defenders.size()})
 	world = WorldView.new()
 	root.add_child(world)
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
@@ -90,14 +93,14 @@ func _ship(delta: float) -> void:
 	if not is_instance_valid(ship):
 		return
 	if ship._fall.is_empty():
-		var p := Vector2(24.5, 5.8) + Vector2(-0.914, 0.407) * 2.7 * at
+		var p := Vector2(24.5, 5.8) + Vector2(-0.914, 0.407) * 2.0 * at
 		ship.global_position = Vector3(p.x, Airship.ALT, p.y)
 		if at > 3.8 and not ship.burning():
 			ship.ignite()
 		if ship.burning():
 			ship.front = minf(ship.front + 0.055 * delta, 0.42)
 		if at > 5.6:
-			ship.fall(Vector3(9.0, 0, 16.2), 3.4, _crush.bind(Vector2(9.0, 16.2)))
+			ship.fall(Vector3(11.8, 0, 14.4), 3.4, _crush.bind(Vector2(11.8, 14.4)))
 	for b in bombs:
 		if b[0] > 0.0 and t >= float(b[0]):
 			b[0] = -1.0
@@ -110,10 +113,10 @@ func _ship(delta: float) -> void:
 
 func _look() -> void:
 	var k := smoothstep(0.0, 1.0, clampf(t / seconds, 0.0, 1.0))
-	var d := lerpf(20.0, 17.0, k)
+	var d := lerpf(17.5, 15.5, k)
 	world.cam.dist = d
 	world.cam._target_dist = d
-	world.cam.focus(Vector2(16.6, 10.0).lerp(Vector2(12.4, 13.2), k))
+	world.cam.focus(Vector2(17.4, 10.6).lerp(Vector2(15.4, 12.6), k))
 
 func _process(_delta: float) -> bool:
 	frame += 1
