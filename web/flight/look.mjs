@@ -1,7 +1,8 @@
 // Looks at the flight in a browser without a window (docs/web.md, "The flight"):
-//   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first] [--url=<address>]
+//   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first] [--url=<address>] [--slow]
 // Serves web/site as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third),
 // saves a picture and prints how fast it ran. --still looks at the page for visitors with reduced motion.
+// --slow loads it once at 4 Mbit/s with 80 ms of delay and says when the first words and the flight were there.
 // --first writes the flight's own first view to web/site/img/flight-first-{wide,tall}.webp, the picture
 // that stands in for it until it is ready. Needs Chrome; CHROME names another one.
 import { createServer } from "node:http";
@@ -62,6 +63,7 @@ try {
 		const phone = w < 600;
 		await cdp("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: phone ? 2 : 1, mobile: phone }, s);
 		if (still) await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] }, s);
+		if (opt("slow", false)) { await cdp("Network.enable", {}, s); await cdp("Network.emulateNetworkConditions", { offline: false, latency: 80, downloadThroughput: 5e5, uploadThroughput: 2e5 }, s); }
 		await cdp("Page.navigate", { url }, s);
 		const save = async (name, clip) => writeFileSync(join(out, name), Buffer.from((await cdp("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 }, captureBeyondViewport: true } : {}) }, s)).data, "base64"));
 		if (still) {
@@ -74,6 +76,13 @@ try {
 		} else {
 			let up = false;
 			for (let i = 0; i < 80 && !up; i++) { await pause(100); up = await js('document.getElementById("flight").dataset.ready === ""'); }
+			if (opt("slow", false)) {
+				for (let i = 0; i < 300 && !up; i++) { await pause(100); up = await js('document.getElementById("flight").dataset.ready === ""'); }
+				console.log(`${w}x${h} at 4 Mbit/s:`, JSON.stringify(await js(`({ words: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime), picture: Math.round(performance.getEntriesByType("resource").find((e) => /flight-first/.test(e.name))?.responseEnd), flight: ${up} && flight.stats().readyAfter })`)));
+				await save(`slow-${w}x${h}.png`);
+				await cdp("Target.closeTarget", { targetId });
+				continue;
+			}
 			if (!up) { failed = 1; console.log(`${w}x${h}: the flight did not start`); await save(`fail-${w}x${h}.png`); continue; }
 			if (first) await js('document.head.insertAdjacentHTML("beforeend", ""); for (const e of document.querySelectorAll(".nav,.hero-copy,.rail")) e.hidden = true');
 			for (const p of places) {

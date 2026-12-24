@@ -128,7 +128,7 @@ p { margin: 0 0 1em; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
 [data-flight="on"] .pane[data-away] { visibility: hidden; }
 /* The city around it steps back while the picture speaks. */
-[data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.52); }
+[data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.36); }
 [data-flight="on"] .screen picture { box-shadow: 0 0 0 1px rgba(3, 5, 9, 0.9), 0 30px 110px rgba(0, 0, 0, 0.85); }
 [data-flight="on"] .screen { justify-self: center; width: min(100%, calc((100vh - 150px) * 16 / 9)); }
 [data-flight="on"] .words { position: relative; pointer-events: auto; }

@@ -11,6 +11,7 @@ const LENS = Math.tan(12.5 * DEG); // CameraRig.FOV is 25 degrees
 const DIST_K = 1.7311;             // CameraRig.DIST_K
 const SHOT = [1600, 900];          // the game's screen, in the units of the plan's cuts
 const TICKS = 20;                  // the simulation's ticks a second
+const LIFT = "0.70";               // how far the city is lit up in flight: 1 not at all, smaller is brighter
 const LEVELS = 4;                  // sizes kept of a sheet; its border is 8 px, so no more
 const root = document.documentElement;
 
@@ -21,10 +22,16 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 
 const HEAD = "#version 300 es\nprecision highp float;\nprecision highp sampler2DArray;\n";
 const HAZE = `
-uniform vec3 uEye;
+uniform vec3 uEye; uniform float uLift;
+// In flight the city is lit up, its colours kept, so that the map reads on a phone in daylight; at a stop
+// it has the light of the game's own picture.
+vec3 lift(vec3 c) {
+	float l = dot(c, vec3(0.299, 0.587, 0.114)) + 0.004;
+	return mix(c, min(c * (pow(l, ${LIFT}) * 1.1 / l), vec3(1.0)), uLift);
+}
 vec3 haze(vec3 c, vec3 p) {
 	float d = length(p.xz - uEye.xz);
-	return mix(c, vec3(0.020, 0.030, 0.052), 1.0 - exp(-pow(d * 0.0115, 2.4)));
+	return lift(mix(c, vec3(0.020, 0.030, 0.052), 1.0 - exp(-pow(d * 0.0115, 2.4))));
 }`;
 const CITY_V = HEAD + `
 in vec4 aPos;
@@ -374,7 +381,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	}
 
 	// --- One frame ------------------------------------------------------------------------------
-	let p = 0, last = 0, raf = 0, px = 0, py = 0, tx = 0, ty = 0, slow = 0, stillSince = 0, odd = false, wished = 0, shownAt = 0;
+	let p = 0, bright = 1, last = 0, raf = 0, px = 0, py = 0, tx = 0, ty = 0, slow = 0, stillSince = 0, odd = false, wished = 0, shownAt = 0;
 	const held = new Float32Array(256), times = [];
 	const trackOf = (q) => clamp(q < 1.5 ? 0 : q < 2.5 ? 1 : 2, 0, info.tracks ? info.tracks.length - 1 : 0);
 	let track = 0, trackIn = 0;
@@ -387,12 +394,13 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	function draw(now) {
 		const t = now / 1000;
 		gl.viewport(0, 0, canvas.width, canvas.height);
-		gl.clearColor(0.020, 0.030, 0.052, 1);
+		const night = [0.020, 0.030, 0.052], l = 0.030, k = mix(1, Math.pow(l + 0.004, +LIFT) * 1.1 / (l + 0.004), bright);
+		gl.clearColor(night[0] * k, night[1] * k, night[2] * k, 1);
 		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 		gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
 		gl.useProgram(pCity.p);
 		const u = pCity.at, S = info.sides;
-		gl.uniformMatrix4fv(u.uCam, false, cam); gl.uniform3fv(u.uEye, eye); gl.uniform2f(u.uQuant, Q, O);
+		gl.uniformMatrix4fv(u.uCam, false, cam); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uLift, bright); gl.uniform2f(u.uQuant, Q, O);
 		gl.uniform4f(u.uView, sinP, cosP, V.x, V.y); gl.uniform4f(u.uGrid, near.cols, near.inner, (near.size - 2 * near.gutter) / near.inner, near.gutter);
 		gl.uniform1f(u.uFarSpan, info.far.span); gl.uniform2f(u.uSize, W, H);
 		if (S) {
@@ -416,7 +424,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const n = people(tr, at, a);
 			gl.useProgram(pUnit.p); gl.bindVertexArray(vUnit);
 			gl.bindBuffer(gl.ARRAY_BUFFER, bUnit); gl.bufferSubData(gl.ARRAY_BUFFER, 0, unitData.subarray(0, n * 5));
-			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
+			gl.uniformMatrix4fv(pUnit.at.uCam, false, cam); gl.uniform3fv(pUnit.at.uEye, eye); gl.uniform1f(pUnit.at.uLift, bright); gl.uniform2f(pUnit.at.uPitch, sinP, cosP);
 			gl.uniform4f(pUnit.at.uCell, cols, info.units.tiles, info.units.lift, info.units.cell / info.units.size);
 			gl.uniform1i(pUnit.at.uUnits, 4); use(4, gl.TEXTURE_2D, tex.units);
 			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
@@ -472,6 +480,8 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			keepUp();
 		}
 		aim(p, now / 1000, px, py);
+		bright = 1;
+		stops.forEach((s, k) => { if (!s.free) bright = Math.min(bright, smooth(0.04, 0.3, Math.abs(p - k))); });
 		stops.forEach((s, k) => {
 			const on = s.free ? 1 : 1 - smooth(0.05, 0.16, Math.abs(p - k));
 			if (s.on !== on) { s.on = on; s.pane.style.setProperty("--on", on.toFixed(3)); s.pane.toggleAttribute("data-away", on < 0.02); }
