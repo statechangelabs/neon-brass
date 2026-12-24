@@ -193,7 +193,7 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
                        "hold": coach_seat >= 0 or any(m["controller"]["type"] == "human" for m in seats), "coach_seat": coach_seat}}
     if r["ruleset"] != "v1":   # a v1 config carries no ruleset key; v1 has no pool, so it plays its one map
         cfg["ruleset"] = r["ruleset"]
-    elif r["map"] == "pool":
+    elif r["map"] == "pool" or r["map"].startswith("new"):      # nor can it make maps
         cfg["map"] = "res://data/maps/district_one.json"
     if r["friction"] != "off":
         cfg["friction"] = r["friction"]

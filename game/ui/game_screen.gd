@@ -692,7 +692,7 @@ func _update_resources() -> void:
 			for p in factions.size():
 				sides[team_of(p)] = (sides.get(team_of(p), []) as Array) + ["P%d" % (p + 1)]
 			how = " against ".join(PackedStringArray(sides.values().map(func(x): return " + ".join(PackedStringArray(x)))))
-		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [str(world.map.get("name", "")).replace("_", " ").capitalize(), how]])
+		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [SimFactory.map_title(world.map), how]])
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
 	if seat_board:
