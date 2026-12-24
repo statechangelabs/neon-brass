@@ -85,14 +85,16 @@ func build(world: WorldView, spectate: bool) -> void:
 # ------------------------------------------------------------------ top bar
 func _build_top(spectate: bool) -> void:
 	var bar := PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.92), Art.BRASS_DARK, 0, 0, 6))
+	var painted := MatchPanels.there()
+	bar.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.92), Art.BRASS_DARK, 0, 0, 6) if not painted else MatchPanels.bar())
 	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	bar.custom_minimum_size = Vector2(0, 44)
 	root.add_child(bar)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	bar.add_child(h)
-	var logo := UiTheme.neon_label("NEON BRASS", UiTheme.FS_LOGO_SMALL, Art.MAGENTA)
+	var logo: Control = UiTheme.neon_label("NEON BRASS", UiTheme.FS_LOGO_SMALL, Art.MAGENTA) if not painted else BrassTitle.make("NEON BRASS", 27, Art.CYAN, Art.MAGENTA, false, false)
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(logo)
 	_res_label = RichTextLabel.new()
 	_res_label.bbcode_enabled = true
@@ -107,7 +109,10 @@ func _build_top(spectate: bool) -> void:
 	_vision_label = UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
 	h.add_child(_vision_label)
 	_clock = UiTheme.label("00:00", UiTheme.FS_CLOCK, Art.TEXT)
-	h.add_child(_clock)
+	if painted:
+		root.add_child(MatchPanels.clock(_clock))        # on a plate of its own in the middle
+	else:
+		h.add_child(_clock)
 	var b0 := UiTheme.button("–", func(): action.emit("speed_down", null), "Slower (-)")
 	_top_buttons.append(b0)
 	_speed_btns.append(b0)
@@ -126,6 +131,10 @@ func _build_top(spectate: bool) -> void:
 	for b in [UiTheme.button("?", func(): toggle_help(), "Help (F1)"), UiTheme.button("☰", func(): toggle_menu(), "Menu (Esc)")]:
 		_top_buttons.append(b)
 		h.add_child(b)
+	if painted:
+		for b: Button in _top_buttons:
+			MatchPanels.dress(b)
+			b.custom_minimum_size.x = 32
 
 ## How many play and whether some are allies; GameScreen sets both before build().
 var seats := 2
@@ -133,7 +142,7 @@ var allies := false
 var _surrender_btn: Button
 
 func set_resources_text(bb: String) -> void:
-	_res_label.text = bb
+	_res_label.text = MatchPanels.signs(bb) if MatchPanels.there() else bb
 
 func set_clock(tick: int, speed: float, paused: bool) -> void:
 	var s := tick / 20
@@ -157,23 +166,31 @@ func _build_bottom(world: WorldView) -> void:
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bottom)
 	var mm_panel := PanelContainer.new()
-	mm_panel.add_theme_stylebox_override("panel", UiTheme.panel())
+	mm_panel.add_theme_stylebox_override("panel", UiTheme.panel() if not MatchPanels.there() else BrassPlate.small())
 	bottom.add_child(mm_panel)
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(212, 212)
 	mm_panel.add_child(minimap)
 	minimap.setup(world)
 	_sel_panel = PanelContainer.new()
-	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel())
+	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel() if not MatchPanels.there() else BrassPlate.small())
 	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sel_panel.custom_minimum_size = Vector2(520, 0)
+	if MatchPanels.there():                    # only as wide and as high as it needs to be: the rest shows the street
+		mm_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+		_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		_sel_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+		_sel_panel.custom_minimum_size = Vector2(640, 176)
 	bottom.add_child(_sel_panel)
 	_sel_box = VBoxContainer.new()
 	_sel_panel.add_child(_sel_box)
 	var cmd_panel := PanelContainer.new()
 	_cmd_panel = cmd_panel
-	cmd_panel.add_theme_stylebox_override("panel", UiTheme.panel())
+	cmd_panel.add_theme_stylebox_override("panel", UiTheme.panel() if not MatchPanels.there() else BrassPlate.small())
 	cmd_panel.custom_minimum_size = Vector2(372, 0)
+	if MatchPanels.there():
+		cmd_panel.custom_minimum_size = Vector2(462, 0)
+		cmd_panel.size_flags_vertical = Control.SIZE_SHRINK_END
 	bottom.add_child(cmd_panel)
 	var cv := VBoxContainer.new()
 	cmd_panel.add_child(cv)
@@ -271,6 +288,11 @@ func set_selection(info: Dictionary) -> void:
 		_sel_panel.visible = not (watching and info.is_empty())
 		_sel_panel.size_flags_horizontal = Control.SIZE_FILL if watching else Control.SIZE_EXPAND_FILL
 		watch_hint.visible = watching and info.is_empty()
+	if MatchPanels.there():
+		_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+		if not info.is_empty():
+			_paint_selection(info)
+			return
 	if info.is_empty():
 		_sel_box.add_child(UiTheme.label("Nothing selected", UiTheme.FS_BODY, Art.TEXT_DIM))
 		_sel_box.add_child(UiTheme.label("Left-click or drag to select.  Right-click to command.  F1 for controls.", UiTheme.FS_SMALL, Art.TEXT_DIM))
@@ -325,6 +347,89 @@ func set_selection(info: Dictionary) -> void:
 			gh.add_child(b)
 		_sel_box.add_child(gh)
 
+## The same in the new look: the drawing of what is selected in a frame of its color, health as plates of brass.
+func _paint_selection(info: Dictionary) -> void:
+	var col: Color = info.get("color", Art.CYAN)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	_sel_box.add_child(row)
+	var groups: Array = info.get("groups", [])
+	var face := MatchPanels.portrait(str(info.get("icon", "")), col, 132.0) if groups.is_empty() else null
+	if face:
+		row.add_child(face)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	var name := UiTheme.label(str(info.get("title", "")), 30, Color(0.96, 0.86, 0.68))
+	name.add_theme_font_override("font", Art.font("font.sign"))
+	head.add_child(name)
+	var sub := UiTheme.label(str(info.get("subtitle", "")), UiTheme.FS_SMALL, col.lightened(0.2))
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(sub)
+	if info.has("max_hp"):
+		var bar := HBoxContainer.new()
+		bar.add_theme_constant_override("separation", 14)
+		v.add_child(bar)
+		var g := MatchPanels.gauge(int(info.get("hp", 0)), int(info.max_hp), 330.0)
+		g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.add_child(g)
+		bar.add_child(UiTheme.label("%d / %d" % [int(info.get("hp", 0)), int(info.max_hp)], UiTheme.FS_SMALL, Art.TEXT))
+	for l in info.get("lines", []):
+		var t := UiTheme.label(str(l.text) if l is Dictionary else str(l), UiTheme.FS_SEL_LINE, l.color if l is Dictionary else Art.TEXT)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 440
+		v.add_child(t)
+	var q: Array = info.get("queue", [])
+	if not q.is_empty() or not groups.is_empty():
+		var h := HFlowContainer.new()
+		h.add_theme_constant_override("h_separation", 6)
+		h.add_theme_constant_override("v_separation", 6)
+		v.add_child(h)
+		for i in q.size():
+			var item: Dictionary = q[i]
+			var ci := int(item.get("cancel", i))
+			var part := "" if not ((i == 0 or bool(item.get("show_frac", false))) and item.has("frac")) else "%d%%" % int(float(item.frac) * 100)
+			var b := _tile(str(item.get("icon", "")), str(item.label), part, col, 54.0, bool(item.get("enabled", true)))
+			b.tooltip_text = "%s: %s" % [item.label, str(item.get("tooltip", "Click to cancel (refund)"))]
+			b.pressed.connect(func(): action.emit("cancel", ci))
+			h.add_child(b)
+		for g in groups:
+			var b := _tile(str(g.get("icon", "")), str(g.label), "×%d" % int(g.count), col, 84.0, true)
+			b.tooltip_text = "%s ×%d: select only these" % [g.label, g.count]
+			b.pressed.connect(func(): action.emit("select_type", g.type))
+			h.add_child(b)
+
+## A small picture that can be pressed, with a word on its lower edge.
+func _tile(icon: String, word: String, mark: String, col: Color, px: float, on: bool) -> Button:
+	var b := UiTheme.button("", Callable())
+	MatchPanels.dress(b)
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS          # rebuilt every 0.2 s (see set_selection)
+	b.disabled = not on
+	b.custom_minimum_size = Vector2(px, px)
+	var pic := MatchPanels.picture(icon, col, px - 6.0, on)
+	if pic:
+		b.add_child(pic)
+		pic.position = Vector2(3, 3)
+	else:
+		b.text = word
+	if mark != "":
+		var m := UiTheme.label(mark, 15 if px > 60.0 else 12, Color(1.0, 0.92, 0.76))
+		m.add_theme_font_override("font", UiTheme.bold_font())
+		m.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+		m.add_theme_constant_override("outline_size", 6)
+		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(m)
+		m.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 4)
+	return b
+
+## Whose pictures the command card shows (GameScreen sets it with the card).
+var card_side := "hackers"
+var card_color := Art.CYAN
+
 ## Command card: [{id, label, hotkey, enabled, tooltip}]
 var commands: Array = []        # the card as last set (dev checks read it)
 func set_commands(title: String, cmds: Array) -> void:
@@ -339,6 +444,15 @@ func set_commands(title: String, cmds: Array) -> void:
 	# (too long: "…"; the tooltip has the full text), so no row can grow. v1 is unchanged.
 	var v2 := GameData.is_v2()
 	var compact := v2 and cmds.size() > 6
+	if MatchPanels.there():
+		_cmd_title.visible = false
+		_cmd_panel.visible = _cmd_panel.visible and not cmds.is_empty()
+		for c in cmds:
+			var b := UiTheme.button("", func(): action.emit(str(c.id), c.get("arg", null)), str(c.get("tooltip", "")))
+			b.disabled = not bool(c.get("enabled", true))
+			MatchPanels.command(b, c, card_side, card_color, 47.0 if cmds.size() > 6 else 58.0)
+			_cmd_grid.add_child(b)
+		return
 	for c in cmds:
 		var hk := str(c.get("hotkey", ""))
 		var on := bool(c.get("enabled", true))
@@ -382,7 +496,7 @@ func _build_side() -> void:
 	_think_scroll.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
 	_think_scroll.offset_left = -420
 	_think_scroll.offset_right = -8
-	_think_scroll.offset_top = 48
+	_think_scroll.offset_top = 48 if not MatchPanels.there() else 60
 	_think_scroll.offset_bottom = -266
 	_think_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_think_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
