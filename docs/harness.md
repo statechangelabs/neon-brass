@@ -57,6 +57,10 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default \
   --trace=traces/qwen_vs_bot.jsonl --replay-out=recordings/qwen_vs_bot.replay.json
 ```
 
+Three and four seats ([seats.md](seats.md)): `--p2= --p3= --f2= --f3=`, `--seats=3|4`, `--teams=ffa|2v2|a,b,a,b`. A batch pairing
+names `"players": [...]` and `"teams": [...]` in place of `p0` and `p1`. `harness/seats_balance.py` writes balanced batches
+and prints win rates by faction, map and seat.
+
 ## Scheduling (spec §8), as implemented in `runner/match_runner.gd`
 
 For each tick X, with `sim.tick == X` before stepping:

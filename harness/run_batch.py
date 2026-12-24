@@ -26,6 +26,9 @@ Ruleset v2 (docs/spec-v2.md §1): "base_config": {"ruleset": "v2", ...}. Without
 rules.default_map (not v1's district_one); "map": "pool" lets the sim pick rules.map_pool[seed % len]. A pairing may
 carry "config": {...}, match-config overrides for its games only (e.g. {"map": "canal_cross"}). The runner's summary
 (manifest) records ruleset, the resolved map and end_reason; stats.json adds rulesets, end_reasons and by_map.
+Seats (docs/seats.md, v2 only): a pairing may name "players": [2 to 4 controllers] instead of p0 and p1, with "teams":
+["a", "a", "b", "b"] for allies. Its "factions" then has one faction per seat in each entry (and must be given, here or on
+the batch, unless there are two seats). stats.json adds by_seat, and its win counts follow each match's "winners".
 Friction (docs/friction.md, v2 only): "friction_levels": ["off", "low", "medium", "high"] plays every pairing at each
 level (match ids gain "__<level>", the job records "friction"); --friction-levels off,low,... sets it from the command
 line. stats.json then adds by_friction: per level, the matches, draws, seat and per-controller win rates and length.
@@ -228,23 +231,25 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
         p_seeds = split_seeds(batch, expand_seeds(pairing["seeds"])) if "seeds" in pairing else seeds
         p_factions = pairing.get("factions") or factions
         p_base = base_config(batch, pairing["config"]) if pairing.get("config") else base
-        for fl, (f0, f1), seed, rep in itertools.product(levels or [None], p_factions, p_seeds, range(repeats)):
-            mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + f"{f0[0]}{f1[0]}__s{seed}" + (f"_r{rep}" if repeats > 1 else "")
+        ctls = pairing.get("players") or [pairing["p0"], pairing["p1"]]
+        teams = pairing.get("teams") or [None] * len(ctls)
+        if any(len(f) != len(ctls) for f in p_factions) or len(teams) != len(ctls):
+            raise ValueError(f"pairing {pname}: {len(ctls)} players need as many factions and teams per entry")
+        for fl, facs, seed, rep in itertools.product(levels or [None], p_factions, p_seeds, range(repeats)):
+            mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + "".join(f[0] for f in facs) + f"__s{seed}" + (f"_r{rep}" if repeats > 1 else "")
             cfg = json.loads(json.dumps(p_base)) if not levels else with_friction(p_base, fl)
             cfg.update({
                 "seed": seed,
                 "match_id": mid,
-                "players": [
-                    {"faction": f0, "controller": pairing["p0"]},
-                    {"faction": f1, "controller": pairing["p1"]},
-                ],
+                "players": [{"faction": f, "controller": c, **({"team": t} if t is not None else {})}
+                            for f, c, t in zip(facs, ctls, teams)],
                 "trace_path": str(out_dir / f"{mid}.jsonl"),
                 "replay_path": str(out_dir / "replays" / f"{mid}.replay.json"),
             })
-            endpoints = sorted({e for e in (endpoint_key(pairing["p0"]), endpoint_key(pairing["p1"])) if e})
+            endpoints = sorted({e for e in map(endpoint_key, ctls) if e})
             jobs.append({
-                "match_id": mid, "pairing": pname, "factions": [f0, f1], "seed": seed, "repeat": rep,
-                "labels": [controller_label(pairing["p0"]), controller_label(pairing["p1"])],
+                "match_id": mid, "pairing": pname, "factions": list(facs), "seed": seed, "repeat": rep,
+                "labels": [controller_label(c) for c in ctls],
                 "endpoints": endpoints, "config": cfg,
                 "config_path": str(out_dir / "configs" / f"{mid}.json"),
                 "log_path": str(out_dir / "logs" / f"{mid}.log"),
@@ -356,24 +361,44 @@ def _wavg(pairs):
     return num / den if den else 0.0
 
 
+def outcome(summary: dict, p: int, n: int = 2) -> str:
+    """"wins" | "losses" | "draws" for seat p of a match of n seats. A draw's winner is the number of seats; with more
+    than two seats, or allies, the summary lists its "winners" and everybody's "places": only those who share the first
+    place drew."""
+    w = int(summary.get("winner", n))
+    if not 0 <= w < n:
+        places = summary.get("places") or []
+        return "losses" if p < len(places) and int(places[p]) > 1 else "draws"
+    return "wins" if p in summary.get("winners", [w]) else "losses"
+
+
 def aggregate(results: list[dict]) -> dict:
     ok = [r for r in results if r.get("status") == "ok"]
     by_label = defaultdict(lambda: {"matches": 0, "wins": 0, "losses": 0, "draws": 0, "_lat": [], "_cost": [], "decisions": 0, "timeouts": 0})
     by_faction = defaultdict(lambda: {"matches": 0, "wins": 0, "losses": 0, "draws": 0})
     by_pairing = defaultdict(lambda: {"matches": 0, "p0_wins": 0, "p1_wins": 0, "draws": 0, "_ticks": []})
+    by_seat = defaultdict(lambda: {"matches": 0, "wins": 0, "losses": 0, "draws": 0})
     for r in ok:
         s = r["summary"]
-        w = int(s.get("winner", 2))
+        n_seats = len(r["labels"])
         pp = by_pairing[r["pairing"]]
         pp["matches"] += 1
         pp["_ticks"].append(int(s.get("ticks", 0)))
-        pp[{0: "p0_wins", 1: "p1_wins"}.get(w, "draws")] += 1
-        players = s.get("players") or [{}, {}]
-        for p in (0, 1):
-            outcome = "draws" if w not in (0, 1) else ("wins" if w == p else "losses")
+        if outcome(s, 0, n_seats) == "draws":
+            pp["draws"] += 1
+        for p in range(n_seats):
+            if outcome(s, p, n_seats) == "wins":
+                pp[f"p{p}_wins"] = pp.get(f"p{p}_wins", 0) + 1
+        players = s.get("players") or []
+        for p in range(n_seats):
+            out_p = outcome(s, p, n_seats)
             lab = by_label[r["labels"][p]]
             lab["matches"] += 1
-            lab[outcome] += 1
+            lab[out_p] += 1
+            if "winners" in s:
+                seat = by_seat[f"{n_seats} seats, seat {p}"]
+                seat["matches"] += 1
+                seat[out_p] += 1
             pl = players[p] if p < len(players) else {}
             n = int(pl.get("decisions", 0))
             lab["decisions"] += n
@@ -382,7 +407,7 @@ def aggregate(results: list[dict]) -> dict:
             lab["_cost"].append((float(pl.get("avg_cost_ticks", 0.0)), n))
             fac = by_faction[r["factions"][p]]
             fac["matches"] += 1
-            fac[outcome] += 1
+            fac[out_p] += 1
 
     def finish_rate(d):
         m = d["matches"]
@@ -407,12 +432,14 @@ def aggregate(results: list[dict]) -> dict:
         "avg_match_ticks": round(sum(ticks) / len(ticks), 1) if ticks else 0,
         "avg_match_minutes": round(sum(ticks) / len(ticks) / 1200.0, 2) if ticks else 0,
         "avg_wall_ms": round(sum(walls) / len(walls), 1) if walls else 0,
-        "draws": sum(1 for r in ok if int(r["summary"].get("winner", 2)) not in (0, 1)),
+        "draws": sum(1 for r in ok if outcome(r["summary"], 0, len(r["labels"])) == "draws"),
         "by_controller": labels, "by_faction": {k: finish_rate(v) for k, v in by_faction.items()},
         "by_pairing": pairings,
         "verify": {"checked": sum(1 for r in results if "verify" in r),
                    "passed": sum(1 for r in results if r.get("verify", {}).get("ok"))},
     }
+    if by_seat:
+        out["by_seat"] = {k: finish_rate(v) for k, v in sorted(by_seat.items())}
     out.update(_v2_aggregates(ok))
     bf = _friction_aggregates(results)
     if bf:
@@ -434,15 +461,15 @@ def _friction_aggregates(results: list[dict]) -> dict:
     by = defaultdict(lambda: {"matches": 0, "draws": 0, "p0_wins": 0, "_ticks": [], "_ctl": defaultdict(lambda: [0, 0, 0, 0])})
     for r in ok:
         d = by[match_friction(r)]
-        w = int(r["summary"].get("winner", 2))
+        n_seats = len(r["labels"])
         d["matches"] += 1
         d["_ticks"].append(int(r["summary"].get("ticks", 0)))
-        d["draws"] += w not in (0, 1)
-        d["p0_wins"] += w == 0
-        for p in (0, 1):
+        d["draws"] += outcome(r["summary"], 0, n_seats) == "draws"
+        d["p0_wins"] += outcome(r["summary"], 0, n_seats) == "wins"
+        for p in range(n_seats):
             c = d["_ctl"][r["labels"][p]]
             c[0] += 1
-            c[1 if w == p else (3 if w not in (0, 1) else 2)] += 1
+            c[{"wins": 1, "losses": 2, "draws": 3}[outcome(r["summary"], p, n_seats)]] += 1
     out = {}
     for lv in sorted(by, key=lambda k: (FRICTION_ORDER.index(k) if k in FRICTION_ORDER else len(FRICTION_ORDER), k)):
         d = by[lv]
@@ -487,6 +514,8 @@ def format_stats(st: dict) -> str:
                      f"{d['avg_think_ms']:9.1f} {d['avg_cost_ticks']:7.2f}")
     for k, d in sorted(st["by_faction"].items()):
         lines.append(f"faction {k:10s} n={d['matches']} win%={100 * d['win_rate']:.1f}")
+    for k, d in (st.get("by_seat") or {}).items():
+        lines.append(f"{k:18s} n={d['matches']} win%={100 * d['win_rate']:.1f}")
     if st.get("rulesets"):
         lines.append(f"ruleset {', '.join(st['rulesets'])}")
     if st.get("end_reasons"):
