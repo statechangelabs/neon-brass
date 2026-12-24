@@ -20,11 +20,13 @@ OUT = os.path.join(ROOT, "docs/concept/look4")
 WORK = os.path.join(ROOT, os.environ.get("ART_WORK", ".graveyard"), "look4")
 ALLOW = json.dumps({"permissions": {"allow": ["command(cp)", "command(ls)", "command(sips)", "command(file)", "command(sleep)"]}})
 
+EMPTY = []
+
 
 def draw(item, letter, common, until):
     name = f"{item['name']}_{letter}"
     out = os.path.join(OUT, name + ".webp")
-    if os.path.exists(out) or datetime.datetime.now().strftime("%H:%M") >= until:
+    if EMPTY or os.path.exists(out) or datetime.datetime.now().strftime("%H:%M") >= until:
         return f"{name} left"
     d = os.path.join(WORK, name)
     os.makedirs(d, exist_ok=True)
@@ -41,6 +43,8 @@ def draw(item, letter, common, until):
     try:
         r = subprocess.run(["agy", "-p", ask, "--mode", "accept-edits", "--settings", ALLOW, "--add-dir", d, "--print-timeout", "14m",
                             "--output-format", "text"], cwd=d, capture_output=True, text=True, timeout=880)
+        if "RESOURCE_EXHAUSTED" in r.stdout + r.stderr or "quota exhausted" in r.stdout:
+            EMPTY.append(name)                      # nothing more is asked for until somebody starts this again
         said = (r.stdout.strip().splitlines() or r.stderr.strip().splitlines() or ["nothing said"])[-1][:120]
     except subprocess.TimeoutExpired:
         return f"{name} took too long"
