@@ -1229,6 +1229,29 @@ func _build_building() -> void:
 			_box(_model_root, Vector3(s * 0.8, 1.2, s * 0.8), wall, Vector3(0, 0.7, 0))
 
 ## Construction scaffold (amber neon wireframe); the model rises with progress.
+func _foundry_scaffold(s: float) -> void:
+	var iron := Mats.metal(Color(0.16, 0.12, 0.08), 0.5, 0.6)
+	var plank := Mats.metal(Color(0.13, 0.09, 0.055), 0.9, 0.0)
+	var top := maxf(height * 1.05, 0.7)
+	for cx in [-1, 1]:
+		for cz in [-1, 1]:
+			var at := Vector3(cx * s * 0.49, 0, cz * s * 0.49)
+			_box(_scaffold, Vector3(0.07, top, 0.07), iron, at + Vector3(0, top * 0.5, 0))
+			_box(_scaffold, Vector3(0.10, 0.12, 0.10), Mats.glow(_team, 2.2), at + Vector3(0, top + 0.08, 0), true)
+	for side in [-1, 1]:
+		for m in [-0.16, 0.16]:
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(m * s, top * 0.5, side * s * 0.49))
+			_box(_scaffold, Vector3(0.05, top, 0.05), iron, Vector3(side * s * 0.49, top * 0.5, m * s))
+		for y in [top * 0.45, top * 0.92]:
+			_box(_scaffold, Vector3(s, 0.03, 0.15), plank, Vector3(0, y, side * s * 0.52))
+			_box(_scaffold, Vector3(0.15, 0.03, s), plank, Vector3(side * s * 0.52, y, 0))
+		var brace := _box(_scaffold, Vector3(s * 1.02, 0.03, 0.03), iron, Vector3(0, top * 0.5, side * s * 0.50))
+		brace.rotation.z = side * atan2(top, s) * 0.8
+	var bp := Node3D.new()                 # update_from lifts it as the walls grow
+	bp.name = "buildplane"
+	_scaffold.add_child(bp)
+	_scaffold.visible = false
+
 func _build_scaffold() -> void:
 	var s := footprint
 	_scaffold = Node3D.new()
@@ -1236,6 +1259,9 @@ func _build_scaffold() -> void:
 	# team-coloured corner posts (whose site), amber rails at energy ~1.2 so they don't bloom white
 	var wire := Mats.glow(Art.AMBER, 1.2)
 	var post := Mats.glow(_team, 1.4)
+	if Foundry.on():                       # iron poles and rails with a lantern of the owner on each corner
+		_foundry_scaffold(s)
+		return
 	for cx in [-1, 1]:
 		for cz in [-1, 1]:
 			_box(_scaffold, Vector3(0.08, height, 0.08), post, Vector3(cx * s * 0.47, height * 0.5, cz * s * 0.47), true)

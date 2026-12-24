@@ -96,6 +96,11 @@ func _billboard(parent: Node3D, color: Color, size: float) -> MeshInstance3D:
 	parent.add_child(mi)
 	return mi
 
+## The renderer lets eight lamps shine on one thing. In a battle the ninth fire would leave a piece of the new look's street dark,
+## with a straight edge. So the street is on a layer of its own that these lamps leave out, and Havoc draws their light on it.
+const STREET_LAYER := 2
+const NOT_THE_STREET := 0xFFFFF & ~STREET_LAYER
+
 func _flash_light(parent: Node3D, color: Color, energy: float, rng: float) -> OmniLight3D:
 	if _lights_live >= MAX_LIGHTS:
 		return null
@@ -104,6 +109,8 @@ func _flash_light(parent: Node3D, color: Color, energy: float, rng: float) -> Om
 	l.light_energy = energy
 	l.omni_range = rng
 	l.shadow_enabled = false
+	if Foundry.on():
+		l.light_cull_mask = NOT_THE_STREET
 	parent.add_child(l)
 	_lights_live += 1
 	l.tree_exiting.connect(func(): _lights_live -= 1)

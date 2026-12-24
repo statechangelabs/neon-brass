@@ -61,7 +61,6 @@ func _initialize() -> void:
 	root.add_child(director)
 	director.setup(world, "follow")
 	director.free_center = root.get_visible_rect().size * 0.5
-	world.sync(sim.view(-1))
 	t = -runup
 
 func _step() -> void:
@@ -103,6 +102,8 @@ func _process(_d: float) -> bool:
 	if world == null:
 		return true
 	frame += 1
+	if frame == 1:
+		world.sync(sim.view(-1))
 	if frame < 12:
 		_look(0.1)
 		return false
