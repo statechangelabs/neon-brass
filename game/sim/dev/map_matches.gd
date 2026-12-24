@@ -56,7 +56,7 @@ func _main() -> void:
 				if Time.get_ticks_msec() > stop:
 					quit()
 					return
-				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), facs[k % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
+				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
 				r.merge({"map": name, "k": k, "turn": turn})
 				f.store_line(JSON.stringify(r))
 				f.flush()

@@ -151,25 +151,29 @@ def fit(maps: dict, won: list[dict], ridge: float) -> None:
 def check(maps: dict, won: list[dict]) -> None:
     """Does GUESS name the better side? By matches, by maps, and by who has more brass after six minutes, which says more
     per match than the bare result."""
-    rows_ = []
+    every = []
     for w in won:
         m = maps.get(w["map"])
-        if m is None or w["won"] < 0:
+        if m is None:
             continue
         a, b = sides(m)
         lead = sum(GUESS[k] * (a[k] - b[k]) for k in TERMS)
         made = [x[min(5, len(x) - 1)] if x else 0 for x in w["made"]]
-        rows_.append((w["map"], lead, 1 if w["won"] == 0 else -1, math.log(max(1, made[0]) / max(1, made[1]))))
+        every.append((w["map"], lead, {0: 1, 1: -1}.get(w["won"], 0), math.log(max(1, made[0]) / max(1, made[1]))))
+    rows_ = [r for r in every if r[2]]
     n = len(rows_)
+    if not n:
+        print("no decided match yet")
+        return
     ok = sum(1 for r in rows_ if r[1] * r[2] > 0)
-    rich = sum(1 for r in rows_ if r[1] * r[3] > 0)
+    rich = sum(1 for r in every if r[1] * r[3] > 0)
     chance = sum(math.comb(n, i) for i in range(ok, n + 1)) / 2 ** n
     by = defaultdict(list)
-    for r in rows_:
+    for r in every:
         by[r[0]].append(r)
-    both = [v for v in by.values() if len(v) > 1 and len({x[2] for x in v}) == 1]
-    print(f"{n} matches on {len(by)} maps: the side the measure favours won {ok} ({100 * ok / n:.0f}%); by luck alone that many or more: {100 * chance:.1f}%")
-    print(f"it had gathered more brass after six minutes in {rich} of {n}")
+    both = [v for v in by.values() if len(v) > 1 and len({x[2] for x in v}) == 1 and v[0][2]]
+    print(f"{len(every)} matches on {len(by)} maps, {len(every) - n} of them undecided. Of the {n} decided, the side the measure favours won {ok} ({100 * ok / n:.0f}%); by luck alone that many or more: {100 * chance:.1f}%")
+    print(f"it had gathered more brass after six minutes in {rich} of {len(every)}")
     print(f"maps where the same start won every match: {len(both)} of {sum(1 for v in by.values() if len(v) > 1)}; the favoured one in {sum(1 for v in both if v[0][1] * v[0][2] > 0)}")
     for name, v in sorted(by.items(), key=lambda kv: -abs(kv[1][0][1])):
         s = 1 if v[0][1] > 0 else -1
