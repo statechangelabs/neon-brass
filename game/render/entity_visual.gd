@@ -415,7 +415,7 @@ const MODEL_FOOTPRINT := {"worker": 0.95, "infantry": 1.0, "tank": 1.9}
 ## `as_type` draws another type's model (v2 anti-armour on the faction's rifleman).
 func _build_unit_model(as_type := "") -> bool:
 	var mt := as_type if as_type != "" else type
-	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt])
+	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt, "model.unit.%s.suits" % mt])   # a side without its own models borrows these
 	if e.is_empty():
 		return false
 	var h := float(e.get("height", 1.0))
@@ -569,7 +569,7 @@ func _animate(st: String) -> void:
 
 ## Building from a manifest model + optional parts, on the procedural plinth with team trim.
 func _build_building_model() -> bool:
-	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type])
+	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type, "model.building.%s.suits" % type])
 	if e.is_empty():
 		return false
 	var s := footprint
