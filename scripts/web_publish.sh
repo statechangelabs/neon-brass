@@ -32,13 +32,16 @@ fi
 # Every page and script as staged, the downloads leading to the newest release, a clip in byte ranges (iPhones ask so).
 check() {
 	local to="${1%/}" bad=0 f path
-	for f in index.html get-started.html credits.html style.css main.js flight.js flight/city.json; do
+	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json; do
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
 		cmp -s <(curl -fsSL "$to/$path") "web/.deploy/dist/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
 	done
 	curl -fsS "$to/download/latest.json" | python3 -c 'import json, sys; m = json.load(sys.stdin); print("web_publish: downloads are version", m["version"], "of", m["published_at"][:10])' || bad=1
+	# The buttons lead to the files themselves: Netlify answers a request for a part of /download/* with a part of its own
+	# redirect's text, which a download manager takes for the file (seen December 24).
 	for f in mac windows linux; do
-		[[ "$(curl -s -o /dev/null -w '%{http_code}' -L -r 0-99 "$to/download/$f")" == 206 ]] || { echo "web_publish: $to/download/$f does not lead to a file" >&2; bad=1; }
+		link="$(curl -fsSL "$to/" | grep -o "data-os=\"$f\" href=\"[^\"]*" | sed 's/.*href="//')"; [[ "$link" == /* ]] && link="$to$link"
+		[[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -L -r 0-99 "$link")" == "206 application/"* ]] || { echo "web_publish: the button for $f does not lead to a file: $link" >&2; bad=1; }
 	done
 	[[ "$bad" == 0 ]] && echo "web_publish: $to serves what is staged here"
 	return "$bad"

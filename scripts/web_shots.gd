@@ -132,6 +132,7 @@ func _coached(c: Dictionary) -> void:
 		{"mode": "coached", "ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), str(who.faction), GameData.ruleset)})
 	panel.move_child(panel.cards[seat], old.get_index())
 	old.queue_free()
+	g.hud.set_engine_note("")          # the line that names the file of a replay: its coach had none
 
 
 func _pick(s: Dictionary) -> void:

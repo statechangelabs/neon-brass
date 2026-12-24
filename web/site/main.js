@@ -13,9 +13,10 @@ function system() {
 }
 const os = system(), hero = document.getElementById("hero-dl");
 if (NAMES[os]) {
-	document.querySelector(`.dl[data-os="${os}"]`).classList.add("is-you");
+	const mine = document.querySelector(`.dl[data-os="${os}"]`);
+	mine.classList.add("is-you");
 	hero.textContent = "Download for " + NAMES[os];
-	hero.href = "/download/" + os;
+	hero.href = mine.href;
 } else if (os === "phone") {
 	document.querySelector(".mobile-note").hidden = false;
 	if (navigator.share) { // the phone cannot run the game: its button hands the link on to a computer
