@@ -295,9 +295,9 @@ def make(item, check):
     os.makedirs(M.OUT, exist_ok=True)
     if cards:
         A = cv2.resize(a, (WIDE, tall), interpolation=cv2.INTER_AREA)
-        Image.fromarray((np.clip(np.dstack([rgb, A]), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(M.OUT, id + "_color.webp"), quality=92, method=6)
+        Image.fromarray((np.clip(M.fitted(np.dstack([rgb, A]), item), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(M.OUT, id + "_color.webp"), quality=92, method=6)
     else:
-        save(rgb, "_color.webp", 92)
+        save(M.fitted(rgb, item), "_color.webp", 92)
     save(M.half(Mk), "_mask.webp", 90); save(M.half(Rl), "_relief.webp", 88)
     V = {k: [np.concatenate(q) for q in p] for k, p in b.parts.items()}
     v, nn, u, c, t = V["Body"]

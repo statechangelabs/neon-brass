@@ -26,7 +26,9 @@ detect_3d/compress_to=0
 """
 for f in glob.glob(ROOT + "/game/assets/*/foundry/*.webp"):
     old = open(f + ".import").read() if os.path.exists(f + ".import") else ""
-    if "valid=false" in old:            # it was read while it was being written; Godot remembers that and would not try again
+    # Read while it was being written, or found by Godot before this script came by and taken in uncompressed: Godot
+    # remembers both and would not try again.
+    if "valid=false" in old or (old and "compress/mode=2" not in old):
         for m in glob.glob(ROOT + "/game/.godot/imported/" + os.path.basename(f) + "-*.md5"):
             os.remove(m)
         old = ""

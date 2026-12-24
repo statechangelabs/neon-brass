@@ -385,6 +385,14 @@ def half(a):
     return cv2.resize(np.asarray(a, np.float32), (a.shape[1] // 2, a.shape[0] // 2), interpolation=cv2.INTER_AREA)
 
 
+def fitted(a, item):
+    """The colors of a building by its size on the ground: 1,024 pixels for a headquarters of four tiles, 768 for three,
+    512 for two. At the closest the camera goes, filling a screen of 3,456 pixels, a tile is about 315 pixels wide, so
+    every building is then drawn at four fifths of its size on the screen; anywhere further out there is more than enough."""
+    k = {3: .75, 2: .5}.get(item.get("tiles"), 1)
+    return a if k == 1 else cv2.resize(np.asarray(a, np.float32), (int(a.shape[1] * k) // 4 * 4, int(a.shape[0] * k) // 4 * 4), interpolation=cv2.INTER_AREA)
+
+
 def true_colors(c):
     """The form maker's colors are weak and mixed up: cyan comes out orange, brown pale blue. This mix of its three
     channels was measured against a picture at 33,000 places and brings blue and green from no likeness to 0.6."""
