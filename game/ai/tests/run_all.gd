@@ -22,6 +22,11 @@ const SUITES := [
 	"res://ai/tests/test_voice.gd",
 	"res://ai/tests/test_profiles.gd",
 	"res://ai/tests/test_mechs.gd",
+	"res://ai/tests/test_seats.gd",
+	"res://ai/tests/test_airships.gd",
+	"res://ai/tests/test_breakers.gd",
+	"res://ai/tests/test_lamplighters.gd",
+	"res://ai/tests/test_caravan.gd",
 	"res://ai/tests/test_scenario.gd",
 	"res://ai/tests/test_webmcp.gd",
 	"res://ai/tests/test_updater.gd",
@@ -50,7 +55,11 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t := T.new()
-	for path in SUITES:
+	var only := ""   # -- --only=seats runs just the suites whose name contains it
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
+	for path in SUITES.filter(func(x): return only == "" or x.contains(only)):
 		var s: Variant = load(path)
 		if s == null or not (s as GDScript).can_instantiate():
 			t.failed += 1

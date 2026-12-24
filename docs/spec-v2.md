@@ -8,7 +8,7 @@ This is the binding contract for ruleset v2 (issue #50; design rationale in `doc
 
 - Match config: `"ruleset": "v1" | "v2"`. Missing means `"v1"`.
 - Data: v1 reads `res://data/{rules,units,buildings}.json`. v2 reads `res://data/v2/{rules,units,buildings,tech}.json`.
-- Map (`rules.map_pool` is what `"pool"` draws from; `rules.extra_maps`, today `frontier`, are listed in match setup only): if the config has no `map`, v1 uses `district_one` and v2 uses `rules.default_map` (`district_two`). The value `"map": "pool"` picks `rules.map_pool[seed % len(pool)]`. `observe().map.name` reports the map actually used.
+- Map (`rules.map_pool` is what `"pool"` draws from; `rules.extra_maps`, today `frontier` and `roundhouse`, are listed in match setup only; `rules.seat_maps` has those for three and four seats, §16): if the config has no `map`, v1 uses `district_one` and v2 uses `rules.default_map` (`district_two`). The value `"map": "pool"` picks `rules.map_pool[seed % len(pool)]`. `observe().map.name` reports the map actually used.
 - `observe()` gains `"ruleset": "v2"`. The key is left out in v1, so v1 observations stay byte-identical.
 - Traces and replays carry the full config (with `ruleset`), so replays rebuild v2 matches. Training sets never mix rulesets.
 - AI-side static rules (`game/ai/game_rules.gd`), tool schemas and prompts take the ruleset as a parameter. v1 callers keep the current defaults.
@@ -299,3 +299,15 @@ v2 data only (`game/data/v2/buildings.json`, `rules` untouched); v1 is unchanged
 - `observe().available.build` lists `refinery` once a barracks is finished and fewer than 3 stand. `build_spots["2x2"]` still lists the turret's spots; a refinery placement error says how far the nearest depot is allowed to be.
 - The rules prompt grows by one rule line, one cost entry and one building line (see docs/ai.md for the token count); `tools_v2.json` gains the id.
 
+## 16. Seats and teams (#121)
+
+Two to four seats, everyone alone or with allies: [seats.md](seats.md) is the contract. v2 only; a match of two seats without allies is unchanged in every hash, observation, prompt and record, and `harness/v1_lock.py check --set v2` proves it.
+
+- **Config:** `players` has 2 to 4 entries; optional `team` (text) and `start` (index) on each. Without a `map`, three and four seats take the first of `rules.seat_maps[<seats>]` (`"2v2"` for two against two), and `"pool"` draws from that list.
+- **Maps:** `frames` (one per start) and `layouts` (who starts where), docs/maps.md.
+- **`winner()`** is the number of seats for a draw (2 of two, as before). `winners()`, `places()`, `team_of(p)`, `is_foe(a, b)`, `out_since(p)`, `multi`.
+- **Command `surrender`** (no arguments): the seat leaves the match. Every v2 match takes it; the tool schema has it only where the observation has `seats` (`game/ai/tools_v2_seats.json`).
+- **§9 becomes:** each ending takes out seats, and the match is over when one team or none is left. `win_reason()` gains `"surrender"`.
+- **§6 masts:** units of two *teams* contest; a majority counts per team; `masts[].owner` and `capturing` may be `"ally"`; `mast_hold.enemy` is the highest among the enemies.
+- **Observation, only when `multi`:** `seats` after `map`, `allies` after `own` (seats with allies only), `owner` in `known_enemy_buildings`, `available.expansions[].taken` may be `"ally"`.
+- **Events:** `seat_out {owner, reason, teams_left}`, `scuttled {to, unit_type, owner, kind}`.

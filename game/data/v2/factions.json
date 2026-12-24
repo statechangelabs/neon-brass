@@ -1,0 +1,8 @@
+{
+ "_doc": "The factions a v2 seat may play, in the order menus and prompts list them. name: short; title: as models are told; blurb: a few words for match setup; how: two sentences there on how they play; accent: the colour of its small lights (a unit's own colour is its seat's, render/art.gd). Units, buildings and techs carry the numbers per faction id. v1 has hackers and suits.",
+ "hackers": {"name": "Hackers", "title": "HACKERS", "blurb": "cheap, fast, hijack", "accent": "#8cff40", "how": "Speed and tricks: they steal workers, jam guns and listen with hidden wiretaps. Weak in one big fight in the open."},
+ "suits": {"name": "Corporate Suits", "title": "CORPORATE SUITS", "blurb": "armour, income", "accent": "#ffad33", "how": "Weight: dear units, walls of guns, the longer purse. They need time to grow; hit them early and in many places."},
+ "breakers": {"name": "Breakers", "title": "BREAKERS", "blurb": "heavy, live off wrecks", "accent": "#ff7a3c", "how": "Whatever dies is their brass. No depots but the Crawler, a smelter on wheels. They fight up close and need the ground."},
+ "lamplighters": {"name": "Lamplighters", "title": "LAMPLIGHTERS", "blurb": "strong in their light", "accent": "#fff2b0", "how": "Strong in their own light, weak outside it. A chain of lamps carries it to the front; cut one, and all beyond goes dark."},
+ "caravan": {"name": "Caravan", "title": "CARAVAN", "blurb": "the whole base walks", "accent": "#7fd8ff", "how": "Their whole base walks. They leave before the blow lands, and are helpless on the road. Outriders fire while they drive."}
+}

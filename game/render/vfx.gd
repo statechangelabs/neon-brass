@@ -9,6 +9,7 @@ signal shake(amount: float)
 var focus := Vector3.ZERO
 
 const MAX_LIGHTS := 12
+const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 var _lights_live := 0
 var _quad: QuadMesh
 var _spark_mesh: QuadMesh
@@ -133,7 +134,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core.add_child(trail)
 	trail.position = Vector3(-length * 0.9, 0, 0)
-	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), 0.75 if style != "shell" else 1.1)
+	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), (0.75 if style != "shell" else 1.1) * (0.6 if Foundry.on() else 1.0))
 	var dir := (b - a).normalized()
 	if dir.length() > 0.01:
 		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
@@ -143,7 +144,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 		var p := a.lerp(b, k)
 		p.y += sin(k * PI) * arc
 		n.global_position = p
-		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0))
+		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0)) * (0.6 if Foundry.on() else 1.0)
 	f.on_done = func(_n: Fx) -> void:
 		impact(b, color, 0.6 if style != "shell" else 1.0)
 
@@ -203,7 +204,7 @@ func sparks(pos: Vector3, color: Color, amount: int, vel: float) -> void:
 	var g: Gradient = _ramps.get(color)
 	if g == null:
 		g = Gradient.new()
-		g.set_color(0, color.lerp(Color.WHITE, 0.6) * 2.0)
+		g.set_color(0, color.lerp(Color.WHITE, 0.6 if not Foundry.on() else 0.25) * 2.0)
 		g.set_color(1, Color(color.r, color.g, color.b, 0.0))
 		_ramps[color] = g
 	p.color_ramp = g
@@ -278,6 +279,8 @@ func death(pos: Vector3, unit_type: String, team: Color) -> void:
 			smoke(air - Vector3(0, 0.5, 0), 0.6)
 		_:
 			explosion(pos, 0.6, team)
+			if Foundry.on():
+				return
 			pulse(pos, team, 1.2, 0.45)
 			var deb := Art.texture("vfx.debris")
 			if deb:
@@ -285,6 +288,9 @@ func death(pos: Vector3, unit_type: String, team: Color) -> void:
 
 ## Flickering fire billboard (vfx.fire) with a light, then smoke.
 func burn(pos: Vector3, size: float, life: float) -> void:
+	if Foundry.on():
+		Foundry.fire(self, pos, size, life)
+		return
 	var tex := Mats.tex(Art.texture("vfx.fire"))
 	var f := _fx(pos + Vector3(0, 0.35 * size, 0), life)
 	var sp: Sprite3D = null
@@ -307,9 +313,277 @@ func burn(pos: Vector3, size: float, life: float) -> void:
 			l.light_energy = 1.5 * size * (1.0 - k) * fl
 	smoke(pos, size * 0.8)
 
+## Flames from a box of `ext` (half sizes), as big as `size`. They rise straight up, however the thing that burns turns.
+static func fire_emitter(ext: Vector3, size: float) -> CPUParticles3D:
+	var p := _emitter(ext, size, Art.texture("vfx.fire"), 16, 0.75)
+	p.local_coords = false
+	p.initial_velocity_min = 0.1
+	p.initial_velocity_max = 0.5
+	p.gravity = Vector3(0, 3.4, 0)
+	(p.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	p.color_ramp = _gradient([[0.0, Color(1.0, 0.7, 0.3, 0.0)], [0.12, Color(1.0, 0.56, 0.18, 0.75)], [0.5, Color(1.0, 0.24, 0.05, 0.65)], [1.0, Color(0.45, 0.05, 0.01, 0.0)]])
+	p.scale_amount_curve = _curve([[0.0, 0.5], [0.35, 1.0], [1.0, 0.35]])
+	return p
+
+## Smoke that stays where it was made: a trail behind whatever carries it.
+static func smoke_emitter(ext: Vector3, size: float) -> CPUParticles3D:
+	var soft: Array = Art.textures("vfx.smoke_soft")
+	var p := _emitter(ext, size, soft[mini(3, soft.size() - 1)] if not soft.is_empty() else null, 34, 3.2)   # the densest of them
+	p.local_coords = false
+	p.initial_velocity_min = 0.3
+	p.initial_velocity_max = 0.9
+	p.gravity = Vector3(0.25, 0.45, 0)
+	p.color_ramp = _gradient([[0.0, Color(0.6, 0.25, 0.09, 0.0)], [0.1, Color(0.3, 0.17, 0.12, 0.9)], [0.4, Color(0.15, 0.13, 0.14, 0.8)], [1.0, Color(0.07, 0.07, 0.09, 0.0)]])
+	p.scale_amount_curve = _curve([[0.0, 0.5], [1.0, 1.9]])
+	return p
+
+static func _emitter(ext: Vector3, size: float, art: Texture2D, amount: int, life: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = ext
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * size * 0.8
+	p.mesh = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true
+	var tex := Mats.tex(art)
+	m.albedo_texture = tex if tex else Mats.soft_dot_texture()
+	p.material_override = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.direction = Vector3.UP
+	p.spread = 22.0
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.2
+	return p
+
+static func _gradient(points: Array) -> Gradient:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array(points.map(func(x): return x[0]))
+	g.colors = PackedColorArray(points.map(func(x): return x[1]))
+	return g
+
+static func _curve(points: Array) -> Curve:
+	var c := Curve.new()
+	c.max_value = 2.0
+	for x in points:
+		c.add_point(Vector2(x[0], x[1]))
+	return c
+
+func _later(sec: float, what: Callable) -> void:
+	_fx(Vector3.ZERO, sec).on_done = func(_n: Fx) -> void: what.call()
+
+## Glowing bits that rise from a fire and drift off.
+static func ember_emitter(ext: Vector3, amount: int = 14) -> CPUParticles3D:
+	var p := _emitter(ext, 0.09, null, amount, 1.7)
+	p.local_coords = false
+	p.spread = 35.0
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0.5, 0.5, 0.1)
+	(p.material_override as StandardMaterial3D).blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	p.color_ramp = _gradient([[0.0, Color(1.0, 0.9, 0.6, 1.0)], [0.4, Color(1.0, 0.45, 0.1, 1.0)], [1.0, Color(0.6, 0.08, 0.02, 0.0)]])
+	return p
+
+func _once(p: CPUParticles3D, pos: Vector3) -> void:
+	p.one_shot = true
+	add_child(p)
+	p.global_position = pos
+	p.emitting = true
+	get_tree().create_timer(p.lifetime * 2.0 + 0.3).timeout.connect(p.queue_free)
+
+## A ball of burning gas: soft, so the ink pass draws no outline around it (the fireball flipbook is cut out hard).
+func blast(pos: Vector3, size: float) -> void:
+	if saturated():
+		return
+	var p := fire_emitter(Vector3.ONE * size * 0.22, size * 1.5)
+	p.amount = int(20 * quality * load_scale()) + 6
+	p.lifetime = 1.05
+	p.explosiveness = 0.92
+	p.spread = 85.0
+	p.initial_velocity_min = 1.2 * size
+	p.initial_velocity_max = 3.4 * size
+	p.damping_min = 2.5
+	p.damping_max = 4.5
+	p.gravity = Vector3(0, 1.4, 0)
+	p.color_ramp = _gradient([[0.0, Color(1.0, 0.9, 0.7, 0.8)], [0.16, Color(1.0, 0.6, 0.2, 0.75)], [0.5, Color(1.0, 0.25, 0.05, 0.6)], [1.0, Color(0.3, 0.03, 0.01, 0.0)]])
+	p.scale_amount_curve = _curve([[0.0, 0.45], [0.3, 1.2], [1.0, 1.7]])
+	_once(p, pos + Vector3(0, 0.35 * size, 0))
+	sparks(pos + Vector3(0, 0.3, 0), Color(1.0, 0.62, 0.22), int(16 * size * quality) + 3, 7.0)
+
+## Ground a Flare Mortar has lit (docs/lamplighters.md): white fire in the middle of a bright disc, for `life` seconds.
+func flare(pos: Vector3, radius: float, life: float) -> void:
+	var f := _fx(pos + Vector3(0, 0.06, 0), life)
+	var disc := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * radius * 2.0
+	disc.mesh = pm
+	var m := ground_ring_mat(Color(1.0, 0.9, 0.7, 0.8), 0.04, 0.4)
+	disc.material_override = m
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(disc)
+	var fire := fire_emitter(Vector3(radius * 0.3, 0.05, radius * 0.3), 0.7)
+	f.add_child(fire)
+	var l := _flash_light(f, Color(1.0, 0.92, 0.75), 3.0, radius * 2.4)
+	if l:
+		l.position.y = 1.4
+	f.on_update = func(n: Fx, k: float, _d: float) -> void:
+		var a := (1.0 - smoothstep(0.8, 1.0, k)) * (0.9 + 0.1 * sin(n.age * 17.0))
+		m.set_shader_parameter("base", Color(1.0, 0.9, 0.7, 0.8 * a))
+		fire.emitting = k < 0.85
+		if l:
+			l.light_energy = 3.0 * a
+
+## One flat ring that runs out over the street.
+func _shockwave(pos: Vector3, reach: float, life: float) -> void:
+	var f := _fx(pos + Vector3(0, 0.06, 0), life)
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(2, 2)
+	ring.mesh = pm
+	var m := ground_ring_mat(Color(1.0, 0.72, 0.42, 0.8), 0.2, 0.0)
+	ring.material_override = m
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f.add_child(ring)
+	f.on_update = func(_n: Fx, k: float, _d: float) -> void:
+		var e := 1.0 - pow(1.0 - k, 3.0)
+		ring.scale = Vector3(0.3 + reach * e, 1, 0.3 + reach * e)
+		m.set_shader_parameter("width", lerpf(0.4, 0.08, e))
+		m.set_shader_parameter("base", Color(1.0, 0.72, 0.42, 0.8 * (1.0 - k) * (1.0 - k)))
+
+static func ground_ring_mat(c: Color, width: float, fill: float, dashes: float = 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GROUND_RING
+	m.set_shader_parameter("base", c)
+	m.set_shader_parameter("width", width)
+	m.set_shader_parameter("fill", fill)
+	m.set_shader_parameter("dashes", dashes)
+	return m
+
+## An airship hits the street (docs/airships.md): a white flash, the gas going up from the nose to the tail, one
+## shockwave along the ground, a column of dark smoke, and the wreck. `facing` in radians, hull `length` and `width` in tiles.
+func airship_crash(pos: Vector3, facing: float, length: float, width: float) -> void:
+	var ax := Vector3(cos(facing), 0, sin(facing))
+	var f := _fx(pos + Vector3(0, 1.2, 0), 0.75)
+	var core := _billboard(f, Color(1.0, 0.95, 0.85, 1.0), length)
+	var l := _flash_light(f, Color(1.0, 0.62, 0.3), 16.0, 6.0 + 2.6 * length)
+	f.on_update = func(_n: Fx, k: float, _d: float) -> void:
+		core.scale = Vector3.ONE * length * (0.7 + 1.1 * sqrt(k))
+		(core.material_override as StandardMaterial3D).albedo_color.a = pow(1.0 - k, 2.5)
+		if l:
+			l.light_energy = 16.0 * pow(1.0 - k, 1.5)
+	_shockwave(pos, 2.0 + length, 0.7)
+	for i in 6:
+		_later(0.02 + 0.09 * i, blast.bind(pos + ax * length * (0.4 - 0.16 * i), width * (1.25 - 0.12 * absi(i - 2))))
+	var column := smoke_emitter(Vector3(length * 0.28, 0.2, width * 0.3), width * 1.7)
+	column.amount = int(26 * quality * load_scale()) + 6
+	column.lifetime = 4.2
+	column.explosiveness = 0.55
+	column.initial_velocity_min = 1.0
+	column.initial_velocity_max = 2.6
+	column.rotation.y = -facing
+	column.color_ramp = _gradient([[0.0, Color(0.7, 0.28, 0.08, 0.0)], [0.08, Color(0.36, 0.17, 0.09, 1.0)], [0.35, Color(0.14, 0.115, 0.12, 0.95)], [1.0, Color(0.06, 0.06, 0.08, 0.0)]])
+	_later(0.22, _once.bind(column, pos + Vector3(0, 0.8, 0)))
+	_wreck(pos, facing, length, width)
+
+## What is left of it, for 15 seconds: a cage of ribs that cools from white to black, torn skin over the tail, plates
+## around, and fire that goes out.
+func _wreck(pos: Vector3, facing: float, length: float, width: float) -> void:
+	var f := _fx(pos, 15.0)
+	f.rotation.y = -facing
+	var hot := StandardMaterial3D.new()
+	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var burnt := Mats.metal(Color(0.075, 0.06, 0.055), 0.85, 0.3)
+	var ribs := []   # [node, radius]
+	for i in 6:
+		var x := (i / 5.0 - 0.5) * 0.86
+		var r := width * 0.56 * sqrt(maxf(0.08, 1.0 - 4.0 * x * x))
+		var tm := TorusMesh.new()
+		tm.inner_radius = r - 0.05
+		tm.outer_radius = r + 0.045
+		tm.rings = 28
+		tm.ring_segments = 6
+		var rib := _part(f, tm, hot, Vector3(x * length, -0.08 * r, 0.1 * sin(i * 2.4)))
+		rib.rotation = Vector3(0.14 * sin(i * 1.7), 0.16 * cos(i * 2.9), PI / 2 + 0.2 * sin(i * 3.1 + 0.6))
+		ribs.append([rib, r])
+	for i in ribs.size() - 1:
+		for side in 3:
+			if (i + side) % 4 == 3:
+				continue   # this one is gone
+			var a: float = (side - 1) * 0.85
+			var ends := []
+			for q in [ribs[i], ribs[i + 1]]:
+				ends.append((q[0] as Node3D).transform * Vector3(cos(a) * q[1], 0, sin(a) * q[1]))
+			_beam(f, ends[0], ends[1], 0.055, hot)
+	var skin := SphereMesh.new()
+	skin.radius = 0.5
+	skin.height = 0.5
+	skin.is_hemisphere = true
+	var tail := _part(f, skin, burnt, Vector3(-length * 0.27, -0.03, 0.08))
+	tail.scale = Vector3(length * 0.42, width * 0.72, width * 0.98)
+	tail.rotation = Vector3(0.16, 0.12, 0.07)
+	var fin := BoxMesh.new()
+	fin.size = Vector3(length * 0.17, width * 0.62, 0.06)
+	_part(f, fin, burnt, Vector3(-length * 0.47, width * 0.22, 0.1)).rotation = Vector3(0.5, 0.2, 0.25)
+	for i in 11:   # torn plates around it
+		var a := i * 2.399
+		var d := width * (0.75 + 0.13 * i)
+		var plate := BoxMesh.new()
+		plate.size = Vector3(0.24 + 0.05 * (i % 4), 0.03, 0.16 + 0.06 * (i % 3))
+		_part(f, plate, burnt, Vector3(cos(a) * d * 1.35, 0.05, sin(a) * d)).rotation = Vector3(0.25 * sin(i * 1.3), a, 0.3 * cos(i * 2.1))
+	var fires: Array = [fire_emitter(Vector3(length * 0.1, 0.1, width * 0.2), width * 1.35), fire_emitter(Vector3(length * 0.16, 0.1, width * 0.25), width * 0.95)]
+	fires[0].position = Vector3(length * 0.2, 0.3, 0)
+	fires[1].position = Vector3(-length * 0.16, 0.5, 0)
+	var fumes := smoke_emitter(Vector3(length * 0.3, 0.1, 0.2), width * 1.1)
+	fumes.position.y = 1.0
+	var embers := ember_emitter(Vector3(length * 0.3, 0.1, width * 0.3), 18)
+	embers.position.y = 0.4
+	for p in fires + [fumes, embers]:
+		f.add_child(p)
+	var l := _flash_light(f, Color(1.0, 0.5, 0.2), 3.0, 7.5)
+	if l:
+		l.position.y = 1.2
+	f.on_update = func(node: Fx, k: float, _d: float) -> void:
+		fires[0].emitting = k < 0.62
+		fires[1].emitting = k < 0.48
+		fires[0].scale_amount_max = 1.5 - 1.1 * minf(1.0, k / 0.62)
+		embers.emitting = k < 0.6
+		fumes.emitting = k < 0.75
+		if l:
+			l.light_energy = 3.4 * maxf(0.0, 1.0 - k / 0.7) * (0.8 + 0.2 * sin(node.age * 23.0) * sin(node.age * 7.0))
+		var heat := pow(1.0 - minf(1.0, k / 0.8), 1.5) * (0.9 + 0.1 * sin(node.age * 9.0))
+		hot.albedo_color = Mats.col(Color(0.06 + 1.7 * heat, 0.05 + 0.48 * heat, 0.05 + 0.07 * heat))
+		node.position.y = pos.y - 1.7 * smoothstep(0.9, 1.0, k)
+
+func _part(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+func _beam(parent: Node3D, a: Vector3, b: Vector3, thick: float, mat: Material) -> void:
+	var bm := BoxMesh.new()
+	bm.size = Vector3(a.distance_to(b), thick, thick)
+	var x := (b - a).normalized()
+	var z := x.cross(Vector3.UP).normalized()
+	_part(parent, bm, mat, (a + b) * 0.5).basis = Basis(x, z.cross(x), z)
+
 ## One rising puff of steam from the ASSETS flipbook (vfx.steam); soft dot fallback.
 func steam_puff(pos: Vector3, size: float = 0.9) -> void:
 	if get_child_count() >= FX_SOFT:
+		return
+	if Foundry.on():
+		Foundry.puff(self, pos, size * 1.5, 2.8, 0.0, Color(0.30, 0.31, 0.35, 0.34), 0.8, Vector3(0.18, 0, -0.06))
 		return
 	var frames := Mats.texs(Art.frame_textures("vfx.steam"))
 	var f := _fx(pos, 1.6)
@@ -390,18 +664,28 @@ func explosion(pos: Vector3, size: float = 1.0, tint: Color = Color(1.0, 0.55, 0
 		rm.albedo_color.a = (1.0 - k) * (1.0 - k) * 0.7
 		if l:
 			l.light_energy = 7.0 * size * (1.0 - k) * (1.0 - k)
-	flipbook("vfx.fireball", pos + Vector3(0, 0.5 * size, 0), 2.0 * size, 0.6 + 0.2 * size, false, Color(1, 1, 1, 0.95))
-	flipbook("vfx.flash", pos + Vector3(0, 0.6 * size, 0), 2.4 * size, 0.25, true, Color(1.0, 0.9, 0.7, 0.9))
-	ground_flipbook("vfx.explosion", pos, 2.2 * size, 0.5 + 0.15 * size)
+	if Foundry.on():
+		fire.visible = false
+		neon.visible = false
+		ring.visible = false
+		Foundry.blast(self, pos, size)
+	else:
+		flipbook("vfx.fireball", pos + Vector3(0, 0.5 * size, 0), 2.0 * size, 0.6 + 0.2 * size, false, Color(1, 1, 1, 0.95))
+		flipbook("vfx.flash", pos + Vector3(0, 0.6 * size, 0), 2.4 * size, 0.25, true, Color(1.0, 0.9, 0.7, 0.9))
+		ground_flipbook("vfx.explosion", pos, 2.2 * size, 0.5 + 0.15 * size)
 	scorch(pos, size)
 	sparks(pos + Vector3(0, 0.3, 0), Color(1.0, 0.6, 0.2), int(28 * size * quality) + 4, 6.0 * size)
 	sparks(pos + Vector3(0, 0.3, 0), tint, int(10 * size * quality) + 2, 4.0 * size)
-	smoke(pos, size)
+	if not Foundry.on():
+		smoke(pos, size)
 	var d := Vector2(pos.x - focus.x, pos.z - focus.z).length()
 	shake.emit(0.3 * size * clampf(1.2 - d / 28.0, 0.0, 1.0))
 
 func smoke(pos: Vector3, size: float = 1.0) -> void:
 	if saturated():
+		return
+	if Foundry.on():
+		Foundry.puff(self, pos + Vector3(0, 0.4, 0), 1.9 * size, 2.4, 0.0, Color(0.06, 0.06, 0.07, 0.5), 0.7, Vector3(0.25, 0, -0.1))
 		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true

@@ -78,7 +78,7 @@ static func _copy_obj(o: Object, memo: Dictionary) -> Variant:
 static func _new_like(o: Object, scr: Script) -> Object:
 	if o.has_method("state_hash") and o.has_method("observe") and "_map_data" in o:
 		return scr.new({"map": o._map_data, "ruleset": str(o.get("ruleset")) if "ruleset" in o else "v1",
-			"players": [{"faction": o.players[0].faction}, {"faction": o.players[1].faction}]})
+			"players": o.players.map(func(p): return {"faction": p.faction})})
 	return scr.new()
 
 

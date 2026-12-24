@@ -10,6 +10,11 @@ extends RefCounted
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
 const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
+const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
+const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
+const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
+const Caravan := preload("res://sim/caravan.gd")     # docs/caravan.md; only in a match one of them plays in
+const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
 
 const TICK_MS := 50
@@ -19,7 +24,8 @@ const MT := 1000
 const K_UNIT := 0
 const K_BUILDING := 1
 const K_RESOURCE := 2
-const KIND_NAMES := ["unit", "building", "resource"]
+const K_WRECK := 3                 # docs/breakers.md: what died, for a minute; only in a match with Breakers
+const KIND_NAMES := ["unit", "building", "resource", "resource"]
 
 # unit orders
 const O_IDLE := 0
@@ -46,19 +52,26 @@ const G_TO_NODE := 0
 const G_MINING := 1
 const G_TO_DROP := 2
 
-const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8,
-	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18,
-	"brass_node": 20, "mast": 21}
+const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8, "airship": 9, "crawler": 25,
+	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18, "lamp": 19,
+	"brass_node": 20, "mast": 21, "wreck": 22}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
 const BUILD_TYPES := ["barracks", "factory"]
 const TOOLS := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note"]
 # ruleset v2 (docs/spec-v2.md); v1 keeps the lists above
 const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
-const TOOLS_V2 := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note", "research"]
-const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2}
+const TOOLS_V2 := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note", "research", "surrender"]
+const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2, "gasbag": 3}
 const MAST_INTERVAL := 10          # mast capture / victory check cadence (ticks)
 const EXPANSION_TAKEN_MT := 6000   # observe().available.expansions: a drop-off this close marks a site taken
+
+# Seats (docs/seats.md): a v2 match has 2 to 4, alone or in teams; v1 always has 2, each alone.
+const MAX_SEATS := 4
+# How a seat sees the map relative to start 0 (the map's "frames"): bit 0 swaps x and y, then bit 1 counts x from the
+# right edge, then bit 2 counts y from the bottom edge. Ties are broken in this frame, so equal sides play equally.
+const FRAME_SAME := 0
+const FRAME_HALF_TURN := 6
 
 const DATA_DIR := "res://data/"
 const PATH_BUDGET_PER_TICK := 4    # A* searches per player per tick (per player, so id order gives no side an edge)
@@ -155,7 +168,19 @@ class Ent:
 	var acls := 0              # armour class code (ARMOR_CODES)
 	var wpn := ""              # weapon id (rules.damage_table row)
 	var min_rng := 0           # siege: cannot fire at targets closer than this (edge distance)
-	var flying := false        # drone: straight-line flight, no A*, no blocking, no separation
+	var flying := false        # drone, airship: straight-line flight, no A*, no blocking, no separation
+	var alight_at := -1        # airship: the tick it caught fire, and by whom
+	var lit_by := -1
+	var of := ""               # wreck: the type it was; until: the tick it is gone
+	var until := 0
+	var wreck_ticks := 0       # Breakers' worker: time to fill at a wreck
+	var lit := false           # Lamplighters' lamp: the chain behind it stands
+	var walk_speed := 0        # Caravan's building: how fast it walks; walking: it is on its way to a top-left tile
+	var walking := false
+	var to_tx := 0
+	var to_ty := 0
+	var way: Array = []        # Vector2i top-left tiles still to pass, the last one is where it settles
+	var drive_by := false      # Caravan's Outrider: fires while it drives
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -207,11 +232,14 @@ class Player:
 	var last_decision := {"cost_ticks": 0, "cost_ms": 0, "thinking_tokens": 0}
 	var notes: Array = []      # [tick, String] human-readable recent happenings for observe()
 	var last_alert := -100000
+	var alert_x := 0
+	var alert_y := 0
 	var spawned := 0         # entities created for this player (Ent.seq source)
 	var ability_ready := 0   # player-wide ability cooldown (e.g. hijack is shared by all Cutouts)
 	var start_x := 0
 	var start_y := 0
 	var hq_alive := 0
+	var out_tick := -1       # tick this seat left the match (headquarters gone, eliminated, surrendered); -1 = in it
 	# stats
 	var resources_gathered := 0
 	var units_built := 0
@@ -247,6 +275,7 @@ class Proj:
 	var slow_ticks := 0
 	var utype := ""
 	var wpn := ""
+	var crash := false         # an airship coming down: hurts whatever is there, whoever owns it
 
 
 # ---------------------------------------------------------------- state
@@ -273,6 +302,14 @@ var _dead: Array = []
 var _winner := -1
 var pf: Pathfinder
 var _budget := PackedInt32Array([0, 0])
+# seats (docs/seats.md): _team[p] is the lowest seat of p's team, so a seat alone is its own team
+var _team := PackedInt32Array([0, 1])
+var multi := false                # more than two seats, or allies: observe/stats/hash then name every seat
+var setup_error := ""             # why this config cannot be played as asked ("" = fine); the runner refuses such a match
+var _frame := PackedInt32Array([FRAME_SAME, FRAME_HALF_TURN])   # per seat
+var factions: Array = ["hackers", "suits"]   # who may be played; v2: data/v2/factions.json
+var _to_rel := {}                 # frame -> PackedInt32Array: map tile index -> index in that frame (quarter turns and mirrors)
+var _to_abs := {}                 # frame -> the way back
 var rules := {}
 var udata := {}
 var bdata := {}
@@ -301,6 +338,12 @@ var _omni_p := -1                 # observe_full: the player whose observation i
 var obs_group_over := 30          # observe(): above this many own units, own.units become per-type groups (v2: pop_max)
 # mechs prototype (docs/mechs.md): on only in a v2 match whose config has "mechs": true; v1 and plain v2 never touch it
 var mechs := false
+var breakers := false             # docs/breakers.md: one of the seats plays them
+var lamplighters := false         # docs/lamplighters.md: one of the seats plays them
+var caravan := false              # docs/caravan.md: one of the seats plays them
+var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
+var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
+var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
 # Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
 # none of the code below draws from rng or changes state, so matches are bit for bit as before.
 const FRICTION_LEVELS := ["off", "low", "medium", "high"]
@@ -352,6 +395,8 @@ func _init(cfg: Dictionary = {}) -> void:
 		_init_v2_data(cfg)
 		if bool(cfg.get("mechs", false)):
 			_init_mechs()
+		if bool(cfg.get("airships", false)):
+			_init_airships()
 	elif bool(cfg.get("mechs", false)):
 		push_warning("Sim: \"mechs\" needs ruleset v2; ignored")
 	if not v2:
@@ -378,14 +423,16 @@ func _init(cfg: Dictionary = {}) -> void:
 		_map_data = _load_json(path)
 	_load_map(_map_data)
 	var pcfg: Array = cfg.get("players", [])
-	var default_f := ["hackers", "suits"]
-	for i in 2:
+	var default_f := ["hackers", "suits", "hackers", "suits"]
+	var n_seats := clampi(pcfg.size(), 2, MAX_SEATS) if v2 and _scn == null else 2
+	_init_teams(pcfg, n_seats)
+	for i in n_seats:
 		var p := Player.new()
 		p.idx = i
 		p.faction = default_f[i]
 		if i < pcfg.size() and pcfg[i] is Dictionary and pcfg[i].has("faction"):
 			p.faction = String(pcfg[i]["faction"])
-		if p.faction != "hackers" and p.faction != "suits":
+		if not factions.has(p.faction):
 			push_warning("Sim: unknown faction '%s', using %s" % [p.faction, default_f[i]])
 			p.faction = default_f[i]
 		p.brass = int(rules.get("start_brass", 500))
@@ -394,10 +441,18 @@ func _init(cfg: Dictionary = {}) -> void:
 		p.explored.resize(W * H)
 		p.explored.fill(0)
 		players.append(p)
+	if players.any(func(p): return p.faction == Breakers.FACTION):
+		_init_breakers()
+	if players.any(func(p): return p.faction == Lamplighters.FACTION):
+		_init_lamplighters()
+	if players.any(func(p): return p.faction == Caravan.FACTION):
+		_init_caravan()
 	if _scn != null:
 		_scn.setup(self)
 	else:
 		_setup_start()
+	if lamplighters:
+		_lamplighters_tick()   # the light burns from the first moment
 	_update_fog()
 
 
@@ -414,8 +469,7 @@ func step() -> void:
 		e.oy = e.y
 	_apply_due(t)
 	_build_cells()
-	_budget[0] = PATH_BUDGET_PER_TICK
-	_budget[1] = PATH_BUDGET_PER_TICK
+	_budget.fill(PATH_BUDGET_PER_TICK)
 	var n := _order.size()
 	for i in n:
 		var e: Ent = _order[i]
@@ -427,6 +481,14 @@ func step() -> void:
 			_update_building(e)
 	if not _projs.is_empty():
 		_update_projectiles()
+	if airships:
+		_burn()
+	if caravan:
+		_stride()
+	if breakers:
+		_breakers_tick()
+	if lamplighters:
+		_lamplighters_tick()
 	if not _dead.is_empty():
 		_cleanup()
 	if _fr_wear > 0 and t > 0 and t % _fr_wear_every == 0:
@@ -456,13 +518,15 @@ func step() -> void:
 
 ## Validate + queue a command. apply_tick -1 = next step. Returns {"ok":bool, "error":String?}.
 func submit(player: int, cmd: Dictionary, apply_tick: int = -1) -> Dictionary:
-	if player != 0 and player != 1:
-		return _err("bad_args", "player must be 0 or 1")
+	if player < 0 or player >= players.size():
+		return _err("bad_args", "player must be 0 or 1" if players.size() == 2 else "player must be 0..%d" % (players.size() - 1))
 	var tool = cmd.get("tool", cmd.get("name", ""))
 	if not (tool is String) or not tools.has(tool):
 		return _err("bad_tool", "unknown tool '%s'" % str(tool))
 	if tool == "wait" or tool == "note":
 		return {"ok": true}
+	if players[player].out_tick >= 0:
+		return _err("dead", "your side is out of the match")
 	var norm = _normalize(String(tool), cmd)
 	if norm is String:
 		return _err("bad_args", norm)
@@ -517,8 +581,55 @@ func events_since(since: int) -> Array:
 	return _events.slice(i)
 
 
+## -1 while running, the winning seat (of a winning team: its lowest seat), or the number of seats for a draw: 2 in a
+## match of two, 4 in a match of four. winners() and places() say it for every seat.
 func winner() -> int:
 	return _winner
+
+
+## The seats that won: one, a whole team, or none (running or drawn).
+func winners() -> Array:
+	return _members(_winner) if _winner >= 0 and _winner < players.size() else []
+
+
+## The team of seat p, named by its lowest seat. Seats with the same number are allies.
+func team_of(p: int) -> int:
+	return _team[p]
+
+
+## True when seats a and b are different sides (docs/seats.md). Nobody is an enemy of neutral things (-1).
+func is_foe(a: int, b: int) -> bool:
+	return a >= 0 and b >= 0 and _team[a] != _team[b]
+
+
+## Tick at which seat p left the match, or -1 while it is in it.
+func out_since(p: int) -> int:
+	return players[p].out_tick
+
+
+## Every seat's place, 1 = best. Allies share a place and so do equals; the places they take up are skipped: a 2 on 2
+## ends 1, 1, 3, 3. The winner stands first; then whoever is still in, by headquarters health; then the others, the one
+## who held out longest first. [] while running.
+func places() -> Array:
+	if _winner == -1:
+		return []
+	var key := []           # per seat: [class, value], higher is better
+	for p in players.size():
+		var t: int = _team[p]
+		if _winner < players.size() and t == _team[_winner]:
+			key.append([2, 0])
+		elif _team_out_tick(t) < 0:
+			key.append([1, _team_hp(t)])
+		else:
+			key.append([0, _team_out_tick(t)])
+	var out := []
+	for p in players.size():
+		var better := 0
+		for q in players.size():
+			if key[q][0] > key[p][0] or (key[q][0] == key[p][0] and key[q][1] > key[p][1]):
+				better += 1
+		out.append(1 + better)
+	return out
 
 
 func state_hash() -> int:
@@ -554,6 +665,12 @@ func state_hash() -> int:
 			hsh = _hash_ent_v2(hsh, e)
 		if mechs:
 			hsh = _hash_ent_mech(hsh, e)
+		if airships and e.type == Airships.TYPE:
+			hsh = _mix(hsh, e.alight_at)
+			hsh = _mix(hsh, e.lit_by)
+		if e.walking:
+			hsh = _mix(hsh, e.to_ty * W + e.to_tx)
+			hsh = _mix(hsh, e.way.size())
 	for p: Player in players:
 		hsh = _mix(hsh, p.brass)
 		hsh = _mix(hsh, p.resources_gathered)
@@ -573,6 +690,9 @@ func state_hash() -> int:
 		hsh = _mix(hsh, pr.impact)
 		hsh = _mix(hsh, pr.target)
 		hsh = _mix(hsh, pr.dmg)
+		if pr.crash:
+			hsh = _mix(hsh, pr.x)
+			hsh = _mix(hsh, pr.y)
 	hsh = _mix(hsh, _queue.size())
 	if _scn != null:
 		for v in _scn.hash_values():
@@ -587,6 +707,13 @@ func state_hash() -> int:
 			hsh = _mix(hsh, 1 if m.contested else 0)
 	if _fr_on:
 		hsh = _hash_friction(hsh)
+	if multi:
+		for p: Player in players:
+			hsh = _mix(hsh, _team[p.idx])
+			hsh = _mix(hsh, p.out_tick)
+	for fl in _flares:
+		for k in 4:
+			hsh = _mix(hsh, int(fl[k]))
 	return hsh
 
 
@@ -639,7 +766,7 @@ func action_log() -> Array:
 	return _log
 
 
-## Per-player stats, keyed by player index (0, 1).
+## Per-player stats, keyed by player index (0, 1, ...).
 func stats() -> Dictionary:
 	var out := {}
 	for p: Player in players:
@@ -664,6 +791,9 @@ func stats() -> Dictionary:
 			out[p.idx]["techs"] = p.tech_done.duplicate()
 		if _fr_on:
 			out[p.idx]["friction"] = _fr_stats(p)
+		if multi:
+			out[p.idx]["team"] = _team[p.idx]
+			out[p.idx]["out_tick"] = p.out_tick
 	return out
 
 
@@ -788,6 +918,7 @@ func _init_v2_data(cfg: Dictionary) -> void:
 	udata = _load_json(dd + "units.json")
 	bdata = _load_json(dd + "buildings.json")
 	tdata = _load_json(dd + "tech.json")
+	factions = _load_json(dd + "factions.json").keys().filter(func(k): return not String(k).begins_with("_"))
 	unit_types = UNIT_TYPES_V2
 	build_types = BUILD_TYPES_V2
 	tools = TOOLS_V2
@@ -830,18 +961,450 @@ func _init_mechs() -> void:
 		army_types.append(id)
 
 
+## A match with Breakers (docs/breakers.md): wrecks, the Crawler and the torch.
+func _init_breakers() -> void:
+	breakers = true
+	udata = udata.duplicate()
+	udata[Breakers.CRAWLER] = Breakers.crawler()
+	unit_types = unit_types + [Breakers.CRAWLER]
+	army_types.append(Breakers.CRAWLER)
+	for wk in Breakers.data().weapons:
+		var row: Dictionary = Breakers.data().weapons[wk]
+		dmg_table[wk] = [int(row.light), int(row.armoured), int(row.structure)] + ([100] if airships else [])
+
+
+## Whatever dies leaves part of its brass where it stood.
+func _leave_wreck(type: String, cost: int, pct: int, x: int, y: int, fx: int = 1, fy: int = 0) -> void:
+	var amount := cost * pct / 100
+	if amount <= 0:
+		return
+	var at := _nearest_open_pt(x, y)
+	if at.x < 0:
+		return
+	var w := Ent.new()
+	w.id = next_id
+	next_id += 1
+	w.kind = K_WRECK
+	w.type = "wreck"
+	w.tcode = TYPE_CODES["wreck"]
+	w.owner = -1
+	w.tx = at.x
+	w.ty = at.y
+	w.w = 1
+	w.h = 1
+	w.x = at.x * MT + MT / 2
+	w.y = at.y * MT + MT / 2
+	w.fx = fx
+	w.fy = fy
+	w.amount = amount
+	w.hp = amount
+	w.max_hp = amount
+	w.of = type
+	w.until = tick + Breakers.wreck("ticks")
+	_add_ent(w)
+
+
+## Wrecks rust away; Patchwork mends what stands near a Crawler.
+func _breakers_tick() -> void:
+	for e: Ent in _order:
+		if e.kind == K_WRECK and e.alive and e.until <= tick:
+			e.alive = false
+			_dead.append(e)
+	var td: Dictionary = tdata["patchwork"]
+	if tick % int(td.mend_ticks) != 0:
+		return
+	for p: Player in players:
+		if not _tech_done(p.idx, "patchwork"):
+			continue
+		var at := _order.filter(func(e): return e.alive and e.owner == p.idx and e.type == Breakers.CRAWLER)
+		var r := int(td.mend_radius)
+		for e: Ent in _order:
+			if e.alive and e.owner == p.idx and e.kind == K_UNIT and e.hp < e.max_hp and not e.flying \
+					and at.any(func(c): return (c.x - e.x) * (c.x - e.x) + (c.y - e.y) * (c.y - e.y) <= r * r):
+				e.hp = mini(e.max_hp, e.hp + int(td.mend_hp))
+
+
+## observe().wrecks, for a seat that plays the Breakers: what they can cut up now, and for how much longer (ticks).
+func _wrecks_obs(p: int) -> Array:
+	var out := []
+	for e: Ent in _order:
+		if e.kind == K_WRECK and e.alive and _vis(p, e):
+			out.append({"id": e.id, "of": e.of, "x": _f1(e.x), "y": _f1(e.y), "amount": e.amount, "gone_in": e.until - tick})
+	return out
+
+
+func _is_wrecker(p: int) -> bool:
+	return players[p].faction == Breakers.FACTION
+
+
+## A match with Lamplighters (docs/lamplighters.md): the lamp, and the light their units live in.
+func _init_lamplighters() -> void:
+	lamplighters = true
+	bdata = bdata.duplicate()
+	bdata[Lamplighters.LAMP] = Lamplighters.lamp()
+	build_types = build_types + [Lamplighters.LAMP]
+
+
+func _is_lamplighter(p: int) -> bool:
+	return players[p].faction == Lamplighters.FACTION
+
+
+## A match with the Caravan (docs/caravan.md): their buildings can get up and walk.
+func _init_caravan() -> void:
+	caravan = true
+
+
+## For every top-left tile: whether a building of b's size could stand there, its own ground counting as free.
+func _room_for(b: Ent) -> PackedByteArray:
+	var free := PackedByteArray()
+	free.resize(W * H)
+	for k in W * H:
+		free[k] = 1 if block[k] == 0 else 0
+	if not b.walking:
+		for yy in range(b.ty, b.ty + b.h):
+			for xx in range(b.tx, b.tx + b.w):
+				free[yy * W + xx] = 1
+	# one direction after the other: runs of w free tiles in a row, then h such rows below each other
+	var row := PackedByteArray()
+	row.resize(W * H)
+	for y in H:
+		var n := 0
+		for x in range(W - 1, -1, -1):
+			n = n + 1 if free[y * W + x] == 1 else 0
+			row[y * W + x] = 1 if n >= b.w else 0
+	var out := PackedByteArray()
+	out.resize(W * H)
+	for x in W:
+		var n := 0
+		for y in range(H - 1, -1, -1):
+			n = n + 1 if row[y * W + x] == 1 else 0
+			out[y * W + x] = 1 if n >= b.h else 0
+	return out
+
+
+## The way for b through streets that are wide enough, as top-left tiles; empty when there is none. Straight where it can be.
+func _street(b: Ent, tx: int, ty: int) -> Array:
+	var room := _room_for(b)
+	var goal := ty * W + tx
+	var start := b.ty * W + b.tx
+	if room[goal] == 0:
+		return []
+	if start == goal:
+		return [Vector2i(tx, ty)]
+	var from := PackedInt32Array()   # breadth first from the goal, so that each tile knows the next one toward it
+	from.resize(W * H)
+	from.fill(-1)
+	from[goal] = goal
+	var queue := PackedInt32Array([goal])
+	var qi := 0
+	while qi < queue.size() and from[start] == -1:
+		var k := queue[qi]
+		qi += 1
+		var x := k % W
+		var y := k / W
+		for d in [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]:
+			var nx: int = x + d[0]
+			var ny: int = y + d[1]
+			if nx < 0 or ny < 0 or nx >= W or ny >= H:
+				continue
+			var n := ny * W + nx
+			if from[n] != -1 or (room[n] == 0 and n != start):
+				continue
+			if d[0] != 0 and d[1] != 0 and (room[y * W + nx] == 0 or room[ny * W + x] == 0):
+				continue   # it does not squeeze round a corner
+			from[n] = k
+			queue.append(n)
+	if from[start] == -1:
+		return []
+	var tiles: Array = []
+	var k := start
+	while k != goal:
+		k = from[k]
+		tiles.append(Vector2i(k % W, k / W))
+	var out: Array = []
+	var at := Vector2i(b.tx, b.ty)
+	var i := 0
+	while i < tiles.size():
+		var far := i
+		while far + 1 < tiles.size() and _clear_line(room, at, tiles[far + 1]):
+			far += 1
+		out.append(tiles[far])
+		at = tiles[far]
+		i = far + 1
+	return out
+
+
+## Whether every top-left tile on the straight line between two has room.
+func _clear_line(room: PackedByteArray, a: Vector2i, b: Vector2i) -> bool:
+	var n := 2 * maxi(absi(b.x - a.x), absi(b.y - a.y))
+	for i in range(1, n + 1):
+		var x := (2 * n * a.x + 2 * i * (b.x - a.x) + n)
+		var y := (2 * n * a.y + 2 * i * (b.y - a.y) + n)
+		if room[(y / (2 * n)) * W + x / (2 * n)] == 0:
+			return false
+	return true
+
+
+## Why building b may not be sent to settle with its top-left at (tx, ty), "" when it may.
+func _walk_error(p: int, b: Ent, tx: int, ty: int) -> String:
+	if tx < 0 or ty < 0 or tx + b.w > W or ty + b.h > H:
+		return "off the map"
+	for yy in range(ty, ty + b.h):
+		for xx in range(tx, tx + b.w):
+			if players[p].explored[yy * W + xx] == 0:
+				return "you have not seen that ground"
+	if _room_for(b)[ty * W + tx] == 0:
+		return "that ground is taken"
+	if _street(b, tx, ty).is_empty():
+		return "no street that leads there is wide enough"
+	return ""
+
+
+func _set_block(b: Ent, v: int) -> void:
+	for yy in range(b.ty, b.ty + b.h):
+		for xx in range(b.tx, b.tx + b.w):
+			block[yy * W + xx] = v
+
+
+## Building b gets up and walks to (tx, ty), or turns there when it is on its way already.
+func _rise(b: Ent, tx: int, ty: int) -> void:
+	b.way = _street(b, tx, ty)
+	b.to_tx = tx
+	b.to_ty = ty
+	if b.walking:
+		return
+	_set_block(b, 0)
+	b.walking = true
+	b.acls = ARMOR_CODES.armoured   # on its legs it is a machine: what hurts tanks hurts it
+	b.target = -1
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+	_event("rise", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type, "tx": float(tx) + b.w * 0.5, "ty": float(ty) + b.h * 0.5})
+
+
+## Everything of the Caravan's that is on its legs walks on; what has arrived settles, on the nearest free ground when its place
+## was taken meanwhile. When something new stands in the street it looks for another way.
+func _stride() -> void:
+	for b: Ent in _order:
+		if not b.walking or not b.alive:
+			continue
+		if b.way.is_empty():
+			if tick % 20 == 0:
+				var at := _free_ground(b, b.to_tx, b.to_ty)
+				if at.x >= 0:
+					b.to_tx = at.x
+					b.to_ty = at.y
+					b.way = _street(b, at.x, at.y)
+			continue
+		var next: Vector2i = b.way[0]
+		if not _room_at(b, next.x, next.y):
+			b.way = _street(b, b.to_tx, b.to_ty)   # empty: it waits, and settles nearby if the place stays taken
+			continue
+		var gx := next.x * MT + b.w * MT / 2
+		var gy := next.y * MT + b.h * MT / 2
+		var dx := gx - b.x
+		var dy := gy - b.y
+		var d := isqrt(dx * dx + dy * dy)
+		var spd := b.walk_speed * (100 + (int(tdata["long_strides"].walk_pct) if _tech_done(b.owner, "long_strides") else 0)) / 100
+		if d > 0:
+			b.fx = dx
+			b.fy = dy
+		if d > spd:
+			b.x += dx * spd / d
+			b.y += dy * spd / d
+		else:
+			b.x = gx
+			b.y = gy
+			b.way.pop_front()
+		b.tx = clampi((b.x - b.w * MT / 2 + MT / 2) / MT, 0, W - b.w)
+		b.ty = clampi((b.y - b.h * MT / 2 + MT / 2) / MT, 0, H - b.h)
+		if b.way.is_empty() and b.tx == b.to_tx and b.ty == b.to_ty:
+			_settle(b)
+
+
+func _room_at(b: Ent, tx: int, ty: int) -> bool:
+	for yy in range(ty, ty + b.h):
+		for xx in range(tx, tx + b.w):
+			if block[yy * W + xx] != 0:
+				return false
+	return true
+
+
+func _settle(b: Ent) -> void:
+	b.walking = false
+	b.acls = ARMOR_CODES.structure
+	b.ab_ready = tick + (0 if _tech_done(b.owner, "long_strides") else b.ab_cd)
+	_set_block(b, 2)
+	_evict_units(b)
+	_event("settle", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type})
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+		for u: Ent in _order:   # those who had nowhere to bring their brass go back to work
+			if u.alive and u.owner == b.owner and u.carry_cap > 0 and u.order == O_IDLE:
+				var n := _free_node(u, -1)
+				if n != null:
+					_start_gather(u, n.id)
+
+
+## The free ground for b nearest to a top-left tile, (-1,-1) when there is none within the settling distance.
+func _free_ground(b: Ent, tx: int, ty: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := 1 << 62
+	var r := int(Caravan.data().walk.settle)
+	for y in range(maxi(0, ty - r), mini(H - b.h, ty + r) + 1):
+		for x in range(maxi(0, tx - r), mini(W - b.w, tx + r) + 1):
+			var d := (x - tx) * (x - tx) + (y - ty) * (y - ty)
+			if d < bd and _room_at(b, x, y):
+				bd = d
+				best = Vector2i(x, y)
+	return best
+
+
+## How far a link of player p's chain may be from the one before, and how far one of their things lights the ground.
+func _lamp_reach(p: int) -> int:
+	return int(bdata[Lamplighters.LAMP].anchor_radius) + (int(tdata["long_chain"].reach_add) if _tech_done(p, "long_chain") else 0)
+
+
+func _light_radius(e: Ent) -> int:
+	var r := int(Lamplighters.data().light.get(e.type, 0))
+	return r + (int(tdata["long_chain"].light_add) if e.type == Lamplighters.LAMP and _tech_done(e.owner, "long_chain") else 0)
+
+
+## The chain, four times a second: from every finished headquarters and Gasholder outward, from lamp to lamp. A lamp nothing
+## reaches goes dark and hardly sees.
+func _light_chain() -> void:
+	for p: Player in players:
+		if p.faction != Lamplighters.FACTION:
+			continue
+		var from: Array = []
+		var dark: Array = []
+		for e: Ent in _order:
+			if e.alive and e.owner == p.idx and e.kind == K_BUILDING and e.done:
+				if e.type == "hq" or e.type == "depot":
+					from.append(e)
+				elif e.type == Lamplighters.LAMP:
+					dark.append(e)
+		var r := _lamp_reach(p.idx)
+		while not from.is_empty() and not dark.is_empty():
+			var a: Ent = from.pop_back()
+			var rest: Array = []
+			for l: Ent in dark:
+				if (l.x - a.x) * (l.x - a.x) + (l.y - a.y) * (l.y - a.y) <= r * r:
+					_set_lamp(l, true)
+					from.append(l)
+				else:
+					rest.append(l)
+			dark = rest
+		for l: Ent in dark:
+			_set_lamp(l, false)
+
+
+func _set_lamp(l: Ent, on: bool) -> void:
+	l.vision = _light_radius(l) if on else int(Lamplighters.data().dark_sight)
+	if l.lit != on:
+		l.lit = on
+		_event("lamp", l.x, l.y, {"to": l.id, "owner": l.owner, "unit_type": l.type, "on": on})
+
+
+## What burns this tick, and what the light does: their units mend in it, enemies burn where a flare lies.
+func _lamplighters_tick() -> void:
+	if tick % 5 == 0:
+		_light_chain()
+	var d := Lamplighters.data()
+	_flares = _flares.filter(func(f): return f[2] > tick)
+	_lights.clear()
+	for e: Ent in _order:
+		if e.alive and e.owner >= 0 and e.done and _is_lamplighter(e.owner) and (e.type != Lamplighters.LAMP or e.lit):
+			var r := _light_radius(e)
+			if r > 0:
+				_lights.append([e.x, e.y, r * r, _team[e.owner]])
+	var fr := int(d.flare.radius)
+	for f in _flares:
+		_lights.append([f[0], f[1], fr * fr, _team[f[3]]])
+	if tick % int(d.inside.mend_ticks) == 0:
+		for e: Ent in _order:
+			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.hp < e.max_hp and _is_lamplighter(e.owner) and _in_light(e):
+				e.hp = mini(e.max_hp, e.hp + int(d.inside.mend_hp) + (int(tdata["limelight"].mend_add) if _tech_done(e.owner, "limelight") else 0))
+	if tick % int(d.flare.burn_ticks) == 0:
+		for f in _flares:
+			for e: Ent in _order:
+				if e.alive and e.kind == K_UNIT and not e.flying and is_foe(f[3], e.owner) and (e.x - f[0]) * (e.x - f[0]) + (e.y - f[1]) * (e.y - f[1]) <= fr * fr:
+					_damage(e, int(d.flare.burn_hp) + e.armor, f[3], -1)
+
+
+## Whether e stands in light of its own side.
+func _in_light(e: Ent) -> bool:
+	var t := _team[e.owner]
+	return _lights.any(func(l): return l[3] == t and (e.x - l[0]) * (e.x - l[0]) + (e.y - l[1]) * (e.y - l[1]) <= l[2])
+
+
+## observe().light, for a seat that plays the Lamplighters: how far the next lamp may stand (tiles), and which are out.
+func _light_obs(p: int) -> Dictionary:
+	var lamps := _order.filter(func(e): return e.alive and e.done and e.owner == p and e.type == Lamplighters.LAMP)
+	return {"reach": _f1(_lamp_reach(p)), "lamps": lamps.size(), "dark": lamps.filter(func(e): return not e.lit).map(func(e): return e.id)}
+
+
+## Percent of its damage a Lamplighters' unit does from where it stands.
+func _light_pct(u: Ent) -> int:
+	var d := Lamplighters.data()
+	if not _in_light(u):
+		return 100 + int(d.outside.dmg_pct)
+	return 100 + int(d.inside.dmg_pct) + (int(tdata["limelight"].inside_dmg_pct) if _tech_done(u.owner, "limelight") else 0)
+
+
+## A finished Searchlight of p's side finds airships far beyond what it can shoot at.
+func _searched(p: int, e: Ent) -> bool:
+	var r := int(Lamplighters.data().air_sight)
+	for b: Ent in _order:
+		if b.alive and b.done and b.type == "turret" and b.owner >= 0 and _team[b.owner] == _team[p] and _is_lamplighter(b.owner) \
+				and (b.x - e.x) * (b.x - e.x) + (b.y - e.y) * (b.y - e.y) <= r * r:
+			return true
+	return false
+
+
+## Airships (docs/airships.md): one more unit type and one more armour class.
+func _init_airships() -> void:
+	airships = true
+	udata = udata.duplicate()
+	udata[Airships.TYPE] = Airships.unit()
+	unit_types = unit_types + [Airships.TYPE]
+	army_types.append(Airships.TYPE)
+	var d := Airships.data()
+	for wk in dmg_table:
+		dmg_table[wk].append(int(d.damage.get(wk, 100)))
+	for wk in ["bomb", "crash"]:
+		dmg_table[wk] = [int(d[wk].light), int(d[wk].armoured), int(d[wk].structure), int(d[wk].gasbag)]
+
+
 ## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)].
+## With three or four seats both come from rules.seat_maps, which knows the maps with that many starts.
 func _v2_map_choice(cfg: Dictionary) -> Variant:
 	var m = cfg.get("map", null)
+	var roomy := _seat_maps(rules, cfg.get("players", []))
 	if m == null or (m is String and m == ""):
-		m = String(rules.get("default_map", "district_two"))
+		m = String(rules.get("default_map", "district_two")) if roomy.is_empty() else String(roomy[0])
 	if m is String and m == "pool":
-		var pool = rules.get("map_pool", [])
+		var pool = rules.get("map_pool", []) if roomy.is_empty() else roomy
 		if pool is Array and not pool.is_empty():
 			m = String(pool[posmod(seed_value, pool.size())])
 		else:
 			m = String(rules.get("default_map", "district_two"))
 	return m
+
+
+## rules.seat_maps for these players: [] for two seats. A two against two has its own order of preference.
+static func _seat_maps(r: Dictionary, pcfg: Variant) -> Array:
+	if not (pcfg is Array) or pcfg.size() < 3:
+		return []
+	var by_team := {}
+	for p in pcfg:
+		var t := str(p.get("team", "")) if p is Dictionary else ""
+		if t != "":
+			by_team[t] = int(by_team.get(t, 0)) + 1
+	var sm: Dictionary = r.get("seat_maps", {})
+	if pcfg.size() == 4 and by_team.values() == [2, 2] and sm.has("2v2"):
+		return sm["2v2"]
+	return sm.get(str(mini(pcfg.size(), MAX_SEATS)), [])
 
 
 func _load_map(m: Dictionary) -> void:
@@ -872,20 +1435,77 @@ func _load_map(m: Dictionary) -> void:
 	_all_visible.fill(1)
 
 
+## Teams from players[].team (any text or number; the same one means allies, none means alone).
+func _init_teams(pcfg: Array, n: int) -> void:
+	_team = PackedInt32Array()
+	var lead := {}
+	for i in n:
+		var t = pcfg[i].get("team", null) if v2 and i < pcfg.size() and pcfg[i] is Dictionary else null
+		if t == null or str(t) == "":
+			_team.append(i)
+			continue
+		if not lead.has(str(t)):
+			lead[str(t)] = i
+		_team.append(lead[str(t)])
+	var sides := {}
+	for t in _team:
+		sides[t] = true
+	if sides.size() < 2:
+		setup_error = "every seat is on the same team, so there is nobody to play against"
+		push_warning("Sim: " + setup_error)
+		for i in n:
+			_team[i] = i
+	# a newer faction is told to models in the "seats" block, so its matches of two have one as well
+	multi = n > 2 or _team[n - 1] != n - 1 or pcfg.any(func(p): return v2 and p is Dictionary and factions.has(str(p.get("faction", ""))) and not CLASSIC.has(str(p.faction)))
+	_budget.resize(n)
+
+
+## Which of the map's starts each seat takes: players[].start when every seat names its own, else the map's "layouts"
+## for this many seats ("2v2": the first team's starts, then the second's), else in order.
+func _seat_starts(n_starts: int) -> Array:
+	var n := players.size()
+	var pcfg: Array = config.get("players", [])
+	var own := []
+	for i in n:
+		var st = pcfg[i].get("start", null) if v2 and i < pcfg.size() and pcfg[i] is Dictionary else null
+		if st != null and int(st) >= 0 and int(st) < n_starts and not own.has(int(st)):
+			own.append(int(st))
+	if own.size() == n:
+		return own
+	var lay: Dictionary = _map_data.get("layouts", {})
+	var seats := range(n)
+	var a := _members(_team[0])
+	if n == 4 and a.size() == 2 and _members(_team[(range(4).filter(func(p): return not a.has(p)))[0]]).size() == 2 and lay.has("2v2"):
+		seats = a + seats.filter(func(p): return not a.has(p))
+		lay = {str(n): lay["2v2"]}
+	var where: Array = lay.get(str(n), range(n))
+	var out := []
+	out.resize(n)
+	for k in n:
+		out[seats[k]] = int(where[k]) if k < where.size() else k
+	return out
+
+
 func _setup_start() -> void:
 	var starts: Array = _map_data.get("starts", [{"x": 8, "y": 8}, {"x": W - 8, "y": H - 8}])
+	if starts.size() < players.size():
+		setup_error = "map %s has %d starts, the match has %d seats" % [map_name, starts.size(), players.size()]
+		push_error("Sim: " + setup_error)
+		return
 	var hw := int(bdata["hq"]["w"])
 	var hh := int(bdata["hq"]["h"])
 	var hqs := []
-	for i in 2:
-		var s: Dictionary = starts[i]
+	var where := _seat_starts(starts.size())
+	_init_frames(where)
+	for i in players.size():
+		var s: Dictionary = starts[where[i]]
 		var p: Player = players[i]
 		p.start_x = int(s["x"])
 		p.start_y = int(s["y"])
 		var b := _spawn_building(i, "hq", p.start_x - hw / 2, p.start_y - hh / 2, true)
 		hqs.append(b)
 	var nw := int(rules.get("start_workers", 4))
-	for i in 2:
+	for i in players.size():
 		var b: Ent = hqs[i]
 		var cx := W * MT / 2
 		var cy := H * MT / 2
@@ -1013,6 +1633,10 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 		u.wpn = String(st.get("weapon", ""))
 		u.min_rng = int(st.get("min_range", 0))
 		u.flying = bool(st.get("flying", false))
+		u.drive_by = bool(st.get("drive_by", false))
+		u.wreck_ticks = int(st.get("wreck_ticks", 0))
+		u.dropoff = bool(st.get("dropoff", false))
+		u.pop_prov = int(st.get("pop_provided", 0))
 		u.jam_ticks = int(st.get("jam_ticks", 0))
 		u.ab_cost = int(st.get("ability_cost", 0))
 		u.ab_req = String(st.get("ability_requires_tech", ""))
@@ -1020,6 +1644,8 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 			_recompute(u, false)
 			u.hp = u.max_hp
 	_add_ent(u)
+	if u.dropoff:
+		_invalidate_drops(owner)
 	return u
 
 
@@ -1083,6 +1709,8 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 		for id in Mechs.chassis_ids():
 			if Mechs.built_at(id) == b.type and not b.trains.has(id):
 				b.trains.append(id)
+	if airships and String(Airships.unit().trained_at) == b.type and Airships.flown_by(b.faction):
+		b.trains = b.trains + [Airships.TYPE]
 	b.researches = st.get("researches", [])
 	b.dropoff = bool(bt.get("dropoff", false))
 	b.pop_prov = int(bt.get("pop_provided", 0))
@@ -1094,6 +1722,7 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 	b.ab_range = int(st.get("ability_range", 0))
 	b.sweep_r = int(st.get("sweep_radius", 0))
 	b.sweep_t = int(st.get("sweep_ticks", 0))
+	b.walk_speed = int(st.get("walk_speed", 0))
 	if b.owner >= 0 and not players[b.owner].fx.is_empty():
 		_recompute(b, false)
 		b.hp = b.max_hp if b.done else maxi(1, b.max_hp / 10)
@@ -1116,7 +1745,7 @@ func _spawn_point(b: Ent, px: int, py: int, k: int = 0) -> Vector2i:
 		return Vector2i(b.x, b.y + b.h * MT / 2 + MT / 2)
 	cands.sort()
 	var pick: Array = cands[k % cands.size()]
-	var idx: int = _midx(b.owner, pick[1])
+	var idx: int = _abs_idx(b.owner, pick[1])
 	return Vector2i((idx % W) * MT + MT / 2, (idx / W) * MT + MT / 2)
 
 
@@ -1143,10 +1772,65 @@ func _nearest_open(tx: int, ty: int, rx: int = -1, ry: int = -1, owner: int = 0)
 	return _nearest_open_pt(tx * MT + MT / 2, ty * MT + MT / 2, rx, ry, owner)
 
 
-## Player-relative tile index for tie-breaking: player 1 sees the map rotated 180 degrees, so on a
-## point-symmetric map both players resolve every tie the same way (no built-in side advantage).
+## Each seat's frame, from the map's "frames" (one per start; maps without it have two starts, the second a half turn
+## from the first).
+func _init_frames(where: Array) -> void:
+	var fr = _map_data.get("frames", null)
+	_frame = PackedInt32Array()
+	for i in players.size():
+		var f := FRAME_SAME if where[i] == 0 else FRAME_HALF_TURN
+		if fr is Array and where[i] < fr.size():
+			f = int(fr[where[i]][0]) | (int(fr[where[i]][1]) << 1) | (int(fr[where[i]][2]) << 2)
+		_frame.append(f)
+		if f == FRAME_SAME or f == FRAME_HALF_TURN or _to_rel.has(f):
+			continue
+		var rel := PackedInt32Array()
+		var abs_ := PackedInt32Array()
+		rel.resize(W * H)
+		abs_.resize(W * H)
+		for y in H:
+			for x in W:
+				var r := _rel_corner(f, x, y, 1, 1)
+				var ri := r.y * (H if (f & 1) == 1 else W) + r.x
+				rel[y * W + x] = ri
+				abs_[ri] = y * W + x
+		_to_rel[f] = rel
+		_to_abs[f] = abs_
+
+
+## Top-left tile, in frame f, of the w x h rectangle whose top-left map tile is (x, y).
+func _rel_corner(f: int, x: int, y: int, w: int, h: int) -> Vector2i:
+	if (f & 2) != 0:
+		x = W - w - x
+	if (f & 4) != 0:
+		y = H - h - y
+	return Vector2i(y, x) if (f & 1) == 1 else Vector2i(x, y)
+
+
+## The way back: the map tile of a rectangle that is w x h on the map and has its top-left at (x, y) in frame f.
+func _abs_corner(f: int, x: int, y: int, w: int, h: int) -> Vector2i:
+	if (f & 1) == 1:
+		var k := x
+		x = y
+		y = k
+	return Vector2i(W - w - x if (f & 2) != 0 else x, H - h - y if (f & 4) != 0 else y)
+
+
+## Player-relative tile index for tie-breaking: every seat sees the map from its own start (player 1 of a two-player
+## map sees it rotated 180 degrees), so on a symmetric map all resolve every tie the same way (no built-in side advantage).
 func _midx(owner: int, idx: int) -> int:
-	return W * H - 1 - idx if owner == 1 else idx
+	if owner < 0:
+		return idx
+	var f := _frame[owner]
+	return W * H - 1 - idx if f == FRAME_HALF_TURN else (idx if f == FRAME_SAME else _to_rel[f][idx])
+
+
+## The map tile of a player-relative index (the way back from _midx).
+func _abs_idx(owner: int, rel: int) -> int:
+	if owner < 0:
+		return rel
+	var f := _frame[owner]
+	return W * H - 1 - rel if f == FRAME_HALF_TURN else (rel if f == FRAME_SAME else _to_abs[f][rel])
 
 
 ## Nearest open tile to the exact point (px,py) in milli-tiles, by continuous distance from the
@@ -1202,16 +1886,17 @@ static func _mix(hsh: int, v: int) -> int:
 	return ((hsh ^ (v & 0xFFFFFFFF)) * 16777619) & 0xFFFFFFFF
 
 
-## Player-relative tile of a point: identical to _tile_of except exactly on a tile edge, where
-## player 1 takes the lower tile (the mirror image of player 0's floor). Used wherever a point is
-## mapped to a tile on a player's behalf, so both sides resolve edge cases identically.
+## Player-relative tile of a point: identical to _tile_of except exactly on a tile edge, where a
+## seat that counts an axis from the far side takes the lower tile (the mirror image of player 0's floor).
+## Used wherever a point is mapped to a tile on a player's behalf, so all sides resolve edge cases identically.
 func _tile_of_p(x: int, y: int, owner: int) -> int:
 	var tx := clampi(x / MT, 0, W - 1)
 	var ty := clampi(y / MT, 0, H - 1)
-	if owner == 1:
-		if x % MT == 0 and tx > 0:
+	if owner >= 0:
+		var f := _frame[owner]
+		if (f & 2) != 0 and x % MT == 0 and tx > 0:
 			tx -= 1
-		if y % MT == 0 and ty > 0:
+		if (f & 4) != 0 and y % MT == 0 and ty > 0:
 			ty -= 1
 	return ty * W + tx
 
@@ -1554,7 +2239,7 @@ func pop_cap(_p: int) -> int:
 func _pop_cap_v2(p: int) -> int:
 	var n := 0
 	for e: Ent in _order:
-		if e.alive and e.owner == p and e.kind == K_BUILDING and e.done:
+		if e.alive and e.owner == p and e.pop_prov > 0 and e.done:
 			n += e.pop_prov
 	return mini(int(rules.get("pop_max", 60)), n)
 
@@ -1595,6 +2280,10 @@ func _refine_pct(d: Ent) -> int:
 	return best
 
 
+func _anchors(p: int, type: String) -> Array:
+	return bdata[type].get(players[p].faction, {}).get("anchor_types", bdata[type].get("anchor_types", ["hq"]))
+
+
 ## v2 anchor rule (turret): the footprint centre must be within bdata[type].anchor_radius (centre
 ## to centre) of a finished own building whose type is in anchor_types. True when type has no rule.
 func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
@@ -1602,11 +2291,13 @@ func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
 	var ar := int(bd.get("anchor_radius", 0))
 	if ar <= 0:
 		return true
-	var at: Array = bd.get("anchor_types", ["hq"])
+	if type == Lamplighters.LAMP:
+		ar = _lamp_reach(p)
+	var at := _anchors(p, type)
 	var cx := tx * MT + int(bd["w"]) * MT / 2
 	var cy := ty * MT + int(bd["h"]) * MT / 2
 	for e: Ent in _order:
-		if e.alive and e.owner == p and e.kind == K_BUILDING and e.done and at.has(e.type):
+		if e.alive and e.owner == p and e.done and at.has(e.type) and not e.walking:
 			var dx := e.x - cx
 			var dy := e.y - cy
 			if dx * dx + dy * dy <= ar * ar:
@@ -1642,7 +2333,7 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			if e != "":
 				return _err(e, "target %d" % tid)
 			var t: Ent = ents[tid]
-			if t.kind == K_RESOURCE or t.owner == p:
+			if t.kind == K_RESOURCE or not is_foe(p, t.owner):
 				return _err("bad_args", "target must be an enemy unit or building")
 			if not _vis(p, t):
 				return _err("not_visible", "target %d" % tid)
@@ -1675,9 +2366,14 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			if e != "":
 				return _err(e, "node %d" % nid)
 			var nd: Ent = ents[nid]
-			if nd.kind != K_RESOURCE:
+			if nd.kind == K_WRECK:
+				if not _is_wrecker(p):
+					return _err("bad_args", "%d is a wreck: only Breakers can use it" % nid)
+				if not _vis(p, nd):
+					return _err("not_visible", "wreck %d" % nid)
+			elif nd.kind != K_RESOURCE:
 				return _err("bad_args", "%d is not a resource node" % nid)
-			if pl.explored[nd.ty * W + nd.tx] == 0:
+			elif pl.explored[nd.ty * W + nd.tx] == 0:
 				return _err("not_visible", "node %d" % nid)
 			if ex:
 				for id in us:
@@ -1842,6 +2538,11 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		"research":
 			if v2:
 				return _check_research(p, c, ex)
+		"surrender":
+			if v2 and _scn == null:
+				if ex:
+					_seats_fall([p], "surrender")
+				return {"ok": true}
 	return _err("bad_tool")
 
 
@@ -1918,11 +2619,7 @@ func _count_own(p: int, type: String) -> int:
 
 
 func _factions_of(d: Dictionary) -> String:
-	var fs: Array = []
-	for f in ["hackers", "suits"]:
-		if d.has(f):
-			fs.append(f)
-	return "/".join(fs)
+	return "/".join(factions.filter(func(f): return d.has(f)))
 
 
 func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
@@ -2035,7 +2732,7 @@ func _placement_detail(p: int, bt: String, tx: int, ty: int, overlap: bool) -> S
 			return "your %s %d already stands at (%d,%d) (finished)" % [occ.type, occ.id, tx, ty]
 		return "your unfinished %s %d is at (%d,%d): build %s there to resume it" % [occ.type, occ.id, tx, ty, occ.type]
 	if occ != null and _vis(p, occ):
-		return "an enemy %s stands at (%d,%d)" % [occ.type, tx, ty]
+		return "%s %s stands at (%d,%d)" % ["an enemy" if is_foe(p, occ.owner) else "your ally's", occ.type, tx, ty]
 	var foot_ok := tx >= 0 and ty >= 0 and tx + bw <= W and ty + bh <= H
 	if foot_ok:
 		var ex: PackedByteArray = players[p].explored
@@ -2046,7 +2743,7 @@ func _placement_detail(p: int, bt: String, tx: int, ty: int, overlap: bool) -> S
 	var spots := "available.build_spots[\"%dx%d\"]" % [bw, bh]
 	if not foot_ok:
 		return "footprint %dx%d at (%d,%d) is blocked, unexplored or off-map: try a spot from %s" % [bw, bh, tx, ty, spots]
-	var at: Array = bd.get("anchor_types", ["hq"])
+	var at := _anchors(p, bt)
 	if not at.has("hq"):
 		# no suggested spots for a depot-only anchor (refinery): build_spots follow the turret's anchors
 		return "%s must be within %d tiles of your %s (centre to centre)" % [bt, int(bd.get("anchor_radius", 0)) / MT, " or a ".join(at)]
@@ -2062,6 +2759,8 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var ut: String = c["unit"]
 	if not b.done:
 		return _err("requires_building", "%s %d is still under construction" % [b.type, b.id])
+	if b.walking:
+		return _err("requires_building", "%s %d is on its legs: it works again when it has settled" % [b.type, b.id])
 	if not b.trains.has(ut):
 		return _err("bad_args", "%s cannot train %s (trains %s)" % [b.type, ut, b.trains])
 	var st: Dictionary = udata[ut][b.faction]
@@ -2074,6 +2773,12 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var rt := String(st.get("requires_tech", ""))
 	if rt != "" and not _tech_done(p, rt):
 		return _err("requires_tech", "%s needs %s: research %s at your lab first" % [ut, rt, rt])
+	var rb := String(st.get("requires_building", ""))
+	if rb != "" and not _has_done(p, rb):
+		return _err("requires_building", "%s requires a finished %s" % [ut, rb])
+	var most := int(st.get("max_count", 0))
+	if most > 0 and _count_units(p, ut) + int(c["count"]) > most:
+		return _err("limit_reached", "at most %d of %s at a time" % [most, ut])
 	var cnt: int = c["count"]
 	var pend := {} if ex else _pending(p)
 	var qn: int = b.queue.size() + int(pend.get("q", {}).get(b.id, 0))
@@ -2097,6 +2802,15 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			if mechs:
 				b.qparts.append(lo.duplicate())
 	return r
+
+
+## Own units of a type, those in production included.
+func _count_units(p: int, type: String) -> int:
+	var n := 0
+	for e: Ent in _order:
+		if e.alive and e.owner == p:
+			n += (1 if e.type == type else 0) + e.queue.count(type)
+	return n
 
 
 ## "pop 15/15: finish a depot (+10, max 60)" (spec-v2 §8).
@@ -2233,7 +2947,7 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	if ee != "":
 		return _err(ee, "unit %d" % uid)
 	var u: Ent = ents[uid]
-	if u.kind == K_RESOURCE:
+	if u.kind == K_RESOURCE or u.kind == K_WRECK:
 		return _err("bad_args", "%d is not a unit or building" % uid)
 	if u.owner != p:
 		return _err("not_owner", "unit %d" % uid)
@@ -2266,6 +2980,23 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		if ex:
 			_do_sweep(u, sx, sy)
 		return {"ok": true}
+	if ab == "walk":
+		if not c.has("x") or not c.has("y"):
+			return _err("bad_args", "walk needs x,y (the tile where its top-left corner settles)")
+		var le := _walk_error(p, u, int(c["x"]), int(c["y"]))
+		if le != "":
+			return _err("bad_placement", "%s %d cannot settle at (%d,%d): %s" % [u.type, uid, int(c["x"]), int(c["y"]), le])
+		if ex:
+			_rise(u, int(c["x"]), int(c["y"]))
+		return {"ok": true}
+	if ab == "crash":
+		if ex:   # the crew lets it fall on what is right below
+			u.state = S_IDLE
+			u.hp = 0
+			u.alive = false
+			u.killer = -1
+			_dead.append(u)
+		return {"ok": true}
 	if u.kind != K_UNIT:
 		return _err("no_ability", "%s %s has no targeted ability" % [u.faction, u.type])
 	if not c.has("target"):
@@ -2278,9 +3009,9 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		return _err(e, "target %d" % tid)
 	var t: Ent = ents[tid]
 	if ab == "jam":
-		if t.kind != K_BUILDING or t.owner == p or t.dmg <= 0:
+		if t.kind != K_BUILDING or not is_foe(p, t.owner) or t.dmg <= 0:
 			return _err("bad_args", "jam target must be an enemy building that fires (hq or turret)")
-	elif t.kind != K_UNIT or t.type != "worker" or t.owner == p:
+	elif t.kind != K_UNIT or t.type != "worker" or not is_foe(p, t.owner):
 		return _err("bad_args", "hijack target must be an enemy worker")
 	if not _vis(p, t):
 		return _err("not_visible", "target %d" % tid)
@@ -2303,7 +3034,8 @@ func _do_sweep(b: Ent, sx: int, sy: int) -> void:
 	pl.reveals.append([sx, sy, b.sweep_r, until])
 	var vis := pl.visible.duplicate()
 	_stamp(vis, pl.explored, _tile_of_p(sx, sy, b.owner), b.sweep_r / MT)
-	pl.visible = vis
+	for q in _members(_team[b.owner]):
+		players[q].visible = vis
 	_event("sweep", sx, sy, {"from": b.id, "owner": b.owner, "radius": float(b.sweep_r) / MT, "until": until, "unit_type": "sweep"})
 	_note(b.owner, "sweep at (%d,%d): %d-tile circle revealed until tick %d" % [sx / MT, sy / MT, b.sweep_r / MT, until])
 
@@ -2342,7 +3074,9 @@ func _apply_due(t: int) -> void:
 	for q in due:
 		var p: int = q[2]
 		var c: Dictionary = q[3]
-		if _fr_lat > 0:
+		if _winner != -1 or players[p].out_tick >= 0:
+			continue    # an order before it this tick ended the match, or this seat's part in it
+		if _fr_lat > 0 and c["tool"] != "surrender":
 			# friction: the order may arrive late. Logged now (with "late"), applied when it arrives.
 			var d := _fr_delay(p, c)
 			if d < 0:
@@ -2476,7 +3210,7 @@ func _group_move(ids: Array, gx: int, gy: int, ord: int) -> void:
 		if n == 1 or k >= slots.size():
 			_set_dest_point(u, gx, gy)
 		else:
-			var t := _midx(owner, int(slots[k] & 0xFFFF))
+			var t := _abs_idx(owner, int(slots[k] & 0xFFFF))
 			_set_dest_point(u, (t % W) * MT + MT / 2, (t / W) * MT + MT / 2)
 		u.ogx = u.gx
 		u.ogy = u.gy
@@ -2540,7 +3274,9 @@ func _compute_path(u: Ent) -> void:
 		u.path = PackedInt32Array([u.gx, u.gy])
 		u.path_i = 0
 		return
-	var tiles := pf.find(block, st % W, st / W, u.rx0, u.ry0, u.rx1, u.ry1, 5000, u.owner == 1)
+	var fr := _frame[u.owner]
+	var tiles := pf.find(block, st % W, st / W, u.rx0, u.ry0, u.rx1, u.ry1, 5000, fr == FRAME_HALF_TURN,
+		_to_rel.get(fr, PackedInt32Array()), _to_abs.get(fr, PackedInt32Array()))
 	var wp := PackedInt32Array()
 	var n := tiles.size()
 	var no_step := false
@@ -2722,7 +3458,7 @@ func _update_unit(u: Ent) -> void:
 	# --- current combat target
 	if u.target != -1 and u.order != O_ABILITY:
 		var t: Ent = ents.get(u.target)
-		var lost: bool = t == null or not t.alive or t.owner == u.owner or t.owner < 0 or not _vis(u.owner, t) \
+		var lost: bool = t == null or not t.alive or not is_foe(u.owner, t.owner) or not _vis(u.owner, t) \
 				or (u.order == O_IDLE and _dist_to(u, t) > (maxi(u.vision, u.rng + 1500) if v2 else u.vision))
 		if not lost and u.min_rng > 0 and u.order != O_ATTACK and _dist_to(u, t) < u.min_rng:
 			lost = true    # v2 siege: an auto-acquired target inside min_range is dropped
@@ -2750,6 +3486,10 @@ func _update_unit(u: Ent) -> void:
 			return
 	match u.order:
 		O_MOVE, O_AMOVE:
+			if u.drive_by and u.cd <= 0 and u.order == O_MOVE:
+				var prey := _acquire(u, u.rng)
+				if prey != null:
+					_fire(u, prey)
 			if _advance(u):
 				_clear_orders(u)
 		O_GATHER:
@@ -2767,7 +3507,7 @@ func _turret(b: Ent) -> void:
 	var t: Ent = null
 	if b.target != -1:
 		t = ents.get(b.target)
-		if t == null or not t.alive or t.owner == b.owner or t.owner < 0 or not _vis(b.owner, t) or _center_dist(b, t) > b.rng:
+		if t == null or not t.alive or not is_foe(b.owner, t.owner) or not _vis(b.owner, t) or _center_dist(b, t) > b.rng:
 			t = null
 			b.target = -1
 	if t == null and (tick + b.seq) % int(rules.get("scan_interval", 5)) == 0:
@@ -2827,12 +3567,13 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 	var cy0 := clampi((u.y - pad) / 8000, 0, _ch - 1)
 	var cy1 := clampi((u.y + pad) / 8000, 0, _ch - 1)
 	var vis: PackedByteArray = players[u.owner].visible
+	var team := _team[u.owner]
 	for cy in range(cy0, cy1 + 1):
 		for cx in range(cx0, cx1 + 1):
 			for e: Ent in _cells[cy * _cw + cx]:
-				if e.owner == u.owner or not e.alive:
+				if _team[e.owner] == team or not e.alive:
 					continue
-				if units_only and e.kind != K_UNIT:
+				if units_only and e.kind != K_UNIT and not e.walking:
 					continue
 				if vis[_tile_of_p(e.ox, e.oy, u.owner)] == 0:
 					continue
@@ -2844,6 +3585,11 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 				var prio := 2
 				if e.kind == K_UNIT:
 					prio = 0 if e.dmg > 0 else 1
+				if airships:
+					if u.type == Airships.TYPE:   # bombs are for guns, then for buildings
+						prio = 2 if e.kind == K_UNIT else (0 if e.dmg > 0 else 1)
+					elif e.type == Airships.TYPE and _dmg_pct(u.wpn, e.acls) < 50:
+						prio = 3   # whoever hardly reaches it shoots at everything else first
 				var score := prio * 1000000000 + d * 4096 + (e.id & 4095)
 				if score < best_score:
 					best_score = score
@@ -2857,10 +3603,15 @@ func _fire(u: Ent, t: Ent) -> void:
 	var dmg := u.dmg
 	if jit > 0:
 		dmg = u.dmg * (100 - jit + rng.randi_range(0, 2 * jit)) / 100
+	if lamplighters and u.kind == K_UNIT and _is_lamplighter(u.owner):
+		dmg = dmg * _light_pct(u) / 100
 	if dmg < 1:
 		dmg = 1
-	_event("shot", u.x, u.y, {"from": u.id, "to": t.id, "tx": float(t.ox) / MT, "ty": float(t.oy) / MT,
-		"unit_type": u.type, "owner": u.owner, "travel_ticks": u.proj_ticks})
+	var shot := {"from": u.id, "to": t.id, "tx": float(t.ox) / MT, "ty": float(t.oy) / MT,
+		"unit_type": u.type, "owner": u.owner, "travel_ticks": u.proj_ticks}
+	if airships and u.type == Airships.TYPE:
+		shot["weapon"] = u.wpn
+	_event("shot", u.x, u.y, shot)
 	var pr := Proj.new()
 	pr.impact = tick + u.proj_ticks
 	pr.owner = u.owner
@@ -2891,12 +3642,91 @@ func _update_projectiles() -> void:
 	_projs = keep
 
 
+## A burning airship loses strength every tick until it falls.
+func _burn() -> void:
+	for e: Ent in _order:
+		if e.alight_at < 0 or not e.alive:
+			continue
+		var total := e.max_hp * Airships.rule("alight_pct") / 100
+		var n := Airships.rule("burn_ticks")
+		var k := tick - e.alight_at + 1
+		e.hp -= total * k / n - total * (k - 1) / n
+		if e.hp <= 0:
+			e.hp = 0
+			e.alive = false
+			e.killer = e.lit_by
+			_dead.append(e)
+
+
+func _ignite(e: Ent, by: int) -> void:
+	e.alight_at = tick
+	e.lit_by = by
+	_event("ignite", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type})
+	_note(e.owner, "airship %d is on fire at (%d,%d): it will fall, choose where" % [e.id, e.x / MT, e.y / MT])
+
+
+## A dead airship sinks for a while, gliding on if it was flying, and then crashes. Adds what the screen needs to `d`.
+func _fall(e: Ent, d: Dictionary) -> void:
+	var pr := Proj.new()
+	pr.crash = true
+	pr.impact = tick + Airships.rule("fall_ticks")
+	pr.owner = e.owner
+	pr.src = e.id
+	pr.x = e.x
+	pr.y = e.y
+	var far := isqrt(e.fx * e.fx + e.fy * e.fy)
+	if e.state == S_MOVING and far > 0:
+		pr.x = clampi(e.x + e.fx * Airships.rule("glide") / far, 0, W * MT - 1)
+		pr.y = clampi(e.y + e.fy * Airships.rule("glide") / far, 0, H * MT - 1)
+	pr.dmg = int(udata[e.type][e.faction]["crash_dmg"])
+	pr.splash = Airships.rule("crash_radius")
+	pr.wpn = "crash"
+	pr.utype = e.type
+	_projs.append(pr)
+	d["fall_ticks"] = Airships.rule("fall_ticks")
+	d["crash_x"] = float(pr.x) / MT
+	d["crash_y"] = float(pr.y) / MT
+	d["facing"] = atan2(float(e.fy), float(e.fx))
+
+
+## Whatever lies under the crash is hurt, its own side too: all of it inside half the radius, half of it further out.
+## Another airship there catches fire; what flies otherwise is above it.
+func _crash(pr: Proj) -> void:
+	var total := 0
+	var pad := pr.splash + 3000
+	for cy in range(clampi((pr.y - pad) / 8000, 0, _ch - 1), clampi((pr.y + pad) / 8000, 0, _ch - 1) + 1):
+		for cx in range(clampi((pr.x - pad) / 8000, 0, _cw - 1), clampi((pr.x + pad) / 8000, 0, _cw - 1) + 1):
+			for e: Ent in _cells[cy * _cw + cx]:
+				if not e.alive or e.owner < 0:
+					continue
+				var dx := maxi(0, absi(e.x - pr.x) - e.w * MT / 2)
+				var dy := maxi(0, absi(e.y - pr.y) - e.h * MT / 2)
+				var d := maxi(0, isqrt(dx * dx + dy * dy) - (e.radius if e.kind == K_UNIT else 0))
+				if d > pr.splash:
+					continue
+				var by := pr.owner if is_foe(pr.owner, e.owner) else -1
+				if e.flying:
+					if e.type == Airships.TYPE and e.alight_at < 0:
+						_ignite(e, by)
+					continue
+				total += _damage(e, pr.dmg * _dmg_pct(pr.wpn, e.acls) / (100 if d * 2 <= pr.splash else 200), by, pr.src)
+	if breakers:
+		_leave_wreck(pr.utype, int(udata[pr.utype][players[pr.owner].faction]["cost"]), Breakers.wreck("unit_pct"), pr.x, pr.y)
+	_event("crash", pr.x, pr.y, {"from": pr.src, "owner": pr.owner, "unit_type": pr.utype, "radius": float(pr.splash) / MT, "damage": total})
+
+
 func _impact(pr: Proj) -> void:
+	if pr.crash:
+		_crash(pr)
+		return
 	var t: Ent = ents.get(pr.target)
 	var ix := pr.x
 	var iy := pr.y
 	var total := 0
-	if t != null and t.alive:
+	if t != null and t.alive and multi and not is_foe(pr.owner, t.owner):
+		ix = t.x   # a worker an ally took over while the shot was on its way: it does no harm to it
+		iy = t.y
+	elif t != null and t.alive:
 		ix = t.x
 		iy = t.y
 		var dm := pr.dmg
@@ -2905,9 +3735,21 @@ func _impact(pr: Proj) -> void:
 		elif t.kind == K_BUILDING:
 			dm = dm * pr.bld_pct / 100
 		total += _damage(t, dm, pr.owner, pr.src)
+		if breakers:
+			if pr.wpn == "torch" and t.alive and t.type == Airships.TYPE and t.alight_at < 0:
+				_ignite(t, pr.owner)
+			if t.carrying > 0 and t.type == "worker" and pr.utype == "raider" and _is_wrecker(pr.owner):
+				players[pr.owner].brass += t.carrying   # a Magpie grabs what the worker carries
+				_event("grab", t.x, t.y, {"from": pr.src, "to": t.id, "owner": pr.owner, "damage": t.carrying})
+				t.carrying = 0
 		if pr.slow_pct > 0 and t.kind == K_UNIT:
 			t.slowed_until = tick + pr.slow_ticks
 			t.slowed_pct = pr.slow_pct
+	if lamplighters and pr.utype == "siege" and _is_lamplighter(pr.owner):   # a flare: light, sight and fire on that ground
+		var fd: Dictionary = Lamplighters.data().flare
+		_flares.append([ix, iy, tick + int(fd.ticks), pr.owner])
+		players[pr.owner].reveals.append([ix, iy, int(fd.radius), tick + int(fd.ticks)])
+		_event("flare", ix, iy, {"from": pr.src, "owner": pr.owner, "radius": float(fd.radius) / MT, "ticks": int(fd.ticks)})
 	if pr.splash > 0:
 		var sd := pr.dmg * pr.splash_pct / 100
 		var r := pr.splash
@@ -2918,7 +3760,7 @@ func _impact(pr: Proj) -> void:
 		for cy in range(cy0, cy1 + 1):
 			for cx in range(cx0, cx1 + 1):
 				for e: Ent in _cells[cy * _cw + cx]:
-					if e.kind != K_UNIT or not e.alive or e.owner == pr.owner or e.id == pr.target:
+					if e.kind != K_UNIT or not e.alive or _team[e.owner] == _team[pr.owner] or e.id == pr.target:
 						continue
 					var dx := e.x - ix
 					var dy := e.y - iy
@@ -2939,12 +3781,16 @@ func _dmg_pct(wpn: String, acls: int) -> int:
 func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 	if not e.alive:
 		return 0
+	if e.walking and _tech_done(e.owner, "iron_knees"):
+		raw = raw * (100 - int(tdata["iron_knees"].less_pct)) / 100
 	var d := raw - e.armor
 	if d < 1:
 		d = 1
 	e.hp -= d
 	if e.owner >= 0 and tick - players[e.owner].last_alert > 200:
 		players[e.owner].last_alert = tick
+		players[e.owner].alert_x = e.x
+		players[e.owner].alert_y = e.y
 		_event("alert", e.x, e.y, {"owner": e.owner, "to": e.id})
 		_note(e.owner, "%s %d under attack at (%d,%d)" % [e.type, e.id, e.x / MT, e.y / MT])
 	if e.hp <= 0:
@@ -2957,6 +3803,8 @@ func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 		if a != null and a.alive:
 			e.target = by_id
 			e.chase_tile = -1
+	if airships and e.alive and e.type == Airships.TYPE and e.alight_at < 0 and e.hp * 100 <= e.max_hp * Airships.rule("alight_pct"):
+		_ignite(e, by_owner)
 	return d
 
 
@@ -2969,13 +3817,20 @@ func _cleanup() -> void:
 					block[yy * W + xx] = 0
 			ents.erase(e.id)
 			continue
-		_event("death", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]})
+		if e.kind == K_WRECK:
+			ents.erase(e.id)
+			continue
+		if breakers and e.cost > 0 and e.type != Airships.TYPE:   # an airship's lies where it crashes
+			_leave_wreck(e.type, e.cost, Breakers.wreck("unit_pct" if e.kind == K_UNIT else "building_pct"), e.x, e.y, e.fx, e.fy)
+		var death := {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]}
+		if airships and e.type == Airships.TYPE:
+			_fall(e, death)
+		_event("death", e.x, e.y, death)
 		if e.kind == K_RESOURCE:
 			block[e.ty * W + e.tx] = 0
 		elif e.kind == K_BUILDING:
-			for yy in range(e.ty, e.ty + e.h):
-				for xx in range(e.tx, e.tx + e.w):
-					block[yy * W + xx] = 0
+			if not e.walking:   # on its legs it stands on nobody's ground
+				_set_block(e, 0)
 			var pl: Player = players[e.owner]
 			pl.buildings_lost += 1
 			pl.value_lost += e.cost
@@ -3003,19 +3858,92 @@ func _cleanup() -> void:
 
 
 func _check_hq_win() -> void:
-	if _scn != null:
+	if _scn != null or _winner != -1:
 		return    # a scenario decides its own end (a side may have no HQ at all)
-	var before := _winner
-	var a0: bool = players[0].hq_alive > 0
-	var a1: bool = players[1].hq_alive > 0
-	if not a0 and not a1:
-		_winner = 2
-	elif not a0:
-		_winner = 1
-	elif not a1:
-		_winner = 0
-	if _winner != before:
-		_win_reason = "hq"
+	var fallen := []
+	for p: Player in players:
+		if p.out_tick < 0 and p.hq_alive <= 0:
+			fallen.append(p.idx)
+	if not fallen.is_empty():
+		_seats_fall(fallen, "hq")
+
+
+## These seats leave the match now. When one team or none is left, the match is over and the board stays as it is;
+## otherwise everything the fallen seats own leaves the map and the others play on.
+func _seats_fall(fallen: Array, reason: String) -> void:
+	for p in fallen:
+		players[p].out_tick = tick
+	var live := _live_teams()
+	if live.size() <= 1:
+		_winner = live[0] if live.size() == 1 else players.size()
+		_win_reason = reason
+	for p in fallen:
+		if multi:
+			var pl: Player = players[p]
+			_event("seat_out", pl.start_x * MT, pl.start_y * MT, {"owner": p, "reason": reason, "teams_left": live.size()})
+			for q in players.size():
+				_note(q, "you are out of the match (%s)" % reason if q == p else "%s seat %d is out of the match (%s)" % ["enemy" if is_foe(p, q) else "allied", p, reason])
+		if live.size() > 1:
+			_scuttle(p)
+
+
+## Everything seat p owns leaves the map: no kills, no losses, no wrecks. Its masts become neutral.
+func _scuttle(p: int) -> void:
+	for e: Ent in _order:
+		if not e.alive or e.owner != p:
+			continue
+		e.alive = false
+		if e.kind == K_BUILDING and not e.walking:
+			_set_block(e, 0)
+		_event("scuttled", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": p, "kind": KIND_NAMES[e.kind]})
+		ents.erase(e.id)
+	_order = _order.filter(func(x): return x.alive)
+	for m: Mast in masts:
+		if m.owner == p:
+			m.owner = -1
+		if m.capturer == p:
+			m.capturer = -1
+			m.progress = 0
+	_queue = _queue.filter(func(q): return q[2] != p)
+	_late = _late.filter(func(q): return q[2] != p)
+	for q: Player in players:
+		for id in q.known.keys():
+			if not ents.has(id) and int(q.known[id][9]) == p:
+				q.known.erase(id)
+
+
+## The seats of team t (its lowest seat), ascending.
+func _members(t: int) -> Array:
+	return range(_team.size()).filter(func(p): return _team[p] == t)
+
+
+## Teams with a seat still in the match, by their lowest seat.
+func _live_teams() -> Array:
+	var out := []
+	for p: Player in players:
+		if p.out_tick < 0 and not out.has(_team[p.idx]):
+			out.append(_team[p.idx])
+	return out
+
+
+## The tick team t left: when its last seat did; -1 while one is in.
+func _team_out_tick(t: int) -> int:
+	var last := -1
+	for p in _members(t):
+		if players[p].out_tick < 0:
+			return -1
+		last = maxi(last, players[p].out_tick)
+	return last
+
+
+## Headquarters health of team t, to compare: the mean of its seats in thousandths (a fallen one counts as 0), times 12,
+## so that the mean of up to four stays whole.
+func _team_hp(t: int) -> int:
+	var n := 0
+	var seats := _members(t)
+	for p in seats:
+		n += _hq_hp(p) * 1000 / maxi(1, _hq_max_hp(p))
+	return n * 12 / seats.size()
 
 
 func _hq_hp(p: int) -> int:
@@ -3031,37 +3959,53 @@ func _hq_max_hp(p: int) -> int:
 
 
 ## A player who has no units, nothing in production and cannot afford the cheapest unit can never
-## act again: they are eliminated (both at once -> decided by HQ hp %, like the tick cap).
+## act again: they are eliminated (all at once -> decided by HQ hp %, like the tick cap). In a team it takes every
+## seat still in: an ally's standing guns and sight are worth keeping.
 func _check_elimination() -> void:
-	var stuck := [true, true]
+	var stuck := []
+	for p: Player in players:
+		stuck.append(p.out_tick < 0)
 	for e: Ent in _order:
 		if e.alive and e.owner >= 0 and stuck[e.owner]:
 			if e.kind == K_UNIT or (e.kind == K_BUILDING and not e.queue.is_empty()):
 				stuck[e.owner] = false
-	for p in 2:
+	for p in players.size():
 		if stuck[p]:
 			var cheapest := 1 << 30
 			for e: Ent in _order:
 				if e.alive and e.owner == p and e.kind == K_BUILDING and e.done:
 					for ut in e.trains:
-						if v2 and not _tech_ok(p, String(udata[ut][e.faction].get("requires_tech", ""))):
+						if v2 and not (_tech_ok(p, String(udata[ut][e.faction].get("requires_tech", ""))) and _building_ok(p, udata[ut][e.faction])):
 							continue
 						cheapest = mini(cheapest, Mechs.min_cost(ut, e.faction) if mechs and Mechs.is_chassis(ut) else int(udata[ut][e.faction]["cost"]))
 			if players[p].brass >= cheapest:
 				stuck[p] = false
-	if stuck[0] and stuck[1]:
+	var fallen := []
+	var live := _live_teams()
+	var teams_stuck := 0
+	for t in live:
+		var in_play := _members(t).filter(func(p): return players[p].out_tick < 0)
+		if in_play.all(func(p): return stuck[p]):
+			fallen.append_array(in_play)
+			teams_stuck += 1
+	if teams_stuck == 0:
+		return
+	if teams_stuck == live.size():
 		_decide_by_hp()
-	elif stuck[0]:
-		_winner = 1
-	elif stuck[1]:
-		_winner = 0
-	if _winner != -1:
 		_win_reason = "elimination"
+	else:
+		_seats_fall(fallen, "elimination")
+	if _winner != -1:
 		_event("alert", 0, 0, {"owner": -1, "reason": "elimination"})
 
 
 func _tech_ok(p: int, tech: String) -> bool:
 	return tech == "" or _tech_done(p, tech)
+
+
+## An airship needs a finished lab: "requires_building" of a unit's faction entry.
+func _building_ok(p: int, st: Dictionary) -> bool:
+	return not airships or not st.has("requires_building") or _has_done(p, String(st.requires_building))
 
 
 ## rules.mast[key] (v2 mast rules).
@@ -3090,26 +4034,37 @@ func _update_masts(t: int) -> void:
 	var cap_t := maxi(1, _mast_rule("capture_ticks", 300))
 	var r2 := cr * cr
 	for m: Mast in masts:
-		var here := [0, 0]
+		var here := []
+		here.resize(players.size())
+		here.fill(0)
 		for e: Ent in _order:
-			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.type != "worker":
+			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.type != "worker" and e.type != Airships.TYPE:
 				var dx := e.x - m.x
 				var dy := e.y - m.y
 				if dx * dx + dy * dy <= r2:
 					here[e.owner] += 1
-		m.contested = here[0] > 0 and here[1] > 0
+		# the seat with the most units there takes it (ties: whoever is taking it already, then the lower seat);
+		# units of two teams contest it
+		var who := -1
+		m.contested = false
+		for p in here.size():
+			if here[p] == 0:
+				continue
+			if who != -1 and _team[p] != _team[who]:
+				m.contested = true
+			elif who == -1 or here[p] > here[who] or (here[p] == here[who] and p == m.capturer):
+				who = p
 		if m.contested:
 			continue
-		var who := 0 if here[0] > 0 else (1 if here[1] > 0 else -1)
-		if who == -1 or who == m.owner:
+		if who == -1 or (m.owner >= 0 and _team[who] == _team[m.owner]):
 			# nobody (or only the owner) present: progress decays
 			m.progress = maxi(0, m.progress - MAST_INTERVAL)
 			if m.progress == 0:
 				m.capturer = -1
 			continue
-		if m.capturer != who:
-			m.capturer = who
+		if m.capturer < 0 or _team[m.capturer] != _team[who]:
 			m.progress = 0
+		m.capturer = who
 		m.progress += MAST_INTERVAL
 		if m.progress >= cap_t:
 			var prev := m.owner
@@ -3118,40 +4073,54 @@ func _update_masts(t: int) -> void:
 			m.progress = 0
 			_event("mast_capture", m.x, m.y, {"to": m.id, "owner": who, "prev_owner": prev, "unit_type": "mast"})
 			_note(who, "captured mast %d at (%d,%d)" % [m.id, m.tx, m.ty])
-			_note(1 - who, "enemy captured mast %d at (%d,%d)" % [m.id, m.tx, m.ty])
+			for q in players.size():
+				if q != who:
+					_note(q, "%s captured mast %d at (%d,%d)" % ["enemy" if is_foe(q, who) else "ally", m.id, m.tx, m.ty])
 	# mast victory: hold a majority for victory_ticks
 	var vt := _mast_rule("victory_ticks", 0)
 	if vt <= 0 or _scn != null:
 		return
 	var need := masts.size() / 2 + 1
-	var owned := [0, 0]
-	for m: Mast in masts:
-		if m.owner >= 0:
-			owned[m.owner] += 1
-	for p in 2:
-		var pl: Player = players[p]
-		if owned[p] >= need:
-			pl.mast_hold += MAST_INTERVAL
+	var owned := _masts_owned()
+	for p: Player in players:
+		if owned[p.idx] >= need:
+			p.mast_hold += MAST_INTERVAL
 		else:
-			pl.mast_hold = 0
-	for p in 2:
+			p.mast_hold = 0
+	for p in players.size():
 		if players[p].mast_hold >= vt and _winner == -1:
-			_winner = p
+			_winner = _team[p]
 			_win_reason = "mast"
 			_event("mast_victory", W * MT / 2, H * MT / 2, {"owner": p, "masts": owned[p], "hold_ticks": players[p].mast_hold})
-			_note(p, "mast victory: held %d of %d masts for %d ticks" % [owned[p], masts.size(), players[p].mast_hold])
-			_note(1 - p, "defeat: the enemy held %d of %d masts for %d ticks" % [owned[p], masts.size(), players[p].mast_hold])
+			for q in _members(_team[p]):
+				_note(q, "mast victory: held %d of %d masts for %d ticks" % [owned[p], masts.size(), players[p].mast_hold])
+			for q in players.size():
+				if is_foe(p, q):
+					_note(q, "defeat: the enemy held %d of %d masts for %d ticks" % [owned[p], masts.size(), players[p].mast_hold])
 
 
+## Masts held by each seat's team.
+func _masts_owned() -> Array:
+	var out := []
+	for p in players.size():
+		out.append(0)
+		for m: Mast in masts:
+			if m.owner >= 0 and _team[m.owner] == _team[p]:
+				out[p] += 1
+	return out
+
+
+## The team with the healthiest headquarters wins; equals at the top draw.
 func _decide_by_hp() -> void:
-	var a := _hq_hp(0) * 1000 / maxi(1, _hq_max_hp(0))
-	var b := _hq_hp(1) * 1000 / maxi(1, _hq_max_hp(1))
-	if a > b:
-		_winner = 0
-	elif b > a:
-		_winner = 1
-	else:
-		_winner = 2
+	var best := -1
+	_winner = players.size()
+	for t in _live_teams():
+		var hp := _team_hp(t)
+		if hp > best:
+			best = hp
+			_winner = t
+		elif hp == best:
+			_winner = players.size()
 
 
 # ---------------------------------------------------------------- economy
@@ -3164,12 +4133,20 @@ func _start_gather(u: Ent, nid: int) -> void:
 		u.gphase = G_TO_DROP
 		var hq := _nearest_drop(u)
 		if hq != null:
-			_set_dest(u, hq.x, hq.y, hq.tx - 1, hq.ty - 1, hq.tx + hq.w, hq.ty + hq.h)
+			_go_drop(u, hq)
 			u.dpath = hq.id
 	else:
 		u.gphase = G_TO_NODE
 		var nd: Ent = ents[nid]
 		_set_dest(u, nd.x, nd.y, nd.tx - 1, nd.ty - 1, nd.tx + 1, nd.ty + 1)
+
+
+## To the ring round a drop-off. A Crawler has moved since it was last asked, so its tile is taken from where it is.
+func _go_drop(u: Ent, d: Ent) -> void:
+	if d.kind == K_UNIT:
+		_set_dest(u, d.x, d.y, d.x / MT - 1, d.y / MT - 1, d.x / MT + 1, d.y / MT + 1)
+	else:
+		_set_dest(u, d.x, d.y, d.tx - 1, d.ty - 1, d.tx + d.w, d.ty + d.h)
 
 
 func _nearest_drop(u: Ent) -> Ent:
@@ -3212,12 +4189,12 @@ func _nearest_node(u: Ent, from_x: int, from_y: int) -> Ent:
 func _nearest_drop_v2(u: Ent) -> Ent:
 	if u.drop != -1:
 		var d: Ent = ents.get(u.drop)
-		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff:
+		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff and not d.walking:
 			return d
 	var best: Ent = null
 	var bd := 1 << 62
 	for e: Ent in _order:
-		if e.alive and e.owner == u.owner and e.kind == K_BUILDING and e.dropoff and e.done:
+		if e.alive and e.owner == u.owner and e.dropoff and e.done and not e.walking:
 			var d := _dist_to(u, e)
 			if d < bd:
 				bd = d
@@ -3253,7 +4230,7 @@ func _take_slot(nd: Ent, u: Ent) -> bool:
 	for id in nd.miners:
 		if id != u.id and _slot_holder(nd, id):
 			keep.append(id)
-	if keep.size() >= node_miners:
+	if keep.size() >= (Breakers.wreck("miners") if nd.kind == K_WRECK else node_miners):
 		nd.miners = keep
 		return false
 	keep.append(u.id)
@@ -3265,6 +4242,16 @@ func _take_slot(nd: Ent, u: Ent) -> bool:
 func _free_node(u: Ent, exclude: int) -> Ent:
 	var best: Ent = null
 	var bd := 1 << 62
+	if u.wreck_ticks > 0:   # a Picker goes for the next wreck in reach before it goes back to digging
+		var far := Breakers.wreck("search")
+		for e: Ent in _order:
+			if e.kind == K_WRECK and e.alive and e.id != exclude and e.amount > 0 and _vis(u.owner, e) and _miner_count(e) < Breakers.wreck("miners"):
+				var d := (e.x - u.x) * (e.x - u.x) + (e.y - u.y) * (e.y - u.y)
+				if d < bd and d <= far * far:
+					bd = d
+					best = e
+		if best != null:
+			return best
 	var lim := int(rules.get("node_search_tiles", 16)) * MT
 	var ex: PackedByteArray = players[u.owner].explored
 	for e: Ent in _order:
@@ -3323,7 +4310,7 @@ func _gather(u: Ent) -> void:
 					u.waiting = false
 					u.wait_t = 0
 				u.gphase = G_MINING
-				u.mine_t = u.gather_ticks
+				u.mine_t = u.wreck_ticks if nd.kind == K_WRECK else u.gather_ticks
 				u.path = PackedInt32Array()
 				u.path_i = 0
 				u.need_path = false
@@ -3351,7 +4338,9 @@ func _gather(u: Ent) -> void:
 				nd.miners.erase(u.id)
 			nd.amount -= take
 			nd.hp = nd.amount
-			u.carrying += take
+			u.carrying += take if nd.kind != K_WRECK or not _tech_done(u.owner, "strip_crews") else take * (100 + int(tdata["strip_crews"].wreck_pct)) / 100
+			if u.wreck_ticks > 0:
+				u.drop = -1   # a Crawler may be nearer by now
 			_event("gather", nd.x, nd.y, {"from": u.id, "to": nd.id, "owner": u.owner})
 			if nd.amount <= 0 and nd.alive:
 				nd.alive = false
@@ -3361,7 +4350,7 @@ func _gather(u: Ent) -> void:
 			if hq == null:
 				_set_idle(u)
 				return
-			_set_dest(u, hq.x, hq.y, hq.tx - 1, hq.ty - 1, hq.tx + hq.w, hq.ty + hq.h)
+			_go_drop(u, hq)
 			u.dpath = hq.id
 		G_TO_DROP:
 			var hq := _nearest_drop(u)
@@ -3370,7 +4359,7 @@ func _gather(u: Ent) -> void:
 				return
 			if v2 and hq.id != u.dpath:
 				# the nearest drop-off changed (one died or a closer one finished): re-route
-				_set_dest(u, hq.x, hq.y, hq.tx - 1, hq.ty - 1, hq.tx + hq.w, hq.ty + hq.h)
+				_go_drop(u, hq)
 				u.dpath = hq.id
 			if _dist_to(u, hq) <= int(rules.get("deposit_range", 900)):
 				var pl: Player = players[u.owner]
@@ -3395,7 +4384,7 @@ func _gather(u: Ent) -> void:
 				u.state = S_GATHERING
 				return
 			if u.path_i >= u.path.size() and not u.need_path:
-				_set_dest(u, hq.x, hq.y, hq.tx - 1, hq.ty - 1, hq.tx + hq.w, hq.ty + hq.h)
+				_go_drop(u, hq)
 			_advance(u)
 			u.state = S_GATHERING
 
@@ -3439,7 +4428,7 @@ func _ability(u: Ent) -> void:
 		_ability_jam(u)
 		return
 	var t: Ent = ents.get(u.target)
-	if t == null or not t.alive or t.owner == u.owner or not _vis(u.owner, t):
+	if t == null or not t.alive or not is_foe(u.owner, t.owner) or not _vis(u.owner, t):
 		_clear_orders(u)
 		return
 	var d := _dist_to(u, t)
@@ -3473,7 +4462,7 @@ func _ability(u: Ent) -> void:
 ## building cannot fire until tick + jam_ticks.
 func _ability_jam(u: Ent) -> void:
 	var t: Ent = ents.get(u.target)
-	if t == null or not t.alive or t.owner == u.owner or t.kind != K_BUILDING or not _vis(u.owner, t):
+	if t == null or not t.alive or not is_foe(u.owner, t.owner) or t.kind != K_BUILDING or not _vis(u.owner, t):
 		_clear_orders(u)
 		return
 	if _dist_to(u, t) <= u.ab_range:
@@ -3499,6 +4488,9 @@ func _ability_jam(u: Ent) -> void:
 func _update_building(b: Ent) -> void:
 	if not b.done:
 		b.state = S_CONSTRUCTING
+		return
+	if b.walking:   # on its legs it does nothing else
+		b.state = S_MOVING
 		return
 	if b.dmg > 0 and b.jammed_until <= tick:
 		_turret(b)
@@ -3579,7 +4571,7 @@ func _finish_research(b: Ent) -> void:
 		pl.tech_mask |= 1 << tech_ids.find(tech)
 	_rebuild_fx(pl)
 	for e: Ent in _order:
-		if e.alive and e.owner == b.owner and e.kind != K_RESOURCE:
+		if e.alive and e.owner == b.owner and e.kind != K_RESOURCE and e.kind != K_WRECK:
 			_recompute(e, true)
 	_event("research_done", b.x, b.y, {"from": b.id, "owner": b.owner, "tech": tech, "unit_type": b.type})
 	_note(b.owner, "research %s done (%s)" % [tech, String(tdata[tech].get("name", tech))])
@@ -3627,7 +4619,7 @@ func _build_cells() -> void:
 	for c in _cells:
 		c.clear()
 	for e: Ent in _order:
-		if e.alive and e.kind != K_RESOURCE:
+		if e.alive and e.kind != K_RESOURCE and e.kind != K_WRECK:
 			_cells[clampi(e.y / 8000, 0, _ch - 1) * _cw + clampi(e.x / 8000, 0, _cw - 1)].append(e)
 
 
@@ -3674,12 +4666,18 @@ func _separate() -> void:
 			var ux: int
 			var uy: int
 			if d == 0:
-				# exact overlap: the lower id goes -x, the higher +x; flipped when both belong to
-				# player 1 so the split is the 180-degree mirror of player 0's
+				# exact overlap: the lower id goes -x, the higher +x; when both belong to one player,
+				# that is x as this player sees the map, so every side's split is the image of player 0's
 				ux = 1000 if a.id < b.id else -1000
-				if a.owner == 1 and b.owner == 1:
-					ux = -ux
 				uy = 0
+				var f := _frame[a.owner] if a.owner == b.owner else FRAME_SAME
+				if (f & 1) == 1:
+					uy = ux
+					ux = 0
+				if (f & 2) != 0:
+					ux = -ux
+				if (f & 4) != 0:
+					uy = -uy
 				d = 1000
 			else:
 				ux = dx * 1000 / d
@@ -3729,16 +4727,23 @@ func _update_fog() -> void:
 	if v2:
 		_detect_sensors()
 	for p: Player in players:
+		var team := _team[p.idx]
+		if team != p.idx:
+			# allies share what they see and have seen: the team's lowest seat has it already
+			p.visible = players[team].visible
+			p.explored = players[team].explored
+			_remember_buildings(p)
+			continue
 		var vis := PackedByteArray()
 		vis.resize(W * H)
 		vis.fill(0)
 		var ex := p.explored
 		var done := {}
 		for e: Ent in _order:
-			if not e.alive or e.owner != p.idx:
+			if not e.alive or e.owner < 0 or _team[e.owner] != team:
 				continue
 			var r := e.vision / MT
-			var ct := _tile_of_p(e.x, e.y, p.idx)
+			var ct := _tile_of_p(e.x, e.y, e.owner)
 			var key := ct * 64 + r
 			if done.has(key):
 				continue
@@ -3762,36 +4767,43 @@ func _update_fog() -> void:
 			_fog_extra_v2(p, vis, ex)
 		p.visible = vis
 		p.explored = ex
-		# remember enemy buildings
-		for e: Ent in _order:
-			if e.alive and e.kind == K_BUILDING and e.owner != p.idx and _vis(p.idx, e):
-				var kb := [e.type, e.tx, e.ty, e.w, e.h, tick, e.x, e.y]
-				if v2:
-					kb.append(e.doctrine)    # v2: a lab's doctrine is remembered once seen
-				p.known[e.id] = kb
-		var gone: Array = []
-		for id in p.known:
-			if not ents.has(id) or not ents[id].alive or ents[id].owner == p.idx:
-				var kb: Array = p.known[id]
-				if vis[_tile_of_p(kb[6], kb[7], p.idx)] != 0:
-					gone.append(id)
-		for id in gone:
-			p.known.erase(id)
+		_remember_buildings(p)
 
 
-## v2 vision extras for player p: owned masts and active sweeps (expired sweeps are dropped here).
+## Enemy buildings player p sees now are remembered; a remembered one is forgotten once its place is seen empty.
+func _remember_buildings(p: Player) -> void:
+	for e: Ent in _order:
+		if e.alive and e.kind == K_BUILDING and is_foe(p.idx, e.owner) and _vis(p.idx, e):
+			var kb := [e.type, e.tx, e.ty, e.w, e.h, tick, e.x, e.y]
+			if v2:
+				kb.append(e.doctrine)    # v2: a lab's doctrine is remembered once seen
+				kb.append(e.owner)
+			p.known[e.id] = kb
+	var gone: Array = []
+	for id in p.known:
+		if not ents.has(id) or not ents[id].alive or ents[id].owner == p.idx:
+			var kb: Array = p.known[id]
+			if p.visible[_tile_of_p(kb[6], kb[7], p.idx)] != 0:
+				gone.append(id)
+	for id in gone:
+		p.known.erase(id)
+
+
+## v2 vision extras for player p's team: masts it holds and active sweeps (expired sweeps are dropped here).
 func _fog_extra_v2(p: Player, vis: PackedByteArray, ex: PackedByteArray) -> void:
 	for m: Mast in masts:
-		if m.owner == p.idx:
+		if m.owner >= 0 and _team[m.owner] == _team[p.idx]:
 			_stamp(vis, ex, m.ty * W + m.tx, _mast_rule("vision", 6000) / MT)
-	if p.reveals.is_empty():
-		return
-	var keep: Array = []
-	for rv in p.reveals:
-		if int(rv[3]) > tick:
-			keep.append(rv)
-			_stamp(vis, ex, _tile_of_p(int(rv[0]), int(rv[1]), p.idx), int(rv[2]) / MT)
-	p.reveals = keep
+	for q in _members(_team[p.idx]):
+		var pl: Player = players[q]
+		if pl.reveals.is_empty():
+			continue
+		var keep: Array = []
+		for rv in pl.reveals:
+			if int(rv[3]) > tick:
+				keep.append(rv)
+				_stamp(vis, ex, _tile_of_p(int(rv[0]), int(rv[1]), q), int(rv[2]) / MT)
+		pl.reveals = keep
 
 
 ## Mark a radius-r tile disc around tile index ct as visible and explored.
@@ -3824,20 +4836,31 @@ func _detect_sensors() -> void:
 		for e: Ent in _order:
 			if not e.alive or e.owner < 0 or e.owner == s.owner or ((det >> e.owner) & 1) == 1:
 				continue
-			if e.kind == K_RESOURCE:
+			if e.kind == K_RESOURCE or e.kind == K_WRECK:
 				continue
 			var dx := e.x - s.x
 			var dy := e.y - s.y
 			if dx * dx + dy * dy <= r2:
 				det |= 1 << e.owner
+				if multi:
+					for q in _members(_team[e.owner]):
+						det |= 1 << q
+		for l in _lights:   # nothing hides in the light
+			if l[3] != _team[s.owner] and (l[0] - s.x) * (l[0] - s.x) + (l[1] - s.y) * (l[1] - s.y) <= l[2]:
+				for q in _members(l[3]):
+					det |= 1 << q
 		s.det = det
 
 
 func _vis(p: int, e: Ent) -> bool:
 	if _omni_p >= 0 and _omni_p == p:
 		return true
+	if multi and e.owner >= 0 and _team[e.owner] == _team[p]:
+		return true
 	if e.stealth > 0 and e.owner != p and ((e.det >> p) & 1) == 0:
 		return false
+	if lamplighters and airships and e.type == Airships.TYPE and _searched(p, e):
+		return true
 	var v: PackedByteArray = players[p].visible
 	if e.kind == K_UNIT:
 		return v[_tile_of_p(e.ox, e.oy, p)] != 0
@@ -3890,7 +4913,15 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["jammed"] = true
 			if e.stealth > 0:
 				d["stealth"] = true
-	elif e.kind == K_RESOURCE:
+			if e.type == Lamplighters.LAMP:
+				d["lit"] = e.lit
+			if e.walking:
+				d["walking"] = true
+				d["facing"] = atan2(float(e.fy), float(e.fx))
+	elif e.kind == K_RESOURCE or e.kind == K_WRECK:
+		if e.kind == K_WRECK:
+			d["of"] = e.of
+			d["facing"] = atan2(float(e.fy), float(e.fx))
 		d["amount"] = e.amount
 		d["state"] = "idle"
 		d["tx"] = e.tx
@@ -3906,6 +4937,8 @@ func _ent_dict(e: Ent) -> Dictionary:
 		if v2:
 			if e.flying:
 				d["flying"] = true
+			if e.alight_at >= 0:
+				d["burning"] = true
 			if e.waiting:
 				d["waiting"] = true
 		if not e.parts.is_empty():
@@ -3945,7 +4978,7 @@ func _view(p: int) -> Dictionary:
 			if e != null and e.alive and _vis(p, e):
 				continue
 			var kb: Array = pl.known[id]
-			out.append({"id": id, "owner": 1 - p, "kind": "building", "type": kb[0], "x": float(kb[6]) / MT, "y": float(kb[7]) / MT,
+			out.append({"id": id, "owner": kb[9] if kb.size() > 9 else 1 - p, "kind": "building", "type": kb[0], "x": float(kb[6]) / MT, "y": float(kb[7]) / MT,
 				"tx": kb[1], "ty": kb[2], "w": kb[3], "h": kb[4], "hp": -1, "max_hp": -1, "facing": 0.0, "state": "idle",
 				"target": -1, "progress": 1.0, "carrying": 0, "ghost": true, "last_seen_tick": kb[5]})
 			if kb.size() > 8 and String(kb[8]) != "":
@@ -3980,6 +5013,11 @@ func _bld_obs(b: Ent) -> Dictionary:
 	var d := {"id": b.id, "type": b.type, "x": _f1(b.x), "y": _f1(b.y), "tile": [b.tx, b.ty], "hp": b.hp, "max_hp": b.max_hp, "done": b.done, "queue": q}
 	if not b.done:
 		d["progress"] = b.bprog * 100 / b.btotal
+	if b.type == Lamplighters.LAMP:
+		d["lit"] = b.lit
+	if b.walking:
+		d["walking"] = true
+		d["settles_at"] = [b.to_tx, b.to_ty]
 	if b.rally_set:
 		d["rally"] = {"x": _f1(b.rally_x), "y": _f1(b.rally_y)}
 	if v2:
@@ -4022,6 +5060,10 @@ func _unit_obs(u: Ent) -> Dictionary:
 			d["waiting"] = true
 		if u.flying:
 			d["flying"] = true
+		if u.alight_at >= 0:
+			d["burning"] = true
+	if lamplighters and _is_lamplighter(u.owner):
+		d["in_light"] = _in_light(u)
 	if not u.parts.is_empty():
 		d["loadout"] = u.parts.duplicate()
 	return d
@@ -4029,7 +5071,7 @@ func _unit_obs(u: Ent) -> Dictionary:
 
 func _observe(p: int) -> Dictionary:
 	var pl: Player = players[p]
-	var en: int = 1 - p
+	var en := _nearest_foe(p)
 	var hq = null
 	var blds: Array = []
 	var units: Array = []
@@ -4056,7 +5098,7 @@ func _observe(p: int) -> Dictionary:
 				else:
 					blds.append(_bld_obs(e))
 				if v2:
-					if e.done and not e.trains.is_empty():
+					if e.done and not e.walking and not e.trains.is_empty():
 						var tl := _trainable(p, e)
 						if not tl.is_empty():
 							train[str(e.id)] = tl
@@ -4085,9 +5127,13 @@ func _observe(p: int) -> Dictionary:
 				if v2 and e.yld != 100:
 					rd["yield_pct"] = e.yld
 				resources.append(rd)
-		elif e.owner == en and _vis(p, e):
+		elif e.kind == K_WRECK:
+			continue   # _wrecks_obs
+		elif is_foe(p, e.owner) and _vis(p, e):
 			var d := {"id": e.id, "type": e.type, "x": _f1(e.x), "y": _f1(e.y), "hp": e.hp, "max_hp": e.max_hp, "owner": e.owner}
 			if e.kind == K_BUILDING:
+				if e.type == Lamplighters.LAMP:
+					d["lit"] = e.lit
 				d["kind"] = "building"
 			if v2:
 				if e.doctrine != "":
@@ -4096,6 +5142,8 @@ func _observe(p: int) -> Dictionary:
 					d["jammed"] = true
 				if e.flying:
 					d["flying"] = true
+				if e.alight_at >= 0:
+					d["burning"] = true
 			if not e.parts.is_empty():
 				d["loadout"] = e.parts.duplicate()   # a seen mech shows its loadout (docs/mechs.md)
 			enemies.append(d)
@@ -4135,10 +5183,12 @@ func _observe(p: int) -> Dictionary:
 	var known: Array = []
 	if omni:
 		for e: Ent in _order:
-			if e.alive and e.owner == en and e.kind == K_BUILDING:
+			if e.alive and is_foe(p, e.owner) and e.kind == K_BUILDING:
 				var kd := {"id": e.id, "type": e.type, "x": _f1(e.x), "y": _f1(e.y), "last_seen_tick": tick}
 				if v2 and e.doctrine != "":
 					kd["doctrine"] = e.doctrine
+				if multi:
+					kd["owner"] = e.owner
 				known.append(kd)
 	else:
 		for id in pl.known:
@@ -4146,6 +5196,8 @@ func _observe(p: int) -> Dictionary:
 			known.append({"id": id, "type": kb[0], "x": _f1(kb[6]), "y": _f1(kb[7]), "last_seen_tick": kb[5]})
 			if kb.size() > 8 and String(kb[8]) != "":
 				known[known.size() - 1]["doctrine"] = kb[8]
+			if multi:
+				known[known.size() - 1]["owner"] = kb[9]
 	var can_build: Array = []
 	if has_worker:
 		if v2:
@@ -4190,10 +5242,14 @@ func _observe(p: int) -> Dictionary:
 
 
 ## v2 observation (spec-v2 §7): the v1 shape plus ruleset, pop_max, bases, tech, masts,
-## mast_hold, summary.waiting_workers, available.research and available.expansions.
+## mast_hold, summary.waiting_workers, available.research and available.expansions. With more than two seats or
+## allies it also has `seats` and, for a seat with allies, `allies` (docs/seats.md).
 func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictionary:
 	var pl: Player = players[p]
-	var en := 1 - p
+	var foe_hold := 0
+	for q: Player in players:
+		if is_foe(p, q.idx):
+			foe_hold = maxi(foe_hold, q.mast_hold)
 	o["resources"]["pop_max"] = int(rules.get("pop_max", 60))
 	o["summary"]["waiting_workers"] = waiting_ws
 	o["available"]["research"] = _available_research(p)
@@ -4219,7 +5275,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		"visible_resources": o["visible_resources"],
 		"known_enemy_buildings": o["known_enemy_buildings"],
 		"masts": ms,
-		"mast_hold": {"you": pl.mast_hold, "enemy": players[en].mast_hold, "need": _mast_rule("victory_ticks", 0),
+		"mast_hold": {"you": pl.mast_hold, "enemy": foe_hold, "need": _mast_rule("victory_ticks", 0),
 			"majority": masts.size() / 2 + 1 if not masts.is_empty() else 0},
 		"summary": o["summary"],
 		"available": o["available"],
@@ -4227,28 +5283,120 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 	}
 	if _fr_on:
 		o2["friction"] = friction_info()
-	if not mechs:
+	if not mechs and not multi and not airships:
 		return o2
-	# docs/mechs.md: "mechs" (the parts a loadout can use now) right after "ruleset"; plain v2 has no such key
+	# keys only some matches have, each behind the key it belongs to; plain two-seat v2 has none of them:
+	# docs/mechs.md: "mechs" (the parts a loadout can use now); docs/seats.md: "seats" and "allies"; docs/airships.md: "airships";
+	# docs/breakers.md: "wrecks"
 	var om := {}
 	for k in o2:
 		om[k] = o2[k]
-		if k == "ruleset":
+		if k == "ruleset" and mechs:
 			om["mechs"] = {"parts": Mechs.part_ids()}
+		if k == "ruleset" and airships:
+			om["airships"] = true
+		if k == "map" and multi:
+			om["seats"] = _seats_obs(p)
+		if k == "visible_resources" and _is_wrecker(p):
+			om["wrecks"] = _wrecks_obs(p)
+		if k == "own" and _is_lamplighter(p):
+			om["light"] = _light_obs(p)
+		if k == "own" and _members(_team[p]).size() > 1:
+			om["allies"] = _allies_obs(p)
 	return om
+
+
+## The enemy still in the match whose start is nearest to seat p's (ties: lower seat). In a match of two: the other one.
+func _nearest_foe(p: int) -> int:
+	var best := -1
+	var bd := 1 << 62
+	for q: Player in players:
+		if not is_foe(p, q.idx) or (q.out_tick >= 0 and players.size() > 2):
+			continue
+		var dx: int = q.start_x - players[p].start_x
+		var dy: int = q.start_y - players[p].start_y
+		if dx * dx + dy * dy < bd:
+			bd = dx * dx + dy * dy
+			best = q.idx
+	return best if best >= 0 else (1 if p == 0 else 0)
+
+
+## Who sits where, public: [{seat, faction, side: "you"|"ally"|"enemy", team, in: bool, start: [x, y], masts, mast_hold}].
+func _seats_obs(p: int) -> Array:
+	var out := []
+	for q: Player in players:
+		var held := 0
+		for m: Mast in masts:
+			if m.owner == q.idx:
+				held += 1
+		out.append({"seat": q.idx, "faction": q.faction, "side": _rel(q.idx, p), "team": _team[q.idx], "in": q.out_tick < 0,
+			"start": [q.start_x, q.start_y], "masts": held, "mast_hold": q.mast_hold})
+	return out
+
+
+## Seat p's allies in short: {seat, faction, brass, pop, hq, army: {type: count}, army_at, attacking, under_attack,
+## bases: [[x, y]]}. attacking: where most of its army is ordered to fight, or null. under_attack: the last alarm at
+## one of its things in the past 10 seconds, as [x, y], or null.
+func _allies_obs(p: int) -> Array:
+	var out := []
+	for q in _members(_team[p]):
+		var pl: Player = players[q]
+		if q == p or pl.out_tick >= 0:
+			continue
+		var hq = null
+		var army := {}
+		var n := 0
+		var sx := 0
+		var sy := 0
+		var goals := {}
+		var bases := []
+		for e: Ent in _order:
+			if not e.alive or e.owner != q:
+				continue
+			if e.kind == K_BUILDING:
+				if e.type == "hq" and hq == null:
+					hq = {"id": e.id, "x": _f1(e.x), "y": _f1(e.y), "hp": e.hp, "max_hp": e.max_hp}
+				elif e.dropoff and e.done:
+					bases.append([_f1(e.x), _f1(e.y)])
+			elif e.dropoff:
+				bases.append([_f1(e.x), _f1(e.y)])
+			elif e.type != "worker":
+				army[e.type] = int(army.get(e.type, 0)) + 1
+				n += 1
+				sx += e.x
+				sy += e.y
+				if e.order == O_AMOVE or e.order == O_ATTACK:
+					var gx := e.ogx
+					var gy := e.ogy
+					if e.order == O_ATTACK and ents.has(e.target):
+						gx = ents[e.target].x
+						gy = ents[e.target].y
+					var gk := (gy / 8000) * 1024 + gx / 8000     # goals within the same 8 x 8 tiles count as one
+					var g: Array = goals.get(gk, [0, gx, gy])
+					g[0] += 1
+					goals[gk] = g
+		var most = null
+		for gk in goals:
+			if most == null or goals[gk][0] > most[0]:
+				most = goals[gk]
+		out.append({"seat": q, "faction": pl.faction, "brass": pl.brass, "pop": _pop_used(q), "hq": hq, "army": army,
+			"army_at": [_f1(sx / n), _f1(sy / n)] if n > 0 else null,
+			"attacking": [_f1(most[1]), _f1(most[2])] if most != null and most[0] * 2 >= n else null,
+			"under_attack": [_f1(pl.alert_x), _f1(pl.alert_y)] if tick - pl.last_alert <= 200 else null, "bases": bases})
+	return out
 
 
 func _rel(owner: int, p: int) -> String:
 	if owner < 0:
 		return "none"
-	return "you" if owner == p else "enemy"
+	return "you" if owner == p else ("enemy" if is_foe(p, owner) else "ally")
 
 
 ## v2: unit types building b can train now (tech-gated units only once their tech is done).
 func _trainable(p: int, b: Ent) -> Array:
 	var out: Array = []
 	for ut in b.trains:
-		if _tech_ok(p, String(udata[ut][b.faction].get("requires_tech", ""))):
+		if _tech_ok(p, String(udata[ut][b.faction].get("requires_tech", ""))) and _building_ok(p, udata[ut][b.faction]):
 			out.append(ut)
 	return out
 
@@ -4301,7 +5449,7 @@ func _bases(p: int, omni: bool) -> Array:
 			per_node[e.gnode] = a
 	var out: Array = []
 	for b: Ent in _order:
-		if not (b.alive and b.owner == p and b.kind == K_BUILDING and b.dropoff and b.done):
+		if not (b.alive and b.owner == p and b.dropoff and b.done and not b.walking):
 			continue
 		var nodes := 0
 		var left := 0
@@ -4321,8 +5469,8 @@ func _bases(p: int, omni: bool) -> Array:
 	return out
 
 
-## v2: explored map sites: {x, y (depot top-left), kind, nodes, brass_left, taken: "you"|"enemy"|null}.
-## taken = a drop-off of that side within 6 tiles (own: any, incl. under construction; enemy:
+## v2: explored map sites: {x, y (depot top-left), kind, nodes, brass_left, taken: "you"|"ally"|"enemy"|null}.
+## taken = a drop-off of that side within 6 tiles (own and allied: any, incl. under construction; enemy:
 ## remembered in known_enemy_buildings).
 func _expansions(p: int, omni: bool) -> Array:
 	var out: Array = []
@@ -4345,15 +5493,14 @@ func _expansions(p: int, omni: bool) -> Array:
 		var nx := sx
 		var ny := sy
 		if String(s["kind"]) == "home":
-			var q := 0
-			var ax: int = players[0].start_x * MT - sx
-			var ay: int = players[0].start_y * MT - sy
-			var bx: int = players[1].start_x * MT - sx
-			var by: int = players[1].start_y * MT - sy
-			if bx * bx + by * by < ax * ax + ay * ay:
-				q = 1
-			nx = players[q].start_x * MT
-			ny = players[q].start_y * MT
+			var bd := 1 << 62
+			for st in _map_data.get("starts", []):
+				var ax := int(st["x"]) * MT - sx
+				var ay := int(st["y"]) * MT - sy
+				if ax * ax + ay * ay < bd:
+					bd = ax * ax + ay * ay
+					nx = int(st["x"]) * MT
+					ny = int(st["y"]) * MT
 		var nodes := 0
 		var left := 0
 		for n: Ent in _order:
@@ -4365,11 +5512,11 @@ func _expansions(p: int, omni: bool) -> Array:
 					left += n.amount
 		var taken = null
 		for e: Ent in _order:
-			if e.alive and e.kind == K_BUILDING and e.dropoff and (e.owner == p or (omni and e.owner == 1 - p)):
+			if e.alive and e.dropoff and (e.owner == p or omni or not is_foe(p, e.owner)):
 				var dx := e.x - sx
 				var dy := e.y - sy
 				if dx * dx + dy * dy <= tk:
-					taken = "you" if e.owner == p else "enemy"
+					taken = _rel(e.owner, p)
 					if e.owner == p:
 						break
 		if taken == null and not omni:
@@ -4396,31 +5543,39 @@ func _build_spots_v2(p: int, hq_ent: Ent, can_build: Array) -> Dictionary:
 					hidden[yy * W + xx] = true
 	var out := {"3x3": _spots_near(p, hq_ent, 3, 3, 3, 4, 12, hidden, "", [])}
 	if can_build.has("turret"):
-		var at: Array = bdata["turret"].get("anchor_types", ["hq"])
+		var at := _anchors(p, "turret")
 		var lst: Array = []
 		for e: Ent in _order:
 			if lst.size() >= 3:
 				break
-			if e.alive and e.owner == p and e.kind == K_BUILDING and e.done and at.has(e.type):
+			if e.alive and e.owner == p and e.done and at.has(e.type):
 				_spots_near(p, e, 2, 2, 3, 3, 8, hidden, "turret", lst)
 		out["2x2"] = lst
+	if can_build.has(Lamplighters.LAMP):   # from the newest link that burns, further out
+		var links: Array = _order.filter(func(e): return e.alive and e.owner == p and e.done and (e.lit or e.type == "hq" or e.type == "depot"))
+		links.reverse()
+		var at1: Array = []
+		for e: Ent in links:
+			_spots_near(p, e, 1, 1, 6, 4, 5, hidden, Lamplighters.LAMP, at1)
+		out["1x1"] = at1
 	return out
 
 
 ## v1 _build_spots generalised, mirror-fair: rings r0..r1 around anchor b, biased toward the map
 ## centre, with a 1-tile walkway; `hidden` tiles count as open; anchor_type != "" also applies its
-## anchor rule. Player 1 searches in the mirrored frame (point symmetry), so on a symmetric state its
-## spots are exactly the mirror of player 0's (the v1 _build_spots, kept unchanged for v1, puts
+## anchor rule. Every player searches in its own frame of the map, so on a symmetric state its
+## spots are exactly the image of player 0's (the v1 _build_spots, kept unchanged for v1, puts
 ## player 1's spots one tile further out). Appends to `out` (dedup) until it holds n spots.
 func _spots_near(p: int, b: Ent, bw: int, bh: int, n: int, r0: int, r1: int, hidden: Dictionary, anchor_type: String, out: Array) -> Array:
 	if out.size() >= n:
 		return out
-	var mir := p == 1
-	var cx := (W - b.w - b.tx if mir else b.tx) + b.w / 2
-	var cy := (H - b.h - b.ty if mir else b.ty) + b.h / 2
+	var f := _frame[p]
+	var rel := _rel_corner(f, b.tx, b.ty, b.w, b.h)     # buildings are square, so a turned one keeps its size
+	var cx := rel.x + b.w / 2
+	var cy := rel.y + b.h / 2
 	var ex: PackedByteArray = players[p].explored
-	var dirx := 1 if cx < W / 2 else -1
-	var diry := 1 if cy < H / 2 else -1
+	var dirx := 1 if cx < (H if (f & 1) == 1 else W) / 2 else -1
+	var diry := 1 if cy < (W if (f & 1) == 1 else H) / 2 else -1
 	for r in range(r0, r1 + 1):
 		for k in range(-r, r + 1):
 			for side in 2:
@@ -4432,9 +5587,10 @@ func _spots_near(p: int, b: Ent, bw: int, bh: int, n: int, r0: int, r1: int, hid
 				else:
 					tx = cx + k * dirx - (bw / 2)
 					ty = cy + diry * r - (bh / 2)
-				if mir:
-					tx = W - bw - tx
-					ty = H - bh - ty
+				if f != FRAME_SAME:
+					var at := _abs_corner(f, tx, ty, bw, bh)
+					tx = at.x
+					ty = at.y
 				if tx < 1 or ty < 1 or tx + bw + 1 > W or ty + bh + 1 > H:
 					continue
 				var ok := true
@@ -4661,7 +5817,7 @@ func _land_late(t: int) -> void:
 
 ## One note per player for the orders delayed this tick, and an order_late event per order (at the player's hq).
 func _fr_note_late(late: Array, t: int) -> void:
-	for p in 2:
+	for p in players.size():
 		var parts := PackedStringArray()
 		for it in late:
 			if it[0] == p:
@@ -4722,7 +5878,9 @@ func _fr_site_failed(b: Ent, u: Ent) -> bool:
 ## Building wear, every interval_ticks: each finished building (id order) rolls chance_pct; a hit takes damage_pct of
 ## max hp, never below floor_pct. Armour does not apply and no attack alert is raised.
 func _fr_wear_tick() -> void:
-	var hits := [PackedStringArray(), PackedStringArray()]
+	var hits := []
+	for p in players.size():
+		hits.append(PackedStringArray())
 	for e: Ent in _order:
 		if not e.alive or e.kind != K_BUILDING or not e.done or e.owner < 0:
 			continue
@@ -4737,7 +5895,7 @@ func _fr_wear_tick() -> void:
 		_fr_count(e.owner, "wear_damage", d)
 		_event("wear", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type, "damage": d})
 		hits[e.owner].append("%s %d -%d hp" % [e.type, e.id, d])
-	for p in 2:
+	for p in players.size():
 		if not hits[p].is_empty():
 			_note(p, "friction: wear on %s" % ", ".join(hits[p]))
 

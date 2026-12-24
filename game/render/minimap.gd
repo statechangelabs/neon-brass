@@ -77,7 +77,9 @@ func _draw_inner() -> void:
 		var v: EntityVisual = world.visuals[id]
 		var p := _to_mini(Vector2(v.position.x, v.position.z))
 		var col := Art.team_color(v.owner_id)
-		if v.kind == "resource":
+		if v.type == "wreck":
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(0.75, 0.45, 0.25, 0.8))
+		elif v.kind == "resource":
 			draw_rect(Rect2(p - s * 0.6, s * 1.2), Art.AMBER * 0.9)
 		elif v.kind == "mast":
 			_draw_mast(v, p, s)
@@ -95,8 +97,8 @@ func _draw_inner() -> void:
 			draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), c2)
 		else:
 			var rad := maxf(2.0, s.x * (1.0 if v.type == "tank" else 0.7))
-			draw_circle(p, rad + 0.8, Color(0, 0, 0, 0.7))
-			draw_circle(p, rad, col.lightened(0.5) if v.selected else col)
+			_dot(p, rad + 0.8, v.ring_corners, Color(0, 0, 0, 0.7))
+			_dot(p, rad, v.ring_corners, col.lightened(0.5) if v.selected else col)
 	if world.cam:
 		var q := world.cam.view_quad()
 		var pts := PackedVector2Array()
@@ -110,6 +112,13 @@ func _draw_inner() -> void:
 		c.a = 1.0 - k
 		draw_arc(_to_mini(p.pos), 4.0 + k * 18.0, 0, TAU, 24, c, 2.0)
 	draw_rect(r, Art.BRASS_DARK, false, 2.0)
+
+## An army unit's dot, in the shape of its team (WorldView.team_shape).
+func _dot(p: Vector2, r: float, corners: int, c: Color) -> void:
+	if corners == 0:
+		draw_circle(p, r, c)
+	else:
+		draw_colored_polygon(SeatBoard.polygon(p, r * 1.4, corners), c)
 
 ## v2 Neon Mast: a diamond in its owner's colour (pale violet when neutral) with a dark
 ## outline, plus the capture progress as an arc in the capturer's colour.

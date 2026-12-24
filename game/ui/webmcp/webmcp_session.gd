@@ -151,7 +151,7 @@ func how_to_play(p: int) -> Dictionary:
 	var system := String(twin.build_messages(obs, {"max_ticks": runner.max_ticks})[0].content)
 	var ruleset := String(twin._ruleset)
 	var commands: Array = []
-	for t in _Tools.openai_tools(PackedStringArray(), ruleset, bool(twin._mechs)):
+	for t in _Tools.openai_tools(PackedStringArray(), ruleset, bool(twin._mechs), obs.has("seats")):
 		commands.append({"tool": t.function.name, "description": t.function.description, "fields": t.function.parameters})
 	var limit := int(a.max_think_ms) / 1000
 	var intro := PackedStringArray([

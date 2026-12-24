@@ -18,8 +18,31 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
+const _Airships = preload("res://sim/airships.gd")
+const _Breakers = preload("res://sim/breakers.gd")
+const _Lamplighters = preload("res://sim/lamplighters.gd")
+const _Caravan = preload("res://sim/caravan.gd")
 
 static var _cache: Dictionary = {}
+
+
+## Every v2 faction's id, and what menus and prompts call it ("title").
+static func factions() -> Array:
+	return _faction_data().keys().filter(func(k): return not String(k).begins_with("_"))
+
+
+static func faction_title(f: String) -> String:
+	return String(_faction_data().get(f, {}).get("title", f.to_upper()))
+
+
+static func _faction_data() -> Dictionary:
+	var d: Variant = _load_json("res://data/v2/factions.json")
+	return d if typeof(d) == TYPE_DICTIONARY else {}
+
+
+## Who sits where (docs/seats.md): only a v2 match with more than two seats, or with allies, says so. [] otherwise.
+static func seats_of(obs: Variant) -> Array:
+	return obs.seats if typeof(obs) == TYPE_DICTIONARY and typeof(obs.get("seats", null)) == TYPE_ARRAY else []
 
 
 ## True when an observation comes from a v2 match with the mechs setting on (docs/mechs.md): it has a "mechs" key.
@@ -248,9 +271,10 @@ static func _secs(ticks: float) -> String:
 
 ## Full rules reference for the rules-only prompt: every unit and building of both factions, from
 ## units.json / buildings.json / rules.json. Facts only (what things cost and do), no advice.
-static func rules_reference(ruleset: String = "v1") -> PackedStringArray:
+## `facs` (v2 only): the factions to describe; a match that says who sits where (docs/seats.md) lists those in it.
+static func rules_reference(ruleset: String = "v1", facs: Array = CLASSIC) -> PackedStringArray:
 	if ruleset == "v2":
-		return _reference_v2()
+		return _reference_v2(facs)
 	var L := PackedStringArray()
 	var rules: Variant = _load_json("res://data/rules.json")
 	var rd: Dictionary = rules if typeof(rules) == TYPE_DICTIONARY else {}
@@ -334,7 +358,10 @@ static func _rules_text_v2(f: String) -> String:
 const V2_UNITS := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
-const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
+## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
+const CLASSIC := ["hackers", "suits"]
+const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"],
+	"lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 
 
 static func _pct(v: float) -> String:
@@ -382,7 +409,56 @@ static func effects_text(tid: String) -> String:
 				parts.append("unlocks %ss%s" % [id, (" at the " + at) if at != "" else ""])
 			if String(u.get("ability_requires_tech", "")) == tid:
 				parts.append("%ss gain %s" % [id, String(u.get("ability", ""))])
+	if t.has("text"):
+		parts.append(String(t.text))
 	return ", ".join(parts)
+
+
+## True when an observation comes from a match with airships (docs/airships.md).
+static func airships_of(obs: Variant) -> bool:
+	return typeof(obs) == TYPE_DICTIONARY and bool(obs.get("airships", false))
+
+
+## Which of AiTools.EXTRAS the match of this observation has.
+static func extras_of(obs: Variant) -> Array:
+	var out := ["airships"] if airships_of(obs) else []
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Breakers.FACTION):
+		out.append("breakers")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Lamplighters.FACTION):
+		out.append("lamplighters")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Caravan.FACTION):
+		out.append("caravan")
+	return out
+
+
+## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
+static func airship_stat(f: String, key: String) -> int:
+	return int(_Airships.unit()[f].get(key, 0)) if _Airships.flown_by(f) else 0
+
+
+## The AIRSHIPS section of the v2 rules prompt, every number from data/v2/airships.json. `facs`: whose ships to describe.
+static func airships_reference(facs: Array = CLASSIC) -> PackedStringArray:
+	var L := PackedStringArray()
+	var u := _Airships.unit()
+	var dm: Dictionary = _Airships.data().damage
+	var radius := float(_Airships.rule("crash_radius"))
+	L.append("AIRSHIPS (unit airship, trained at the %s once you have a %s)" % [String(u.trained_at), String(u[CLASSIC[0]].requires_building)])
+	for f in facs:
+		if _Airships.flown_by(f):
+			var e: Dictionary = u[f]
+			L.append("- %s: %s; hp %d, armour %d, speed %s, vision %s, pop %d, cost %d, train %s s; a bomb every %s s: %d damage to units, %d to buildings; crash: %d to light units, %d to buildings." % [
+				f.capitalize(), String(e.name), int(e.hp), int(e.armor), _tiles(float(e.speed) * 20.0), _tiles(float(e.vision)), int(e.pop), int(e.cost),
+				_secs(float(e.train_ticks)), _secs(float(e.cooldown)), int(e.dmg), int(e.dmg) * int(_Airships.data().bomb.structure) / 100,
+				int(e.crash_dmg) * int(_Airships.data().crash.light) / 100, int(e.crash_dmg) * int(_Airships.data().crash.structure) / 100])
+	L.append("- An airship flies over everything and bombs only what is within %s tiles below it. It does not capture masts." % _tiles(float(u[CLASSIC[0]].range)))
+	L.append("- What hits it: rifles (infantry, raiders, drones) do %d%% damage, turrets and hqs %d%%, everything else %d%%." % [int(dm.rifle), int(dm.bolt), int(dm.cannon)])
+	L.append("- At %d%% of its hp it catches fire. Nothing puts the fire out: it is down within %s s. Until then it flies and bombs on." % [
+		_Airships.rule("alight_pct"), _secs(float(_Airships.rule("burn_ticks")))])
+	L.append("- A fallen airship crashes after %s s, up to %s tiles further on, and hurts everything on the ground within %s tiles, yours too: full damage inside %s tiles, half outside." % [
+		_secs(float(_Airships.rule("fall_ticks"))), _tiles(float(_Airships.rule("glide"))), _tiles(radius), _tiles(radius / 2.0)])
+	if facs.has("hackers"):
+		L.append("- crash (Hackers airship, use_ability): the crew lets it fall on what is right below it.")
+	return L
 
 
 static func _weapon_text(e: Dictionary) -> String:
@@ -390,8 +466,71 @@ static func _weapon_text(e: Dictionary) -> String:
 		_secs(float(e.get("cooldown", 20))), _tiles(float(e.get("range", 0)))]
 
 
+## A number of the Breakers' Crawler ("cost", "max_count", ...).
+static func breakers_stat(key: String) -> int:
+	return int(_Breakers.crawler()[_Breakers.FACTION].get(key, 0))
+
+
+## The WRECKS section, for a match one of whose sides is the Breakers: every number from data/v2/breakers.json.
+static func breakers_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var w: Dictionary = _Breakers.data().wrecks
+	var c: Dictionary = _Breakers.crawler()[_Breakers.FACTION].duplicate()
+	c["armor_class"] = _Breakers.crawler().armor_class
+	var t: Dictionary = _Breakers.data().weapons.torch
+	var p := entry("worker", _Breakers.FACTION, "v2")
+	L.append("WRECKS AND CRAWLERS (Breakers only)")
+	L.append("- Whatever dies, whoever owned it, leaves a wreck for %s s: %d%% of a unit's cost, %d%% of a building's. Breakers' workers gather it like brass, up to %d at one wreck, a load in %s s instead of %s s at a node. The others cannot use wrecks." % [
+		_secs(float(w.ticks)), int(w.unit_pct), int(w.building_pct), int(w.miners), _secs(float(p.wreck_ticks)), _secs(float(p.gather_ticks))])
+	L.append(_unit_text("crawler", c) + " Trained at the hq and the factory, at most %d. Workers deliver to the nearest crawler or hq; each crawler gives +%d pop, and turrets and bastions may stand near it as near an hq. Breakers have no depot and no refinery." % [
+		int(c.max_count), int(c.pop_provided)])
+	L.append("- A raider of the Breakers that hits a loaded worker takes its load. Their infantry's torch does %d%% damage to light, %d%% to armoured, %d%% to structures, and sets an airship on fire at once." % [
+		int(t.light), int(t.armoured), int(t.structure)])
+	return L
+
+
+## A number of the Lamplighters' lamp ("cost", "hp", ...).
+static func lamp_stat(key: String) -> int:
+	return int(_Lamplighters.lamp()[_Lamplighters.FACTION].get(key, 0))
+
+
+## The LIGHT section, for a match one of whose sides is the Lamplighters: every number from data/v2/lamplighters.json.
+static func lamplighters_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var d := _Lamplighters.data()
+	var r: Dictionary = d.light
+	var l := _Lamplighters.lamp()
+	L.append("LAMPS AND LIGHT (Lamplighters only)")
+	L.append("- lamp (building, 1x1, hp %d, cost %d, build %s s, at most %d): may stand within %s tiles of a finished hq, depot or lamp of theirs, centre to centre. It burns while the chain of lamps behind it reaches a finished hq or depot. Destroy one in the middle and every lamp beyond it goes dark." % [
+		lamp_stat("hp"), lamp_stat("cost"), _secs(float(lamp_stat("build_ticks"))), int(l.max_count), _tiles(float(l.anchor_radius))])
+	L.append("- Light reaches %s tiles around an hq, %s around a depot, %s around a burning lamp, %s around a tank, %s around a raider. An ally's light counts as one's own." % [
+		_tiles(float(r.hq)), _tiles(float(r.depot)), _tiles(float(r.lamp)), _tiles(float(r.tank)), _tiles(float(r.raider))])
+	L.append("- In the light their units do %d%% more damage and mend %d hp every %s s. Outside it they do %d%% less. Buildings do the same damage everywhere. A sensor standing in the light is found." % [
+		int(d.inside.dmg_pct), int(d.inside.mend_hp), _secs(float(d.inside.mend_ticks)), -int(d.outside.dmg_pct)])
+	L.append("- Where a shell of their siege lands, the ground within %s tiles is lit for %s s, and enemy units on it lose %d hp every %s s. Their turret finds airships from %s tiles." % [
+		_tiles(float(d.flare.radius)), _secs(float(d.flare.ticks)), int(d.flare.burn_hp), _secs(float(d.flare.burn_ticks)), _tiles(float(d.air_sight))])
+	return L
+
+
+## The WALKING BUILDINGS section, for a match one of whose sides is the Caravan: numbers from the data files.
+static func caravan_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var hq := entry("hq", _Caravan.FACTION, "v2")
+	var gun := entry("turret", _Caravan.FACTION, "v2")
+	L.append("WALKING BUILDINGS (Caravan only)")
+	L.append("- Every finished building of the Caravan can walk: use_ability with its id as unit, ability walk and x,y, the tile where its top-left corner settles. The ground must be explored and free, and a street as wide as the building must lead there. It walks %s tiles/s (hq) to %s (turret), and may get up again %s s after it settled." % [
+		_tiles(float(hq.walk_speed) * 20.0), _tiles(float(gun.walk_speed) * 20.0), _secs(float(hq.ability_cooldown))])
+	L.append("- On its legs it does nothing else: it does not train, shoot, research or take brass, and it counts as armoured, so anti-armour weapons hurt it most. Turrets and hqs shoot at it as at a unit.")
+	L.append("- If the place is taken when it arrives, it settles on the nearest free ground within %d tiles." % int(_Caravan.data().walk.settle))
+	L.append("- Their infantry fires while it moves, also under a plain move order. Their antiarmor slows what it hits.")
+	return L
+
+
 static func _unit_line_v2(id: String, f: String) -> String:
-	var e := entry(id, f, "v2")
+	return _unit_text(id, entry(id, f, "v2"))
+
+
+static func _unit_text(id: String, e: Dictionary) -> String:
 	var s := "- %s (%s): %s, hp %d, armour %d" % [id, String(e.get("name", id)), String(e.get("armor_class", "light")),
 		int(e.get("hp", 0)), int(e.get("armor", 0))]
 	if bool(e.get("flying", false)):
@@ -448,7 +587,26 @@ static func _building_part_v2(id: String, f: String) -> String:
 	return s
 
 
-static func _reference_v2() -> PackedStringArray:
+## The factions of a seats block, in the order of data/v2/factions.json.
+static func factions_in(seats: Array) -> Array:
+	return factions().filter(func(f): return seats.any(func(s): return String(s.get("faction", "")) == f))
+
+
+## The SEATS section of the v2 rules prompt, only for a match whose observation has a seats block (docs/seats.md).
+static func seats_reference(seats: Array) -> PackedStringArray:
+	var L := PackedStringArray()
+	var allied := seats.any(func(s): return String(s.get("side", "")) == "ally")
+	L.append("SEATS")
+	L.append("- %d players are in this match%s. The state lists every seat: its faction, its start, and whether it is still in." % [seats.size(),
+		", in teams: \"ally\" is on your side, \"enemy\" is not" if seats.any(func(s): return int(s.get("team", -1)) != int(s.get("seat", -2))) else ", everyone for themselves"])
+	L.append("- A player whose hq falls, or who surrenders, is out and everything they own leaves the map. The others play on; the last side standing wins.")
+	if allied:
+		L.append("- Allies share what they see and cannot hurt each other. Each has their own brass, units and buildings; you command only yours. You win and lose together.")
+	L.append("- With several enemies, whoever fights first often pays for the third. Visible enemies and known buildings name their owner's seat.")
+	return L
+
+
+static func _reference_v2(facs: Array = CLASSIC) -> PackedStringArray:
 	var rd := rules("v2")
 	var L := PackedStringArray()
 	var hq_pop := int(stat("hq", "hackers", "pop_provided", 15, "v2"))
@@ -471,18 +629,19 @@ static func _reference_v2() -> PackedStringArray:
 	L.append("- A refinery's centre must be within %s tiles of your finished depot; at most %d. Each load delivered to a depot with your finished refinery within %s tiles is worth %d%% more brass (refineries do not stack)." % [
 		_tiles(float(ref.get("anchor_radius", 6000))), int(ref.get("max_count", 3)), _tiles(float(ref.get("refine_radius", 6000))), int(ref.get("refine_pct", 30))])
 	var sen := entry("sensor", "hackers", "v2")
-	L.append("- Sensors (Hackers only) go on any explored open tile; at most %d alive or being built. Enemies see a sensor only while one of their units or buildings is within %s tiles of it." % [
-		int(sen.get("max_count", 4)), _tiles(float(sen.get("stealth_radius", 1500)))])
+	if facs.has("hackers"):
+		L.append("- Sensors (Hackers only) go on any explored open tile; at most %d alive or being built. Enemies see a sensor only while one of their units or buildings is within %s tiles of it." % [
+			int(sen.get("max_count", 4)), _tiles(float(sen.get("stealth_radius", 1500)))])
 	L.append("")
 	L.append("UNITS (armour class, hp, armour, weapon damage per hit every N s, range in tiles, speed in tiles/s, vision in tiles, population, cost, train time)")
-	for f in ["hackers", "suits"]:
+	for f in facs:
 		L.append("%s:" % f.capitalize())
 		for id in V2_UNITS:
 			if has_type(id, f, "v2"):
 				L.append(_unit_line_v2(id, f))
 	L.append("")
 	L.append("BUILDINGS (all armour class structure; hp, armour, cost, build time, footprint)")
-	for f in ["hackers", "suits"]:
+	for f in facs:
 		var parts := PackedStringArray()
 		for id in V2_BUILDINGS:
 			if has_type(id, f, "v2"):
@@ -508,7 +667,7 @@ static func _reference_v2() -> PackedStringArray:
 	var d0 := tech("swarm", "v2")
 	L.append("- Doctrines (%d brass, %s s): one per player per game. While one is in progress or done, the others are refused; cancelling one in progress frees the choice. Enemies who see your lab see its doctrine from the moment it starts." % [
 		int(d0.get("cost", 200)), _secs(float(d0.get("ticks", 1200)))])
-	for f in ["hackers", "suits"]:
+	for f in facs:
 		var dp := PackedStringArray()
 		for tid in V2_DOCTRINES[f]:
 			dp.append("%s: %s" % [tid, effects_text(tid)])
@@ -516,14 +675,17 @@ static func _reference_v2() -> PackedStringArray:
 	L.append("")
 	L.append("ABILITIES (use_ability; the state shows when each is ready)")
 	var inf := entry("infantry", "hackers", "v2")
-	L.append("- hijack (Hackers infantry): turns one visible enemy worker within %s tiles into your worker. Each Cutout can hijack once per %s s, and after any hijack none of your Cutouts can hijack for %s s." % [
-		_tiles(float(inf.get("ability_range", 5000))), _secs(float(inf.get("ability_cooldown", 1200))), _secs(float(inf.get("ability_player_cooldown", 900)))])
+	if facs.has("hackers"):
+		L.append("- hijack (Hackers infantry): turns one visible enemy worker within %s tiles into your worker. Each Cutout can hijack once per %s s, and after any hijack none of your Cutouts can hijack for %s s." % [
+			_tiles(float(inf.get("ability_range", 5000))), _secs(float(inf.get("ability_cooldown", 1200))), _secs(float(inf.get("ability_player_cooldown", 900)))])
 	var tk := entry("tank", "hackers", "v2")
-	L.append("- jam (Hackers tank, needs %s): target a visible enemy building that shoots, within %s tiles; it cannot fire for %s s. Once per %s s per tank; a tank out of range walks there first." % [
-		String(tk.get("ability_requires_tech", "overclock")), _tiles(float(tk.get("ability_range", 7000))), _secs(float(tk.get("jam_ticks", 200))), _secs(float(tk.get("ability_cooldown", 900)))])
+	if facs.has("hackers"):
+		L.append("- jam (Hackers tank, needs %s): target a visible enemy building that shoots, within %s tiles; it cannot fire for %s s. Once per %s s per tank; a tank out of range walks there first." % [
+			String(tk.get("ability_requires_tech", "overclock")), _tiles(float(tk.get("ability_range", 7000))), _secs(float(tk.get("jam_ticks", 200))), _secs(float(tk.get("ability_cooldown", 900)))])
 	var sh := entry("hq", "suits", "v2")
-	L.append("- sweep (Suits hq; give x,y anywhere on the map): you see a %s-tile circle there for %s s. Costs %d brass; once per %s s." % [
-		_tiles(float(sh.get("sweep_radius", 10000))), _secs(float(sh.get("sweep_ticks", 160))), int(sh.get("ability_cost", 50)), _secs(float(sh.get("ability_cooldown", 900)))])
+	if facs.has("suits"):
+		L.append("- sweep (Suits hq; give x,y anywhere on the map): you see a %s-tile circle there for %s s. Costs %d brass; once per %s s." % [
+			_tiles(float(sh.get("sweep_radius", 10000))), _secs(float(sh.get("sweep_ticks", 160))), int(sh.get("ability_cost", 50)), _secs(float(sh.get("ability_cooldown", 900)))])
 	L.append("")
 	var m: Dictionary = rd.get("mast", {})
 	L.append("NEON MASTS")

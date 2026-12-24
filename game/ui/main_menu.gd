@@ -34,6 +34,8 @@ func _ready() -> void:
 		if a.begins_with("--menu-page="):
 			match a.substr(12):
 				"setup": _open_setup(false)
+				"2v2": _open_setup(false, 3)
+				"bots": _open_setup(true, 0, true)
 				"online": _open_online("")
 				"online-create": _open_online("create")
 				"online-join": _open_online("join")
@@ -136,10 +138,13 @@ func _back_button() -> Button:
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
-func _open_setup(spectate: bool) -> void:
+## `players`: which entry of MatchSetup.SIDES it opens with. `bots`: two scripted bots to watch, and no model.
+func _open_setup(spectate: bool, players: int = 0, bots: bool = false) -> void:
 	_clear_page()
 	var s := MatchSetup.new()
 	s.spectate_preset = spectate
+	s.sides_preset = players
+	s.bots_preset = bots
 	s.start.connect(func(cfg): start.emit(cfg))
 	s.back.connect(_build_main)
 	_pages.add_child(s)
@@ -205,6 +210,11 @@ func _open_settings() -> void:
 		sl.value_changed.connect(func(val): AudioManager.set_volume(bus, val); Settings.save_value("audio", bus, val))
 		h.add_child(sl)
 		v.add_child(h)
+	var snd := CheckBox.new()
+	snd.text = "New battle sounds (on trial; off = the sounds as before)"
+	snd.button_pressed = AudioManager.new_sounds_wanted()
+	snd.toggled.connect(func(on): Settings.save_value("audio", "new_sounds", on); AudioManager.use_new_sounds(on))
+	v.add_child(snd)
 	var cb := CheckBox.new()
 	cb.text = "Units drawn with asset sprites (off = procedural 3D models)"
 	cb.button_pressed = Art.use_unit_sprites

@@ -56,7 +56,35 @@ var _lm_key := ""
 var _ink_mat: ShaderMaterial
 var _ink_fx: LookInkEffect
 var marks: BattleMarks
+var _street_mat: ShaderMaterial
+var hours: Hours              # the light of the match as it moves (new look); null = held still
+var rain_on := true
+var _seconds := 0.0           # since the start of the match, by the sim's tick
+var _after := 0.0             # and since its end, by the clock
+var crowd: Crowd              # a place of its own for each in a crowd (new look)
+var _falling := {}            # entity id -> [Airship that has just left the view, tick]: shot down, or only out of sight
 var _moon: DirectionalLight3D
+
+## Each seat's team (docs/seats.md), named by its lowest seat. GameScreen sets it before anything is drawn.
+var teams: Array = [0, 1]
+
+## True when `owner` is an enemy of whoever sits at this screen (never, for a spectator).
+func hostile(owner: int) -> bool:
+	return local_player >= 0 and owner >= 0 and _team(owner) != _team(local_player)
+
+func _team(p: int) -> int:
+	return int(teams[p]) if p < teams.size() else p
+
+## Corners of the ring under a seat's units, so that allies are seen to belong together in a fight: 0 (a circle) for the
+## first seat's team, then 4 and 3, the same for whoever looks. -1 when nobody has an ally.
+func team_shape(owner: int) -> int:
+	if owner < 0 or not range(teams.size()).any(func(p): return _team(p) != p):
+		return -1
+	var order := []
+	for p in teams.size():
+		if not order.has(_team(p)):
+			order.append(_team(p))
+	return [0, 4, 3][mini(order.find(_team(owner)), 2)]
 
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
 	map = p_map
@@ -67,6 +95,7 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	fog_enabled = p_fog and p_local >= 0
 	_rng.seed = hash(str(map.get("name", "map")))
 	Mats.clear()
+	Foundry.begin(self)
 	_fog_img = Image.create(W, H, false, Image.FORMAT_L8)
 	_fog_img.fill(Color(1, 1, 1) if not fog_enabled else Color(0, 0, 0))
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
@@ -117,6 +146,11 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	OcclusionMarkers.attach(self)
 	for m in Mats.fog_materials:
 		_register_fog(m)
+	if Foundry.on():
+		hours = Hours.new()
+		hours.seed = hash(str(map.get("name", "")) + str(map.get("seed", "")))
+		hours.hold = Hours.setting()
+		hours.light(self, 0.0)
 	if not OS.get_cmdline_user_args().has("--no-prewarm"):
 		_warm_step = 0
 
@@ -141,6 +175,9 @@ func _apply_look() -> void:
 		var img := Image.create(1, 1, false, Image.FORMAT_RGBAH)
 		img.set_pixel(0, 0, Color(0, 0, 0, 1))
 		lightmap.texture = ImageTexture.create_from_image(img)
+	if Foundry.on():
+		lightmap.compose_glints([])
+		_street_mat.set_shader_parameter("glint_tex", lightmap.glints)
 	for m in _look_mats:
 		m.set_shader_parameter("light_tex", lightmap.texture)
 		m.set_shader_parameter("look", Look.k("value"))
@@ -164,8 +201,8 @@ func _update_lightmap() -> void:
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
-		elif v.kind == "resource":
-			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9])
+		elif v.kind == "resource" and v.type != "wreck":   # wrecks come and go too often to light the street anew
+			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.0, 1.3])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
 			points.append([Vector2(v.position.x, v.position.z), v.mast_color(), 2.6, 1.1])
@@ -177,6 +214,11 @@ func _update_lightmap() -> void:
 	var pt := Perf.t0()
 	var t_us := Time.get_ticks_usec()
 	lightmap.compose(rects, points)
+	if Foundry.on():
+		var cores: Array = []
+		for id in visuals:
+			(visuals[id] as EntityVisual).glints(cores)
+		lightmap.compose_glints(cores)
 	Perf.add("lightmap", pt)
 	if OS.get_cmdline_user_args().has("--look-timing"):
 		print("lightmap compose us: ", Time.get_ticks_usec() - t_us, " rects ", rects.size(), " points ", points.size())
@@ -271,6 +313,8 @@ func _build_environment() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(moon)
 	_moon = moon
+	if Foundry.on():
+		Foundry.environment(env, moon)
 
 ## Renderer look match (#25). The game's look was tuned on gl_compatibility, whose 3D output
 ## measures as the mobile/forward renderers' output with an sRGB -> linear curve applied
@@ -320,7 +364,7 @@ func _prewarm_spawn() -> void:
 	var before := {}
 	for c in vfx.get_children():
 		before[c] = true
-	for i in 2:
+	for i in factions.size():
 		var c := Art.team_color(i)
 		var p := at + Vector3(i * 3.0, 0, 0)
 		vfx.bolt(p, p + Vector3(3, 0, 0), c, "laser")
@@ -413,7 +457,11 @@ func _build_ground() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GROUND_SHADER
 	mat.set_shader_parameter("map_tex", mtex)
-	Mats.ground_textures(mat)
+	if Foundry.on():
+		mat = Foundry.street(mtex, _tile, W, H)
+		_street_mat = mat
+	else:
+		Mats.ground_textures(mat)
 	_register_fog(mat)
 	# chunked so each chunk gets its own nearby lights (gl_compatibility per-object light limit)
 	var pm := PlaneMesh.new()
@@ -428,6 +476,9 @@ func _build_ground() -> void:
 			mi.position = Vector3(cx + CHUNK * 0.5, 0, cy + CHUNK * 0.5)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+	if Foundry.on():
+		add_child(Foundry.edge(W, H))
+		return
 	# outer apron so the map edge isn't a void
 	var apron := MeshInstance3D.new()
 	var ap := PlaneMesh.new()
@@ -502,7 +553,11 @@ func _build_city() -> void:
 		var rect_full: bool = comp.size() == (mx.x - mn.x + 1) * (mx.y - mn.y + 1)
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
-		if not kit.is_empty():
+		if Foundry.houses():
+			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			for hm in Foundry.HOUSES.filter(Foundry.has):
+				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
+		elif not kit.is_empty():
 			# kit buildings: own seeded RNG, so the shared _rng sequence (signs, lights, skyline)
 			# and the block layout stay exactly as before
 			var top := _kit_block(kit, blk, comp, mn, mx, rect_full, h)
@@ -515,10 +570,13 @@ func _build_city() -> void:
 		else:
 			for p in comp:
 				blk.meshes.append(_tower(box, mat, Vector3(p.x, 0, p.y), Vector3(1, h, 1)))
-		for p in comp:
-			_tower_at[p] = _blocks.size()
-		_blocks.append(blk)
-		_max_tower_h = maxf(_max_tower_h, h)
+		if not Foundry.houses():
+			for p in comp:
+				_tower_at[p] = _blocks.size()
+			_blocks.append(blk)
+			_max_tower_h = maxf(_max_tower_h, h)
+		if Foundry.houses():
+			continue                                       # its houses carry their own signs
 		# neon sign on the street-facing side + brass roof tank / pipes
 		var cx := (mn.x + mx.x + 1) * 0.5
 		var cz := (mn.y + mx.y + 1) * 0.5
@@ -610,6 +668,8 @@ func _build_city() -> void:
 			tank.position = Vector3(cx, h + 0.35, cz)
 			add_child(tank)
 			blk.tank = tank
+	if Foundry.on():
+		return
 	# skyline ring outside the playable map (no fog, dimmer)
 	var sky_mat := _tower_mat(9.0, false)
 	sky_mat.set_shader_parameter("window_density", 0.22)
@@ -841,6 +901,10 @@ func _build_props() -> void:
 				continue
 			# steam vent: brass pipe stack + continuous steam
 			var base := Vector3(x + 0.5, 0, y + 0.5)
+			if Foundry.on():
+				add_child(Foundry.steam(base))
+				lightmap.add_light(Vector2(base.x, base.z), Color(1.0, 0.42, 0.14), 1.2, 0.8)
+				continue
 			var pipe := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.12
@@ -912,6 +976,13 @@ func _build_props() -> void:
 			if not near_block and _rng.randf() > 0.25:
 				continue
 			count += 1
+			if Foundry.has("lamp"):
+				var lamp := Foundry.thing("lamp", Color.BLACK, 0.0, 2.3)
+				lamp.position = Vector3(x + 0.15, 0, y + 0.15)
+				add_child(lamp)
+				lightmap.add_light(Vector2(x + 0.15, y + 0.35), Color(1.0, 0.66, 0.34), 3.2, 1.7)
+				lightmap.add_core(Vector2(x + 0.15, y + 0.4), Color(1.0, 0.62, 0.28), 0.24, 3.2)
+				continue
 			var pole := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.04
@@ -966,7 +1037,18 @@ func _build_rain() -> void:
 	_rain.local_coords = false
 	add_child(_rain)
 
+## Holds one light: a set of numbers as in data/light.json (the website's pictures).
+func set_light(numbers: Dictionary) -> void:
+	hours = null
+	Hours.lay(self, numbers)
+
+## Somebody has won: the sun comes up (new look).
+func match_won() -> void:
+	if hours:
+		hours.won(_seconds)
+
 func set_rain(on: bool) -> void:
+	rain_on = on
 	if _rain:
 		_rain.emitting = on
 		_rain.visible = on
@@ -984,6 +1066,10 @@ func _process_inner(delta: float) -> void:
 		_rain.global_position = cam.global_position + Vector3(0, 12, 2)
 	if cam:
 		vfx.focus = cam.global_position
+	if hours:
+		if hours._won_at >= 0.0:
+			_after += delta
+		hours.light(self, _seconds + _after)
 	_fade_t += delta
 	if _fade_t >= FADE_EVERY:
 		var ft := Perf.t0()
@@ -1006,7 +1092,85 @@ func _process_inner(delta: float) -> void:
 		var tid := int(v.data.get("target", -1))
 		if tid >= 0 and visuals.has(tid):
 			tp = visuals[tid].global_position
+		if crowd and v.kind == "unit":
+			crowd.glide(v, id, delta)
 		v.interpolate(alpha, delta, tp)
+	_sink_all(alpha, delta, us)
+
+## Airships on their way down (docs/airships.md): the sim has forgotten them until they crash, so they are drawn from
+## their "death" event. id -> {visual, ring, from, to, tick, ticks, facing}, in game time, so pause and speed hold.
+var _sinking := {}
+var _now := 0
+
+func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
+	var id := int(ev.get("to", -1))
+	var ticks := int(ev.get("fall_ticks", 0))
+	if ticks <= 0 or _sinking.has(id):
+		return
+	var facing := float(ev.get("facing", 0.0))
+	var side: String = factions[owner] if owner >= 0 and owner < factions.size() else ""
+	var ship: Airship = null
+	if Airship.has("airship_" + side):
+		if _falling.has(id):
+			ship = _falling[id][0]
+			_falling.erase(id)
+		else:                                 # it was out of sight until now
+			ship = Airship.make("airship_" + side, Art.team_color(owner), vfx, marks)
+			add_child(ship)
+			ship.global_position = Vector3(p.x, Airship.ALT, p.z)
+			ship.rotation.y = -facing
+		ship.fall(Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z))), ticks / float(Sim.TICKS_PER_SEC))
+		ship.lead = 0.0
+	var v: EntityVisual = null if ship else EntityVisual.new()
+	if v:
+		add_child(v)
+		v.setup({"id": id, "kind": "unit", "type": "airship", "owner": owner, "x": p.x, "y": p.z, "hp": 0, "max_hp": 1, "facing": facing, "burning": true}, side, 1.0)
+		v.hide_team_ring()
+	var to := Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z)))
+	# where it comes down, and how far the crash reaches: time to get out from under it
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * 2.0 * float(GameData.airship_rule("crash_radius")) / 1000.0
+	ring.mesh = pm
+	ring.material_override = Vfx.ground_ring_mat(Color(1.0, 0.5, 0.12, 0.75), 0.07, 0.12, 20.0)
+	(ring.material_override as ShaderMaterial).set_shader_parameter("arc", Color(1.0, 0.24, 0.08, 1.0))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = to + Vector3(0, 0.07, 0)
+	_sinking[id] = {"visual": v, "ship": ship, "ring": ring, "from": p, "to": to, "tick": int(ev.get("tick", _now)), "ticks": ticks, "facing": facing}
+
+func _sunk(id: int) -> void:
+	if _sinking.has(id):
+		if _sinking[id].visual:
+			_sinking[id].visual.queue_free()
+		elif is_instance_valid(_sinking[id].ship):
+			_sinking[id].ship.lead = 1.0      # it hits the street now and goes on by itself: the crash, the fire, the wreck
+		_sinking[id].ring.queue_free()
+		_sinking.erase(id)
+
+func _sink_all(alpha: float, delta: float, us: float) -> void:
+	for id in _sinking.keys():
+		var s: Dictionary = _sinking[id]
+		var k: float = (_now - 1 + clampf(alpha, 0.0, 1.0) - int(s.tick)) / float(s.ticks)
+		if k > 1.1 or k < -0.1:   # a crash nobody saw, or a replay that jumped back
+			if k < -0.1 and is_instance_valid(s.ship):
+				s.ship.queue_free()
+			_sunk(id)
+			continue
+		k = clampf(k, 0.0, 1.0)
+		if s.ship:
+			if is_instance_valid(s.ship):
+				s.ship.lead = minf(k, 0.999)
+			var warn: ShaderMaterial = s.ring.material_override
+			warn.set_shader_parameter("progress", k)
+			warn.set_shader_parameter("fill", 0.12 + 0.3 * k * k)
+			continue
+		s.visual.position = (s.from as Vector3).lerp(s.to, 1.0 - (1.0 - k) * (1.0 - k))
+		s.visual.scale = Vector3(us, 1.0, us)
+		s.visual.sink(k, delta)
+		var m: ShaderMaterial = s.ring.material_override   # it fills like a clock, and the ground under it warms up
+		m.set_shader_parameter("progress", k)
+		m.set_shader_parameter("fill", 0.12 + 0.3 * k * k)
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
@@ -1029,7 +1193,9 @@ func _puff_steam() -> void:
 ## enemy building; visible/explored are W*H byte arrays (1 = yes).
 func sync(view: Dictionary) -> void:
 	var seen := {}
+	_seconds = float(view.get("tick", 0)) / Sim.TICKS_PER_SEC
 	_visible = view.get("visible", PackedByteArray())
+	_now = int(view.get("tick", 0))
 	for e in view.get("entities", []):
 		var id := int(e.id)
 		seen[id] = true
@@ -1040,6 +1206,7 @@ func sync(view: Dictionary) -> void:
 			v = EntityVisual.new()
 			add_child(v)
 			var owner := int(e.get("owner", -1))
+			v.ring_corners = maxi(0, team_shape(owner))
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else ""
 			var fp := float(e.get("w", GameData.footprint(str(e.type)))) if str(e.kind) == "building" else 1.0
 			v.setup(e, fac, fp)
@@ -1051,11 +1218,27 @@ func sync(view: Dictionary) -> void:
 		if v.type == "sensor" and v.kind == "building":
 			# stealth (v2): its owner (and a spectator) sees it cloaked; the enemy sees it
 			# only while the sim reports it, then plainly
-			v.set_cloak(local_player < 0 or v.owner_id == local_player)
+			v.set_cloak(local_player < 0 or not hostile(v.owner_id))
+	for id in _falling.keys():                # its "death" comes with the same tick; without one it only flew into the fog
+		if _now - int(_falling[id][1]) > 2:
+			(_falling[id][0] as Node).queue_free()
+			_falling.erase(id)
 	for id in visuals.keys():
 		if not seen.has(id):
-			visuals[id].queue_free()
+			var gone: EntityVisual = visuals[id]
+			if gone.airship:                    # it falls for some seconds yet, see the "death" event
+				gone.airship.reparent(self)
+				_falling[id] = [gone.airship, _now]
+			if crowd:
+				crowd.leave(id, gone.drift)
+			gone.queue_free()
 			visuals.erase(id)
+	if Foundry.on():
+		if crowd == null:
+			crowd = Crowd.new(self)
+		var ct := Perf.t0()
+		crowd.solve()
+		Perf.add("crowd", ct)
 	_sync_v2(int(view.get("tick", 0)))
 	_update_lightmap()
 	if fog_enabled:
@@ -1248,9 +1431,18 @@ func play_events(events: Array, sim_speed: float = 1.0) -> void:
 			Perf.add("vfx." + str(ev.type), pe)
 
 func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
+	if crowd and str(ev.type) in ["death", "hit"]:
+		p += crowd.drift_of(int(ev.get("to", -1)))      # it falls where it was drawn
 	match str(ev.type):
 		"shot":
 			var src: EntityVisual = visuals.get(int(ev.get("from", -1)))
+			if str(ev.get("weapon", "")) == "bomb" and src and src.airship:      # its bomb falls where the sim says
+				var under := src.airship.global_position - Vector3(0, 0.8, 0)
+				var way := float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+				var hit: EntityVisual = visuals.get(int(ev.get("to", -1)))
+				var to := Vector3(float(ev.tx), 0, float(ev.ty)) if ev.has("tx") else (hit.global_position if hit else under)
+				Airship.bomb(vfx, marks, under, Vector3(to.x, 0, to.z), way)
+				return
 			var dst: EntityVisual = visuals.get(int(ev.get("to", -1)))
 			var a := src.muzzle_world() if src else p + Vector3(0, 0.5, 0)
 			var b := dst.aim_world() if dst else a + Vector3(1, 0, 0)
@@ -1258,6 +1450,14 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
+			if Foundry.on() and fac == "breakers" and ut in ["infantry", "antiarmor", "tank", "bastion", "raider"]:
+				Foundry.close_blow(vfx, a, b, col, ut)
+				return
+			if Foundry.on() and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
+				Foundry.volley(vfx, a, b, col, not ut in ["infantry", "raider"])
+				if ut == "tank" or ut == "bastion":
+					cam.add_shake(0.06)
+				return
 			match ut:
 				"tank":
 					if fac == "hackers":
@@ -1268,13 +1468,22 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 						vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.1)
 						vfx.steam_burst(a, 4)
 						cam.add_shake(0.06)
+				"infantry" when fac == "breakers":   # a torch, two tiles long (docs/breakers.md)
+					vfx.bolt(a, b, Color(1.0, 0.75, 0.35), "laser")
+					vfx.sparks(b, Color(1.0, 0.65, 0.25), 3, 2.0)
 				"worker":
 					vfx.impact(b, col, 0.3)
+				"airship":
+					var drop := clampf(float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.2, 1.2)
+					vfx.mortar(a, dst.global_position if dst else b, Color(1.0, 0.7, 0.3), col, drop)
 				"siege":
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
 					var shell := Color(1.0, 0.78, 0.4) if fac == "hackers" else Art.AMBER
-					vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
+					if Foundry.on():
+						Foundry.lob(vfx, a, dst.global_position if dst else b, col, fl)
+					else:
+						vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
 					vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.0)
 					vfx.steam_burst(a, 5)
 					cam.add_shake(0.04)
@@ -1307,6 +1516,32 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"flare":   # docs/lamplighters.md
+			vfx.flare(p, float(ev.get("radius", 2.5)), float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25))
+		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
+			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
+				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
+		"crash":
+			var suits: bool = owner >= 0 and owner < factions.size() and factions[owner] == "suits"
+			var ship: Dictionary = _sinking.get(int(ev.get("from", -1)), {})
+			if ship.get("ship"):                  # the new ship breaks, burns and lights the street by itself
+				_sunk(int(ev.get("from", -1)))
+				return
+			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5)
+			_sunk(int(ev.get("from", -1)))
+			cam.add_shake(0.6)
+			if marks:
+				marks.scorch(p, 4.5, 1.0)
+				marks.debris(p, 16, 2.2, col)
+		"rise", "settle":   # docs/caravan.md
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
+			cam.add_shake(0.12)
+			if crowd:
+				crowd._count = -1   # the ground a building stands on has changed, though their number has not
+		"death" when str(ev.get("unit_type", "")) == "airship":
+			if not _falling.has(int(ev.get("to", -1))):
+				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
+			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
 		"death":
 			var ut := str(ev.get("unit_type", ""))
 			var size := 0.7
@@ -1398,7 +1633,7 @@ func entity_at_screen(sp: Vector2) -> int:
 		var v: EntityVisual = visuals[id]
 		if v.last_known or cam.camera.is_position_behind(v.global_position):
 			continue
-		var gp := v.global_position
+		var gp := v.global_position + Vector3(0, v.lift, 0)
 		var score := 1e9
 		if v.kind == "building":
 			var h := maxf(v.height, 0.5)
@@ -1452,8 +1687,10 @@ func set_selected(ids: Array) -> void:
 		v.selected = s.has(id)
 		if v.selected:
 			var c := Color(0.3, 1.0, 0.45)
-			if v.owner_id >= 0 and v.owner_id != local_player and local_player >= 0:
+			if hostile(v.owner_id):
 				c = Color(1.0, 0.25, 0.25)
+			elif local_player >= 0 and v.owner_id >= 0 and v.owner_id != local_player:
+				c = Art.team_color(v.owner_id)   # an ally's
 			elif v.owner_id < 0:
 				c = Art.AMBER
 			v.set_ring_color(c)

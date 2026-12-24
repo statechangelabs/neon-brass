@@ -14,6 +14,8 @@ const MAGENTA := Color(1.0, 0.22, 0.62)
 const AMBER := Color(1.0, 0.68, 0.2)
 const LIME := Color(0.55, 1.0, 0.25)
 const VIOLET := Color(0.62, 0.35, 1.0)
+const SEAT_LIME := Color(0.96, 1.0, 0.10)       # third seat (docs/seats.md), a sulfur yellow
+const SEAT_VIOLET := Color(0.52, 0.30, 1.0)     # fourth seat
 const BRASS := Color(0.78, 0.58, 0.28)
 const BRASS_DARK := Color(0.42, 0.3, 0.14)
 const IRON := Color(0.16, 0.17, 0.2)
@@ -38,15 +40,20 @@ static func manifest() -> Dictionary:
 				_manifest = d
 	return _manifest
 
-## Team colour per player slot (readable in mirror matchups); faction drives shape.
+## Team colour per seat (readable in mirror matchups); faction drives shape. The one source of a seat's colour.
 static func team_color(player: int) -> Color:
 	match player:
 		0: return CYAN
 		1: return MAGENTA
+		2: return SEAT_LIME
+		3: return SEAT_VIOLET
 	return AMBER
 
 static func faction_accent(faction: String) -> Color:
-	return LIME if faction == "hackers" else AMBER
+	if faction == "hackers":
+		return LIME
+	var c := str(GameData.faction_info(faction).get("accent", ""))
+	return Color(c) if faction != "suits" and c != "" else AMBER
 
 static func entry(id: String) -> Dictionary:
 	var a: Dictionary = manifest().get("assets", {})

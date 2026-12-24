@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Generates the Neon Brass map JSON files: district_one.json and test_small.json (ruleset v1),
-district_two.json, canal_cross.json, long_haul.json and frontier.json (ruleset v2, docs/maps.md).
+district_two.json, canal_cross.json, long_haul.json and frontier.json (ruleset v2, docs/maps.md),
+and the maps of two to four seats: roundhouse.json, tripod.json, turbine.json and both_banks.json.
 
-Maps are point-symmetric: tile (x, y) mirrors to (W-1-x, H-1-y), so both
-starts are exactly equivalent. Run from anywhere, then validate:
+The first six are point-symmetric: tile (x, y) mirrors to (W-1-x, H-1-y), so both
+starts are exactly equivalent. The others say in "frames" how each start's side of the map is
+turned or mirrored from start 0's. Run from anywhere, then validate:
     python3 game/data/maps/gen_maps.py
     python3 game/data/maps/check_maps.py
 """
@@ -299,8 +301,229 @@ def frontier():
     return build_v2("frontier", 112, 112, (12, 12), terrain, decor, bases, masts)
 
 
+# ---------------------------------------------------------------- maps of two to four seats
+# A frame [swap, negx, negy] takes a tile of start 0's side to the same tile of another side: swap x and y first,
+# then count x from the right edge, then y from the bottom edge. The sim breaks ties in each player's own frame
+# (sim.gd _midx), so equal sides play equally.
+SAME, HALF_TURN = (0, 0, 0), (0, 1, 1)
+QUARTER_CW, QUARTER_CCW = (1, 1, 0), (1, 0, 1)
+LEFT_RIGHT, TOP_BOTTOM = (0, 1, 0), (0, 0, 1)
+SWAPPED, SWAPPED_HALF_TURN = (1, 0, 0), (1, 1, 1)
+
+
+def image(frame, w, h, x, y, size=1):
+    """Top-left tile of the image of a size x size square whose top-left tile is (x, y)."""
+    swap, nx, ny = frame
+    if swap:
+        x, y = y, x
+    return (w - size - x if nx else x), (h - size - y if ny else y)
+
+
+def build_seats(name, w, h, sides, shared, layouts, doc):
+    """A map of len(sides) starts. Each side is {frame, off, start, terrain, decor, bases, masts}: written as start 0
+    would see it and placed through its frame, then moved by off. A base or mast with a last item True is already in map
+    coordinates. `shared` is terrain in map coordinates, painted last.
+    Lists come out side by side: item 1 of every side, item 2 of every side, and so on.
+    layouts: how many play -> the start of each seat ("2v2": one team's starts, then the other's)."""
+    grid = [["." for _ in range(w)] for _ in range(h)]
+    keep_clear = set()
+
+    def place(sd, x, y, size=1):
+        ox, oy = sd.get("off", (0, 0))
+        ix, iy = image(sd["frame"], w, h, x, y, size)
+        return ix + ox, iy + oy
+
+    depth = max(len(sd["terrain"]) for sd in sides)
+    for k in range(depth):
+        for sd in sides:
+            if k < len(sd["terrain"]):
+                ch, (x0, y0, x1, y1) = sd["terrain"][k]
+                for y in range(y0, y1 + 1):
+                    for x in range(x0, x1 + 1):
+                        px, py = place(sd, x, y)
+                        grid[py][px] = ch
+    for ch, (x0, y0, x1, y1) in shared:
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                grid[y][x] = ch
+    starts, res, sites, masts = [], [], [], []
+    for sd in sides:
+        # a start is the corner point in the middle of the 4x4 HQ: image of its top-left tile, plus 2
+        hx, hy = place(sd, sd["start"][0] - 2, sd["start"][1] - 2, 4)
+        starts.append({"x": hx + 2, "y": hy + 2})
+        keep_clear.update((x, y) for x in range(hx - 1, hx + 5) for y in range(hy - 1, hy + 5))
+    for k in range(max(len(sd["bases"]) for sd in sides)):
+        for sd in sides:
+            kind, (tx, ty), _nodes = sd["bases"][k][:3]
+            sx, sy = (tx, ty) if len(sd["bases"][k]) > 3 else place(sd, tx, ty, 3)
+            sites.append({"x": sx, "y": sy, "kind": kind})
+            keep_clear.update((x, y) for x in range(sx - 1, sx + 4) for y in range(sy - 1, sy + 4))
+        for j in range(len(sides[0]["bases"][k][2])):
+            for sd in sides:
+                kind, _site, nodes = sd["bases"][k][:3]
+                nx, ny = nodes[j] if len(sd["bases"][k]) > 3 else place(sd, *nodes[j])
+                assert grid[ny][nx] == ".", (name, "node", nx, ny)
+                amount, yield_pct = V2_NODES[kind]
+                r = {"type": "brass_node", "x": nx, "y": ny, "amount": amount}
+                if yield_pct != 100:
+                    r["yield_pct"] = yield_pct
+                res.append(r)
+                keep_clear.update((x, y) for x in range(nx - 1, nx + 2) for y in range(ny - 1, ny + 2))
+    for k in range(max(len(sd["masts"]) for sd in sides)):
+        for sd in sides:
+            if k < len(sd["masts"]):
+                mk = sd["masts"][k]
+                mx, my = mk[:2] if len(mk) > 2 else place(sd, *mk)
+                assert grid[my][mx] == ".", (name, "mast", mx, my)
+                masts.append({"x": mx, "y": my})
+                keep_clear.update((x, y) for x in range(mx - 1, mx + 2) for y in range(my - 1, my + 2))
+    for sd in sides:
+        for (x, y) in sd["decor"]:
+            px, py = place(sd, x, y)
+            if grid[py][px] == "." and (px, py) not in keep_clear:
+                grid[py][px] = "~"
+    return {
+        "name": name, "width": w, "height": h,
+        "starts": starts,
+        "frames": [list(sd["frame"]) for sd in sides],
+        "layouts": layouts,
+        "tiles": ["".join(r) for r in grid],
+        "resources": res, "masts": masts, "sites": sites, "ruleset": "v2",
+        "_doc": doc + " Fields as in the other v2 maps (docs/maps.md); lists hold one item per start in turn. "
+                      "Generated by gen_maps.py; validate with check_maps.py.",
+    }
+
+
+# The home corner of frontier, used by every start of the larger maps: a main with a 4-wide ramp out along one map
+# edge, and behind it the natural, which has its own 4-wide choke along the other edge.
+CORNER_TERRAIN = [
+    ("#", (22, 0, 23, 21)), (".", (22, 7, 23, 10)),
+    ("#", (18, 20, 23, 21)), ("#", (18, 20, 19, 37)),
+    ("#", (0, 36, 19, 37)), (".", (14, 36, 17, 37)),
+]
+CORNER_BASES = [
+    ("home", (16, 10), [(5, 12), (5, 9), (7, 7), (9, 5), (12, 5)]),
+    ("natural", (9, 26), [(8, 22), (6, 24), (5, 27), (6, 31)]),
+]
+CORNER_DECOR = [(19, 3), (3, 17), (13, 24), (11, 33)]
+
+
+def turbine():
+    """96x96, four starts, each a quarter turn from the last, like the blades of a turbine. Every ramp points at the
+    next player's natural, so the one you can reach easily is not the one who can reach you easily."""
+    side = {
+        "start": (12, 12),
+        "terrain": CORNER_TERRAIN + [
+            ("#", (27, 14, 31, 17)),      # screen in front of the ramp
+            ("#", (40, 21, 44, 24)),      # block on the way to the middle
+            ("#", (34, 37, 36, 41)),      # inner blade
+            ("#", (46, 46, 47, 47)),      # a quarter of the rotor
+        ],
+        "decor": CORNER_DECOR + [(33, 11), (44, 29), (26, 34), (39, 45), (52, 3)],
+        "bases": CORNER_BASES + [
+            ("third", (37, 5), [(35, 2), (38, 1), (41, 1), (43, 4)]),
+            ("third", (28, 25), [(26, 22), (29, 21), (32, 22), (33, 26)]),
+            ("centre", (39, 35), [(44, 41)]),
+        ],
+        "masts": [(49, 12), (48, 38)],
+    }
+    sides = [dict(side, frame=f) for f in (SAME, QUARTER_CW, HALF_TURN, QUARTER_CCW)]
+    return build_seats("turbine", 96, 96, sides, [], {"2": [0, 2], "4": [0, 1, 2, 3], "2v2": [0, 1, 2, 3]},
+                       turbine.__doc__.replace("\n    ", " "))
+
+
+def both_banks():
+    """108x84, four starts on two banks of a canal. Two allies share a bank: each has a ramp to an outer bridge, and
+    both naturals open into one yard with the wide middle bridge in front of it. Help from the ally is nearer than the
+    enemy, if it is sent in time."""
+    side = {
+        "start": (12, 12),
+        "terrain": CORNER_TERRAIN + [
+            ("#", (52, 0, 53, 41)),       # the canal
+            (".", (52, 13, 53, 16)),      # outer bridge (4)
+            (".", (52, 38, 53, 41)),      # half of the middle bridge (8)
+            ("#", (29, 13, 33, 17)),
+            ("#", (40, 27, 44, 31)),
+            ("#", (24, 38, 27, 39)),      # yard gatepost
+        ],
+        "decor": CORNER_DECOR + [(27, 4), (46, 6), (37, 21), (33, 34), (48, 25), (8, 40)],
+        "bases": CORNER_BASES + [
+            ("third", (37, 5), [(35, 2), (38, 1), (41, 1), (43, 4)]),
+            ("third", (30, 24), [(28, 21), (31, 20), (34, 21), (35, 25)]),
+            ("centre", (41, 35), [(47, 37)]),
+        ],
+        "masts": [(48, 11), (48, 33)],
+    }
+    sides = [dict(side, frame=f) for f in (SAME, TOP_BOTTOM, LEFT_RIGHT, HALF_TURN)]
+    return build_seats("both_banks", 108, 84, sides, [], {"4": [0, 1, 2, 3], "2v2": [0, 1, 2, 3]},
+                       both_banks.__doc__.replace("\n    ", " "))
+
+
+def roundhouse():
+    """88x80, two starts facing each other across a great round pit. There is no way through the middle: every army goes
+    round by the north road or the south road, and leaves the other one open."""
+    side = {
+        "start": (12, 40),
+        "terrain": [
+            ("#", (22, 26, 23, 53)),      # the main's front wall, with a gate to each road
+            (".", (22, 28, 23, 31)), (".", (22, 48, 23, 51)),
+            ("#", (0, 26, 9, 27)), ("#", (14, 26, 23, 27)),   # north wall, 4-wide way into the natural
+            ("#", (0, 52, 23, 53)),
+            ("#", (18, 8, 19, 27)), ("#", (0, 8, 5, 9)), ("#", (10, 8, 19, 9)),   # the natural, open to the north (4)
+            ("#", (28, 14, 32, 18)), ("#", (28, 62, 32, 66)),
+        ],
+        "decor": [(3, 33), (17, 45), (26, 40), (14, 14), (27, 24), (36, 10), (25, 58), (12, 60)],
+        "bases": [
+            ("home", (16, 38), [(6, 44), (5, 41), (5, 38), (6, 35), (9, 33)]),
+            ("natural", (9, 21), [(5, 23), (4, 20), (5, 17), (8, 15)]),
+            ("third", (22, 4), [(20, 2), (23, 1), (26, 1), (28, 4)]),
+            ("third", (14, 62), [(11, 60), (11, 63), (11, 66), (14, 67)]),
+            ("centre", (37, 13), [(43, 17)]),
+        ],
+        "masts": [(43, 8), (30, 24)],
+    }
+    pit = []
+    for y in range(80):
+        dy = y + 0.5 - 40
+        half = int((17.5 ** 2 - dy * dy) ** 0.5 + 0.5) if abs(dy) < 17 else 0
+        if half > 1:
+            pit.append(("#", (44 - half, y, 43 + half, y)))
+    sides = [dict(side, frame=f) for f in (SAME, HALF_TURN)]
+    return build_seats("roundhouse", 88, 80, sides, pit, {"2": [0, 1]}, roundhouse.__doc__.replace("\n    ", " "))
+
+
+def tripod(w=108, h=84, x0=44):
+    """108x84, three starts at even distances: one at the top, two in the lower corners. Every ramp points at the next
+    player's natural, one mast stands where all three roads meet, and whoever marches on one neighbour is open to the
+    other."""
+    # A square grid has no third of a turn, so the three home corners are exact copies of each other and the ground
+    # between them is laid by measure: how far each start walks to its neighbours, sites and masts is compared by
+    # check_maps.py, which says how much they may differ.
+    third_a = ("third", (37, 5), [(35, 2), (38, 1), (41, 1), (43, 4)])
+    third_b = ("third", (28, 25), [(26, 22), (29, 21), (32, 22), (33, 26)])
+
+    def seat(frame, off, wall, centre_site, centre_node, mast):
+        return {"frame": frame, "off": off, "start": (12, 12), "terrain": CORNER_TERRAIN + wall, "decor": CORNER_DECOR,
+                "bases": CORNER_BASES + [third_a, third_b, ("centre", centre_site, [centre_node], True)],
+                "masts": [mast + (True,)]}
+
+    top = seat(SWAPPED, (x0, 0), [("#", (0, -2, 23, -1))], (57, 44), (54, 49), (29, 40))
+    left = seat(TOP_BOTTOM, (0, 0), [], (41, 55), (47, 58), (54, 71))
+    right = seat(SWAPPED_HALF_TURN, (0, 0), [], (64, 55), (61, 58), (76, 41))
+    shared = []
+    for y in range(0, 44, 4):       # the two upper corners are built over: the board is a triangle
+        shared.append(("#", (0, y, 37 - y * 3 // 4, min(y + 3, 42))))
+        if y < 36:
+            shared.append(("#", (92 + y // 3, y, w - 1, y + 3)))
+    shared += [("#", (42, 46, 45, 50)), ("#", (64, 46, 67, 50)), ("#", (52, 62, 56, 65)),   # blocks between the three roads
+               ("#", (35, 27, 39, 31)), ("#", (85, 26, 89, 30)), ("#", (32, 64, 35, 67))]
+    top["masts"].append((54, 55, True))
+    return build_seats("tripod", w, h, [top, left, right], shared, {"3": [0, 1, 2]}, tripod.__doc__.replace("\n    ", " "))
+
+
 def main():
-    for m in (district_one(), test_small(), district_two(), canal_cross(), long_haul(), frontier()):
+    for m in (district_one(), test_small(), district_two(), canal_cross(), long_haul(), frontier(),
+              roundhouse(), tripod(), turbine(), both_banks()):
         path = os.path.join(HERE, m["name"] + ".json")
         with open(path, "w") as f:
             json.dump(m, f, indent=1)

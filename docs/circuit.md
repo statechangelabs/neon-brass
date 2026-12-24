@@ -12,6 +12,8 @@ python3 harness/circuit.py setup                                                
 python3 harness/circuit.py run    circuit/matches/bots.json traces/circuit/bots                   # two scripted bots
 python3 harness/circuit.py verify circuit/matches/bots.json traces/circuit/bots                   # the same match again?
 python3 harness/circuit.py run    circuit/matches/local-models.json traces/circuit/local-models   # two Ollama models
+python3 harness/circuit.py run    circuit/matches/melee.json traces/circuit/melee                 # four bots, everyone alone
+python3 harness/circuit.py run    circuit/matches/teams.json traces/circuit/teams                 # two against two
 python3 harness/circuit.py window circuit/matches/play.json traces/circuit/play                   # you against a bot
 python3 harness/circuit.py window circuit/matches/coach.json traces/circuit/coach                 # you coach a model
 python3 harness/circuit.py replay circuit/matches/bots.json traces/circuit/bots                   # watch it afterwards
@@ -27,7 +29,10 @@ only when somebody asked for that match.
 
 ## Who can sit down
 
-Any contestant can take either seat, as Hackers or Suits. When the match file names no roles, the seed deals them.
+Two, three or four contestants, each in any seat, as Hackers, Suits or Breakers. When the match file names no roles, the seed deals
+them. **Teams:** seats with the same `team` (a short text) are allies; a seat without one is alone. If no seat names one,
+the rule `teams` decides: `none`, or `2v2` for the first two against the last two. A file whose seats and rule contradict
+each other is refused. How allies, places and the end work is in [seats.md](seats.md).
 
 | `player.kind` | What plays |
 |---|---|
@@ -55,6 +60,8 @@ through the rival's fog nor into its thoughts.
 |---|---|---|
 | `ruleset` | `v2` (Depth), `v1` (Rush) | `v2` |
 | `map` | `pool` (the seed picks), or a map's name | `pool`; v1 plays its own map |
+| `teams` | `none`, `2v2` (four seats, v2 only) | `none` |
+| `airships` | `on` or `off` ([airships.md](airships.md)), v2 only | `off` |
 | `friction` | `off`, `low`, `medium`, `high` ([friction.md](friction.md)), v2 only | `off` |
 | `max_ticks` | 20 ticks to the second; when they run out, the healthier headquarters wins | `72000`, an hour |
 
@@ -63,16 +70,24 @@ through the rival's fog nor into its thoughts.
 ## What the events say
 
 - **Thoughts** are seen by the player who has them. A model reads its own last ones back as notes, and nobody else's.
+- **Allies** share what they see, so both are in `sees` when something happens in either's sight. Orders and thoughts stay
+  with the seat that has them.
 - **Orders** are seen by the seat that gave them. In the fog of war the rival sees only what comes of an order, so what
   happens on the map is told separately, as a `fact`: a building finished, a unit lost, a mast taken. Who could
   see it is asked of the simulation at that moment.
-- **There is no speech.** The two players cannot talk to each other. A coach's order is a fact, `coach`.
+- **There is no speech.** The two players cannot talk to each other. A coach's order is a fact, `coach`,
+  with the coach's own words in `data.note`.
 - **A turn without a usable answer** is marked `"by": "game"`: the last orders stand. In the result it counts as `missed`,
   and as `excused` too when the model could not be reached or its service failed.
 - **When a person plays or coaches,** the file is written after the match, because reading it would lift the fog.
 
 `verify` plays the replay again without asking a model, and compares the final state, the winner, every order, and
 everything that happened on the map with who saw it.
+
+## Places and scores
+
+A seat's `place` is 1 to 4; allies share one, and so do equals (2 on 2 ends 1, 1, 3, 3). `score` is the share of its rivals
+a seat finished ahead of, half for a rival it drew with, so whoever wins has 1.0.
 
 ## Good to know
 

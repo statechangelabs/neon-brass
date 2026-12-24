@@ -1,0 +1,140 @@
+# Five factions, and airships
+
+Neon Brass gets three more sides, each with a way of living of its own. This page says how each one plays and in what
+order they come. The matches of two to four they are played in are in [seats.md](seats.md). Today the game has the first
+two; the pictures show the idea, not the final art.
+
+| Side | Lives by | Wins when | Loses when | Flies |
+|---|---|---|---|---|
+| **Hackers** (in the game) | speed and tricks: stolen workers, jammed guns, hidden sensors | the enemy is always a step behind | it comes to one big fight in the open | the Moonshiner |
+| **Suits** (in the game) | weight: dear units, walls of guns, the longer purse | they have the time to grow | they are hit early and in many places | the Dividend |
+| **Breakers** | wrecks: whatever dies is their brass | there is much fighting, whoever started it | nobody fights, or their smelter is hunted down | nobody; they eat what falls |
+| **Lamplighters** | light: strong inside it, weak outside | the light reaches your door | one lamp in the chain falls and all beyond it goes dark | nobody; they see them first |
+| **Caravan** | moving: the whole base travels | the blow lands where they no longer are | they are caught on the road | the base itself |
+
+**Order.** 1. Airships for Hackers and Suits. 2. The Breakers. 3. The Lamplighters. 4. The Caravan. Each is finished
+before the next begins: rules, bots that can play it, what a model is told, the picture, and the balance.
+
+**Balance** is a table of every side against every other, measured by many matches of the same bots with the sides
+exchanged. The aim is 40 to 60 percent for every pairing, and 45 to 55 for a side over all of them. When a pairing may
+stop early is fixed before its first match and counted into the uncertainty. The table says how these bots play the
+sides, not how people or models would. `harness/faction_table.py` writes the plan, plays it and prints the table.
+
+## Airships
+
+![The Dividend over a Hackers base: alight, and still flying](concept/look2/dividend_alight.jpg)
+
+**The rule, the same for every airship.** It is slow and dear, flies over houses and walls, and bombs only what lies
+under it. Guns and tanks hardly reach it; soldiers with rifles hit it well. **At half its strength it catches fire, and
+nothing puts that fire out.** About twelve seconds later it comes down, and the crash hurts everything under it, its own
+side too. Until then it flies and bombs on. Flames set it alight at once: a torch, or another airship crashing beside it.
+
+So there is always something to decide, and to watch:
+
+- **Whoever sends one** needs soldiers ahead of it to keep the riflemen away. Once it burns, they have twelve seconds to
+  choose where it falls.
+- **Whoever is bombed** needs soldiers at home, not only guns. They have to bring it down early: over their own factory
+  is the worst place.
+
+| | The Dividend, Suits | The Moonshiner, Hackers |
+|---|---|---|
+| What it is | a large bomber with the company's name in neon on its side | a patched balloon on bootleg gas |
+| Why it fits them | weight and a long purse: one dear blow that breaks a line of guns | speed and tricks: their weak point becomes the weapon |
+| Only this one | hits hardest, and comes home again if nobody stops it | the crew can let it crash on purpose, as a flying bomb |
+| A waste when | eight riflemen stand where it arrives | it is shot down half way, over nothing |
+
+**The other sides.** The Breakers have none, and that is their part in it: their torches set an airship alight at once, but
+they have to stand under it, and what comes down is the largest wreck on the map, which only they can eat. The
+Lamplighters find airships from far away with their light. The Caravan's whole base travels under airships.
+
+Airships are a rule of the match, on for new ones. Matches recorded before stay what they were.
+
+## The Breakers
+
+![The Breakers: after a battle, their rolling smelter melts down the wrecks](concept/seats/breakers.jpg)
+
+**Who.** The crews of the breaking yards, who take dead machines apart. They have stopped waiting for the machines to die.
+
+**Only they can do this: live off wrecks.** Everything that dies, whoever it belonged to, leaves a wreck for a minute.
+To the others it is scenery. To a Breaker it is brass.
+
+**What they want on the map.** The ground where the last fight was. They dig brass slowly and build no depots. Instead
+they have **Crawlers**, rolling smelters that workers unload into, so their base goes where the wrecks are.
+
+**How they fight.** Up close: short range, heavy blows, thick plates. They have to win the ground, because the wrecks
+lie on it.
+
+| | They win when | They lose when |
+|---|---|---|
+| against Hackers | every failed rush pays for their next tank | fast Skimmers hunt the Crawler and Cutouts steal its workers |
+| against Suits | they pull one Brassback out of its line and eat it | the Suits stay behind their guns: no fight, no wrecks, no brass |
+| with three or four sides | two others wear each other down in the open | the two make them the first target, or fight under their own guns |
+
+| Id | Name | What it is |
+|---|---|---|
+| `worker` | Picker | cuts wrecks fast, digs brass slowly |
+| `infantry` | Cutter | torch at two tiles, tough |
+| `antiarmor` | Can Opener | shears for tanks and walls |
+| `raider` | Magpie | fast; grabs workers' loads |
+| `tank` | Crusher | jaws on tracks, short reach, thickest plates in the game |
+| `siege` | Slinger | throws scrap far, cheap to fire |
+| `crawler` (new) | Crawler | rolling smelter: takes in brass, +10 population, at most 4, slow, worth hunting |
+
+Buildings: Breaking Yard (headquarters), Cutting Shed, Crane Bay, Pattern Room (research), Magnet Post (gun), Ram
+Post (anti-tank gun). No depot, no refinery. Two doctrines: **Strip Crews** (more brass from each wreck) or
+**Patchwork** (units near a Crawler are repaired).
+
+**To watch for.** Whoever wins fights gets richer from winning. The wreck's worth and the minute it lasts are the two
+numbers that hold this back, and the batches have to show it.
+
+## The Lamplighters
+
+![The Lamplighters: a chain of street lamps carries their light to the front](concept/seats/lamplighters.jpg)
+
+The old guild that lit the city before neon. **Only they can do this: hold ground by lighting it.** Lamps stand in a
+chain, each within reach of the next, from the Gasworks outward. Inside the light their people see everything, hit harder
+and mend; outside it they are weak. They win by moving the light to your door, and lose when one lamp in the middle falls
+and everything beyond it goes dark. Very clear to watch: the light is the front line.
+
+As built: [lamplighters.md](lamplighters.md). Models of their own and the balance follow.
+
+| Id | Name | Radius or tiles | What it is |
+|---|---|---|---|
+| `worker` | Wick | 0.30, walks | carries a ladder on its back, digs brass and puts up lamps |
+| `infantry` | Lampman | 0.32, walks | rifle and a lantern at the belt; good in the light, poor outside |
+| `antiarmor` | Limelighter | 0.34, walks | a burning-lens on a tripod: a narrow white beam against tanks and walls |
+| `raider` | Moth | 0.32, runs | carries a light of its own, three tiles wide: the only one who can hunt in the dark |
+| `tank` | Floodlight | 0.55, wheels, turning lamp | a lamp on an armoured wagon; lights five tiles around itself wherever it goes |
+| `siege` | Flare Mortar | 0.50, wheels, stands to fire | throws flares that light the ground for ten seconds and burn what stands there |
+| `hq` | Gasworks | 4x4 | headquarters, first link of every chain; a round tank and a tall flame |
+| `barracks`, `factory`, `lab` | Guildhall, Retort House, Observatory | 3x3 each | soldiers; wagons; research, with a glass dome |
+| `depot` | Gasholder | 3x3 | takes in brass, and is a second start for a chain |
+| `turret`, `bastion` | Searchlight, Arc Tower | 2x2 each, turn | the first finds airships and hidden things from twelve tiles away; the second stops tanks |
+| `lamp` (new) | Lamp | 1x1 | a tall street lamp, cheap and quick; lit while the chain behind it stands, dark when it is cut |
+
+## The Caravan
+
+![The Caravan: the whole base on wheels, leaving an empty ore field](concept/seats/caravan.jpg)
+
+People without a home. **Only they can do this: move the whole base.** Every building hangs under gas bags and can lift
+off, drift and set down again; in the air it does nothing, and it burns like every airship. They strip a brass field and
+leave before the enemy arrives. They win by never being where the blow lands, and lose when they are caught in the air.
+
+As built, their base **walks** through the streets on legs instead of flying, by the wish of the project's owner:
+[caravan.md](caravan.md). Models of their own and the balance follow. The rest of this section is the older plan.
+
+| Id | Name | Radius or tiles | What it is |
+|---|---|---|---|
+| `worker` | Drover | 0.32, a small cart | digs fast, carries much, builds nothing: buildings are bought at the Flagship |
+| `infantry` | Outrider | 0.34, a motorcycle | rifle, fires while it drives |
+| `antiarmor` | Harpooner | 0.40, a three-wheeler | a harpoon with a line: slows what it hits |
+| `raider` | Swallow | 0.30, a light glider on wheels | the fastest thing on the ground |
+| `tank` | Land Barge | 0.65, six wheels, turning gun | long and heavy, two men on deck |
+| `siege` | Trebuchet Wagon | 0.55, wheels, stands to fire | throws burning bales |
+| `airship` | Skiff | hit radius 0.9, drawn 3 tiles long | a small bomber, the cheapest of the three |
+| `hq` | Flagship | 4x4, flies | headquarters: a hull on struts, gas bags folded on top |
+| `barracks`, `factory`, `lab`, `depot` | Bunk Car, Wheelwright, Chart Room, Hold | 3x3 each, fly | the same as with the others, but they can leave |
+| `turret` | Deck Gun | 2x2, turns, flies | needs no neighbour; it goes where the base goes |
+
+Ids, sizes and movement stay as they are here; numbers are settled when each side is built. They have no refinery and no
+sensor; the Caravan has no bastion.

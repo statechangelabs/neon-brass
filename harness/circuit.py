@@ -49,9 +49,9 @@ class CircuitError(Exception):
         self.because = because
 
 
-def need(ok, msg: str) -> None:
+def need(ok, msg: str, because: str = "other") -> None:
     if not ok:
-        raise CircuitError(msg)
+        raise CircuitError(msg, because)
 
 
 # ----------------------------------------------------------------------------- the match file
@@ -77,19 +77,43 @@ def load_match(path: Path) -> dict:
     for k, v in rules.items():
         allowed = GAME["rules"][k].get("values")
         need(v in allowed if allowed else type(v) is int and v > 0, f"rule {k} cannot be {v!r}" + (f" (values: {', '.join(allowed)})" if allowed else ""))
+    rules = {**RULES, **rules}
     seats = [dict(s) for s in m.get("seats") or []]
-    need([s.get("seat") for s in seats] == [0, 1], "Neon Brass takes two seats, numbered 0 and 1")
+    lo, hi = GAME["seats"]["min"], GAME["seats"]["max"]
+    need(lo <= len(seats) <= hi and [s.get("seat") for s in seats] == list(range(len(seats))),
+         f"Neon Brass takes {lo} to {hi} seats, numbered from 0")
+    need(len(seats) == 2 or rules["ruleset"] == "v2", "Rush (v1) takes two seats")
+    need(rules["airships"] == "off" or rules["ruleset"] == "v2", "Rush (v1) has no airships")
     for s in seats:
         c = s.get("contestant") or {}
         for k in ("id", "version", "name", "player"):
             need(c.get(k), f"seat {s['seat']}: the contestant needs {k}")
         need(s.get("role") in (None, *ROLES), f"seat {s['seat']}: there is no role {s.get('role')!r} (roles: {', '.join(ROLES)})")
-    # One role named leaves the other for the rival; none named, the seed deals them.
-    given = [s.get("role") for s in seats]
-    for i, s in enumerate(seats):
-        other = given[1 - i]
-        s["role"] = given[i] or (ROLES[1 - ROLES.index(other)] if other else ROLES[(dice(seed, "roles") + i) % 2])
-    return {**m, "seed": seed, "rules": {**RULES, **rules}, "seats": seats}
+    # A role named stays; the seed shuffles the factions and deals the others, each faction as seldom as it can be.
+    for s in seats:
+        if not s.get("role"):
+            taken = [t["role"] for t in seats if t.get("role")]
+            s["role"] = min(ROLES, key=lambda r: (taken.count(r), dice(seed, f"role:{r}")))
+    set_teams(seats, rules)
+    return {**m, "seed": seed, "rules": rules, "seats": seats}
+
+
+def set_teams(seats: list[dict], rules: dict) -> None:
+    """Who plays with whom: the seats' own "team", else the rule "teams". A match where the two contradict each other is
+    refused, and so is one where everybody is on one side."""
+    named = [s.get("team") for s in seats]
+    for t in named:
+        need(t is None or (isinstance(t, str) and 0 < len(t) <= 24), "a seat's team is a short text")
+    pairs = sorted(named.count(t) for t in set(named) if t is not None)
+    if rules["teams"] == "2v2":
+        need(len(seats) == 4, "two against two needs four seats")
+        if any(named):
+            need(None not in named and pairs == [2, 2], "the rule says two against two, and the seats' teams say something else")
+        else:
+            for i, s in enumerate(seats):
+                s["team"] = "ab"[i // 2]
+    need(len({s.get("team") or i for i, s in enumerate(seats)}) > 1, "everybody is on the same team, so there is nobody to play against")
+    need(rules["ruleset"] == "v2" or not any(pair > 1 for pair in pairs), "Rush (v1) has no allies")
 
 
 # ----------------------------------------------------------------------------- contestant -> controller
@@ -161,7 +185,8 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
     coach_seat = next((s["seat"] for s in match["seats"] if s.get("coach") == "person"), -1)
     # The battle's seed is text because a JSON number read by the game keeps only 53 bits; the sim reads it whole.
     cfg = {"match_id": str(match["id"]), "seed": str(dice(match["seed"], "battle")), "map": r["map"], "max_ticks": r["max_ticks"],
-           "players": [{"faction": s["role"], "controller": made["controller"]} for s, made in zip(match["seats"], seats)],
+           "players": [{"faction": s["role"], "controller": made["controller"], **({"team": s["team"]} if s.get("team") else {})}
+                       for s, made in zip(match["seats"], seats)],
            "time_mode": "realtime" if window else "fast", "speed": 1.0, "headless": not window,
            "trace_path": str(out / "trace.jsonl"), "replay_path": str(out / "replay.json"),
            "circuit": {"events": str(out / "events.jsonl"), "names": [s["contestant"]["name"] for s in match["seats"]],
@@ -172,6 +197,8 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
         cfg["map"] = "res://data/maps/district_one.json"
     if r["friction"] != "off":
         cfg["friction"] = r["friction"]
+    if r["airships"] == "on":
+        cfg["airships"] = True
     return cfg
 
 
@@ -186,11 +213,32 @@ def excused(d: dict) -> bool:
     return bool(not d.get("timed_out") and (d.get("raw") or {}).get("error"))
 
 
+def places_of(end: dict, n: int) -> list[int]:
+    """Every seat's place from a match's last trace line or its replay. A match of two says only who won."""
+    if end.get("places"):
+        return [int(p) for p in end["places"]]
+    return [1 if end["winner"] in (p, n, -1) else 2 for p in range(n)]
+
+
+def score_of(p: int, places: list[int], seats: list[dict]) -> float:
+    """The share of its rivals a seat finished ahead of, half for a rival it drew with: 1.0 for whoever wins."""
+    team = seats[p].get("team")
+    rivals = [q for i, q in enumerate(places) if i != p and not (team and seats[i].get("team") == team)]
+    return round(sum(0.5 if q == places[p] else float(q > places[p]) for q in rivals) / len(rivals), 3)
+
+
+def listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def build_result(match: dict, rows: list[dict]) -> dict:
     end = rows[-1] if rows else {}
     if end.get("type") != "match_end" or not end.get("end_reason"):
         raise CircuitError("the match was stopped before it was decided", "told_to")
+    n = len(match["seats"])
     winner, seats = end["winner"], []
+    winners = end.get("winners", [winner] if winner < n else [])
+    places = places_of(end, n)
     for p, s in enumerate(match["seats"]):
         c = s["contestant"]
         ds = [r for r in rows if r.get("type") == "decision" and r["player"] == p]
@@ -203,8 +251,8 @@ def build_result(match: dict, rows: list[dict]) -> dict:
         measures["orders_refused"] = sum(1 for r in results if not r.get("ok"))
         told_during = any((d.get("prompt_meta") or {}).get("order_tick", 0) > 0 for d in ds)
         seats.append({
-            "seat": p, "contestant": f"{c['id']}@{c['version']}", "role": s["role"],
-            "place": 1 if winner in (p, 2) else 2, "score": 0.5 if winner == 2 else float(winner == p),
+            "seat": p, "contestant": f"{c['id']}@{c['version']}", "role": s["role"], **({"team": s["team"]} if s.get("team") else {}),
+            "place": places[p], "score": score_of(p, places, match["seats"]),
             "turns": len(ds), "missed": sum(map(missed, ds)) if model else 0,
             **({"excused": sum(map(excused, ds)), "coached": told_during} if model else {}), "measures": measures,
             "think_seconds": round(sum(d["latency_ms"] for d in ds) / 1000, 1) if model else None,
@@ -213,11 +261,14 @@ def build_result(match: dict, rows: list[dict]) -> dict:
         })
     names = [s["contestant"]["name"] for s in match["seats"]]
     clock = "%d:%02d" % divmod(end["ticks"] * TICK_MS // 1000, 60)
-    how = {"hq": "destroyed the enemy headquarters", "elimination": "left the enemy nothing to fight with", "mast": "held the Neon Masts",
+    many = n > 2 or len(winners) > 1
+    how = {"hq": "destroyed the last enemy headquarters" if many else "destroyed the enemy headquarters",
+           "elimination": "left the enemy nothing to fight with", "mast": "held the Neon Masts", "surrender": "saw the enemy give up",
            "tick_cap": "had the healthier headquarters when time ran out"}.get(end["end_reason"], end["end_reason"])
+    top = [names[p] for p in (winners or [p for p in range(n) if places[p] == 1])]
     return {"circuit": 1, "match": match["id"], "game": GAME["game"], "game_version": GAME["version"], "state": "finished", "seed": match["seed"],
             "clock": "live" if rows[0].get("time_mode") == "realtime" else "charged",
-            "headline": f"{names[winner]} {how} after {clock}." if winner in (0, 1) else f"{names[0]} and {names[1]} drew after {clock}.",
+            "headline": f"{listed(top)} {how} after {clock}." if winners else f"{listed(top)} drew after {clock}.",
             "seats": seats, "map": rows[0].get("map_name", ""), "ended_by": end["end_reason"], "hash": end["final_hash_hex"]}
 
 
@@ -229,7 +280,7 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
     kinds = [s["contestant"]["player"].get("kind") for s in match["seats"]]
     coached = [s["seat"] for s in match["seats"] if s.get("coach") == "person"]
     need(window or not ("person" in kinds or coached), "a person plays or coaches in this match: use the window command")
-    need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays the other")
+    need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays another")
     seats = [make_seat(s, out, godot, match.get("turn_seconds")) for s in match["seats"]]
     servers = profiles.assign_servers(seats)
     cfg = out / "game_config.json"
@@ -246,7 +297,8 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
         subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(REPO_ROOT))
     trace = out / "trace.jsonl"
     said = parse_summary(log.read_text(encoding="utf-8", errors="replace")) or {}
-    need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}")
+    need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}",
+         "computer")   # the league may play it again
     return build_result(match, list(read_jsonl(trace)))
 
 
@@ -275,7 +327,7 @@ def verify(match: dict, out: Path, godot: str) -> dict:
     world.unlink()
     need(got["ok"] and got["got"] == result["hash"], f"the final state differs: {got['got']}, and the result says {result['hash']}")
     need(result["match"] == match["id"] and str(dice(result["seed"], "battle")) == replay["config"]["seed"], "the result belongs to another match")
-    need([s["place"] for s in result["seats"]] == [1 if got["winner"] in (i, 2, -1) else 2 for i in (0, 1)], "the places differ")
+    need([s["place"] for s in result["seats"]] == places_of(got, len(match["seats"])), "the places differ")
     told = [{k: v for k, v in e.items() if k != "n"} for e in events if e["type"] == "fact" and e["do"] not in ("over", "coach")]
     need(told == again, "what happened on the map differs from the events")
     ordered = [(e["seat"], e["data"]["command"]) for e in events if e["type"] == "action" and e.get("by") != "game"]

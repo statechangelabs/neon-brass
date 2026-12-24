@@ -227,6 +227,171 @@ test("the creator leaving the lobby cancels the code; the joiner leaving frees t
   assert.equal(io2.saved, null);
 });
 
+/** A started room of n seats: { io, room, s: [sockets] }. */
+function room_of(n, rules = {}) {
+  const io = host();
+  const room = new RoomCore(io);
+  const s = [..."abcd"].slice(0, n).map(sock);
+  room.create(s[0], "K7Q2MX");
+  room.message(s[0], hello({ faction: "hackers", type: "human" }, { rules: { ruleset: "v2", seats: n, ...rules } }));
+  for (const x of s.slice(1)) {
+    room.join(x);
+    room.message(x, hello({ faction: "suits", type: "scripted" }));
+  }
+  return { io, room, s };
+}
+const batch = (n, u, c = []) => JSON.stringify({ t: "in", n, u, c });
+const ins = (ws) => ws.inbox.filter((m) => m.t === "in");
+
+test("rules: three and four seats and 2v2 are v2 only", () => {
+  assert.equal(sanitizeRules({ seats: 4, teams: "2v2" }).teams, "2v2");
+  assert.equal(sanitizeRules({ seats: 3, teams: "2v2" }).teams, undefined);
+  assert.equal(sanitizeRules({ seats: 5 }).seats, undefined);
+  assert.equal(sanitizeRules({ ruleset: "v1", seats: 4 }).seats, undefined);
+});
+
+test("four seats: it starts when all are in, and every batch goes to the others with its sender", () => {
+  const { room, s } = room_of(4, { teams: "2v2" });
+  assert.deepEqual(s.map((x) => x.last("start").you), [0, 1, 2, 3]);
+  assert.equal(s[3].last("start").rules.teams, "2v2");
+  assert.equal(s[0].last("start").seats.length, 4);
+  assert.equal(s[1].inbox[0].filled, 2);
+  room.message(s[2], batch(0, 5, [[3, { tool: "stop", units: [1] }]]));
+  assert.deepEqual([0, 1, 3].map((i) => ins(s[i]).map((m) => [m.s, m.n])), [[[2, 0]], [[2, 0]], [[2, 0]]]);
+  assert.equal(ins(s[2]).length, 0);
+  const late = sock("late");
+  room.join(late);
+  assert.equal(late.last("error").error, "match_full");
+});
+
+test("three seats: the lobby keeps the code open until the last seat, and a joiner may leave it", () => {
+  const io = host();
+  const room = new RoomCore(io);
+  const [a, b, c, d] = ["a", "b", "c", "d"].map(sock);
+  room.create(a, "ABCDEF");
+  room.message(a, hello({ faction: "hackers", type: "human" }, { rules: { seats: 3 } }));
+  room.join(b);
+  room.message(b, hello({ faction: "suits", type: "human" }));
+  assert.equal(a.last("start"), undefined);
+  room.message(b, JSON.stringify({ t: "leave" }));
+  assert.equal(a.last("peer").state, "left_lobby");
+  assert.equal(room.live(), true);
+  for (const x of [c, d]) {
+    room.join(x);
+    room.message(x, hello({ faction: "suits", type: "human" }));
+  }
+  assert.deepEqual([c, d].map((x) => x.last("start").you), [1, 2]);
+});
+
+test("four seats: whoever leaves surrenders at the first tick they had not promised, and the others play on", () => {
+  const { room, s } = room_of(4);
+  room.message(s[1], batch(0, 40));
+  room.message(s[1], JSON.stringify({ t: "leave" }));
+  assert.equal(room.live(), true);
+  const last = ins(s[0]).at(-1);
+  assert.deepEqual([last.s, last.n, last.c], [1, 1, [[41, { tool: "surrender" }]]]);
+  assert.ok(last.u > 1000000);
+  assert.equal(s[3].last("peer").state, "gone");
+  const again = sock("again");
+  room.connect(again, s[1].inbox[0].ticket);
+  assert.equal(again.last("error").error, "match_over");
+  // the three who stayed report the same end
+  for (const i of [0, 2]) room.message(s[i], JSON.stringify({ t: "over", tick: 900, winner: 2, hash: "h" }));
+  assert.equal(room.live(), true);
+  room.message(s[3], JSON.stringify({ t: "over", tick: 900, winner: 2, hash: "h" }));
+  assert.deepEqual([s[0].last("end").reason, s[0].last("end").winner, s[0].last("end").agree], ["finished", 2, true]);
+});
+
+test("three seats: a dropped player catches up on both others, or is out after the wait", () => {
+  const { io, room, s } = room_of(3);
+  room.message(s[0], batch(0, 5));
+  room.message(s[1], batch(0, 5));
+  room.closed(s[2]);
+  assert.equal(s[0].last("peer").state, "left");
+  room.message(s[0], batch(1, 9));
+  const back = sock("back");
+  room.connect(back, s[2].inbox[0].ticket);
+  room.message(back, hello({}, { have: { 0: 1, 1: 1 } }));
+  assert.deepEqual(ins(back).map((m) => [m.s, m.n]), [[0, 1]]);
+  room.closed(back);
+  io.t += LIMITS.GRACE_MS;
+  for (const i of [0, 1]) room.message(s[i], JSON.stringify({ t: "ping", ts: 1 }));
+  room.alarm();
+  assert.equal(room.live(), true);
+  assert.deepEqual(ins(s[1]).at(-1).c, [[0, { tool: "surrender" }]]);
+  room.message(s[0], JSON.stringify({ t: "leave" }));
+  room.message(s[1], JSON.stringify({ t: "over", tick: 60, winner: 1, hash: "h" }));
+  assert.equal(s[1].last("end").reason, "finished");
+  const all = room_of(3);
+  for (const x of all.s) all.room.closed(x);
+  assert.equal(all.room.live(), true, "one fault on the way can drop all of them: they have their time to come back");
+  all.io.t += LIMITS.GRACE_MS;
+  all.room.alarm();
+  assert.equal(all.room.live(), false);
+});
+
+test("three seats: nothing reaches a returning player before their hello, so no batch is skipped", () => {
+  const { room, s } = room_of(3);
+  const tickets = s.map((x) => x.inbox[0].ticket);
+  room.message(s[2], batch(0, 5));
+  room.closed(s[1]);
+  room.message(s[2], batch(1, 9));
+  room.closed(s[2]);
+  const [b, c] = [sock("b2"), sock("c2")];
+  room.connect(b, tickets[1]);
+  room.connect(c, tickets[2]);
+  room.message(c, batch(2, 12)); // resent before b has said what it is missing
+  room.message(c, hello({}, { have: {} }));
+  assert.deepEqual(ins(b), []);
+  room.message(b, hello({}, { have: { 0: 0, 2: 1 } }));
+  assert.deepEqual(ins(b).map((m) => m.n), [1, 2]);
+  assert.deepEqual([b.last("resume").away, b.last("resume").peer_away], [[], false]);
+  room.message(c, batch(3, 14));
+  assert.deepEqual(ins(b).map((m) => m.n), [1, 2, 3]);
+});
+
+test("three seats: the last player keeps their time to come back when the others leave", () => {
+  const { room, s } = room_of(3);
+  room.message(s[0], JSON.stringify({ t: "leave" }));
+  room.closed(s[2]);
+  room.message(s[1], JSON.stringify({ t: "leave" }));
+  assert.equal(room.live(), true);
+  const back = sock("back");
+  room.connect(back, s[2].inbox[0].ticket);
+  room.message(back, hello({}, { have: {} }));
+  assert.equal(ins(back).filter((m) => m.c.length === 1 && m.c[0][1].tool === "surrender").length, 2);
+  room.message(back, JSON.stringify({ t: "over", tick: 60, winner: 2, hash: "h" }));
+  assert.deepEqual([back.last("end").reason, back.last("end").winner], ["finished", 2]);
+});
+
+test("three seats: one voice does not end the match for the others; two of three do", () => {
+  const { io, room, s } = room_of(3);
+  const over = (i, winner) => room.message(s[i], JSON.stringify({ t: "over", tick: 900, winner, hash: "h" }));
+  const wait = () => {
+    io.t += LIMITS.OVER_WAIT_MS;
+    for (const x of s) room.message(x, JSON.stringify({ t: "ping", ts: 1 }));
+    room.alarm();
+  };
+  over(0, 0);
+  wait();
+  assert.equal(room.live(), true);
+  over(0, 1);
+  over(1, 1);
+  wait();
+  assert.deepEqual([s[2].last("end").reason, s[2].last("end").winner, s[2].last("end").agree], ["finished", 1, false]);
+  const lobby = new RoomCore(host());
+  const a = sock("a");
+  lobby.create(a, "K7Q2MX");
+  lobby.message(a, JSON.stringify({ t: "desync", tick: 1 }));
+  assert.equal(lobby.live(), true);
+});
+
+test("four seats: different ends are a desync", () => {
+  const { room, s } = room_of(4);
+  s.forEach((x, i) => room.message(x, JSON.stringify({ t: "over", tick: 900, winner: 2, hash: i === 3 ? "x" : "h" })));
+  assert.equal(s[0].last("end").reason, "desync");
+});
+
 test("a protocol mismatch is refused with a message", () => {
   const io = host();
   const room = new RoomCore(io);

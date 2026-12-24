@@ -21,8 +21,12 @@ extends RefCounted
 ## Content switch (not part of the pass: on with every renderer and with the pass off):
 ##   models    bespoke Blender models (assets/models/neon_brass/) for faction buildings, the
 ##             brass node and tanks; off = the Kenney kit stand-ins (`legacy` manifest entries)
+## Under construction (docs/new-look.md), off unless `-- --look=foundry` or Settings "render" /
+## "foundry" asks for it:
+##   foundry   real materials, a new street, sky, houses and models; replaces ink, mist and grade
 const FEATURES := ["value", "lightmap", "ink", "inkfx", "mist", "grade", "vignette", "grain", "discs", "detail", "marks", "debris", "signs"]
 const CONTENT := ["models"]
+const REPLACED := ["ink", "inkfx", "mist", "grade"]   # what the new look does without
 
 static var _state := {}
 static var _ready := false
@@ -34,6 +38,10 @@ static func _init_state() -> void:
 		_state[f] = master
 	for f in CONTENT:
 		_state[f] = true
+	_state["foundry"] = Mats.rd and (bool(Settings.get_value("render", "foundry", false)) or OS.get_cmdline_user_args().has("--look=foundry"))
+	if _state["foundry"]:
+		for f in REPLACED:
+			_state[f] = false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--look-off="):
 			for f in a.trim_prefix("--look-off=").split(","):
