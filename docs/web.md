@@ -6,7 +6,7 @@ One landing page and two pages built from documents, `/get-started` ([get-starte
 | Address | Served by | Built | Downloads |
 |---|---|---|---|
 | <https://neonbrass.statechange.ai> | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
-| <https://neonbrass.rakheja.xyz> | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`, which also gives every pull request a preview address in a comment | the R2 bucket ([downloads.md](downloads.md)) |
+| <https://neonbrass.rakheja.xyz> | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`; pull requests get no preview by themselves | the R2 bucket ([downloads.md](downloads.md)) |
 
 The downloads at both are always the newest release. The page names its version and date when it
 is opened, from `/download/latest.json`, so a release needs no new publish of the site. The first address needs the second for the files. An installed

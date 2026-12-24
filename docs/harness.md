@@ -111,6 +111,8 @@ python3 harness/scenarios.py --p0 scenario:naive --seeds 1-10 --verify
 
 To play bot profiles against each other by name, `harness/profiles.py match|league <name> ...` writes and runs a batch for you (round robin, both faction orders, a llama-server per local profile, paid seats only with `--allow-paid`); see [profiles.md](profiles.md).
 
+To play one match from a Circuit match file, with contestants, a person or a coach in the seats, use `harness/circuit.py`; see [circuit.md](circuit.md).
+
 Batch file (JSON):
 ```json
 {

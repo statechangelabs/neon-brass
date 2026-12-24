@@ -45,6 +45,9 @@ extends RefCounted
 # (human_applied). An online match that ends off the board (a forfeit, a disconnect) records `forced_end`.
 # With lockstep null nothing here changes.
 #
+# The Circuit (docs/circuit.md): config "circuit" has the match told as events while it runs (runner/circuit_events.gd).
+# It only listens: nothing in the match, its trace or its hash changes.
+#
 # Headless:   `await runner.run_headless()` loops as fast as possible (no frame limit; it only
 #             yields to the engine while an async controller call is in flight).
 # Rendered:   UI calls `await runner.advance_realtime(delta)` from _process (realtime mode) or
@@ -62,6 +65,7 @@ const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
+const CircuitEventsScript := preload("res://runner/circuit_events.gd")
 
 const MAX_COMMANDS := 12
 const SCRIPTED_MIN_INTERVAL := 10
@@ -103,6 +107,7 @@ var _stepping: bool = false
 var lockstep: Object = null
 ## Online: {"winner": int, "reason": String} when the match ended off the board (forfeit, disconnect, desync).
 var forced_end: Dictionary = {}
+var circuit: RefCounted = null    # CircuitEvents when the config has "circuit"
 
 
 ## Returns "" on success or an error message.
@@ -176,6 +181,11 @@ func setup(cfg: Dictionary) -> String:
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
 	replay = ReplayIOScript.new()
 	replay.open(replay_path)
+	if config.has("circuit"):
+		circuit = CircuitEventsScript.new()
+		var c_err: String = circuit.open(config["circuit"], config)
+		if c_err != "":
+			return c_err
 	_wall0 = Time.get_ticks_msec()
 	return ""
 
@@ -296,6 +306,8 @@ func tick_once() -> void:
 	else:
 		_flush_pending()
 	sim.step()
+	if circuit != null:
+		circuit.step(sim)
 	_collect_events()
 	replay.checkpoint(sim.tick, sim.state_hash() if sim.tick % ReplayIOScript.CHECKPOINT_EVERY == 0 else 0)
 	if lockstep != null and lockstep.wants_hash(int(sim.tick)):
@@ -463,6 +475,8 @@ func _decide(a: Dictionary, t: int) -> void:
 	# The reward interval of this decision starts at T (snapshot taken before the call).
 	trace.begin_decision(p, rec, snap)
 	replay.record_thinking(t, apply_tick, p, thinking)
+	if circuit != null:
+		circuit.thought(p, int(sim.tick), thinking, latency)
 	_pending.append({"apply_tick": apply_tick, "seq": _seq, "player": p, "cmds": sim_cmds, "rec": rec})
 	_seq += 1
 	if lockstep != null and not sim_cmds.is_empty():
@@ -475,6 +489,8 @@ func _decide(a: Dictionary, t: int) -> void:
 		err = str(result["raw"].get("error", ""))
 	if err != "":
 		a["n_errors"] += 1
+	if circuit != null and not a["scripted"] and (timed_out or err != "" or commands.is_empty()):
+		circuit.missed(p, int(sim.tick), "out of time" if timed_out else (err if err != "" else "no order in the answer"))
 	decision_made.emit(p, {"tick": t, "apply_tick": apply_tick, "thinking": thinking, "commands": commands,
 		"latency_ms": latency, "cost_ticks": cost, "timed_out": timed_out, "tokens": tokens, "error": err})
 
@@ -583,6 +599,8 @@ func _submit(p: int, cmd: Dictionary) -> Dictionary:
 	var r: Variant = sim.submit(p, cmd, -1)
 	var res: Dictionary = U.normalize(r) if r is Dictionary else {"ok": false, "error": "bad_result"}
 	replay.record(int(sim.tick), p, cmd)
+	if circuit != null:
+		circuit.action(p, int(sim.tick), cmd, res)
 	agents[p]["n_commands"] += 1
 	if not res.get("ok", false):
 		agents[p]["n_rejected"] += 1
@@ -603,6 +621,8 @@ func submit_order(p: int, text: String) -> Dictionary:
 	if not ctl.set_order(text, t):
 		return {"ok": false, "error": "rejected"}
 	a["n_orders"] += 1
+	if circuit != null:
+		circuit.coached(p, t, text)
 	if a["in_flight"]:
 		a["wake"] = true
 	else:
@@ -715,6 +735,8 @@ func finish() -> Dictionary:
 	if friction != "off":
 		rep_extra["friction"] = friction
 	replay.finish(config, h, ticks, w, rep_extra)
+	if circuit != null:
+		circuit.close(w, ticks, str(reason) if reason != null else "")
 	summary = {
 		"winner": w, "ticks": ticks, "wall_ms": wall, "trace": trace_path, "replay": replay_path,
 		"match_id": match_id, "final_hash_hex": U.hex64(h), "returns": trace.returns,

@@ -294,6 +294,11 @@ func end_match() -> void:
 		runner.finish()
 	finished = true
 
+## The window closed in the middle of a local match: still write its trace end and replay.
+func _exit_tree() -> void:
+	if online == null and not replay_mode:
+		end_match()
+
 func _process(delta: float) -> void:
 	if sim == null or finished or paused:
 		return

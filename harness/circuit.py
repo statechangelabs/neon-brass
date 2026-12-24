@@ -1,0 +1,333 @@
+#!/usr/bin/env python3
+"""Neon Brass in The Circuit: one command that plays a match file (docs/circuit.md).
+
+    python3 harness/circuit.py setup                                         # once per checkout, and after a pull
+    python3 harness/circuit.py run    circuit/matches/bots.json <folder>     # no window, as fast as it will go
+    python3 harness/circuit.py window circuit/matches/play.json <folder>     # on screen: watch, play or coach
+    python3 harness/circuit.py verify circuit/matches/bots.json <folder>     # play it again from its replay and compare
+    python3 harness/circuit.py replay circuit/matches/bots.json <folder>     # watch a finished match
+
+The folder gets events.jsonl (written while the match runs), result.json (written last) and replay.json, and with them
+trace.jsonl, game.log, game_config.json and profiles/, the game's own record. Model contestants become ordinary bot
+profiles (docs/profiles.md) that the game itself checks, so a seat here gets exactly what any profile gets.
+
+Exit code 0 means the match was played to its end (or verify agrees). Anything else says why on standard error.
+A hosted model costs money for every decision, and a match file that seats one is the order to spend it.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import secrets
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import profiles  # noqa: E402
+from common import CLI_SCRIPT, GAME_DIR, REPO_ROOT, TICK_MS, find_godot, read_jsonl  # noqa: E402
+from run_batch import ensure_imported, llama_servers, parse_summary  # noqa: E402
+
+GAME = json.loads((REPO_ROOT / "circuit.json").read_text(encoding="utf-8"))
+ROLES = tuple(r["id"] for r in GAME["roles"])
+RULES = {k: r["default"] for k, r in GAME["rules"].items()}
+HOSTED = {"anthropic": "anthropic", "openai": "openai", "google": "gemini", "openrouter": "openrouter"}
+HERE = GAME["game"]
+COACHING_LIMIT = GAME["coaching_limit"]   # AiOrders.ORDER_MAX_CHARS: a coach's order is one short line at the top of every turn
+WATCH_AFTER_S = 20     # how long a window nobody plays in stays on the result
+LEFT = ("events.jsonl", "result.json", "replay.json", "replay.thinking.jsonl", "trace.jsonl")
+
+
+class CircuitError(Exception):
+    """Why a match could not be played, and which of the agreement's reasons for a stopped match that is."""
+
+    def __init__(self, msg: str, because: str = "other"):
+        super().__init__(msg)
+        self.because = because
+
+
+def need(ok, msg: str) -> None:
+    if not ok:
+        raise CircuitError(msg)
+
+
+# ----------------------------------------------------------------------------- the match file
+def dice(seed: str, luck: str) -> int:
+    """63 bits for one kind of luck, from the whole seed: what the sim's generator takes as its own seed."""
+    return int.from_bytes(hashlib.sha256(f"{seed}:{luck}".encode()).digest()[:8], "big") >> 1
+
+
+def load_match(path: Path) -> dict:
+    """The match file with its seed drawn, its rules filled in and its roles dealt."""
+    try:
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise CircuitError(f"cannot read the match file {path}: {e}") from e
+    need(isinstance(m, dict) and m.get("circuit") == 1, "the match file must say \"circuit\": 1")
+    need(m.get("game") == GAME["game"], f"this match is for {m.get('game')!r}, not {GAME['game']}")
+    need(m.get("id"), "the match needs an id")
+    seed = m.get("seed", secrets.token_hex(16))
+    need(isinstance(seed, str) and re.fullmatch(r"[0-9a-f]{32}", seed), "seed must be a text of 32 hexadecimal digits")
+    rules = m.get("rules") or {}
+    unknown = sorted(set(rules) - set(RULES))
+    need(not unknown, f"unknown rules: {', '.join(unknown)} (known: {', '.join(RULES)})")
+    for k, v in rules.items():
+        allowed = GAME["rules"][k].get("values")
+        need(v in allowed if allowed else type(v) is int and v > 0, f"rule {k} cannot be {v!r}" + (f" (values: {', '.join(allowed)})" if allowed else ""))
+    seats = [dict(s) for s in m.get("seats") or []]
+    need([s.get("seat") for s in seats] == [0, 1], "Neon Brass takes two seats, numbered 0 and 1")
+    for s in seats:
+        c = s.get("contestant") or {}
+        for k in ("id", "version", "name", "player"):
+            need(c.get(k), f"seat {s['seat']}: the contestant needs {k}")
+        need(s.get("role") in (None, *ROLES), f"seat {s['seat']}: there is no role {s.get('role')!r} (roles: {', '.join(ROLES)})")
+    # One role named leaves the other for the rival; none named, the seed deals them.
+    given = [s.get("role") for s in seats]
+    for i, s in enumerate(seats):
+        other = given[1 - i]
+        s["role"] = given[i] or (ROLES[1 - ROLES.index(other)] if other else ROLES[(dice(seed, "roles") + i) % 2])
+    return {**m, "seed": seed, "rules": {**RULES, **rules}, "seats": seats}
+
+
+# ----------------------------------------------------------------------------- contestant -> controller
+def profile_text(name: str, c: dict, server: dict | None = None, turn_seconds: float | None = None) -> str:
+    """A model contestant as a bot profile file: its model, where it is served, its settings, and its prompt with what it
+    knows of this game."""
+    server = server or {}
+    pl = c["player"]
+    service, model = pl.get("service"), str(pl.get("model") or "")
+    need(service in GAME["services"], f"{c['name']}: Neon Brass cannot reach {service!r} (services: {', '.join(GAME['services'])})")
+    need(model, f"{c['name']}: the player needs a model")
+    head = {"name": name}
+    if service in HOSTED:
+        head["model"] = f"remote:{HOSTED[service]}:{model}"
+    elif service == "ollama":
+        head["model"] = f"ollama:{model}"
+    elif service == "llama_server" and not server.get("base_url"):   # the game's own: a catalog id or a file it has
+        head["model"] = f"local:{model}" if model.endswith(".gguf") else model
+        if not model.endswith(".gguf"):
+            head["backend"] = "llama_server"
+    elif server.get("key_env"):   # an OpenAI-style server that wants a key
+        need(server.get("base_url"), f"{c['name']}: {service} with a key needs its base_url")
+        head["model"] = f"remote:{service}:{model}"
+    else:
+        head["model"] = f"openai_compat:{model}"
+    if server.get("base_url"):
+        head["base_url"] = server["base_url"]
+    if server.get("key_env") and head["model"].startswith("remote:"):
+        head["api_key_env"] = server["key_env"]
+    if (c.get("settings") or {}).get("temperature") is not None:
+        head["temperature"] = c["settings"]["temperature"]
+    if turn_seconds:
+        head["max_think_ms"] = min(120000, max(1000, round(turn_seconds * 1000)))
+    for k, v in head.items():
+        need(not re.search(r"[\r\n\"]", str(v)), f"{c['name']}: {k} must be one plain line")
+    return "---\n" + "".join(f'{k}: "{v}"\n' for k, v in head.items()) + "---\n" \
+        + "\n".join(str(t) for t in (c.get("prompt"), ((c.get("games") or {}).get(HERE) or {}).get("strategy")) if t) + "\n"
+
+
+def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = None) -> dict:
+    """{"controller", "profile"?} for one seat: what the game's match config needs."""
+    c = seat["contestant"]
+    kind = c["player"].get("kind")
+    coaching = " ".join(str(seat.get("coaching") or "").split())
+    if kind == "person":
+        return {"controller": {"type": "human"}}
+    if kind == "script":
+        need(c["player"].get("script") in GAME["scripts"], f"{c['name']}: there is no script {c['player'].get('script')!r} (scripts: {', '.join(GAME['scripts'])})")
+        need(seat.get("coach") != "person", f"{c['name']} is a scripted player and takes no coach")
+        return {"controller": {"type": "scripted", "level": c["player"]["script"]}}
+    need(kind == "model", f"{c['name']}: Neon Brass does not seat a player of kind {kind!r}")
+    need(len(coaching) <= COACHING_LIMIT, f"{c['name']}: the coaching is {len(coaching)} characters; the limit is {COACHING_LIMIT}")
+    name = f"seat-{seat['seat']}"
+    f = out / "profiles" / f"{name}.md"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(profile_text(name, c, seat.get("server"), turn_seconds), encoding="utf-8")
+    r = profiles.check_file(godot, str(f))
+    need(r.get("ok"), f"{c['name']}: {r.get('error')}")
+    controller = r["profile"]["controller"]
+    if coaching or seat.get("coach") == "person":
+        controller["mode"] = "coached"
+        controller["orders"] = [{"tick": 0, "text": coaching}] if coaching else []
+    return {"name": c["name"], "controller": controller, "profile": r["profile"]}
+
+
+def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict:
+    """The game's own match config (docs/spec.md §6)."""
+    r = match["rules"]
+    coach_seat = next((s["seat"] for s in match["seats"] if s.get("coach") == "person"), -1)
+    # The battle's seed is text because a JSON number read by the game keeps only 53 bits; the sim reads it whole.
+    cfg = {"match_id": str(match["id"]), "seed": str(dice(match["seed"], "battle")), "map": r["map"], "max_ticks": r["max_ticks"],
+           "players": [{"faction": s["role"], "controller": made["controller"]} for s, made in zip(match["seats"], seats)],
+           "time_mode": "realtime" if window else "fast", "speed": 1.0, "headless": not window,
+           "trace_path": str(out / "trace.jsonl"), "replay_path": str(out / "replay.json"),
+           "circuit": {"events": str(out / "events.jsonl"), "names": [s["contestant"]["name"] for s in match["seats"]],
+                       "hold": coach_seat >= 0 or any(m["controller"]["type"] == "human" for m in seats), "coach_seat": coach_seat}}
+    if r["ruleset"] != "v1":   # a v1 config carries no ruleset key; v1 has no pool, so it plays its one map
+        cfg["ruleset"] = r["ruleset"]
+    elif r["map"] == "pool":
+        cfg["map"] = "res://data/maps/district_one.json"
+    if r["friction"] != "off":
+        cfg["friction"] = r["friction"]
+    return cfg
+
+
+# ----------------------------------------------------------------------------- trace -> result
+def missed(d: dict) -> bool:
+    """A decision that brought no usable answer: the call failed, ran out of time, or held no order, not even to wait."""
+    return bool(d.get("timed_out") or (d.get("raw") or {}).get("error") or not d.get("commands"))
+
+
+def excused(d: dict) -> bool:
+    """A missed turn that was not the player's fault: its model could not be reached or its service failed."""
+    return bool(not d.get("timed_out") and (d.get("raw") or {}).get("error"))
+
+
+def build_result(match: dict, rows: list[dict]) -> dict:
+    end = rows[-1] if rows else {}
+    if end.get("type") != "match_end" or not end.get("end_reason"):
+        raise CircuitError("the match was stopped before it was decided", "told_to")
+    winner, seats = end["winner"], []
+    for p, s in enumerate(match["seats"]):
+        c = s["contestant"]
+        ds = [r for r in rows if r.get("type") == "decision" and r["player"] == p]
+        model = c["player"]["kind"] == "model"
+        st = end["stats"][str(p)]
+        results = [r for d in ds for cmd, r in zip(d["commands"], d["results"]) if cmd.get("tool") not in ("wait", "note")]
+        tok = [d.get("tokens") or {} for d in ds]
+        measures = {k: st[k] for k in GAME["measures"] if k in st}
+        measures["orders_given"] = len(results)
+        measures["orders_refused"] = sum(1 for r in results if not r.get("ok"))
+        told_during = any((d.get("prompt_meta") or {}).get("order_tick", 0) > 0 for d in ds)
+        seats.append({
+            "seat": p, "contestant": f"{c['id']}@{c['version']}", "role": s["role"],
+            "place": 1 if winner in (p, 2) else 2, "score": 0.5 if winner == 2 else float(winner == p),
+            "turns": len(ds), "missed": sum(map(missed, ds)) if model else 0,
+            **({"excused": sum(map(excused, ds)), "coached": told_during} if model else {}), "measures": measures,
+            "think_seconds": round(sum(d["latency_ms"] for d in ds) / 1000, 1) if model else None,
+            "tokens": {"in": sum(int(t.get("prompt") or 0) for t in tok), "out": sum(int(t.get("completion") or 0) for t in tok),
+                       "uncounted": sum(1 for t in tok if not t.get("prompt"))} if model else None,
+        })
+    names = [s["contestant"]["name"] for s in match["seats"]]
+    clock = "%d:%02d" % divmod(end["ticks"] * TICK_MS // 1000, 60)
+    how = {"hq": "destroyed the enemy headquarters", "elimination": "left the enemy nothing to fight with", "mast": "held the Neon Masts",
+           "tick_cap": "had the healthier headquarters when time ran out"}.get(end["end_reason"], end["end_reason"])
+    return {"circuit": 1, "match": match["id"], "game": GAME["game"], "game_version": GAME["version"], "state": "finished", "seed": match["seed"],
+            "clock": "live" if rows[0].get("time_mode") == "realtime" else "charged",
+            "headline": f"{names[winner]} {how} after {clock}." if winner in (0, 1) else f"{names[0]} and {names[1]} drew after {clock}.",
+            "seats": seats, "map": rows[0].get("map_name", ""), "ended_by": end["end_reason"], "hash": end["final_hash_hex"]}
+
+
+# ----------------------------------------------------------------------------- the commands
+def play(match: dict, out: Path, godot: str, *, window: bool = False, close_after: float | None = None, silent: bool = False) -> dict:
+    out.mkdir(parents=True, exist_ok=True)
+    for f in LEFT:   # an earlier match in this folder must never pass for this one
+        (out / f).unlink(missing_ok=True)
+    kinds = [s["contestant"]["player"].get("kind") for s in match["seats"]]
+    coached = [s["seat"] for s in match["seats"] if s.get("coach") == "person"]
+    need(window or not ("person" in kinds or coached), "a person plays or coaches in this match: use the window command")
+    need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays the other")
+    seats = [make_seat(s, out, godot, match.get("turn_seconds")) for s in match["seats"]]
+    servers = profiles.assign_servers(seats)
+    cfg = out / "game_config.json"
+    cfg.write_text(json.dumps(game_config(match, seats, out, window), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    cmd = [godot] + (["--audio-driver", "Dummy"] if silent else []) + ["--path", str(GAME_DIR)]
+    if window:
+        if close_after is None and "person" not in kinds:
+            close_after = WATCH_AFTER_S
+        cmd += ["--", f"--match={cfg}"] + ([f"--close-after={close_after}"] if close_after is not None else [])
+    else:
+        cmd += ["--headless", "-s", CLI_SCRIPT, "--", f"--match={cfg}"]
+    log = out / "game.log"
+    with llama_servers(servers, out), open(log, "w", encoding="utf-8") as f:
+        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(REPO_ROOT))
+    trace = out / "trace.jsonl"
+    said = parse_summary(log.read_text(encoding="utf-8", errors="replace")) or {}
+    need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}")
+    return build_result(match, list(read_jsonl(trace)))
+
+
+def write_result(out: Path, result: dict) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "result.json").write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def stopped(match: dict, why: str, because: str) -> dict:
+    return {"circuit": 1, "match": match["id"], "game": HERE, "game_version": GAME["version"], "state": "stopped", "seed": match["seed"],
+            "why": why, "because": because}
+
+
+def verify(match: dict, out: Path, godot: str) -> dict:
+    """Play the replay again, asking no model: the same final state, the same winner, the same happenings seen by the
+    same seats. Every order in the replay must be one the events tell of."""
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    events = list(read_jsonl(out / "events.jsonl"))
+    replay = json.loads((out / "replay.json").read_text(encoding="utf-8"))
+    world = out / "world.jsonl"
+    p = subprocess.run([godot, "--headless", "--path", str(GAME_DIR), "-s", "res://runner/circuit_verify.gd", "--",
+                        f"--replay={out / 'replay.json'}", f"--out={world}"], capture_output=True, text=True, cwd=str(REPO_ROOT))
+    got = parse_summary(p.stdout) or {"error": (p.stdout + p.stderr)[-2000:]}
+    need(not got.get("error"), str(got.get("error")))
+    again = list(read_jsonl(world))
+    world.unlink()
+    need(got["ok"] and got["got"] == result["hash"], f"the final state differs: {got['got']}, and the result says {result['hash']}")
+    need(result["match"] == match["id"] and str(dice(result["seed"], "battle")) == replay["config"]["seed"], "the result belongs to another match")
+    need([s["place"] for s in result["seats"]] == [1 if got["winner"] in (i, 2, -1) else 2 for i in (0, 1)], "the places differ")
+    told = [{k: v for k, v in e.items() if k != "n"} for e in events if e["type"] == "fact" and e["do"] not in ("over", "coach")]
+    need(told == again, "what happened on the map differs from the events")
+    ordered = [(e["seat"], e["data"]["command"]) for e in events if e["type"] == "action" and e.get("by") != "game"]
+    need(ordered == [(a["player"], a["cmd"]) for a in replay["actions"]], "the orders differ from the events")
+    return got
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command", choices=["setup", "run", "window", "verify", "replay"])
+    ap.add_argument("match", type=Path, nargs="?", help="the match file")
+    ap.add_argument("out", type=Path, nargs="?", help="the match's folder")
+    ap.add_argument("--close-after", type=float, metavar="S",
+                    help=f"window: close S seconds after the end (default {WATCH_AFTER_S}; with a person playing, when they close it)")
+    ap.add_argument("--silent", action="store_true", help="window: no sound")
+    ap.add_argument("--godot", default=None)
+    a = ap.parse_args(argv)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # leaving through the exception stops the game too
+    try:
+        godot = find_godot(a.godot)
+        need(godot, "godot not found (set --godot or $GODOT)")
+        if a.command == "setup":
+            ensure_imported(godot)
+            need((GAME_DIR / ".godot" / "global_script_class_cache.cfg").exists(), "godot could not import the project")
+            return 0
+        need(a.match and a.out, "name the match file and the match's folder")
+        out = a.out.resolve()
+        if a.command == "replay":
+            return subprocess.run([str(REPO_ROOT / "scripts" / "play.sh"), f"--replay={out / 'replay.json'}"]).returncode
+        match = load_match(a.match)
+        if a.command == "verify":
+            got = verify(match, out, godot)
+            print(f"the same match again: {got['ticks'] * TICK_MS / 1000:.0f} s, {got['actions']} orders, final state {got['got']}")
+            return 0
+        try:
+            r = play(match, out, godot, window=a.command == "window", close_after=a.close_after, silent=a.silent)
+        except SystemExit:
+            write_result(out, stopped(match, "the match was told to stop", "told_to"))
+            raise
+        except (CircuitError, profiles.ProfileError, OSError, RuntimeError) as e:
+            write_result(out, stopped(match, str(e), getattr(e, "because", "computer")))
+            raise
+        write_result(out, r)
+    except (CircuitError, profiles.ProfileError, OSError, RuntimeError, ValueError, KeyError) as e:
+        print(f"error: {e}" if not isinstance(e, KeyError) else f"error: {e} is missing", file=sys.stderr)
+        return 1
+    print(r["headline"])
+    for s in r["seats"]:
+        think = f", {s['missed']} missed, {s['think_seconds']} s thinking" if s["tokens"] else ""
+        print(f"  seat {s['seat']} {s['role']:8s} {s['contestant']:24s} place {s['place']}  score {s['score']}  {s['turns']} turns{think}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
