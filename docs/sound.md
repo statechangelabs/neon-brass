@@ -33,7 +33,13 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 - **Place.** Left and right follow the screen. The edge of the screen is 3 dB quieter than its middle; beyond it a sound falls off
   fast and is muffled; `reach` says how far it carries. Zooming out makes everything a little quieter.
 - **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
+- **Loops.** `loops` in the table are engines, fires and saws that run as long as a unit of that kind is on the picture, only the
+  nearest one or two of a kind. They fall silent when the match is paused or over.
 - Everything still runs through the SFX volume slider.
+
+Airships and the Breakers have sounds only in the new set (`OWN` in `battle_sound.gd`): bombs, a ship catching fire, its fall and
+crash, torch, shears, jaws, scrap thrower, the Magpie's grab, and a side that is out. With the switch off those keep what the old set
+gives them, or nothing.
 
 ## Making or changing a sound
 
@@ -49,5 +55,5 @@ godot --headless --path game -s res://ui/dev/sound_test.gd      # switch, files,
 godot --headless --path game -s res://ui/dev/audio_audit.gd     # the old set and the music, unchanged
 ```
 
-`--sfx-log` prints every world sound a match asks for (`[sfx?]`) and every one that starts (`[sfx]`). `--no-music` mutes the music for
+`--sfx-log` prints every world sound that starts. `--no-music` mutes the music for
 one run. With `--movie` they make films that compare the two sets ([video.md](video.md)).

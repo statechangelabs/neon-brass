@@ -64,6 +64,8 @@ def layer(x, raw, u, i):
 def close_loop(x, r):
     """A bed that runs round: the last `cross_s` seconds are blended into the first, so that the end leads into the start."""
     x = sosfilt(butter(2, r.get("low_cut_hz", 35), "hp", fs=SR, output="sos"), x, axis=0)[int(0.25 * SR):-int(0.1 * SR)]
+    if "high_cut_hz" in r:
+        x = sosfilt(butter(2, r["high_cut_hz"], "lp", fs=SR, output="sos"), x, axis=0)
     n = int(r.get("cross_s", 0.8) * SR)
     t = np.linspace(0, np.pi / 2, n)[:, None]
     y = x[:-n].copy()

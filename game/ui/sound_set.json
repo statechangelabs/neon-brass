@@ -6,7 +6,8 @@
     "impact": {"max": 5},
     "gun": {"max": 6},
     "blast": {"max": 5},
-    "signal": {"max": 2}
+    "signal": {"max": 2},
+    "airship": {"max": 3}
   },
   "sounds": {
     "sfx.laser": {"files": ["laser_1.ogg", "laser_2.ogg", "laser_3.ogg", "laser_4.ogg", "laser_5.ogg"], "group": "rifle", "gain": -8, "max": 4, "every_ms": 55, "reach": 0.6, "pitch_semis": 1.2, "level_var": 2},
@@ -19,6 +20,24 @@
     "sfx.explosion": {"files": ["explosion_1.ogg", "explosion_2.ogg", "explosion_3.ogg", "explosion_4.ogg"], "group": "blast", "gain": -3, "max": 3, "every_ms": 120, "reach": 1.2, "pitch_semis": 1.5, "level_var": 1.5},
     "sfx.explosion_big": {"files": ["explosion_big_1.ogg", "explosion_big_2.ogg", "explosion_big_3.ogg", "explosion_big_4.ogg"], "group": "blast", "gain": 2, "max": 2, "every_ms": 250, "reach": 2.0, "pitch_semis": 1, "level_var": 1},
     "sfx.train_done": {"files": ["train_done_1.ogg", "train_done_2.ogg"], "group": "signal", "gain": -10, "max": 1, "every_ms": 700, "reach": 0.3, "pitch_semis": 0.8, "level_var": 1},
-    "sfx.build_done": {"files": ["build_done_1.ogg", "build_done_2.ogg"], "group": "signal", "gain": -8, "max": 1, "every_ms": 700, "reach": 0.3, "pitch_semis": 0.8, "level_var": 1}
+    "sfx.build_done": {"files": ["build_done_1.ogg", "build_done_2.ogg"], "group": "signal", "gain": -8, "max": 1, "every_ms": 700, "reach": 0.3, "pitch_semis": 0.8, "level_var": 1},
+    "sfx.bomb_drop": {"files": ["bomb_drop_1.ogg", "bomb_drop_2.ogg"], "group": "airship", "gain": -12, "max": 2, "every_ms": 120, "reach": 0.4, "pitch_semis": 1, "level_var": 1.5},
+    "sfx.bomb_hit": {"files": ["bomb_hit_1.ogg", "bomb_hit_2.ogg", "bomb_hit_3.ogg"], "group": "blast", "gain": 0, "max": 3, "every_ms": 150, "reach": 1.6, "pitch_semis": 1, "level_var": 1.5},
+    "sfx.airship_ignite": {"files": ["airship_ignite_1.ogg", "airship_ignite_2.ogg"], "group": "airship", "gain": 0, "max": 1, "every_ms": 300, "reach": 1.6, "pitch_semis": 0.5, "level_var": 1},
+    "sfx.airship_fall": {"files": ["airship_fall_1.ogg", "airship_fall_2.ogg"], "group": "airship", "gain": 0, "max": 1, "every_ms": 300, "reach": 1.6, "pitch_semis": 0, "level_var": 0.5},
+    "sfx.airship_crash": {"files": ["airship_crash_1.ogg", "airship_crash_2.ogg"], "group": "blast", "gain": 5, "max": 1, "every_ms": 300, "reach": 3, "pitch_semis": 0.3, "level_var": 0.5, "ends": "sfx.airship_fall"},
+    "sfx.torch": {"files": ["torch_1.ogg", "torch_2.ogg", "torch_3.ogg", "torch_4.ogg"], "group": "rifle", "gain": -10, "max": 3, "every_ms": 90, "reach": 0.5, "pitch_semis": 1.5, "level_var": 2},
+    "sfx.shears": {"files": ["shears_1.ogg", "shears_2.ogg", "shears_3.ogg", "shears_4.ogg"], "group": "gun", "gain": -7, "max": 3, "every_ms": 110, "reach": 0.7, "pitch_semis": 1, "level_var": 1.5},
+    "sfx.crusher": {"files": ["crusher_1.ogg", "crusher_2.ogg", "crusher_3.ogg"], "group": "gun", "gain": -3, "max": 3, "every_ms": 130, "reach": 1, "pitch_semis": 0.8, "level_var": 1.5},
+    "sfx.slinger": {"files": ["slinger_1.ogg", "slinger_2.ogg", "slinger_3.ogg", "slinger_4.ogg"], "group": "gun", "gain": -6, "max": 3, "every_ms": 130, "reach": 1, "pitch_semis": 1, "level_var": 1.5},
+    "sfx.grab": {"files": ["grab_1.ogg", "grab_2.ogg", "grab_3.ogg"], "group": "impact", "gain": -9, "max": 2, "every_ms": 120, "reach": 0.4, "pitch_semis": 1, "level_var": 1.5},
+    "sfx.seat_out": {"files": ["seat_out_1.ogg"], "group": "signal", "gain": 2, "max": 1, "every_ms": 1000, "reach": 99, "pitch_semis": 0, "level_var": 0}
+  },
+  "loops": {
+    "loop.airship_suits": {"file": "airship_engine_suits.ogg", "type": "airship", "faction": "suits", "gain": -13, "max": 2, "reach": 1.0},
+    "loop.airship_hackers": {"file": "airship_engine_hackers.ogg", "type": "airship", "faction": "hackers", "gain": -17, "max": 2, "reach": 0.7},
+    "loop.airship_fire": {"file": "airship_fire_loop.ogg", "type": "airship", "flag": "burning", "gain": -11, "max": 2, "reach": 1.0},
+    "loop.crawler": {"file": "crawler_loop.ogg", "type": "crawler", "gain": -20, "moving_gain": 4, "max": 2, "reach": 0.4},
+    "loop.saw": {"file": "saw_loop.ogg", "type": "worker", "faction": "breakers", "state": "gathering", "at": "wreck", "gain": -19, "max": 2, "reach": 0.3}
   }
 }
