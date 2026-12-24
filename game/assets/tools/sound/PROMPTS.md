@@ -82,9 +82,13 @@ A listener who hears one take alone must say at once what it is. The takes of on
 
 ## Signals
 
-In place of a computer beep of five seconds for the Suits' sweep, which was the loudest sound in the game, and a low blip for an attack.
+In place of a computer beep of five seconds for the Suits' sweep, which was the loudest sound in the game. The siren (`attack_alarm`) is not
+used: the listener took it for an animal. The horn that sounds for a captured mast, and deeper for an attack, is a piece of
+`airship_engine_suits_b` (last line of this page), played faster. The game's old steam whistle was heard as a cartoon by every listener.
 
 A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings. These two are signals in a war at night in the rain: serious, heavy, mechanical; no beep, no computer, no bell, no melody.
 
 - sweep.wav, 14 seconds: three separate sweeps of a huge old searchlight and listening station, one every 4.6 seconds, each about three seconds. Each: a heavy relay clunks, a big electric motor starts to turn an iron dish with a low growing hum, the hum swells once and sinks again as the dish passes, a last clunk. Deep and dark, in the distance.
 - attack_alarm.wav, 9 seconds: three separate short bursts of a hand-cranked air-raid siren, one every 3 seconds, each about one and a half seconds: only the low growl as it winds up and falls away again, hoarse and mechanical, far away over roofs. It never reaches a high clean howl.
+
+- airship_engine_suits_b.wav, 10 seconds, a loop: heavy propeller engines of a huge old bomber airship passing slowly overhead, a deep beating drone, two engines slightly out of step so that the throb swells and falls. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. No turbine, no jet.

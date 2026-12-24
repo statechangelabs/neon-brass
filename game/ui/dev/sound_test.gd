@@ -114,6 +114,10 @@ func _initialize() -> void:
 	b.play("sfx.emp", Vector2(30, 30), Vector2(30, 30), 22.0, 5)
 	ok(b._queue[0].bus == "Front", "the arc gun must run on the Front bus: " + str(b._queue[0].bus))
 	b._queue.clear()
+	# a warning is heard wherever the camera is, and does not make the battle step back
+	b.play("sfx.alert_under_attack", Vector2(120, 120), Vector2(30, 30), 22.0)
+	ok(b._queue.size() == 1 and b._queue[0].bus == "SFX", "a far warning must be heard, beside the battle: " + str(b._queue))
+	b._queue.clear()
 
 	# four sides at once: far more shots than can be heard. The limits hold in every frame, and voices are left alone.
 	var ids: Array = b.sounds.keys()
