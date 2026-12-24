@@ -48,6 +48,8 @@ func run(t) -> bool:
 				if c.tool in ["wait", "note"]:
 					continue
 				var r: Dictionary = m.submit(0, c)
+				if not r.ok and r.error == "pop_cap":
+					continue   # a match tells the bot what became of its orders; here nobody does
 				if not r.ok:
 					n += 1
 					refused[str([i, c.tool, c.get("ability", c.get("building", "")), c.get("unit", ""), r.get("error"), r.get("detail", "")])] = true
