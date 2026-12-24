@@ -11,7 +11,8 @@ const Picture := preload("res://ui/map_picture.gd")
 const NEW := "new"
 const SIDE := 236
 const SIZE_NAMES := {"small": "Small", "medium": "Normal", "large": "Large", "huge": "Huge"}
-const GROUND_NAMES := {"": "Any ground", "streets": "Narrow streets", "yards": "Open yards", "canals": "Canals"}
+const GROUND_NAMES := {"": "Any kind", "square": "Great square", "railway": "Rail yard", "harbour": "Harbour", "avenue": "Avenues", "basin": "Basin",
+	"river": "River", "canals": "Canals", "oldtown": "Old town", "common": "Common"}
 const SEED_ROOF := 900000        # seeds it offers by itself lie below the ones kept for evaluation (harness/eval_split.json)
 
 var maps := OptionButton.new()
@@ -100,7 +101,7 @@ func value() -> Variant:
 	var c: String = GROUND_NAMES.keys()[_ground.selected]
 	var sd := int(seed_box.value)
 	return "gen%d-%s-%s-%s-%d" % [MapGen.VERSION, "2v2" if _teams else str(_seats), MapGen.SIZES[_size.selected],
-		c if c != "" else MapGen.ground_of(sd), sd]
+		c if c != "" else MapGen.ground_of(sd, _seats, _teams), sd]
 
 
 func another() -> void:

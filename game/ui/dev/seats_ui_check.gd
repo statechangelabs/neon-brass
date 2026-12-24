@@ -172,8 +172,9 @@ func _setup() -> void:
 	root.add_child(ms)
 	await _frames(2)
 	ms._card.seed_box.value = 5531
-	ms._card._ground.select(3)
-	ms._card._ground.item_selected.emit(3)
+	var canals: int = MapCard.GROUND_NAMES.keys().find("canals")
+	ms._card._ground.select(canals)
+	ms._card._ground.item_selected.emit(canals)
 	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "gen1-2-medium-canals-5531"])
 	for i in 600:
 		if ms._card._pic.texture != null:

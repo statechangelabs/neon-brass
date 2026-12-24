@@ -4634,7 +4634,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 
 
 ## What everybody knows of a map made for this match (docs/generated-maps.md): its streets, as on a city plan. Brass is
-## not on it: that has to be found. {cell, plan: rows of letters (sim/mapgen.gd plan), gates: [[x, y, width, side]] of
+## not on it: that has to be found. {cell, plan: rows of letters (sim/mapgen.gd plan), base: what stands round the homes ("walled", "court", "moat", "open"), gates: [[x, y, width, side]] of
 ## the seat's own base, ways: [{seat, tiles: the walk to that seat's hq, by: [[x, y], ..]}], unseen: [[x, y], ..] open
 ## ground near its base that nobody on its side has looked at, nearest first}
 func _new_ground(p: int) -> Dictionary:
@@ -4657,7 +4657,7 @@ func _new_ground(p: int) -> Dictionary:
 	best.sort()
 	for b in best.slice(0, 6):
 		unseen.append([b[1] % W, b[1] / W])
-	return {"cell": _ground["cell"], "plan": _ground["rows"], "gates": g[_where[p]] if _where[p] < g.size() else [], "ways": _ground["ways"][p], "unseen": unseen}
+	return {"cell": _ground["cell"], "plan": _ground["rows"], "base": String(_map_data.get("base", "")), "gates": g[_where[p]] if _where[p] < g.size() else [], "ways": _ground["ways"][p], "unseen": unseen}
 
 
 ## The walk from seat p's hq to every other seat's at the start of the match: its length in tiles and points on the way.

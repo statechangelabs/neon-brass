@@ -33,7 +33,7 @@ TERMS = {
     "centre": lambda n: -_mean(n["centre"]) / 10,
     "risk natural": lambda n: n["risk"][0] / 10,                   # tiles the enemy walks to it
     "risk thirds": lambda n: _mean(n["risk"][1:1 + len(n["thirds"])]) / 10,
-    "gates": lambda n: -float(n["gates"]),                         # tiles to hold
+    "gates": lambda n: -float(min(24, n["gates"])),                # tiles to hold; more than 24 cannot be held as a line
     "open": lambda n: -_mean(n["open"]) / 10,                      # tenths of the ground round the thirds that are free
     "land": lambda n: n["land"] / 10,                              # percent of the map reached first
     "masts": lambda n: _mean([max(-300, min(300, x)) for x in n["mast_lead"]]) / 10,

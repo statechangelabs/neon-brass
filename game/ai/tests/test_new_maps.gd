@@ -31,7 +31,7 @@ func _state(t) -> void:
 	var text := Prompt.state_text_v2(s.observe(0))
 	t.check(not text.contains(name) and not text.contains("gen1") and not text.contains("77"), "the text has neither the map's name nor its seed")
 	t.check(text.contains("Ground plan") and text.contains("~") and text.contains("H") and text.contains("E"), "it has the plan with water and both headquarters")
-	t.check(text.contains("gates:") and text.contains("On foot from your hq: the enemy hq"), "the gates and the way to the enemy")
+	t.check(text.contains("ways in:") and text.contains("On foot from your hq: the enemy hq"), "the gates and the way to the enemy")
 	t.check(text.contains("nobody has looked at yet"), "and where to look for brass")
 	for site in s._map_data.sites:
 		if site.kind != "home":
@@ -45,7 +45,7 @@ func _state(t) -> void:
 
 
 func _bot(t) -> void:
-	var s := sim("new-medium-yards")
+	var s := sim("new-medium-common")
 	var bot := BotV2.new(0, {"type": "scripted", "level": "hard"}, "hackers")
 	var ready := 0
 	var sites: Array = s._map_data.sites

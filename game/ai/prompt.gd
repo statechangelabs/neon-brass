@@ -443,7 +443,9 @@ static func _new_ground_text(obs: Dictionary, map: Dictionary, seats: Array) -> 
 	for q in g.get("gates", []):
 		gp.append("%s %d wide, facing %s" % [_pt(q[0], q[1]), int(q[2]), String(q[3])])
 	if not gp.is_empty():
-		L.append("Walls stand round your base and the yard beside it. Their gates: " + "; ".join(gp) + ".")
+		L.append("%s stand%s round your base and the yard beside it, with these ways in: %s." % ((["Water", "s"] if String(g.get("base", "")) == "moat" else ["Walls", ""]) + ["; ".join(gp)]))
+	else:
+		L.append("No walls stand round your base: the enemy can come from every street.")
 	var wp := PackedStringArray()
 	for w in g.get("ways", []):
 		var by := PackedStringArray()

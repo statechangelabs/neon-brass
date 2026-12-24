@@ -6,6 +6,7 @@ extends RefCounted
 const GROUND := {"": Color(0.125, 0.125, 0.16), "homes": Color(0.15, 0.13, 0.19), "works": Color(0.18, 0.145, 0.125), "market": Color(0.2, 0.165, 0.11),
 	"yard": Color(0.125, 0.16, 0.15), "harbor": Color(0.11, 0.155, 0.195)}
 const STREET := Color(0.085, 0.085, 0.115)
+const PAVED := Color(0.225, 0.195, 0.18)
 const WALL := Color(0.42, 0.36, 0.34)
 const WALL_LIT := Color(0.74, 0.58, 0.4)
 const WALL_DARK := Color(0.2, 0.17, 0.2)
@@ -24,6 +25,17 @@ static func image(map: Dictionary, z: int = 4, fields: bool = false) -> Image:
 	im.fill(STREET if map.has("districts") else GROUND[""])
 	for d in map.get("districts", []):
 		im.fill_rect(_px(d.rect, z), GROUND.get(str(d.kind), GROUND[""]))
+	# round places and avenues: paved, so that they show between the houses
+	for p in map.get("places", []):
+		for dy in range(-int(p[2]), int(p[2]) + 1):
+			var half := int(sqrt(float(int(p[2]) * int(p[2]) - dy * dy)))
+			im.fill_rect(Rect2i((int(p[0]) - half) * z, (int(p[1]) + dy) * z, (2 * half + 1) * z, z), PAVED)
+	for a in map.get("avenues", []):
+		for y in h:
+			for x in w:
+				var d: int = int(a[3]) * (x - int(a[0])) - int(a[2]) * (y - int(a[1]))
+				if d * d <= int(a[4]) * int(a[4]) * (int(a[2]) * int(a[2]) + int(a[3]) * int(a[3])):
+					im.fill_rect(Rect2i(x * z, y * z, z, z), PAVED)
 	var rows: Array = map.tiles
 	var at := func(x: int, y: int) -> String: return "." if x < 0 or y < 0 or x >= w or y >= h else String(rows[y])[x]
 	var rim := maxi(1, z / 4)

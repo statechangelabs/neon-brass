@@ -7,8 +7,8 @@ extends SceneTree
 const SimScript := preload("res://sim/sim.gd")
 const MapGen := preload("res://sim/mapgen.gd")
 const LOCK := "res://data/maps/made_lock.json"
-const LOCKED := [[2, false, "small", "streets", 1], [2, false, "medium", "canals", 5531], [2, false, "medium", "yards", 999999999], [2, false, "large", "canals", 77],
-	[3, false, "medium", "streets", 3], [4, false, "medium", "yards", 4], [4, true, "medium", "canals", 0], [4, true, "large", "streets", 12]]
+const LOCKED := [[2, false, "small", "oldtown", 1], [2, false, "medium", "canals", 5531], [2, false, "medium", "common", 999999999], [2, false, "large", "railway", 77],
+	[2, false, "medium", "harbour", 6], [2, false, "small", "basin", 2], [3, false, "medium", "square", 3], [4, false, "medium", "avenue", 4], [4, true, "medium", "river", 0]]
 
 var fails := 0
 var checks := 0
@@ -76,8 +76,8 @@ func test_same_map() -> void:
 			check(lock.maps.get(r.map.name, "") == digest(r.map), "%s is another map than recorded: a changed generator needs a new VERSION" % r.map.name)
 			check(MapGen.known.is_empty() or not MapGen.known.has(r.map.name), "making a map does not make it known")
 	print("  slowest: %d ms" % slow)
-	var a := made([2, false, "small", "streets", 1])
-	var b := made([2, false, "small", "streets", 2])
+	var a := made([2, false, "small", "oldtown", 1])
+	var b := made([2, false, "small", "oldtown", 2])
 	check(a.map.tiles != b.map.tiles, "another seed is another map")
 	var turned := []
 	for row in a.map.tiles:
@@ -150,7 +150,7 @@ func test_walks() -> void:
 
 func test_equal_homes() -> void:
 	section("every home earns the same")
-	for l in [[2, false, "medium", "yards", 999999999], [4, false, "medium", "yards", 4], [3, false, "medium", "streets", 3]]:
+	for l in [[2, false, "medium", "common", 999999999], [4, false, "medium", "avenue", 4], [3, false, "medium", "square", 3]]:
 		var r := made(l)
 		var s := SimScript.new({"ruleset": "v2", "seed": 1, "map": r.map, "players": players(l[0]), "rules": {"damage_jitter_pct": 0}})
 		for p in l[0]:
@@ -172,7 +172,7 @@ func test_fog() -> void:
 	check(o.map.has("new"), "the observation has the ground")
 	var g: Dictionary = o.map.new
 	check(g.plan.size() * g.cell >= s.H and String(g.plan[0]).length() * g.cell >= s.W, "the plan covers the map")
-	check(g.gates.size() == 2 and g.ways.size() == 1 and g.ways[0].tiles > 40, "gates %s, ways %s" % [g.gates, g.ways])
+	check(g.gates.size() == 2 and g.base in ["walled", "moat"] and g.ways.size() == 1 and g.ways[0].tiles > 40, "gates %s, ways %s" % [g.gates, g.ways])
 	check(o.available.expansions.all(func(e): return e.kind == "home"), "no brass field beyond home is listed before somebody saw it")
 	check(not g.unseen.is_empty(), "it names ground to look at")
 	var plain: Dictionary = SimScript.new({"ruleset": "v2", "seed": 1, "players": players(2)}).observe(0)

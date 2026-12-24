@@ -1074,14 +1074,14 @@ def check_made(m, rep, out):
                     "sites": [walk(k % n, x, y, DEPOT_SIZE) for k, (x, y, _) in enumerate(m.sites)],
                     "masts": [[walk(i, x, y, 1) for i in range(n)] for (x, y) in m.masts]}
     # the narrowest line round headquarters and natural is not wider than the gates together, and not narrower than they say
-    for i in range(n):
+    for i in range(n if m.d["base"] != "open" else 0):
         nat = next(k for k in range(i, len(m.sites), n) if m.sites[k][2] == "natural")
         own = m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE) + m.open_ring(*m.sites[nat][:2], DEPOT_SIZE, DEPOT_SIZE)
         foe = m.open_ring(*m.hq_tl(foes(i)[0]), HQ_SIZE, HQ_SIZE)
         named = sum(g[2] for g in m.d["exits"][i])
         cut = min_vertex_cut(m, own, foe, cap=named + 2)
         rep.check(cut <= named, "start %d: home and natural are open over %s tiles, its gates are %d" % (i, cut, named))
-    out["even"] = "gates " + ", ".join("+".join(str(g[2]) for g in gs) for gs in m.d["exits"])
+    out["even"] = "homes %s; gates " % m.d["base"] + ", ".join("+".join(str(g[2]) for g in gs) for gs in m.d["exits"])
 
 
 def rect_path(m, dist, x0, y0, x1, y1):
