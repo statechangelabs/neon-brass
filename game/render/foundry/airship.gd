@@ -26,6 +26,7 @@ var _flames: Array = []             # MeshInstance3D, the layers of the wall of 
 var _lamp: OmniLight3D
 var _turrets: Array = []            # Node3D; they search the ground while it flies
 var _search: SpotLight3D
+var _eyes: Array = []               # MeshInstance3D: lit eyes and the furnace in a jaw
 var _beam: MeshInstance3D
 var _glow: MeshInstance3D           # its reflection in the street
 const LAYERS := 6
@@ -115,6 +116,17 @@ func _build() -> void:
 		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_aft.add_child(d)
 		_screws.append(d)
+	for l in f.get("lamps", []):            # [x, y, z, radius, "warm" or "fire"]
+		var e := MeshInstance3D.new()
+		var eq := QuadMesh.new()
+		eq.size = Vector2.ONE * float(l[3]) * long * 3.2
+		e.mesh = eq
+		e.material_override = _eye(str(l[4]))
+		e.position = Vector3(float(l[0]), float(l[1]), float(l[2]))
+		e.scale = Vector3.ONE / long                 # the ship is drawn one unit long and scaled up
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fore.add_child(e)
+		_eyes.append(e)
 	# its shadow on the street says where it is
 	var sh := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -160,6 +172,20 @@ func _build() -> void:
 	_beam.rotation.x = PI / 2.0                    # its upper rim at the lamp, its axis along the light
 	_beam.position.z = -1.8
 	_search.add_child(_beam)
+
+static var _eye_mats := {}
+
+static func _eye(how: String) -> StandardMaterial3D:
+	if not _eye_mats.has(how):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_texture = Mats.soft_dot_texture()
+		m.albedo_color = Color(1.0, 0.80, 0.45, 0.95) if how == "warm" else Color(1.0, 0.36, 0.08, 0.85)
+		_eye_mats[how] = m
+	return _eye_mats[how]
 
 static var _blade_mat: StandardMaterial3D
 
@@ -243,6 +269,8 @@ func fall(crash: Vector3, seconds: float, done := Callable()) -> void:
 	ignite()
 	_lamp.visible = false
 	_search.visible = false
+	for e: Node3D in _eyes:
+		e.visible = false
 	_fall = {"from": global_position, "to": crash, "life": seconds, "t": 0.0, "front": front, "done": done, "hits": 0}
 
 func _process(delta: float) -> void:

@@ -44,7 +44,7 @@ func _initialize() -> void:
 	world.cam.edge_scroll = false      # the mouse rests somewhere, nobody holds it
 	world.cam.keys_enabled = false
 	_aim(shots[0][0])
-	seen = sim.tick + 1
+	seen = sim.tick
 
 func _aim(name: String) -> void:
 	var s: Array = SHOTS.get(name.get_slice("_", 0), SHOTS.fight)
@@ -65,8 +65,8 @@ func _process(_delta: float) -> bool:
 	if frames >= fight_from and frames % 3 == 0:
 		sim.step()
 	world.sync(sim.view(-1))
-	world.play_events(sim.events_since(seen), 1.0)
-	seen = sim.tick + 1
+	world.play_events(sim.events_since(seen), 1.0)      # stamped with the tick that has just passed
+	seen = sim.tick
 	world.alpha = 1.0
 	for i in shots.size():
 		if frames == shots[i][1]:

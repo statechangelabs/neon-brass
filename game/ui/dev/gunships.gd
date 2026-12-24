@@ -20,7 +20,9 @@ func _initialize() -> void:
 	world = WorldView.new()
 	root.add_child(world)
 	world.setup(sim._map_data, ["hackers", "suits"], -1, false)
-	world.sync(sim.view(-1))
+	var v := sim.view(-1)
+	v.entities = (v.entities as Array).filter(func(e: Dictionary) -> bool: return e.kind != "unit")
+	world.sync(v)
 	world.cam.edge_scroll = false
 	world.cam.keys_enabled = false
 	world.cam.dist = dist

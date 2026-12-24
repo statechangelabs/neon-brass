@@ -20,7 +20,6 @@ var seen := 0
 var bombs := [[2.5, Vector2(17.6, 9.2)], [2.9, Vector2(16.0, 9.5)], [3.3, Vector2(14.4, 9.8)]]
 const ALIGHT := 4.0                 # when the riflemen have it burning, and when it can no longer stay up
 const DOWN := 7.6
-var shots := 0
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -33,8 +32,9 @@ func _initialize() -> void:
 	sim = Sim.new({"ruleset": "v2", "seed": 7, "map": "district_two", "players": [{"faction": "hackers"}, {"faction": "suits"}]})
 	GameData.set_ruleset("v2")
 	sim.debug_spawn(0, "barracks", 14, 5)
-	for i in 8:
-		sim.debug_spawn(0, "infantry", 9.4 + (i % 4) * 1.15, 13.6 + (i / 4) * 1.2)
+	for p in [[9.0, 13.9], [10.4, 13.5], [11.6, 14.4], [12.9, 13.6], [9.9, 15.3], [11.1, 16.2], [12.7, 15.7], [14.3, 14.6], [15.2, 12.9], [14.6, 16.4]]:
+		sim.debug_spawn(0, "infantry", p[0], p[1])
+	sim.debug_spawn(0, "tank", 8.0, 16.6)
 	for i in 6:
 		sim.step()
 	world = WorldView.new()
@@ -43,7 +43,7 @@ func _initialize() -> void:
 	world.cam.edge_scroll = false
 	world.cam.keys_enabled = false
 	_look()
-	seen = sim.tick + 1
+	seen = sim.tick
 	ships.append([null, Vector2(25.5, 8.9), Vector2(-1.0, 0.10).normalized(), 0.0, Vector2(9.6, 15.4)])
 	if three:
 		ships.append([null, Vector2(23.0, 4.5), Vector2(-1.0, 0.05).normalized(), 0.8, Vector2(14.8, 17.0)])
@@ -71,8 +71,8 @@ func _process(delta: float) -> bool:
 	if frame % 2 == 0:
 		sim.step()
 	world.sync(sim.view(-1))
-	world.play_events(sim.events_since(seen), 1.0)
-	seen = sim.tick + 1
+	world.play_events(sim.events_since(seen), 1.0)      # stamped with the tick that has just passed
+	seen = sim.tick
 	world.alpha = 1.0
 	for s in ships:
 		var at: float = t - s[3]
@@ -99,11 +99,14 @@ func _process(delta: float) -> bool:
 			b[0] = -1.0
 			var from := _place(ships[0], t)
 			Airship.bomb(world.vfx, world.marks, from - Vector3(0, 0.8, 0), Vector3(b[1].x, 0, b[1].y), 0.6)
-	if t > 1.4 and t < DOWN - 0.2 and frame % 7 == 0:                # rifles fire up at it
-		shots += 1
+	if t > 1.4 and t < DOWN - 0.2 and frame % 5 == 0:                # rifles fire up at it
 		var target := _place(ships[0], t) if ships[0][0]._fall.is_empty() else (ships[0][0] as Node3D).global_position
-		var who := Vector3(9.4 + (shots * 5 % 4) * 1.15, 0.9, 13.6 + (shots * 3 % 2) * 1.2)
-		Foundry.volley(world.vfx, who, target + Vector3(randf_range(-1.6, 1.6), -0.1, randf_range(-0.2, 0.3)), Art.team_color(0))
+		for e in sim.view(-1).entities:
+			if e.kind == "unit" and e.type == "infantry" and (int(e.id) * 7 + frame / 5) % 5 == 0 and world.visuals.has(int(e.id)):
+				var v: EntityVisual = world.visuals[int(e.id)]
+				v._model_root.rotation.y = -atan2(target.z - v.global_position.z, target.x - v.global_position.x)
+				v.on_fire()
+				Foundry.volley(world.vfx, v.muzzle_world() + Vector3(0, 0.35, 0), target + Vector3(randf_range(-1.8, 1.8), -0.1, randf_range(-0.3, 0.3)), Art.team_color(0))
 	if frame % every == 0:
 		root.get_viewport().get_texture().get_image().save_jpg("%s/%04d.jpg" % [out, frame], 0.92)
 	if t >= seconds:

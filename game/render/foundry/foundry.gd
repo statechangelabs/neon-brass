@@ -496,23 +496,13 @@ static func volley(fx: Vfx, a: Vector3, b: Vector3, team: Color, heavy := false)
 		var side := dir.cross(Vector3.UP) * randf_range(-0.22, 0.22) * (0.0 if heavy else 1.0)
 		var to := b + side + Vector3(0, randf_range(-0.15, 0.2), 0) * (0.0 if heavy else 1.0)
 		var f := fx._fx(a, wait + fly)
-		var core := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(0.9 if heavy else 1.15, 0.13 if heavy else 0.055, 0.13 if heavy else 0.055)
-		core.mesh = box
-		core.material_override = Mats.glow(hot.lerp(Color.WHITE, 0.45), 4.0)
-		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var core := Node3D.new()
 		f.add_child(core)
-		var tail := MeshInstance3D.new()
-		var tb := BoxMesh.new()
-		tb.size = Vector3(2.0, 0.26, 0.26) if heavy else Vector3(1.9, 0.13, 0.13)
-		tail.mesh = tb
-		tail.material_override = Mats.additive(Color(team.r, team.g, team.b, 0.55))
-		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tail.position.x = -0.95
-		core.add_child(tail)
-		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
-		core.rotate_object_local(Vector3.UP, PI / 2)
+		for part in ([[0.055, 0.9, Mats.glow(hot.lerp(Color.WHITE, 0.5), 5.0)], [0.15, 2.0, Mats.additive(Color(team.r, team.g, team.b, 0.30))]] if heavy
+				else [[0.017, 0.75, Mats.glow(hot.lerp(Color.WHITE, 0.35), 5.0)], [0.042, 1.5, Mats.additive(Color(team.r, team.g, team.b, 0.34))]]):
+			core.add_child(_streak(part[0], part[1], part[2]))
+		# turned in place: look_at_from_position would move it to the corner of the map
+		core.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT) * Basis(Vector3.UP, PI / 2)
 		core.visible = i == 0
 		f.on_update = func(n: Vfx.Fx, k: float, _d: float) -> void:
 			var s := (k * (wait + fly) - wait) / fly
@@ -526,3 +516,24 @@ static func volley(fx: Vfx, a: Vector3, b: Vector3, team: Color, heavy := false)
 				fx.sparks(to, hot, 6 if last else 3, 3.4)
 				if last:
 					fx.impact(to, team, 0.45)
+
+static var _cones := {}
+
+## A tracer: thick at its head, which is at the origin, and drawn out to nothing behind it. It flies toward +X.
+static func _streak(radius: float, long: float, mat: Material) -> MeshInstance3D:
+	var key := Vector2(radius, long)
+	if not _cones.has(key):
+		var c := CylinderMesh.new()
+		c.top_radius = radius
+		c.bottom_radius = 0.0
+		c.height = long
+		c.radial_segments = 6
+		c.rings = 1
+		_cones[key] = c
+	var m := MeshInstance3D.new()
+	m.mesh = _cones[key]
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.rotation.z = -PI / 2
+	m.position.x = -long * 0.5
+	return m

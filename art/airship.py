@@ -11,6 +11,7 @@ shares of the ship's length; t runs from the tail (0) to the nose (1), v from th
     "fins": {"level": [t0, t1], "upright": [t0, t1], "at": [x...]}    where the plan and the flank show fins, and where the upright ones stand
     "cabin": {"t": [t0, t1], "v": [v0, v1], "wide": half its width, "deck": v}
     "screws": [[t, v, x, radius]...]                                  on both sides, unless x is 0
+    "lamps": [[t, p, v, radius, "warm" | "fire"]...]                  places that glow by themselves: eyes, a mouth; both sides unless on the axis
     "solids": [...]                   iron that stands out from the hull; it blackens in a fire and does not burn away. Places are read
                                       off the two pictures: p = across the plan, v = down the flank, each a share of the length
         {"loft": [[t, p0, p1, v0, v1]...], "cut": .3}         a body through these cross-sections, its corners cut by that share
@@ -284,7 +285,7 @@ def make(item, check):
     pts = np.stack([np.sin(a) * rad(t), np.cos(a) * rad(t), t - .5], 1)
     screws = [[sx * x, float(Y(v)), t - .5, r] for t, v, x, r in item.get("screws", []) for sx in ((1, -1) if x else (1,))]
     n = sum(len(v[4]) for v in V.values())
-    M.note(id, dict(size=[round(float(rad(.5) * 2), 4), round(float(np.ptp(V["SkinAft"][0][:, 1])), 4), 1.0], triangles=int(n), turrets=len(pivots), points=np.round(pts, 3).tolist(), screws=np.round(screws, 4).tolist()))
+    M.note(id, dict(size=[round(float(rad(.5) * 2), 4), round(float(np.ptp(V["SkinAft"][0][:, 1])), 4), 1.0], triangles=int(n), turrets=len(pivots), lamps=[[round(float(s_ * (axis - q[1])), 4), round(float(vc - q[2]), 4), round(q[0] - .5, 4), q[3], q[4]] for q in item.get("lamps", []) for s_ in ((1, -1) if abs(q[1] - axis) > .004 else (1,))], points=np.round(pts, 3).tolist(), screws=np.round(screws, 4).tolist()))
     print(f"{id}: {n} triangles; " + ", ".join(f"{k} {len(v[4])}" for k, v in V.items()))
     if check:
         side_px = max(tall, WIDE)

@@ -47,8 +47,8 @@ void fragment() {
 #ifdef CUT
 	if (texture(color_tex, UV).a < 0.5) discard;
 #endif
-	vec3 c = texture(color_tex, UV, calm * 0.9).rgb;
-	vec3 m = texture(mask_tex, UV).rgb;
+	vec3 c = texture(color_tex, UV, calm * 1.35).rgb;
+	vec3 m = texture(mask_tex, UV, calm * 1.6).rgb;      // small lamps blur into one instead of sparkling
 	c *= COLOR.r * COLOR.r;                      // what lies low between other things is darker
 	m.r = max(smoothstep(0.05, 0.50, m.r), smoothstep(0.05, 0.16, min(c.g, c.b) - c.r)) * owned + m.r * (1.0 - owned);
 	c = mix(c * grade, c * 1.12, max(m.b, max(m.r, m.g)));

@@ -58,7 +58,7 @@ func _initialize() -> void:
 	if world.hours:
 		world.hours.lapse = lapse
 		_clear_sky()
-	seen = sim.tick + 1
+	seen = sim.tick
 	_look()
 
 ## A match's weather comes from its seed. For this clip: one with a clear dusk, some rain at night and a clear dawn.
@@ -126,8 +126,8 @@ func _process(_delta: float) -> bool:
 		acc -= 1.0 / Sim.TICKS_PER_SEC
 		sim.step()
 		world.sync(sim.view(-1))
-		world.play_events(sim.events_since(seen), 1.0)
-		seen = sim.tick + 1
+		world.play_events(sim.events_since(seen), 1.0)      # stamped with the tick that has just passed
+		seen = sim.tick
 	world.alpha = acc * Sim.TICKS_PER_SEC
 	_ship(1.0 / FPS)
 	_look()

@@ -89,13 +89,25 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 ## What we learned
 
 - **A player sees figures from above.** Helmets, shoulders and packs carry the outline and the color of the owner. A picture from the game's own height, front and back, improved the figures more than anything else.
-- **The owner's color goes on the largest shapes**, unbroken. Lamps and thin stripes alone drown at 60 pixels. Shape and material tell the faction: the Suits are black, square and symmetrical, the Hackers sand-colored, ragged and lopsided.
-- **Words leak.** "Big studio" in the shared style text put film cameras on shop signs, and "brick" put a house under a dish.
+- **The camera never turns, so a building can wear its own painting.** Drawn from where the camera stands and laid over simple blocks from there, no pixel is bent. What the picture cannot show, a roof behind a dome for example, takes a bare piece of the same picture.
+- **The form maker's raw colors are wrong**: cyan comes out orange. A fixed mix of its channels, measured against a picture, puts them right (`true_colors` in `art/model.py`). Since then the tool finds by itself which way a form faces.
+- **Each side needs its own material, not only its own shapes.** Drawn from one brief, all five came out rusty brown. A cast per side (`GRADE` in `foundry.gd`) made the Suits black, the Breakers rust and the Caravan dusty.
+- **Words leak, and gentle words work.** "Big studio" in a prompt put film cameras on shop signs. The image tool also refuses some pictures of single guns; the lamplighters carry their lighting pole instead.
 - **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
+
+## What is there
+
+| Side | Soldiers and machines | Buildings |
+|---|---|---|
+| Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
+| Suits | all; the Gyro Drone has its model and still flies as the old one | all |
+| Breakers | Cutter, Crusher; the others are drawn and being made | all drawn; hall, crane bay, pattern room and yard are made |
+| Lamplighters, Caravan | one soldier and one machine each | headquarters |
 
 ## Still open
 
-- Everything beyond the first scene: see the table of units and buildings in `game/data/v2/`. Things without a new model keep their old one, also with the switch on.
-- Districts, landmarks, walls and water of generated maps.
-- `LightMap` redraws the whole light when a building appears. That is too slow on the largest generated maps.
-- The frame rate has been measured only on a busy computer.
+- The rest of the Lamplighters and the Caravan, and what their rules need to show: the edge of the lit ground, buildings that lift off.
+- Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm. The Gyro Drone in flight.
+- Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
+- The title screen, portraits, icons and cursors.
+- The frame rate has been measured only on a very busy computer.

@@ -471,7 +471,7 @@ static func arm(skeleton: Skeleton3D, id: String, gun: String, team: Color) -> v
 	var ba := BoneAttachment3D.new()
 	ba.bone_name = "Gun"
 	skeleton.add_child(ba)
-	var long := 0.66 * float(Foundry.facts(id).size[1])
+	var long := 0.80 * float(Foundry.facts(id).size[1])     # larger than life, so that it is seen from far above
 	var g := Foundry.thing(gun, team, long, 0.0, 90.0)   # drawn from its left side, muzzle to the left
 	g.position = Vector3(0, -float(Foundry.facts(gun).size[1]) * g.scale.y * 0.62, long * 0.20)
 	ba.add_child(g)
