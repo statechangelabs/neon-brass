@@ -69,6 +69,7 @@ func _run() -> void:
 		quit(2)
 		return
 	DirAccess.make_dir_recursive_absolute(out)
+	seed(7)                              # the same sparks every time
 	if _plate:
 		spec.area = spec.plate
 	_prepare()
@@ -387,10 +388,14 @@ func _film(from: float, to: float, keep := true) -> void:
 		world.alpha = acc * Sim.TICKS_PER_SEC
 		if _clip:
 			_steer(clampf(f / FPS / float(spec.seconds), 0.0, 1.0) if keep else 0.0)
-		if keep and f / FPS >= from and f % every == 0:
+		var kept: bool = keep and f / FPS >= from and f % every == 0
+		for v: SubViewport in [_color, _height]:         # what is not kept is played but not drawn: many times as fast
+			if v:
+				v.render_target_update_mode = SubViewport.UPDATE_ONCE if kept else SubViewport.UPDATE_DISABLED
+		if kept:
 			n += 1
 			await _save("c_%04d" % n, "h_%04d" % n)
 		else:
-			await RenderingServer.frame_post_draw
+			await process_frame
 	if keep:
 		print("web_war: ", spec.name, " ", n, " pictures, tick ", sim.tick, ", winner ", sim.winner(), ", ", _said.size(), " falls")

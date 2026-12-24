@@ -81,7 +81,10 @@ void main() {
 			h = a; q = PIC(a); break;
 		}
 		float f = films(at);
-		if (f > 0.16 && f >= k && f < k + stride + 0.12) { h = f; q = PIC(f); break; }
+		if (f > 0.16 && f >= k && f < k + stride + 0.12) {
+			vec2 to = PIC(f);
+			if (abs(films(to) - f) < 0.35) { h = f; q = to; break; }   // else it was only grazed: go on down
+		}
 	}
 	vec3 c = plates(q, uLod);
 	if (uFilmOn.x > 0.0) film(uFilm0, uFilmAt0, uFilmOn.x, q, h, c);
@@ -134,6 +137,7 @@ void main() {
 	c *= uExpose * uTint;
 	float l = dot(c, vec3(0.3, 0.59, 0.11));
 	c = max(vec3(0.0), l + (c - l) * uColor);
+	c = mix(c, 0.72 + 0.28 * (1.0 - exp(-(c - 0.72) / 0.28)), step(0.72, c));    // fire keeps its color and does not burn out
 	vec2 e = gl_FragCoord.xy / uRes - 0.5;
 	c *= 1.0 - dot(e, e) * 0.55;
 	color = vec4(c + (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) / 255.0, 1.0);
@@ -293,7 +297,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		storm(c.storm);
 		gl.uniform1f(U.uTime, time % 600); gl.uniform1f(U.uTall, info.tall); gl.uniform2fv(U.uMap, info.map); gl.uniform1f(U.uFlash, flash * (1 - dim * 0.5));
 		gl.uniform1f(U.uRain, clamp(c.rain, 0, 1)); gl.uniform1f(U.uCloud, clamp(c.cloud, 0, 1)); gl.uniform1f(U.uMist, clamp(c.mist, 0, 1));
-		gl.uniform1f(U.uExpose, c.expose * (1 - dim * 0.42)); gl.uniform1f(U.uColor, c.color * (1 - dim * 0.25)); gl.uniform3f(U.uTint, c.r, c.g, c.b);
+		gl.uniform1f(U.uExpose, c.expose * (1 - dim * 0.3)); gl.uniform1f(U.uColor, c.color * (1 - dim * 0.25)); gl.uniform3f(U.uTint, c.r, c.g, c.b);
 		use(0, "uCity", cityT); gl.uniform4fv(U.uCityAt, corner(info.city)); use(1, "uNoise", clouds);
 		// the three places the camera is nearest to
 		const three = near(p).slice(0, 3), on = [];
