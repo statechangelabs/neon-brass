@@ -76,7 +76,7 @@ Prompts without STYLE:
 
 - **fight_motion.mp4**: Treg → MiniMax `MiniMax-Hailuo-2.3`, image-to-video, 768P, 6 s, first frame = paintover_fight.jpg. $0.28. Prompt: `Gameplay footage from a top-down real-time strategy game at night. The camera is completely locked: no pan, no zoom, no rotation. The buildings and streets stay perfectly still. In the fight at the upper middle, the small cyan and magenta units fire at each other: rapid bright muzzle flashes, glowing tracer rounds streaking between the groups, a fiery orange explosion blooming and fading into smoke with sparks and debris scattering across the wet cobblestones. Steam rises and drifts from the chimneys and street vents, neon signs flicker gently, light rain falls and puddles ripple and reflect the flashes. Crisp, readable game VFX.`
 
-## Three ideas for a third faction (docs/third-faction.md)
+## Three ideas for a third faction (docs/factions.md)
 
 Generated 2026-12-23 by Claude (Opus 5.6) at Ray Deck's request, through Codex CLI (`codex exec`, its built-in image tool, no reference picture).
 No charge beyond the existing subscription.

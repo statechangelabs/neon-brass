@@ -187,6 +187,12 @@ Walks in tiles, from `check_maps.py`; every start of a map has the same ones, ex
 | `turbine` | 69, 69, 111 | 11 | 22, 25 | 40 | 31, 34, 48, 49 |
 | `both_banks` | ally 55, enemies 81, 113 | 11 | 22, 25 | 40 | 33, 46, 46, 58 |
 
+| `roundhouse` | `tripod` | `turbine` | `both_banks` |
+|---|---|---|---|
+| ![](concept/seats/map_roundhouse.png) | ![](concept/seats/map_tripod.png) | ![](concept/seats/map_turbine.png) | ![](concept/seats/map_both_banks.png) |
+
+Coloured numbers are the starts, orange is brass, yellow rich brass, rings are the masts.
+
 - **`turbine`**: your ramp opens toward the next player's natural, and the player before you has theirs toward yours. The one you reach easily is not the one who reaches you easily. The two on the diagonal are far apart.
 - **`both_banks`**: both naturals of a bank open into one yard in front of the wide middle bridge (8 tiles). An outer bridge (4) leads from each ramp. The ally is nearer than either enemy.
 - **`tripod`**: the upper corners of the board are built over, so the ground is a triangle. Whoever marches on one neighbour is open to the other.
