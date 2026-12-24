@@ -295,6 +295,10 @@ Everything here is keyed on `obs.mechs`, which only a v2 match with `"mechs": tr
   - Knob `mech_loadout` takes `"lance+plating"`, `["lance","plating"]` or a list of loadouts used in turn. With it, the bot trains mechs in place of tanks when the match has the setting.
   - With the setting on, the bot books every mech as a tank. Without the setting the knob does nothing.
 
+### Maps made for the match (`docs/generated-maps.md`)
+
+Only when the observation's `map` has `new`: `state_text_v2` opens with the ground instead of the map's name: its plan in letters, the ways into the base, the walk to every other headquarters, and open ground near the base nobody has looked at. The system prompt does not change. The scripted bot knows the streets of such a map and none of its brass; `_look_for_brass` in `scripted_bot_v2.gd` sends a worker, starting 1,000 ticks before its first expansion.
+
 ### Seats (`docs/seats.md`)
 
 Only when the observation has `seats` (more than two seats, or allies):
