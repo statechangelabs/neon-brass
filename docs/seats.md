@@ -63,6 +63,8 @@ ids, as with two.
 
 ## On the screen
 
+![Two against two on Both Banks](screens/seats/two_against_two.jpg)
+
 `game/ui/seat_board.gd` has one row per seat, always in the same place: name, faction, headquarters, brass, brass per
 minute, army (what it cost), masts. Allies share a frame that counts their masts together and shows the clock once they
 hold enough. The bar on top is each seat's share of all strength. A player sees "?" for what they may not know of an

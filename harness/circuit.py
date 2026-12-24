@@ -49,9 +49,9 @@ class CircuitError(Exception):
         self.because = because
 
 
-def need(ok, msg: str) -> None:
+def need(ok, msg: str, because: str = "other") -> None:
     if not ok:
-        raise CircuitError(msg)
+        raise CircuitError(msg, because)
 
 
 # ----------------------------------------------------------------------------- the match file
@@ -295,7 +295,8 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
         subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(REPO_ROOT))
     trace = out / "trace.jsonl"
     said = parse_summary(log.read_text(encoding="utf-8", errors="replace")) or {}
-    need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}")
+    need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}",
+         "computer")   # the league may play it again
     return build_result(match, list(read_jsonl(trace)))
 
 
