@@ -15,4 +15,7 @@ mkdir -p "$ROOT/export"
 "$GODOT" --headless --path "$ROOT/game" --import >/dev/null 2>&1 || true
 "$GODOT" --headless --path "$ROOT/game" --export-release "macOS" "$OUT"
 [ -x "$OUT/Contents/MacOS/Neon Brass" ] || { echo "export: no app at $OUT" >&2; exit 1; }
+# State Change Circuit opens the installed game by this file (docs/circuit.md). It changes the app, so sign it again.
+python3 "$ROOT/scripts/circuit_installed.py" "$OUT"
+codesign --force --deep --sign - "$OUT" 2>/dev/null
 echo "$OUT"
