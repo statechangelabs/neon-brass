@@ -60,6 +60,7 @@ const SIDES := [
 ]
 var _sides: OptionButton
 var _sides_lbl: Label
+var _air: CheckBox            # docs/airships.md; Depth only, not online yet
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
@@ -232,6 +233,11 @@ func _ready() -> void:
 	_ruleset.select(0)
 	_ruleset.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refill_orders(); _refresh())
 	opts.add_child(_ruleset)
+	_air = CheckBox.new()
+	_air.text = "Airships"
+	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.button_pressed = true
+	opts.add_child(_air)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
 	_map = OptionButton.new()
 	_map.item_selected.connect(func(_i): _refresh())
@@ -295,6 +301,7 @@ func in_teams() -> bool:
 func _show_seats() -> void:
 	_sides.visible = online in ["", "create"] and is_v2()
 	_sides_lbl.visible = _sides.visible
+	_air.visible = online == "" and is_v2()
 	if online != "":
 		return
 	var n := seats()
@@ -1210,6 +1217,8 @@ func build_config() -> Dictionary:
 			cfg["players"][si]["team"] = "a" if si < 2 else "b"
 	if is_v2():   # v2 only: a v1 config carries no "ruleset" key (spec-v2 §1)
 		cfg = as_v2(cfg, _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else "")
+		if _air.visible and _air.button_pressed:
+			cfg["airships"] = true
 	else:
 		cfg["map"] = _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else default_map()
 	cfg["speed"] = [0.5, 1.0, 2.0, 4.0, 8.0][_speed.selected]
