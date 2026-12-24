@@ -63,10 +63,10 @@ func at(seconds: float) -> Dictionary:
 		wet = l.rain
 	else:
 		l = _course(fposmod(t / float(data().circle_seconds), 1.0))
-		# weather comes and goes: about half of the night it rains, and a match begins in rain
-		var rain := maxf(smoothstep(0.34, 0.60, _noise(t / 85.0, 1)), 1.0 - smoothstep(35.0, 75.0, t))
+		# weather comes and goes: it rains more often than not, at night there is always a drizzle, and a match begins in rain
+		var rain := maxf(smoothstep(0.28, 0.55, _noise(t / 85.0, 1)), 1.0 - smoothstep(35.0, 75.0, t))
 		var cloud := maxf(rain * 0.8, smoothstep(0.30, 0.75, _noise(t / 60.0 + 5.0, 2)))
-		rain = maxf(rain, float(l.rain))                                          # the grey storm brings its own
+		rain = maxf(rain, float(l.rain))                                          # a drizzle at least; the grey storm brings its own
 		wet = maxf(rain, smoothstep(0.10, 0.45, _noise(t / 85.0 - 0.5, 1)))       # the street stays wet for a while
 		var sun := clampf((float(l.sun_energy) - 1.6) / 0.8, 0.0, 1.0)            # while the sun is through, nothing falls
 		if _won_at >= 0.0:
