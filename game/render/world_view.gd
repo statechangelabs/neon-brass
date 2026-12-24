@@ -468,6 +468,8 @@ func _build_ground() -> void:
 			mi.mesh = pm
 			mi.material_override = mat
 			mi.position = Vector3(cx + CHUNK * 0.5, 0, cy + CHUNK * 0.5)
+			if Foundry.on():
+				mi.layers = Vfx.STREET_LAYER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 	if Foundry.on():

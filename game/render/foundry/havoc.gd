@@ -11,6 +11,7 @@ const SPARKS := 1400
 const FLASHES := 160
 const FIRES := 72
 const PUFFS := 700
+const WASHES := 96
 const WRECKS := 30
 const BODIES := 48
 const HOT := Color(1.0, 0.62, 0.26)
@@ -26,6 +27,7 @@ var _chunks: MultiMesh
 var _sparks: MultiMesh
 var _flashes: MultiMesh
 var _puffs: MultiMesh
+var _washes: MultiMesh             # the light of shots and blasts on the street
 var _fires: MultiMesh               # shared by flame, smoke and glow
 var _at := {}                       # pool -> the next place in it
 var _smoke: ShaderMaterial
@@ -49,6 +51,7 @@ func setup(w: WorldView) -> void:
 	var glow := _material(preload("res://render/foundry/fireglow.gdshader"))
 	glow.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
 	_fires = _pool(FIRES, QuadMesh.new(), glow)
+	_washes = _pool(WASHES, QuadMesh.new(), glow)
 	_smoke = _material(preload("res://render/foundry/smoke.gdshader"))
 	_smoke.set_shader_parameter("noise_tex", Foundry.noise())
 	var column := QuadMesh.new()
@@ -174,6 +177,10 @@ func spray(p: Vector3, color: Color, n: int, speed: float, way := Vector3.ZERO, 
 func flash(p: Vector3, color: Color, size: float, life := 0.09, star := 1.0) -> void:
 	_put(_flashes, Transform3D(Basis.from_scale(Vector3.ONE * size), p), color, Color(now, life, _rng.randf() * TAU, star))
 
+## Light that falls on the wet street for a moment, `reach` tiles far.
+func wash(p: Vector3, color: Color, reach: float, life: float, power := 1.0) -> void:
+	_put(_washes, Transform3D(Basis.from_scale(Vector3.ONE * reach), p), Color(color.r, color.g, color.b, power), Color(0, now, life, 1.0))
+
 ## One bullet's light from `a` to `b`; the answer is how long it flies.
 func tracer(a: Vector3, b: Vector3, color: Color, speed: float, width := 0.05, long := 0.045, wait := 0.0) -> float:
 	var way := b - a
@@ -243,7 +250,10 @@ func rifle(a: Vector3, b: Vector3, team: Color, shots := 4) -> void:
 			to = b + dir * _rng.randf_range(0.5, 2.2) + side * _rng.randf_range(-0.8, 0.8)
 			to.y = 0.03 if b.y < 2.0 else b.y + _rng.randf_range(-0.5, 0.5)
 		var fly := tracer(a, to, (HOT.lerp(team, 0.45)) * 3.2, 34.0, 0.075, 0.034, wait)
-		later(wait, func() -> void: flash(a + dir * 0.12, HOT * 1.7, _rng.randf_range(0.42, 0.64), 0.06))
+		later(wait, func() -> void:
+			flash(a + dir * 0.12, HOT * 1.7, _rng.randf_range(0.42, 0.64), 0.06)
+			if i % 2 == 0:
+				wash(a + dir * 0.5, HOT, 1.5, 0.09, 0.8))
 		later(wait + fly, func() -> void:
 			if miss and to.y < 0.1:
 				spray(to, HOT, 3, 3.4, dir * 0.5)
@@ -264,6 +274,7 @@ func cannon(a: Vector3, b: Vector3, team: Color, size := 1.0, trail := false) ->
 	var side := dir.cross(Vector3.UP)
 	fx.muzzle(a, HOT, 1.7 * size)
 	flash(a + dir * 0.25, HOT * 2.0, 1.25 * size, 0.10)
+	wash(a + dir * 0.8, HOT, 3.6 * size, 0.16, 1.5)
 	for k: float in [0.0, 1.0, -1.0]:                                  # one jet ahead and one to each side
 		var jet := (dir + side * k * 1.1).normalized()
 		tracer(a, a + jet * (1.5 if k == 0.0 else 0.8) * size, HOT * 5.0, 14.0, 0.34 * size, 0.09)
@@ -291,6 +302,7 @@ func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
 		ground = false
 	var foot := Vector3(p.x, p.y if not ground else 0.0, p.z)
 	flash(p + Vector3(0, 0.35 * size, 0), Color(1.6, 1.0, 0.5), 2.5 * size, 0.13, 0.6)
+	wash(foot, Color(1.0, 0.55, 0.22), 3.0 + 2.6 * size, 0.40 + 0.28 * size, 1.9)
 	var f := fx._fx(foot + Vector3(0, 0.7 * size, 0), 0.35 + 0.25 * size)
 	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 7.0 * size, 4.2 + 3.6 * size)
 	if l:
