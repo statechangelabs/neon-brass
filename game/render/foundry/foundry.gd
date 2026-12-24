@@ -37,6 +37,9 @@ static func _warm(sides: Array) -> void:
 static func begin(w: WorldView) -> void:
 	world = w
 	_mats.clear()
+	canals = water(w._tile, w.W, w.H) if on() else null
+	for m: ShaderMaterial in _pools.values():
+		wet(m)
 	_warm(w.factions)
 
 static func facts(id: String) -> Dictionary:
@@ -87,6 +90,7 @@ static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
 		s.shader = preload("res://render/foundry/pool.gdshader")
 		s.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
 		s.set_shader_parameter("power", v.z)
+		wet(s)
 		_pools[id] = s
 	m.material_override = _pools[id]
 	m.position = front * v.x + Vector3(0, 0.05, 0)
@@ -223,9 +227,29 @@ static func street(map_tex: Texture2D, tile: Callable, w: int, h: int) -> Shader
 	for t in ["street", "pavement"]:
 		m.set_shader_parameter(t + "_tex", load(GROUND + t + ".webp"))
 		m.set_shader_parameter(t + "_relief", load(GROUND + t + "_relief.webp"))
+	wet(m)
 	m.set_shader_parameter("rails_x", _rails(tile, w, h, true))
 	m.set_shader_parameter("rails_y", _rails(tile, w, h, false))
 	return m
+
+## Tells a material that lies on the street where the canals of this map are.
+static func wet(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("canals", 1.0 if canals else 0.0)
+	if canals:
+		m.set_shader_parameter("water_tex", canals)
+		m.set_shader_parameter("map_size", Vector2(world.W, world.H))
+
+static var canals: ImageTexture            # where this map has water, null where it has none
+## Where a map has water ("=" on the generated ones), as one texel per tile; null where there is none.
+static func water(tile: Callable, w: int, h: int) -> ImageTexture:
+	var img := Image.create(w, h, false, Image.FORMAT_R8)
+	var any := false
+	for y in h:
+		for x in w:
+			if str(tile.call(x, y)) == "=":
+				img.set_pixel(x, y, Color.WHITE)
+				any = true
+	return ImageTexture.create_from_image(img) if any else null
 
 ## Tram lines run where a street is open all the way: up to two columns or rows, well apart.
 static func _rails(tile: Callable, w: int, h: int, columns: bool) -> Vector4:
@@ -236,7 +260,7 @@ static func _rails(tile: Callable, w: int, h: int, columns: bool) -> Vector4:
 		var ok := true
 		for k in length:
 			for side in [-1, 0]:
-				if str(tile.call(i + side, k) if columns else tile.call(k, i + side)) == "#":
+				if str(tile.call(i + side, k) if columns else tile.call(k, i + side)) in ["#", "="]:
 					ok = false
 					break
 			if not ok:

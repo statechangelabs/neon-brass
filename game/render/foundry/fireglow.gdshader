@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 // What a fire throws on the wet street around it: same instances as blaze.gdshader. With INSTANCE_CUSTOM.w = 1 it is the short
 // light of a shot or a blast in the color COLOR.rgb, and the instance's scale is how far it reaches.
+#include "canals.gdshaderinc"
 uniform float now = 0.0;
 uniform sampler2D relief_tex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
@@ -28,5 +29,5 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 2.0);
 	float stone = texture(relief_tex, wpos.xz / 2.1).b;
-	ALBEDO = tint * k * power * 0.62 * (0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
+	ALBEDO = tint * k * power * 0.62 * on_ground(wpos.xz, 0.35 + 1.3 * smoothstep(0.35, 0.80, stone));
 }
