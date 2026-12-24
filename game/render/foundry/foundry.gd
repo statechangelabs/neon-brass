@@ -33,6 +33,35 @@ static func facts(id: String) -> Dictionary:
 static func has(id: String) -> bool:
 	return on() and not facts(id).is_empty() and ResourceLoader.exists(DIR + id + ".glb")
 
+# each side's own material over the same drawings: see "grade" in thing.gdshaderinc
+const GRADE := {"suits": Vector3(0.62, 0.66, 0.78), "hackers": Vector3(1.0, 0.96, 0.90), "breakers": Vector3(1.10, 0.86, 0.70),
+	"lamplighters": Vector3(0.66, 0.66, 0.74), "caravan": Vector3(1.30, 1.14, 0.88)}
+# what throws light on the street before it: how far ahead, how wide, how strong; tiles
+const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplighters": Vector3(0.25, 1.9, 0.6), "tank_caravan": Vector3(1.9, 2.4, 0.5),
+	"infantry_caravan": Vector3(1.35, 1.9, 0.55), "raider_suits": Vector3(1.35, 1.9, 0.55), "raider_hackers": Vector3(0.2, 2.2, 0.5), "tank_suits": Vector3(1.7, 2.0, 0.35),
+	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8), "bastion_hackers": Vector3(1.0, 2.6, 0.5), "bastion_suits": Vector3(0.9, 2.0, 0.3)}
+static var _pools := {}
+
+## The light a machine or a lantern throws on the wet street; `front` is the way the thing looks (+X for units).
+static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
+	if not POOLS.has(id):
+		return null
+	var v: Vector3 = POOLS[id]
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * v.y
+	m.mesh = pm
+	if not _pools.has(id):
+		var s := ShaderMaterial.new()
+		s.shader = preload("res://render/foundry/pool.gdshader")
+		s.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
+		s.set_shader_parameter("power", v.z)
+		_pools[id] = s
+	m.material_override = _pools[id]
+	m.position = front * v.x + Vector3(0, 0.05, 0)
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return m
+
 static func material(id: String, fade := false) -> ShaderMaterial:
 	var key := id + ("|fade" if fade else "")
 	if not _mats.has(key):
@@ -44,9 +73,13 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("relief_tex", load(DIR + id + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
 		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
-			m.set_shader_parameter("lift", 1.35)
-			m.set_shader_parameter("edge", 0.20)
+			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else 1.85)
+			m.set_shader_parameter("edge", 0.05)
 			m.set_shader_parameter("calm", 1.0)
+		var side := id.get_slice("_", id.get_slice_count("_") - 1)
+		if GRADE.has(side) and not id.begins_with("rifle"):
+			var g: Vector3 = GRADE[side]
+			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:

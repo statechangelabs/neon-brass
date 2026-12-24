@@ -3,7 +3,7 @@
 	"circle_seconds": 480,
 	"course": [[0.0, "dusk"], [0.16, "night"], [0.46, "night"], [0.60, "dawn"], [0.72, "grey"], [0.86, "grey"], [0.96, "dusk"], [1.0, "dusk"]],
 	"lights": {
-		"dusk":  {"sun": "#ff8850", "sun_energy": 1.6, "height": 21, "from": 262, "sky": "#93788f", "sky_energy": 0.47, "air": "#4d333a", "lamps": 0.85, "rain": 0, "haze": 0.35, "cloud": 0.1, "shine": 1.5, "exposure": 1.08, "color": 1.06},
+		"dusk":  {"sun": "#ff8e55", "sun_energy": 1.75, "height": 21, "from": 262, "sky": "#7a83b4", "sky_energy": 0.52, "air": "#4a3440", "lamps": 0.85, "rain": 0, "haze": 0.35, "cloud": 0.1, "shine": 1.5, "exposure": 1.08, "color": 1.06},
 		"night": {"sun": "#b4cdf5", "sun_energy": 0.75, "height": 55, "from": 150, "sky": "#8fa2c8", "sky_energy": 0.21, "air": "#0a1017", "lamps": 1, "rain": 0.15, "haze": 0.3, "cloud": 0.2, "shine": 1.0, "exposure": 1.12, "color": 1.04},
 		"rain":  {"sun": "#8aa0bd", "sun_energy": 0.32, "height": 60, "from": 150, "sky": "#7e92ab", "sky_energy": 0.28, "air": "#141c25", "lamps": 1, "rain": 1, "haze": 0.6, "cloud": 1, "shine": 1.3, "exposure": 1.10, "color": 0.92},
 		"grey":  {"sun": "#cfd9e2", "sun_energy": 0.8, "height": 55, "from": 170, "sky": "#a3b1bf", "sky_energy": 0.84, "air": "#4f5860", "lamps": 0.55, "rain": 0.25, "haze": 0.8, "cloud": 0.7, "shine": 2.8, "exposure": 1.02, "color": 0.86},

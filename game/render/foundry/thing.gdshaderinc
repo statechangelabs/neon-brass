@@ -14,6 +14,7 @@ uniform float team_energy = 1.7;
 uniform float warm_energy = 1.25;
 uniform float edge = 0.0;               // light in the owner's color around people and vehicles
 uniform float calm = 0.0;               // small things: duller metal and coarser detail, so that they do not glitter
+uniform vec3 grade = vec3(1.0);        // a side's own cast: black lacquer, rust, dust; brass, paint and lamps are left out
 uniform float lift = 1.0;               // people and vehicles are small and take a little more light
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;      // lamps and windows: 0 = dark, above 1 = at work
@@ -45,9 +46,10 @@ void fragment() {
 #ifdef CUT
 	if (texture(color_tex, UV).a < 0.5) discard;
 #endif
-	vec3 c = texture(color_tex, UV, calm * 0.6).rgb;
+	vec3 c = texture(color_tex, UV, calm * 0.9).rgb;
 	vec3 m = texture(mask_tex, UV).rgb;
 	c *= COLOR.r * COLOR.r;                      // what lies low between other things is darker
+	c = mix(c * grade, c * 1.12, max(m.b, max(m.r, m.g)));
 	if (relief > 0.0) {
 		vec2 s = (texture(relief_tex, UV).rg - 0.5) * relief;
 		vec3 dp1 = dFdx(VERTEX), dp2 = dFdy(VERTEX);

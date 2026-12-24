@@ -29,6 +29,7 @@ var _search: SpotLight3D
 var _beam: MeshInstance3D
 var _glow: MeshInstance3D           # its reflection in the street
 const LAYERS := 6
+const HULL := 1 << 9                 # the render layer of the hull, so that its own lamp can leave it out
 var _t := 0.0
 var _puff := 0.0
 var _smoke := 0.0
@@ -98,6 +99,7 @@ func _build() -> void:
 		else:
 			(_fore if str(c.name).ends_with("Fore") else _aft).add_child(m)
 		m.set_instance_shader_parameter("team", team)
+		m.layers = HULL
 		_meshes.append(m)
 	src.free()
 	var f := Foundry.facts(id)
@@ -130,6 +132,7 @@ func _build() -> void:
 	_lamp.omni_attenuation = 0.8
 	_lamp.shadow_enabled = false
 	_lamp.position.y = -1.3
+	_lamp.light_cull_mask = 0xFFFFF & ~HULL      # it lights the street, not the ship
 	add_child(_lamp)
 	# a searchlight under the bow sweeps the street ahead of it
 	_search = SpotLight3D.new()

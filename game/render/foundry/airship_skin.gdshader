@@ -42,8 +42,8 @@ void fragment() {
 	if (!FRONT_FACING) { NORMAL = -NORMAL; c *= 0.35; }
 	// iron is darker in its hollows and brighter on its worn edges than the drawing's even light shows it
 	ALBEDO = c * mix(0.70, 1.55, smoothstep(0.10, 0.42, lum));
-	METALLIC = max(m.b * 0.5, (1.0 - COLOR.g) * 0.35) * dead;
-	ROUGHNESS = mix(0.38, 0.9, scorch);
+	METALLIC = max(m.b * 0.5, (1.0 - COLOR.g) * 0.35) * dead * (1.0 - m.r);
+	ROUGHNESS = mix(mix(0.42, 0.62, m.r), 0.9, scorch);
 	EMISSION = lamp + heat(seam * 0.8) * seam * 1.35 + heat(0.45) * smoothstep(-0.10, 0.0, b) * step(b, 0.0) * 0.35
 		+ (c * 0.8 + 0.03) * rim * vec3(0.30, 0.42, 0.62) * step(0.0, wnorm.y);
 }

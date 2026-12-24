@@ -414,10 +414,10 @@ func _build_resource_sprite() -> bool:
 # --------------------------------------------------------------- the new look (docs/new-look.md)
 ## How tall the people and how long the vehicles stand, in tiles.
 # how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
-const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.65), "tank": Vector2(2.5, 0),
-	"antiarmor": Vector2(0, 1.8), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0),
-	"infantry_breakers": Vector2(0, 1.75), "infantry_caravan": Vector2(1.9, 0), "tank_hackers": Vector2(0, 2.35),
-	"tank_breakers": Vector2(2.7, 0), "tank_lamplighters": Vector2(2.4, 0), "tank_caravan": Vector2(3.0, 0)}
+const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.8), "tank": Vector2(2.7, 0),
+	"antiarmor": Vector2(0, 1.95), "siege": Vector2(2.7, 0), "raider": Vector2(1.9, 0), "drone": Vector2(1.3, 0),
+	"infantry_breakers": Vector2(0, 1.9), "infantry_caravan": Vector2(2.1, 0), "tank_hackers": Vector2(0, 2.4),
+	"tank_breakers": Vector2(2.9, 0), "tank_lamplighters": Vector2(2.5, 0), "tank_caravan": Vector2(3.0, 0)}
 
 static func foundry_size(id: String) -> Vector2:
 	return FOUNDRY_SIZE.get(id, FOUNDRY_SIZE.get(id.get_slice("_", 0), Vector2(1.5, 0)))
@@ -461,6 +461,9 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 			arm(sks[0], id, gun, _team)
 	if mt == "worker":
 		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
+	var light := Foundry.pool(id)
+	if light:
+		_model_root.add_child(light)
 	_team_base(footprint)
 
 ## Puts a rifle into the hands of a figure: its skeleton has a bone for it that the clips move.
@@ -980,7 +983,7 @@ func _team_base(fp: float) -> void:
 		# one quad: contact shadow + thin team ring (#49); the glowing disc hid the unit
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(fp * 1.36, fp * 1.36)
-		var base := _mesh(_model_root, pm, Mats.unit_base(_team), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6 if _foundry == null else 0.92), Vector3(0, 0.03, 0), Vector3.ZERO, true)
 		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var ring := _torus(_model_root, fp * 0.42, fp * 0.42 + 0.06, Mats.glow(_team, 2.2), Vector3(0, 0.03, 0))

@@ -116,7 +116,7 @@ static func lay(w: WorldView, l: Dictionary) -> void:
 	w._moon.light_energy = float(l.sun_energy) + flash * 2.5
 	w._moon.rotation = Vector3(-deg_to_rad(float(l.height)), deg_to_rad(180.0 - float(l["from"])), 0)
 	var values := {"lamps": float(l.lamps), "cloud": float(l.get("cloud", 0.0)), "wet": float(l.get("wet", 1.0))}
-	for list: Array in [w._look_mats, Airship._mats.values()]:
+	for list: Array in [w._look_mats, Airship._mats.values(), Foundry._pools.values()]:
 		for m: ShaderMaterial in list:
 			for k: String in values:
 				m.set_shader_parameter(k, values[k])
