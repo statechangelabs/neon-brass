@@ -47,12 +47,14 @@ shell that hits. Two places: ten-second windows with fighting at least 14 tiles 
 |---|---|---|---|---|---|
 | before: Suits against Caravan | 1 to 22 | 32 % | 9 % | 0 | 23 % |
 | before: Breakers against Hackers | 1 to 33 | 24 % | 14 % | 1 | 36 % |
-| Warlords: Hackers against Suits | 26 to 40 | 79 % | 56 % | 17 | 10 % |
-| Warlords: Breakers against Suits | 15 to 49 | 64 % | 56 % | 6 | 4 % |
-| Warlords: Lamplighters against Caravan | 29 to 47 | 74 % | 42 % | 6 | 7 % |
-| Warlords: two against two, four sides | 59 to 79 | 96 % | 60 % | 8 | 10 % |
+| Warlords: Hackers against Suits, to the end after 9:54 | 15 to 41 | 76 % | 75 % | 24 | 10 % |
+| Warlords: two against two, four sides, to the end after 6:48 | 59 to 74 | 95 % | 68 % | 18 | 10 % |
+| Warlords: Breakers against Suits (an earlier state of the bot) | 15 to 49 | 64 % | 56 % | 6 | 4 % |
+| Warlords: Lamplighters against Caravan (the same) | 29 to 47 | 74 % | 42 % | 6 | 7 % |
 
-These are single matches: they show how different it is to watch, not which side is stronger.
+These are single matches: they show how different it is to watch, not which side is stronger. The first death comes at about
+1:30; before that both sides build. The following camera has 80 % of the bangs in the picture, as many as the one before it over
+the same minute, and does not leave an airship in the last seconds of its fall.
 
 ## Do the rules make riflemen the best answer? No
 

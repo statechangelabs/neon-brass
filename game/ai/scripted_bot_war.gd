@@ -25,6 +25,7 @@ const KIN := {
 
 const FRONTS := 3
 const GROUP := 340.0        # brass a group is worth before it marches
+const REMNANT := 160.0      # what is left of a group and worth less joins the nearest other one
 const APART := 14.0         # tiles between the goals of two groups
 const STUCK := 1500         # ticks after which a group that sees nobody looks for another goal
 const HOPELESS := 2.6       # a group falls back when the enemy around it is worth this many times itself
@@ -95,6 +96,7 @@ func _army() -> void:
 	for f in _fronts:
 		f.ids = _ids(_of(f))
 	_fronts = _fronts.filter(func(f): return not f.ids.is_empty())
+	_join_remnants()
 	var free := _free(_main_army())
 	if _t >= int(P.attack_after) and not free.is_empty():
 		var v := _value(free, faction)
@@ -118,6 +120,21 @@ func _army() -> void:
 	_attack_active = not _fronts.is_empty()
 	if not free.is_empty():
 		_hold_staging(free)
+
+
+## Nobody marches on a factory alone.
+func _join_remnants() -> void:
+	for f in _fronts.duplicate():
+		if _fronts.size() < 2 or _value(_of(f), faction) >= REMNANT:
+			continue
+		var c := _centroid(_of(f))
+		var near: Dictionary = {}
+		for g in _fronts:
+			if g != f and (near.is_empty() or _centroid(_of(g)).distance_to(c) < _centroid(_of(near)).distance_to(c)):
+				near = g
+		near.ids.append_array(f.ids)
+		near.t = -100000
+		_fronts.erase(f)
 
 
 func _lead(f: Dictionary) -> void:
@@ -325,6 +342,26 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 	elif int(done.get("barracks", 0)) == nb and nb < int(P.max_barracks) and spare >= _cost("barracks") + 260:
 		plan.append(["barracks", "home", false, {}, false])
 	return plan
+
+
+## The Breakers' Crawlers are what depots are to the others: with a full chest two are built at once.
+func _get_crawler() -> bool:
+	if _brass - _reserve < RICH:
+		return super()
+	var queued := 0
+	var at := -1
+	var least := 3
+	var can: Dictionary = _o.get("available", {}).get("train", {})
+	for b in _bld:
+		queued += _queued_of(b, "crawler")
+		if Array(can.get(str(int(b.id)), [])).has("crawler") and _queue_len(b) - (1 if String(b.type) == "factory" else 0) < least:
+			at = int(b.id)
+			least = _queue_len(b) - (1 if String(b.type) == "factory" else 0)
+	if queued >= 2 or at < 0 or _crawlers.size() + queued >= _Rules._Breakers.most(_pop_max):
+		return true
+	_add(PR_BUILD, {"tool": "train", "building": at, "unit": "crawler", "count": 1}, "build a crawler")
+	_brass -= int(_Rules.breakers_stat("cost"))
+	return true
 
 
 func _place(bt: String, where: String, extra: Variant) -> bool:
