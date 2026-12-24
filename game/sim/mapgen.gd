@@ -1693,7 +1693,7 @@ func _girth(p: int) -> int:
 
 
 func _openness(cx: int, cy: int) -> int:
-	var free := 0
+	var bare := 0
 	var all := 0
 	for y in range(cy - 9, cy + 10):
 		for x in range(cx - 9, cx + 10):
@@ -1702,8 +1702,8 @@ func _openness(cx: int, cy: int) -> int:
 				continue
 			all += 1
 			if x >= 0 and y >= 0 and x < W and y < H and g[_at(x, y)] == 0:
-				free += 1
-	return free * 100 / all
+				bare += 1
+	return bare * 100 / all
 
 
 ## Between three or four sides the best and the worst are compared, and they lie further apart than two do.
