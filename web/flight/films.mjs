@@ -44,7 +44,7 @@ for (const b of war.battles) {
 const city = join(from, "city/plate_h.png");
 if (existsSync(city)) ff("-i", city, "-pix_fmt", "gray", "-compression_level", "100", join(to, "city.png"));
 const out = {
-	pitch: 57, tall: 12, lens: war.lens, map: [map.width, map.height], city: war.city,
+	pitch: 57, tall: 12, ppt: war.ppt, lens: war.lens, map: [map.width, map.height], city: war.city,
 	films: [{ end: ".av1.mp4", type: 'video/mp4; codecs="av01.0.12M.08"' }, { end: ".mp4", type: "video/mp4" }],
 	places: war.battles.map(({ name, over, area, plate }) => ({ name, over, area, plate })),
 	way: war.way,

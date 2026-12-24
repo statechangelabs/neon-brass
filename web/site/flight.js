@@ -23,7 +23,7 @@ precision highp float;
 precision highp sampler2D;
 uniform vec2 uRes, uPitch;                 // the window; sine and cosine of the angle the films were taken from
 uniform vec3 uEye, uX, uY, uZ, uLens;      // the camera; uLens: focal length and shift of the middle, in points
-uniform float uTime, uTall, uFlash, uRain, uCloud, uMist, uExpose, uColor;
+uniform float uLod, uTime, uTall, uFlash, uRain, uCloud, uMist, uExpose, uColor;
 uniform vec3 uTint;
 uniform sampler2D uCity, uNoise, uPlate0, uPlate1, uPlate2, uFilm0, uFilm1;
 uniform vec4 uCityAt, uPlateAt0, uPlateAt1, uPlateAt2, uFilmAt0, uFilmAt1;   // left, top, 1/width, 1/height, in tiles of the picture
@@ -49,7 +49,7 @@ void plate(sampler2D t, vec4 at, float weight, vec2 q, float lod, inout vec3 c, 
 	if (w <= 0.0) return;
 	vec2 far = (p - 0.5) / at.zw / vec2(20.0, 14.0);
 	w *= exp(-dot(far, far) * 3.0) + 1e-4;
-	c += (lod > 0.0 ? textureLod(t, p, lod).rgb : texture(t, p).rgb) * w; sum += w;
+	c += textureLod(t, p, lod).rgb * w; sum += w;
 }
 vec3 plates(vec2 q, float lod) {
 	vec3 c = vec3(0.0); float sum = 0.0;
@@ -70,20 +70,20 @@ void main() {
 	vec3 d = normalize(uX * s.x + uY * s.y - uZ);
 	#define PIC(H) (uEye.xz + d.xz * (((H) - uEye.y) / d.y)) * vec2(1.0, uPitch.x) - vec2(0.0, (H) * uPitch.y)
 	const float TOP = 5.4;
-	float h = 0.0, step = TOP / float(${steps});
+	float h = 0.0, stride = TOP / float(${steps});
 	vec2 q = PIC(0.0);
 	for (int i = 0; i < ${steps}; i++) {
-		float k = TOP - step * float(i);
+		float k = TOP - stride * float(i);
 		vec2 at = PIC(k);
 		if (city(at) >= k) {
-			float a = k, b = k + step;     // where between two steps
+			float a = k, b = k + stride;     // where between two steps
 			for (int j = 0; j < 4; j++) { float m = (a + b) * 0.5; if (city(PIC(m)) >= m) a = m; else b = m; }
 			h = a; q = PIC(a); break;
 		}
 		float f = films(at);
-		if (f > 0.16 && f >= k && f < k + step + 0.12) { h = f; q = PIC(f); break; }
+		if (f > 0.16 && f >= k && f < k + stride + 0.12) { h = f; q = PIC(f); break; }
 	}
-	vec3 c = plates(q, 0.0);
+	vec3 c = plates(q, uLod);
 	if (uFilmOn.x > 0.0) film(uFilm0, uFilmAt0, uFilmOn.x, q, h, c);
 	if (uFilmOn.y > 0.0) film(uFilm1, uFilmAt1, uFilmOn.y, q, h, c);
 	vec2 street = uEye.xz + d.xz * (-uEye.y / d.y), edge = min(street, uMap - street);
@@ -96,7 +96,7 @@ void main() {
 		vec2 g = street * vec2(2.3, 2.3), cell = floor(g);
 		float beat = uTime * 1.7 + hash(cell) * 9.0, n = floor(beat), life = fract(beat);
 		vec2 mid = 0.25 + 0.5 * vec2(hash(cell + n * 3.1), hash(cell + n * 7.7 + 4.0));
-		float r = length(fract(g) - mid), ring = smoothstep(0.05, 0.0, abs(r - life * 0.22)) * (1.0 - life) * step_(hash(cell + n), uRain);
+		float r = length(fract(g) - mid), ring = (1.0 - smoothstep(0.0, 0.05, abs(r - life * 0.22))) * (1.0 - life) * step_(hash(cell + n), uRain);
 		c += ring * (lamp * 0.8 + 0.02);
 	}
 	// mist that lies between the houses and takes the color of the lamps
@@ -127,7 +127,7 @@ void main() {
 			g.y += off * 11.0;
 			float row = floor(g.y), born = hash(vec2(col * 1.31 + float(i), row));
 			float x = fract(g.x) - 0.2 - 0.6 * hash(vec2(row, col)), y = fract(g.y);
-			fall += step_(born, 0.62 * uRain) * smoothstep(0.075, 0.0, abs(x)) * smoothstep(0.0, 0.1, y) * smoothstep(0.55, 0.12, y) / z;
+			fall += step_(born, 0.62 * uRain) * (1.0 - smoothstep(0.0, 0.075, abs(x))) * smoothstep(0.0, 0.1, y) * (1.0 - smoothstep(0.12, 0.55, y)) / z;
 		}
 		c += fall * (vec3(0.040, 0.050, 0.066) + lamp * 1.15 + vec3(0.25, 0.3, 0.4) * uFlash);
 	}
@@ -289,6 +289,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.uniform2f(U.uRes, canvas.width, canvas.height); gl.uniform2f(U.uPitch, sinP, cosP);
 		gl.uniform3f(U.uEye, c.x + Z[0] * D, Z[1] * D, c.z + Z[2] * D); gl.uniform3fv(U.uX, X); gl.uniform3fv(U.uY, Y); gl.uniform3fv(U.uZ, Z);
 		gl.uniform3f(U.uLens, f * dpr, c.side * canvas.width, c.lift * canvas.height);
+		gl.uniform1f(U.uLod, Math.max(0, Math.log2(info.ppt * D / (f * dpr)))); // how much finer the pictures are than the window
 		storm(c.storm);
 		gl.uniform1f(U.uTime, time % 600); gl.uniform1f(U.uTall, info.tall); gl.uniform2fv(U.uMap, info.map); gl.uniform1f(U.uFlash, flash * (1 - dim * 0.5));
 		gl.uniform1f(U.uRain, clamp(c.rain, 0, 1)); gl.uniform1f(U.uCloud, clamp(c.cloud, 0, 1)); gl.uniform1f(U.uMist, clamp(c.mist, 0, 1));
