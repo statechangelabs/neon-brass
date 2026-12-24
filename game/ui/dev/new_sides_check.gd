@@ -391,7 +391,7 @@ func _caravan() -> void:
 	await _ticks(30)
 	await create_timer(1.2).timeout
 	_check("it_walks_on_its_legs", [v.data.get("walking", false), v.lift > 1.0, v._legs_on[0][0].visible], [true, true, true])
-	await _ticks(400)
+	await _ticks(260)
 	await create_timer(1.2).timeout
 	_check("it_settled_there", [v.data.get("walking", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
 	await _click(_at(hq))
