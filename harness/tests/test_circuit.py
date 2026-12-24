@@ -118,7 +118,7 @@ class MatchFileTest(Tmp):
         self.assertEqual([circuit.score_of(p, [1, 1], seats(None, None)) for p in range(2)], [0.5, 0.5])
 
     def test_config(self):
-        m = circuit.load_match(self.match(script("A", "hard"), who("Ada", {"kind": "person"}), {"role": "suits"}))
+        m = circuit.load_match(self.match(script("A", "hard"), who("Ada", {"kind": "person"}), {"role": "suits"}, {"role": "hackers"}))
         seats = [circuit.make_seat(s, self.out, "unused") for s in m["seats"]]
         c = circuit.game_config(m, seats, self.out, window=True)
         self.assertEqual([c["ruleset"], c["map"], c["time_mode"], c["headless"]], ["v2", "pool", "realtime", False])
