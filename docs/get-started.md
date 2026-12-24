@@ -14,49 +14,53 @@ computer.
 | Windows 10 or 11, 64-bit | [/download/windows](https://neon-brass.pages.dev/download/windows) | a .zip holding the `Neon Brass` folder |
 | Linux, x86_64 | [/download/linux](https://neon-brass.pages.dev/download/linux) | a .tar.gz holding the `neon-brass` folder |
 
-The current version, file sizes and SHA-256 checksums are in
-[/download/latest.json](https://neon-brass.pages.dev/download/latest.json). To check a download:
+[/download/latest.json](https://neon-brass.pages.dev/download/latest.json) lists the current
+version, file sizes and SHA-256 checksums. To check your download, run
 `shasum -a 256 <file>` (macOS, Linux) or `certutil -hashfile <file> SHA256` (Windows).
 
-Releases are signed and notarized once the project's signing credentials are set up
-([downloads.md](downloads.md#signing)); until then, and for preview builds, your system warns
-the first time that it does not know the publisher. You only do this once, and not at all for a
-signed release.
+Mac and Windows releases have no publisher signature yet. You may see an unknown publisher
+warning on first launch, including on preview builds. Approve the game just once. With
+[signing credentials](downloads.md#signing), releases will be signed and Mac apps notarized.
+Signed releases need no such approval.
 
-**macOS.** Unzip it and move `Neon Brass.app` to Applications. Then:
-- macOS 14 or earlier: Control-click (or right-click) the app, choose **Open**, then **Open**
-  again in the dialog.
-- macOS 15 or later: double-click it, choose **Done** in the warning, then go to
-  **System Settings › Privacy & Security**. Scroll to "Neon Brass was blocked" and choose
-  **Open Anyway**, then confirm with your password.
-- Or in Terminal: `xattr -dr com.apple.quarantine "/Applications/Neon Brass.app"`.
+**macOS.** Safari usually unzips the download. If you see only a .zip, double-click it.
+Move `Neon Brass.app` to Applications. From Downloads, macOS runs a read-only copy that
+cannot update itself.
 
-**Windows.** Unzip it (right-click › Extract All), open the `Neon Brass` folder and
-double-click `Neon Brass.exe`. If SmartScreen says "Windows protected your PC", choose
-**More info**, then **Run anyway**. `Neon Brass.console.exe` is the same game with a console
-window, for command-line flags and logs.
+- **macOS 15 or later.** Double-click the app. If Apple says it cannot verify the app is
+  free of malware, choose **Done** instead of **Move to Trash**. Open **System Settings ›
+  Privacy & Security**. Scroll to "Neon Brass was blocked", click **Open Anyway** and
+  confirm with your password.
+- **macOS 14 or earlier.** Control-click or right-click the app. Choose **Open**, then
+  **Open** again in the dialog.
+- Or run `xattr -dr com.apple.quarantine "/Applications/Neon Brass.app"` in Terminal.
 
-**Linux.** `tar xzf neon-brass-*-linux-x86_64.tar.gz && ./neon-brass/neon-brass.x86_64`. It
-needs Vulkan or OpenGL 3.3 drivers; without Vulkan, add `--rendering-driver opengl3`.
+**Windows.** Right-click the .zip and choose **Extract All**. Open the extracted `Neon Brass`
+folder outside the .zip and double-click `Neon Brass.exe`. If SmartScreen says "Windows
+protected your PC", click **More info**, then **Run anyway**. `Neon Brass.console.exe` runs
+the same game with a console window for command-line flags and logs.
 
-**Updates.** The main menu shows the version you are running (bottom right). When the game
-starts it asks the download site once whether a newer version exists. If one does, a small
-"Update available" box appears with **Update** and **Later**. Nothing changes until you click
-Update: the game then downloads the package for your system, checks its size and SHA-256
-against the site's `latest.json`, installs it and restarts. If anything goes wrong, your
-current game is left exactly as it was and the box offers to open the download page instead.
-The check sends no identifiers (not even your version), does nothing when you are offline and
-can be turned off in **Settings › Check for a newer version when the game starts**. Two
-details: on macOS, move `Neon Brass.app` to Applications first (macOS runs an app straight
-from the Downloads folder from a read-only copy, which cannot be updated); on Windows the
-game closes for a few seconds while the new version is put in place, then opens again.
+**Linux.** Open a terminal in the folder containing the .tar.gz file. Run
+`tar xzf neon-brass-*-linux-x86_64.tar.gz && ./neon-brass/neon-brass.x86_64`.
+You need Vulkan or OpenGL 3.3 drivers. Without Vulkan, add `--rendering-driver opengl3`.
 
-The game opens on its main menu. **Play** is you against the scripted bot; **Spectate**
-sets two bots against each other. Press F1 in a match for the controls.
+**Updates.** The game opens on the main menu. Your version is at bottom right. At startup
+it checks the download site once for updates unless you're offline. It sends no identifiers,
+not even your version. Turn off the check in
+**Settings › Check for a newer version when the game starts**.
 
-Matches use the **Depth** rules by default: depots, turrets, research, siege, drones and
-Neon Masts, on the larger Depth maps. In match setup, **Rules** switches to **Rush**, the
-original, faster rules on the original map.
+For new versions, a small "Update available" box offers **Update** or **Later**.
+Nothing changes until you click **Update**. The game downloads your system's package, checks
+its size and SHA-256 against the site's `latest.json`, installs it and restarts.
+On Windows it closes for a few seconds to install. If the update fails, your game stays
+unchanged and the box offers to open the download page.
+
+**Play** starts a match against a scripted bot. **Spectate** lets you watch two bots compete.
+Press F1 in a match for the controls.
+
+**Depth** rules apply by default. They include depots, turrets, research, siege, drones
+and Neon Masts on larger maps. In match setup, switch **Rules** to **Rush** for the original,
+faster rules on the original map.
 
 ## 2. Connect a model
 

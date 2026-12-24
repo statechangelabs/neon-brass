@@ -197,7 +197,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		return t;
 	})();
 	let dead = false, cityT = dark;
-	const places = info.places.map((q, i) => ({ ...q, i, plateAt: corner(q.plate), filmAt: corner(q.area), plateT: null, filmT: null, video: null, shown: 0, fresh: false, last: 0 }));
+	const places = info.places.map((q, i) => ({ ...q, i, line: document.querySelector(`[data-battle="${q.name}"]`), plateAt: corner(q.plate), filmAt: corner(q.area), plateT: null, filmT: null, video: null, shown: 0, fresh: false, last: 0 }));
 	function fetchPlate(q) {
 		return q.coming ||= bitmap(q.name + ".avif").then((img) => { if (!dead) { q.plateT = texture(img, { mips: true }); q.plateIn = performance.now(); } img.close(); }, () => { q.coming = null; });
 	}
@@ -338,6 +338,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			if (!s.free) dim = Math.max(dim, 1 - smooth(0.05, 0.3, Math.abs(p - k)));
 			if (s.on !== on) { s.on = on; s.pane.style.setProperty("--on", on.toFixed(3)); s.pane.toggleAttribute("data-away", on < 0.02); }
 		});
+		for (const q of places) {
+			if (!q.line) continue;
+			const far = Math.abs(p - q.over), on = q.i ? 1 - smooth(0.2, 0.34, far) : smooth(0.1, 0.2, p) * (1 - smooth(0.5, 0.66, p)); // the first one waits until the headline has gone
+			if (q.said !== on) { q.said = on; q.line.style.setProperty("--on", on.toFixed(3)); q.line.toggleAttribute("data-away", on < 0.02); }
+		}
 		draw(now);
 	}
 
