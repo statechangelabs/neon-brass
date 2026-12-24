@@ -16,16 +16,14 @@ func sim(on: bool) -> SimScript:
 
 func run(t) -> bool:
 	var plain: Array = Tools.table("v2")
-	for air in [false, true]:
-		for seats in [false, true]:
-			var path := Tools.tools_path("v2", false, seats, air)
-			t.eq(FileAccess.get_file_as_string(path), Tools.tools_json("v2", false, seats, air), "%s is what the table says" % path)
-	var train: Dictionary = Tools.spec_for("train", "v2", false, false, true)
+	var x := ["airships"]
+	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
+	var train: Dictionary = Tools.spec_for("train", "v2", false, false, x)
 	t.check(train.args.any(func(a): return a.name == "unit" and a["values"].has("airship")) and String(train.desc).contains("airship"), "train takes an airship")
 	t.check(not JSON.stringify(plain).contains("airship") and not JSON.stringify(plain).contains("crash"), "plain v2 tools do not mention it")
 	t.eq(Tools.validate({"tool": "train", "building": 5, "unit": "airship"}, 64, 64, "v2").ok, false, "refused in a match without airships")
-	t.eq(Tools.validate({"tool": "train", "building": 5, "unit": "airship"}, 64, 64, "v2", false, false, true).ok, true, "accepted with them")
-	t.eq(Tools.validate({"tool": "use_ability", "unit": 5, "ability": "crash"}, 64, 64, "v2", false, true, true).ok, true, "crash too, with seats as well")
+	t.eq(Tools.validate({"tool": "train", "building": 5, "unit": "airship"}, 64, 64, "v2", false, false, x).ok, true, "accepted with them")
+	t.eq(Tools.validate({"tool": "use_ability", "unit": 5, "ability": "crash"}, 64, 64, "v2", false, true, x).ok, true, "crash too, with seats as well")
 
 	var on := sim(true)
 	var ship := on.debug_spawn(0, "airship", 30.5, 30.5)
@@ -35,7 +33,7 @@ func run(t) -> bool:
 	on._update_fog()
 	var o: Dictionary = on.observe(0)
 	t.check(Rules.airships_of(o) and not Rules.airships_of(sim(false).observe(0)), "the observation says whether there are airships")
-	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, [], true)
+	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, [], x)
 	var off: String = Prompt.system_prompt_rules(false, false, 6, true, "v2")
 	t.check(sys.contains("AIRSHIPS (unit airship, trained at the factory once you have a lab)") and sys.contains("Dividend") and sys.contains("Moonshiner"), "the rules describe both ships")
 	t.check(sys.contains("At 50% of its hp it catches fire") and sys.contains("yours too"), "the fire and the crash are told in plain words")

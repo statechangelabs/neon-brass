@@ -24,9 +24,9 @@ const NOTES_KEPT := 3
 ## `friction`: observe().friction (v2, docs/friction.md); {} (off) leaves the prompt unchanged.
 ## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on; false leaves the prompt unchanged.
 static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1",
-		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], air: bool = false) -> String:
+		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
 	if ruleset == "v2":
-		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs, seats, air)
+		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs, seats, extras)
 	var lines := PackedStringArray()
 	lines.append("You are the AI commander in NEON BRASS, a 1v1 real-time strategy game set in a steampunk city lit by neon. Hackers fight Corporate Suits.")
 	lines.append(FACTION_BLURB.get(faction, FACTION_BLURB.hackers))
@@ -221,9 +221,9 @@ static func system_prompt_lite(faction: String, native_tools: bool, text_protoco
 ## `seats` (v2 only, docs/seats.md): the observation's seats block. With it the first lines say how many play, a SEATS
 ## section follows and the tools have surrender; [] leaves the prompt byte-identical.
 static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool = true,
-		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false, seats: Array = [], air: bool = false) -> String:
+		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
 	if ruleset == "v2":
-		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs, seats, air)
+		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs, seats, extras)
 	var lines := PackedStringArray()
 	lines.append("You command one side in NEON BRASS, a 1v1 real-time strategy game: the Hackers against the Corporate Suits. The state tells you which side you play.")
 	lines.append("")
@@ -316,7 +316,7 @@ static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, f
 # ---------------------------------------------------------------------------
 
 static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool,
-		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], air: bool = false) -> String:
+		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
 	var rd := _Rules.rules("v2")
 	var m: Dictionary = rd.get("mast", {})
 	var lines := PackedStringArray()
@@ -352,7 +352,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if mechs:
 		lines.append("")
 		lines.append_array(_Rules.mechs_reference())
-	if air:
+	if extras.has("airships"):
 		lines.append("")
 		lines.append_array(_Rules.airships_reference(_Rules.factions_in(seats) if many else _Rules.CLASSIC))
 	lines.append_array(friction_lines(friction))
@@ -371,7 +371,7 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if not native_tools or text_protocol:
 		lines.append("")
 		lines.append("TOOLS")
-		lines.append(_Tools.tool_list_text("v2", mechs, many, air))
+		lines.append(_Tools.tool_list_text("v2", mechs, many, extras))
 		lines.append("")
 		lines.append("OUTPUT FORMAT: %s, then one block per command exactly like:" % ("the PLAN line" if plan else "one short sentence"))
 		lines.append("<tool_call>{\"name\": \"gather\", \"arguments\": {\"units\": [21, 22], \"node\": 55}}</tool_call>")

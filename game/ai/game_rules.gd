@@ -413,6 +413,11 @@ static func airships_of(obs: Variant) -> bool:
 	return typeof(obs) == TYPE_DICTIONARY and bool(obs.get("airships", false))
 
 
+## Which of AiTools.EXTRAS the match of this observation has.
+static func extras_of(obs: Variant) -> Array:
+	return ["airships"] if airships_of(obs) else []
+
+
 ## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
 static func airship_stat(f: String, key: String) -> int:
 	return int(_Airships.unit()[f].get(key, 0)) if _Airships.flown_by(f) else 0
