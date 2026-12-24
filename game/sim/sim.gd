@@ -965,7 +965,8 @@ func _init_mechs() -> void:
 func _init_breakers() -> void:
 	breakers = true
 	udata = udata.duplicate()
-	udata[Breakers.CRAWLER] = Breakers.crawler()
+	udata[Breakers.CRAWLER] = Breakers.crawler().duplicate(true)
+	udata[Breakers.CRAWLER][Breakers.FACTION]["max_count"] = Breakers.most(int(rules.get("pop_max", 60)))
 	unit_types = unit_types + [Breakers.CRAWLER]
 	army_types.append(Breakers.CRAWLER)
 	for wk in Breakers.data().weapons:
