@@ -338,6 +338,8 @@ func _far() -> void:
 	var r := _extent()
 	var span := maxf(r.size.x, r.size.y)
 	for layer in LAYERS:
+		if FileAccess.file_exists("%s/%s_far.png" % [out, layer]):
+			continue   # done before this run was cut short; an empty folder starts afresh
 		_lit(layer.begins_with("glow"), EVEN.ground if layer.ends_with("ground") else EVEN.city)
 		_show(layer.ends_with("city"), layer.ends_with("ground"))
 		# drawn large and shrunk, so thin things do not flicker away
@@ -356,6 +358,8 @@ func _sides() -> void:
 		var b := _basis(side[1], SIDE_PITCH)
 		var mid := Vector2(b.x.dot(mid3), -b.y.dot(mid3))
 		for glow in [false, true]:
+			if FileAccess.file_exists("%s/%s%s.png" % [out, "glow" if glow else "", side[0]]):
+				continue
 			_lit(glow, EVEN.city)
 			var px := SIDE_SIZE if glow else SIDE_SIZE / 2   # windows are fine drawing, bare walls are not
 			var img: Image = await _shoot(side[1], SIDE_PITCH, mid, px * 2, scale * 2.0 * px / SIDE_SIZE)

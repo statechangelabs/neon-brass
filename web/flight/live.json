@@ -3,7 +3,7 @@
 		"seed": 7,
 		"map": "district_two",
 		"players": [
-			{ "faction": "hackers", "controller": { "type": "llm", "backend": "ollama", "model": "qwen3.8:27b-mlx", "max_think_ms": 60000, "native_tools": false, "mode": "coached",
+			{ "faction": "hackers", "controller": { "type": "llm", "backend": "ollama", "model": "qwen3.5:4b", "max_think_ms": 30000, "native_tools": false, "mode": "coached",
 				"strategy": { "fields": { "opening": "timing", "masts": "contest" }, "notes": "Keep the army together." } } },
 			{ "faction": "suits", "controller": { "type": "scripted", "level": "normal" } }
 		]

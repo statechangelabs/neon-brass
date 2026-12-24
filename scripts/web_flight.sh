@@ -10,13 +10,14 @@
 # bake   photographs the city and every unit, and copies the city's shape (scripts/web_bake.gd)
 # pack   writes web/site/flight/ and web/site/img/screen-* (web/flight/pack.mjs)
 # first  photographs the flight's first view in Chrome, the picture shown until it is ready (web/flight/look.mjs)
-# BAKE=near (or far,sides,mesh,units) does a part of the bake and keeps the rest of the last one.
+# BAKE=near (or far,sides,mesh,units) does a part of the bake. A bake goes on where the last one was cut
+# short; to take the city anew, empty recordings/flight/bake first.
 # No step opens a window on a Mac (scripts/godot_offscreen.py). Work files stay in recordings/flight/ (ignored).
 # Needs Godot, Node 22+, Chrome, avifenc and cwebp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"; WORK="$ROOT/recordings/flight"; ONLY="match,shots,bake,pack,first"
-for a in "$@"; do case "$a" in --only=*) ONLY="${a#*=}" ;; -h|--help) sed -n '2,18p' "$0"; exit 0 ;; *) echo "web_flight: unknown option $a" >&2; exit 2 ;; esac; done
+for a in "$@"; do case "$a" in --only=*) ONLY="${a#*=}" ;; -h|--help) sed -n '2,19p' "$0"; exit 0 ;; *) echo "web_flight: unknown option $a" >&2; exit 2 ;; esac; done
 mkdir -p "$WORK"
 # The lights of the day: the game's own file once it has one, until then the numbers for today's art.
 LIGHTS="$ROOT/game/data/light.json"; [ -f "$LIGHTS" ] || LIGHTS="$ROOT/web/flight/light.json"
