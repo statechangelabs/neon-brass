@@ -16,8 +16,9 @@ uniform vec4 rails_x = vec4(-9.0);     // tile columns with a tram line running 
 uniform vec4 rails_y = vec4(-9.0);     // tile rows with one running west to east
 uniform float wet = 1.0;
 uniform float lamps = 1.0;
+uniform float rain = 0.0;
 uniform float cloud = 0.0;
-uniform float light_energy = 2.4;
+uniform float light_energy = 3.6;
 uniform float streak_energy = 1.0;
 
 varying vec3 wpos;
@@ -27,6 +28,17 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+// rings of the drops that hit standing water: in every cell one drop at a time, somewhere else each time
+vec3 rings(vec2 p, float turn_offset) {
+	vec2 c = floor(p);
+	float t = TIME * 1.5 + hash(c + turn_offset) * 7.0;
+	vec2 o = vec2(hash(c + floor(t) * 0.31), hash(c.yx + floor(t) * 0.57 + 9.0)) * 0.4 + 0.3;
+	vec2 d = fract(p) - o;
+	float r = length(d), age = fract(t);
+	float k = (r - age * 0.30) * 34.0;
+	float wave = exp(-k * k * 0.5) * (1.0 - age) * step(hash(c + turn_offset + floor(t)), rain);
+	return vec3(d / max(r, 0.001) * wave * -sign(k), wave);
 }
 float line(float d, float half_width, float w) { return 1.0 - smoothstep(half_width - w, half_width + w, abs(d)); }
 
@@ -46,8 +58,8 @@ void fragment() {
 	vec2 suv = t / 2.1 + vec2(hash(cell), 0.0);
 	vec3 col = texture(street_tex, suv).rgb;
 	vec3 rel = texture(street_relief, suv).rgb;
-	col = mix(vec3(dot(col, vec3(0.33))) * vec3(1.05, 1.0, 0.94), col, 0.35) * mix(0.34, 0.86, smoothstep(0.2, 0.8, n1 * 0.65 + n2 * 0.35));
-	col *= mix(vec3(1.10, 1.0, 0.88), vec3(0.92, 1.0, 1.10), vnoise(t * 0.11 + 40.0));   // whole streets lean to brown or to blue
+	col = mix(vec3(dot(col, vec3(0.33))) * vec3(0.80, 0.95, 1.18), col, 0.12) * mix(0.26, 0.74, smoothstep(0.2, 0.8, n1 * 0.65 + n2 * 0.35));
+	col *= mix(vec3(1.05, 1.0, 0.95), vec3(0.90, 1.0, 1.12), vnoise(t * 0.11 + 40.0));   // whole streets lean to brown or to blue
 	float height = rel.b;
 	vec2 slope = rel.rg - 0.5;
 
@@ -131,10 +143,18 @@ void fragment() {
 	col *= mix(1.0, 0.62, film);
 	col = mix(col, col * 0.7, pool_at);
 	slope *= 1.0 - 0.93 * pool_at;
+	vec3 ring = vec3(0.0);
+	if (rain > 0.02) {
+		ring = rings(t * 1.9, 3.0) + rings(t * 2.7 + 0.5, 17.0) * 0.8;
+		ring *= mix(0.12, 1.0, pool_at) * (1.0 - smoothstep(0.02, 0.07, w));      // far off they are too small to see
+		slope += ring.xy * 0.55;
+	}
 	float rough = mix(mix(0.62, 0.34, film), 0.05, pool_at);
 	rough = mix(rough, 0.25, max(shine, metal * 0.7));
 
 	vec4 lm = texture(light_tex, uv);
+	// a wet street shows more than its own dark stone: lamps and signs lie in the film of water as a soft gleam
+	vec3 sheen = lm.rgb * film * mix(0.035, 0.12, pool_at);
 	// Every lamp stands in the wet stone as a streak toward the viewer; the stones break it up.
 	vec2 wob = vec2(slope.x * 0.9 + (n3 - 0.5) * 0.12, slope.y * 1.6);
 	vec3 streak = texture(glint_tex, (t + wob) / map_size).rgb * mix(1.5, 2.3, pool_at);
@@ -146,13 +166,13 @@ void fragment() {
 	float fog = mix(1.0, texture(fog_tex, uv).r, fog_enabled);
 	float expl = smoothstep(0.15, 0.45, fog);
 	float vis = mix(0.0, mix(0.42, 1.0, smoothstep(0.6, 0.95, fog)), expl);
-	ALBEDO = col * open * vis * (1.0 - 0.28 * cloud * smoothstep(0.35, 0.75, vnoise(t * 0.055 + TIME * 0.022)));
+	ALBEDO = col * open * vis * (1.0 - 0.55 * cloud * smoothstep(0.35, 0.75, vnoise(t * 0.055 + TIME * 0.035)));
 	METALLIC = metal;
 	ROUGHNESS = mix(1.0, rough, expl);
 	SPECULAR = mix(0.5, 0.65, pool_at) * vis * mix(0.4, 1.0, lm.a);
 	vec3 nm = normalize(vec3(slope * vec2(1.0, -1.0) * 1.5, 1.0));
 	NORMAL_MAP = nm * 0.5 + 0.5;
-	EMISSION = ((col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy) * lamps + lip * vec3(0.030, 0.036, 0.048)) * vis;
+	EMISSION = ((col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy + sheen + (lm.rgb * 0.35 + 0.012) * ring.z) * lamps + lip * vec3(0.030, 0.036, 0.048)) * vis;
 	// what nobody has seen yet is only mist
 	EMISSION += vec3(0.012, 0.017, 0.026) * (0.7 + 0.6 * vnoise(t * 0.35 + TIME * 0.05)) * (1.0 - expl) * fog_enabled;
 }

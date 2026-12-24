@@ -96,6 +96,11 @@ func _billboard(parent: Node3D, color: Color, size: float) -> MeshInstance3D:
 	parent.add_child(mi)
 	return mi
 
+## The renderer lets eight lamps shine on one thing. In a battle the ninth fire would leave a piece of the new look's street dark,
+## with a straight edge. So the street is on a layer of its own that these lamps leave out, and Havoc draws their light on it.
+const STREET_LAYER := 2
+const NOT_THE_STREET := 0xFFFFF & ~STREET_LAYER
+
 func _flash_light(parent: Node3D, color: Color, energy: float, rng: float) -> OmniLight3D:
 	if _lights_live >= MAX_LIGHTS:
 		return null
@@ -104,6 +109,8 @@ func _flash_light(parent: Node3D, color: Color, energy: float, rng: float) -> Om
 	l.light_energy = energy
 	l.omni_range = rng
 	l.shadow_enabled = false
+	if Foundry.on():
+		l.light_cull_mask = NOT_THE_STREET
 	parent.add_child(l)
 	_lights_live += 1
 	l.tree_exiting.connect(func(): _lights_live -= 1)
@@ -182,6 +189,9 @@ func impact(pos: Vector3, color: Color, size: float = 0.6) -> void:
 		m.albedo_color.a = 1.0 - k
 
 func sparks(pos: Vector3, color: Color, amount: int, vel: float) -> void:
+	if Foundry.on() and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.spray(pos, color, amount, vel)
+		return
 	amount = int(amount * load_scale())
 	if amount <= 0 or saturated():
 		return
@@ -629,6 +639,9 @@ func scorch(pos: Vector3, size: float) -> void:
 
 # ------------------------------------------------------------------ explosions
 func explosion(pos: Vector3, size: float = 1.0, tint: Color = Color(1.0, 0.55, 0.15)) -> void:
+	if Foundry.on() and is_instance_valid(Foundry.world) and Foundry.world.havoc:
+		Foundry.world.havoc.explosion(pos, size, tint, pos.y < 0.6)
+		return
 	var f := _fx(pos + Vector3(0, 0.3 * size, 0), 0.7 + size * 0.25)
 	var fire := _billboard(f, Color(1.0, 0.75, 0.35, 1.0), size)
 	var core := _billboard(f, Color(1.0, 0.95, 0.8, 1.0), size * 0.5)

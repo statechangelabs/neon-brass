@@ -173,6 +173,10 @@ func _setup() -> void:
 	await _frames(2)
 	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "district_two"])
 	_check("setup_airships", ms.build_config().get("airships"), true)
+	_check("setup_calm", ms.build_config().has("rules"), false)
+	ms._war.button_pressed = true
+	_check("setup_at_war", ms.build_config().get("rules", {}).get("start_brass", 0), 4000)
+	ms._war.button_pressed = false
 	ms._sides.select(3)
 	ms._sides.item_selected.emit(3)
 	var c: Dictionary = ms.build_config()

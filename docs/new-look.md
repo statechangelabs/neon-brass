@@ -49,7 +49,32 @@ GPT's and Google's image models each drew the Hackers and the Suits ([concept/lo
 
 ## Hours and weather
 
-A match moves through dusk, night, dawn and a grey day in eight minutes, with showers and lightning in between, and the sun rises when somebody wins. `game/render/foundry/hours.gd` works it out from the tick and the match's seed, so a replay looks the same and the simulation knows nothing of it. The numbers of each light are in `game/data/light.json`. The setting `render` / `hours`, or `--hours=night` on the command line, holds one light still.
+The home of this look is the night, in rain, under clouds, with neon and lamps on wet ground. A match begins there and spends about three quarters of its time there. Dusk (about a tenth) and a grey storm (a tenth) are the variety. The sun is rare: it breaks through for some seconds after the storm, once in eight minutes, and it rises over whoever has won. Rain falls in about two thirds of the time.
+
+`game/render/foundry/hours.gd` works the light out from the tick and the match's seed, so a replay looks the same and the simulation knows nothing of it. The numbers of each light and their order are in `game/data/light.json`, which the website reads too. The setting `render` / `hours`, or `--hours=night` on the command line, holds one light still.
+
+`weather.gd` draws what falls and drifts. A drop of rain is nearly black until it passes a lamp, a sign or a fire, and then takes its color. Drops burst on the stones and draw rings in the puddles. Mist lies along the ground and over water, banks of cloud pass below the camera, and in heavy rain lightning lights the street from the west every quarter of a minute; every second flash goes into a roof. The setting for rain switches all falling water off.
+
+**When you change the light,** put a picture of the first look beside yours (`fight_show.gd` without `--look=foundry` shows the same fight). Every version of this look drifted toward brown and daylight until it was held against the dark blue street it came from.
+
+## Fire and ruin
+
+`game/render/foundry/havoc.gd` draws the violence. It only follows what the simulation's events report and what the health of things says; nothing here is read by the simulation, a replay or a model.
+
+| What happens | What is seen |
+|---|---|
+| A rifle fires | a flash per shot, tracers in the owner's color; more than a third miss and spark on the stones behind |
+| A big gun fires | a flame out of the barrel and to both sides, smoke, dust under it, a bright shell, a blast that throws up stones; now and then a shell glances off |
+| Armor is hit | sparks, and sometimes a piece of it; below half its health a vehicle smokes, below a quarter it burns |
+| A soldier falls | he is thrown over and lies there for about 15 seconds |
+| A vehicle or a gun tower dies | its turret flies off and burns where it lands, the ammunition goes up after it, the black hull burns and stays for 40 seconds or more; whoever drives over it presses it down |
+| A building loses health | it breaks in three stages from the side that was hit: the roof opens along a glowing line, bricks fall into the street, a fire burns in the gap; repair closes it again |
+| A building falls | blasts run through it, the walls go down, and a heap of beams and bricks burns on for a minute or more; a headquarters takes nearly three seconds and shakes the picture |
+| Shells burst at a wall of the city | the house breaks too, sign and all, up to about half its height. It is only a picture: the house blocks the way as before |
+
+Stones, sparks, tracers, flashes and fires are one `MultiMesh` each: a throw writes one instance, and the flight, the bounce and the flicker are worked out in the shader. That is what makes hundreds of them affordable. `art/roofs.py` measures how high each building stands at every place, so that the heap inside stays under what still stands; run it after adding a building.
+
+Dev pictures: `fight_show.gd` (a battle under a gunship), `ruin_show.gd` (houses that break and fall), `fight_cost.gd` (what a battle of a hundred costs to draw).
 
 ## How the art is made
 
@@ -75,6 +100,8 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 |---|---|
 | The switch, models, materials, street, sky, houses, fire and smoke | `game/render/foundry/` (`foundry.gd` first) |
 | Airships: flight, fire, fall and crash | `game/render/foundry/airship.gd` |
+| Light and weather | `hours.gd`, `weather.gd`, `game/data/light.json` |
+| Shots, blasts, wrecks and falling houses | `havoc.gd` |
 | The street's lamps as streaks on wet stone | `LightMap.compose_glints` |
 | Figures, vehicles, buildings and airships in a match | `EntityVisual`, "the new look" |
 | Models and what the game must know of them | `game/assets/models/foundry/`, `models.json` |
@@ -94,6 +121,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **Each side needs its own material, not only its own shapes.** Drawn from one brief, all five came out rusty brown. A cast per side (`GRADE` in `foundry.gd`) made the Suits black, the Breakers rust and the Caravan dusty.
 - **Words leak, and gentle words work.** "Big studio" in a prompt put film cameras on shop signs. The image tool also refuses some pictures of single guns; the lamplighters carry their lighting pole instead.
 - **A dark line round a figure parts a crowd, and at 0.03 tiles it is a comic.** At 0.013 (`outline.gdshader`) nobody sees a line, only that the figures stand apart. Light shoulders and dark feet do as much, because the camera looks down.
+- **One soldier made both ways** (December 24, the Enforcer): Pixal3D, which sees through DINOv3, gives a much better form than TRELLIS: a whole coat instead of strips, hoses, crisp plates. It took 13.6 minutes instead of 2 to 5, its own colors are dull, and at sixty pixels the two can hardly be told apart. So the figures of the game stay with TRELLIS; for the title screen, portraits and anything seen up close, Pixal3D is the better tool. Nothing in the game is made with it yet; what is will be named in `ASSETS.md`, and the model itself stays out of the repository.
 - **A crowd needs room, and only the picture may give it.** The sim lets soldiers stand 0.6 tiles apart, a drawn one is a tile wide. `Crowd` draws each at a place of its own near its real one, at most 2.4 tiles away, with more room in depth than in width because the camera looks down at a slant. Clicks, rings, muzzles and deaths follow the drawn place (`EntityVisual.drift`); the sim, replays and what a model reads do not know of it. `crowd_check.gd` measures it: in a crowd of twenty four soldiers and four machines the nearest neighbor of a soldier is 0.65 tiles away as the sim has them and 0.95 as they are drawn (median). It costs about 3 ms a tick on a busy Mac with 56 units in two crowds.
 - **Whoever rides must sit up.** The first rider of the Caravan lay over the handlebar under a scarf, and from above looked like an animal. Upright, with a helmet, two round shoulder plates and a rifle beyond the front wheel, it is a person at once.
 - **The sun may color the street, not the sides.** At dusk `Hours` takes about half of the sun's color back from people and buildings (`own`), so that each side keeps its own.
@@ -106,13 +134,17 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 |---|---|---|
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
 | Suits | all | all |
-| Breakers | all, the Crawler and a heap of wreckage included; nothing on them moves yet but the legs of people | all; the Magnet Post was drawn on tracks although it is a building |
+| Breakers | all, the Crawler and a heap of wreckage included | all; the Magnet Post was drawn on tracks although it is a building |
 | Lamplighters, Caravan | one soldier and one machine each | headquarters |
+
+## Times, for sound
+
+In seconds, after the event of the simulation that starts them. A bomb falls for 0.6. A shot-down airship falls for as long as `fall_ticks` says (3.5): its back breaks at about half of it, and after the bow has hit the street the middle follows at 0.5 and the stern at 0.86; the wreck burns for 11 and is gone at 20. The Crusher's jaws are shut from 0.10 to 0.22 and open again at 0.75. The Cutter's saw idles, runs up within 0.3 of a strike, stays at full speed for 1.0 after the last one and runs down in about 1.4. Gun towers flare up when they fire and fade over 0.6.
 
 ## Still open
 
-- The rest of the Lamplighters and the Caravan, and what their rules need to show: the edge of the lit ground, buildings that lift off.
-- Moving parts of the Breakers: saws, jaws, the magnet, the throwing arm.
+- The rest of the Lamplighters and the Caravan. Twenty of their types borrow a model until theirs is made (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
+- The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
 - The title screen, portraits, icons and cursors.
 - The frame rate has been measured only on a very busy computer.
