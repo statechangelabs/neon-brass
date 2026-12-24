@@ -126,7 +126,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			var g: Vector3 = GRADE[side]
 			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
 		if id in HOUSES:
-			m.set_shader_parameter("grade", Vector3(0.52, 0.64, 0.86))      # slate and wet brick: the city is the dark behind the fight
+			m.set_shader_parameter("grade", Vector3(0.38, 0.52, 0.80))      # slate and wet brick: the city is the dark behind the fight
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:

@@ -150,7 +150,7 @@ func _process(delta: float) -> void:
 	_age_ruins(delta)
 
 func sky(air: Color, flash: float) -> void:
-	_smoke.set_shader_parameter("air", Vector3(air.r, air.g, air.b) * 1.4 + Vector3(0.036, 0.037, 0.043))
+	_smoke.set_shader_parameter("air", Vector3(air.r, air.g, air.b) * 1.4 + Vector3(0.024, 0.025, 0.031))
 	_smoke.set_shader_parameter("flash", flash)
 
 # ------------------------------------------------------------------ small things
@@ -274,7 +274,7 @@ func cannon(a: Vector3, b: Vector3, team: Color, size := 1.0, trail := false) ->
 	var side := dir.cross(Vector3.UP)
 	fx.muzzle(a, HOT, 1.7 * size)
 	flash(a + dir * 0.25, HOT * 2.0, 1.25 * size, 0.10)
-	wash(a + dir * 0.8, HOT, 3.6 * size, 0.16, 1.5)
+	wash(a + dir * 0.8, HOT, 2.8 * size, 0.14, 1.0)
 	for k: float in [0.0, 1.0, -1.0]:                                  # one jet ahead and one to each side
 		var jet := (dir + side * k * 1.1).normalized()
 		tracer(a, a + jet * (1.5 if k == 0.0 else 0.8) * size, HOT * 5.0, 14.0, 0.34 * size, 0.09)
@@ -302,12 +302,12 @@ func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
 		ground = false
 	var foot := Vector3(p.x, p.y if not ground else 0.0, p.z)
 	flash(p + Vector3(0, 0.35 * size, 0), Color(1.6, 1.0, 0.5), 2.5 * size, 0.13, 0.6)
-	wash(foot, Color(1.0, 0.47, 0.17), 2.6 + 2.0 * size, 0.34 + 0.22 * size, 1.15)
+	wash(foot, Color(1.0, 0.42, 0.13), 2.2 + 1.6 * size, 0.32 + 0.20 * size, 0.85)
 	var f := fx._fx(foot + Vector3(0, 0.7 * size, 0), 0.35 + 0.25 * size)
-	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 7.0 * size, 4.2 + 3.6 * size)
+	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 4.6 * size, 3.4 + 2.7 * size)
 	if l:
 		f.on_update = func(_n: Vfx.Fx, k: float, _d: float) -> void:
-			l.light_energy = 7.0 * size * (1.0 - k) * (1.0 - k)
+			l.light_energy = 4.6 * size * (1.0 - k) * (1.0 - k)
 	Foundry.blast(fx, foot, size)
 	spray(foot + Vector3(0, 0.25, 0), HOT, int(20 * size) + 6, 5.0 + 3.0 * size, Vector3(0, 0.45, 0), 0.034)
 	if tint != HOT:
@@ -755,4 +755,6 @@ func _shake_houses(p: Vector3, size: float) -> void:
 		if stage > int(r.stage):
 			r.stage = stage
 			r.want = [0.0, 0.16, 0.30, 0.46][stage]
+			for m: MeshInstance3D in r.meshes:                              # nobody is home any more
+				m.set_instance_shader_parameter("lit", 0.25 if stage == 1 else 0.0)
 			_crack(r, stage, 1.3)

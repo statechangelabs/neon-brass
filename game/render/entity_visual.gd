@@ -2039,7 +2039,7 @@ func _build_mast() -> void:
 	_cap_mat.shader = GROUND_RING
 	_cap_mat.set_shader_parameter("base", Color(col.r, col.g, col.b, 0.4))
 	_cap_mat.set_shader_parameter("width", 0.035)
-	_cap_mat.set_shader_parameter("fill", 0.08)
+	_cap_mat.set_shader_parameter("fill", 0.08 if not Foundry.on() else 0.012)     # by night a filled disc looks like a sticker
 	_cap_mat.set_shader_parameter("dashes", 32.0 if owner_id < 0 else 0.0)
 	_mesh(_model_root, pm, _cap_mat, Vector3(0, 0.04, 0), Vector3.ZERO, true)
 

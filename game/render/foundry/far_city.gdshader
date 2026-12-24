@@ -14,9 +14,9 @@ void fragment() {
 	vec3 a = texture(far_tex, wpos.xz / 29.0).rgb;
 	float lit = smoothstep(0.06, 0.45, a.r - a.b * 0.8);           // streets and windows; the rest are roofs
 	vec3 roofs = a * vec3(0.62, 0.86, 1.35) * mix(0.24, 1.5, day);
-	vec3 city = mix(roofs, a * vec3(0.95, 0.78, 0.60) * mix(0.08, 0.17, lamps), lit);
+	vec3 city = mix(roofs, a * vec3(0.85, 0.72, 0.62) * mix(0.045, 0.095, lamps), lit);
 	float n = texture(noise_tex, wpos.xz / 74.0 + vec2(TIME * 0.0030, TIME * 0.0012)).r * 0.6 + texture(noise_tex, wpos.xz / 31.0 - vec2(TIME * 0.0042, 0.0)).r * 0.4;
-	float cloud = smoothstep(0.34, 0.60, n) * 0.90;
+	float cloud = smoothstep(0.30, 0.56, n) * 0.93;
 	vec3 haze = pow(air, vec3(2.2));
 	vec3 bank = haze * (1.4 + 3.0 * day) + vec3(0.006, 0.009, 0.016) + a * lit * 0.03 * lamps + vec3(0.22, 0.27, 0.38) * flash;
 	ALBEDO = mix(city, bank, cloud) + roofs * flash * 2.0;
