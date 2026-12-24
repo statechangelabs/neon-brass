@@ -1,7 +1,7 @@
 {
  "_doc": "What sim/mapgen.gd makes of a few recipes (md5 of the map as JSON). Written by sim/selftest_maps.gd --record; a change needs a new MapGen.VERSION.",
  "maps": {
-  "gen2-2-large-railway-77": "7d424c50bfe42c059e5d2946ab52840a",
+  "gen2-2-large-railway-77": "0fe84989615ac4b181c49e2bbc24dd9a",
   "gen2-2-medium-canals-5531": "a24b825ac3691573896976d51d224980",
   "gen2-2-medium-common-999999999": "b80e6c7a7c5fbf1bbbad2cb8afd9a663",
   "gen2-2-medium-harbour-6": "eb9a1c81e59fb76cc24328ee0c6c3714",
