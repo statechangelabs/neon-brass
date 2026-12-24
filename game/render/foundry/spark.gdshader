@@ -17,7 +17,7 @@ void vertex() {
 		float down = (v.y + sqrt(max(v.y * v.y + 2.0 * G * max(at.y, 0.02), 0.0))) / G;
 		if (t > down) {
 			at += vec3(v.x * down, 0.0, v.z * down);
-			at.y = 0.02;
+			at.y = at.y < -1.0 ? at.y : 0.02;
 			v = vec3(v.x * 0.5, (G * down - v.y) * 0.45, v.z * 0.5);
 			t -= down;
 		}

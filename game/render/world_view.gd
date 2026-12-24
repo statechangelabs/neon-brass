@@ -377,6 +377,8 @@ func _prewarm_spawn() -> void:
 			vfx.mast_flash(p, c)
 			_end_sweep(vfx.sweep(p, 3.0, c))
 	vfx.explosion(at, 4.0, Art.team_color(0))
+	if havoc:
+		_warm_nodes.append_array(havoc.warm(at))
 	vfx.steam_burst(at, 4)
 	vfx.steam_puff(at)
 	vfx.scorch(at, 1.0)
