@@ -9,7 +9,7 @@
 # films  packs the films into web/site/flight/ (web/flight/films.mjs)
 # first  photographs the flight's first view in Chrome, the picture shown until it is ready (web/flight/look.mjs)
 # No step opens a window on a Mac (scripts/godot_offscreen.py). Work files stay in recordings/war/ (ignored): about
-# a gigabyte for each battle. Needs Godot, Node 22+, Chrome, ffmpeg with SVT-AV1 and x264, avifenc and cwebp.
+# a gigabyte for each battle. Needs Godot, Node 22+, Chrome, ffmpeg with SVT-AV1 and x265, avifenc and cwebp.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"; WORK="$ROOT/recordings/war"; ONLY="match,cards,war,films,first"

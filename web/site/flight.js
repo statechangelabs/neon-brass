@@ -23,7 +23,7 @@ precision highp float;
 precision highp sampler2D;
 uniform vec2 uRes, uPitch;                 // the window; sine and cosine of the angle the films were taken from
 uniform vec3 uEye, uX, uY, uZ, uLens;      // the camera; uLens: focal length and shift of the middle, in points
-uniform float uLod, uTime, uTall, uFlash, uRain, uCloud, uMist, uExpose, uColor;
+uniform float uLod, uSoft, uTime, uTall, uFlash, uRain, uCloud, uMist, uExpose, uColor;
 uniform vec3 uTint;
 uniform sampler2D uCity, uNoise, uPlate0, uPlate1, uPlate2, uFilm0, uFilm1;
 uniform vec4 uCityAt, uPlateAt0, uPlateAt1, uPlateAt2, uFilmAt0, uFilmAt1;   // left, top, 1/width, 1/height, in tiles of the picture
@@ -61,8 +61,20 @@ void film(sampler2D t, vec4 at, float weight, vec2 q, float h, inout vec3 c) {
 	float w = weight * within(p, at, 2.6);
 	if (w <= 0.0) return;
 	float there = height(t, at, q);
-	if (there - h > 0.5) return;       // something hangs over this place in the picture: the empty street is behind it
-	c = mix(c, textureLod(t, vec2(p.x, clamp(p.y, 0.002, 0.996) * 2.0 / 3.0), 0.0).rgb, w);
+	if (there - h > 0.5) {              // something hangs over this place in the picture: what lies beside it goes on behind it
+		for (int i = 1; i < 7; i++) for (float side = -1.0; side < 2.0; side += 2.0) {
+			vec2 r = on(q + vec2(0.0, side * 0.24 * float(i)), at);
+			if (height(t, at, q + vec2(0.0, side * 0.24 * float(i))) - h < 0.5) { c = mix(c, textureLod(t, vec2(r.x, clamp(r.y, 0.002, 0.996) * 2.0 / 3.0), 0.0).rgb, w * 0.9); return; }
+		}
+		return;
+	}
+	#define SEE(P) textureLod(t, vec2((P).x, clamp((P).y, 0.002, 0.996) * 2.0 / 3.0), 0.0).rgb
+	vec3 f = SEE(p);
+	if (uSoft > 0.01) {                 // out of focus while a picture of the interface is read
+		vec2 r = at.zw * 0.24 * uSoft;
+		f = (f + SEE(p + r) + SEE(p - r) + SEE(p + r * vec2(1.0, -1.0)) + SEE(p - r * vec2(1.0, -1.0)) + SEE(p + vec2(r.x * 1.7, 0.0)) + SEE(p - vec2(r.x * 1.7, 0.0)) + SEE(p + vec2(0.0, r.y * 1.7)) + SEE(p - vec2(0.0, r.y * 1.7))) / 9.0;
+	}
+	c = mix(c, f, w);
 }
 
 void main() {
@@ -83,10 +95,10 @@ void main() {
 		float f = films(at);
 		if (f > 0.16 && f >= k && f < k + stride + 0.12) {
 			vec2 to = PIC(f);
-			if (abs(films(to) - f) < 0.35) { h = f; q = to; break; }   // else it was only grazed: go on down
+			if (abs(films(to) - f) < 0.6) { h = f; q = to; break; }   // else it was only grazed: go on down
 		}
 	}
-	vec3 c = plates(q, uLod);
+	vec3 c = plates(q, uLod + uSoft * 3.2);
 	if (uFilmOn.x > 0.0) film(uFilm0, uFilmAt0, uFilmOn.x, q, h, c);
 	if (uFilmOn.y > 0.0) film(uFilm1, uFilmAt1, uFilmOn.y, q, h, c);
 	vec2 street = uEye.xz + d.xz * (-uEye.y / d.y), edge = min(street, uMap - street);
@@ -201,14 +213,14 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		return t;
 	})();
 	let dead = false, cityT = dark;
-	const places = info.places.map((q, i) => ({ ...q, i, line: document.querySelector(`[data-battle="${q.name}"]`), plateAt: corner(q.plate), filmAt: corner(q.area), plateT: null, filmT: null, video: null, shown: 0, fresh: false, last: 0 }));
+	const places = info.places.map((q, i) => ({ ...q, i, line: document.querySelector(`[data-battle="${q.name}"]`), plateAt: corner(q.plate), filmAt: corner(phone ? q.narrow : q.area), plateT: null, filmT: null, video: null, shown: 0, fresh: false, last: 0 }));
 	function fetchPlate(q) {
 		return q.coming ||= bitmap(q.name + ".avif").then((img) => { if (!dead) { q.plateT = texture(img, { mips: true }); q.plateIn = performance.now(); } img.close(); }, () => { q.coming = null; });
 	}
 	// The first picture of a film stands until the film itself runs; where a browser will not play it, it stays.
 	function fetchFilm(q) {
 		if (q.asked) return q.asked;
-		q.asked = bitmap(q.name + "_first.avif").then((img) => { if (!dead && !q.filmT) { q.filmT = texture(img); q.shown = performance.now(); } img.close(); }, () => { q.asked = null; });
+		q.asked = bitmap(q.name + (phone ? "_s" : "") + "_first.avif").then((img) => { if (!dead && !q.filmT) { q.filmT = texture(img); q.shown = performance.now(); } img.close(); }, () => { q.asked = null; });
 		const v = q.video = document.createElement("video");
 		v.muted = v.playsInline = v.loop = true; v.preload = "auto"; v.disableRemotePlayback = true; v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
 		for (const f of info.films) {
@@ -293,11 +305,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		gl.uniform2f(U.uRes, canvas.width, canvas.height); gl.uniform2f(U.uPitch, sinP, cosP);
 		gl.uniform3f(U.uEye, c.x + Z[0] * D, Z[1] * D, c.z + Z[2] * D); gl.uniform3fv(U.uX, X); gl.uniform3fv(U.uY, Y); gl.uniform3fv(U.uZ, Z);
 		gl.uniform3f(U.uLens, f * dpr, c.side * canvas.width, c.lift * canvas.height);
-		gl.uniform1f(U.uLod, Math.max(0, Math.log2(info.ppt * D / (f * dpr)))); // how much finer the pictures are than the window
+		gl.uniform1f(U.uSoft, dim); gl.uniform1f(U.uLod, Math.max(0, Math.log2(info.ppt * D / (f * dpr)))); // how much finer the pictures are than the window
 		storm(c.storm);
 		gl.uniform1f(U.uTime, time % 600); gl.uniform1f(U.uTall, info.tall); gl.uniform2fv(U.uMap, info.map); gl.uniform1f(U.uFlash, flash * (1 - dim * 0.5));
 		gl.uniform1f(U.uRain, clamp(c.rain, 0, 1)); gl.uniform1f(U.uCloud, clamp(c.cloud, 0, 1)); gl.uniform1f(U.uMist, clamp(c.mist, 0, 1));
-		gl.uniform1f(U.uExpose, c.expose * (1 - dim * 0.3)); gl.uniform1f(U.uColor, c.color * (1 - dim * 0.25)); gl.uniform3f(U.uTint, c.r, c.g, c.b);
+		gl.uniform1f(U.uExpose, c.expose * (1 - dim * 0.5)); gl.uniform1f(U.uColor, c.color * (1 - dim * 0.25)); gl.uniform3f(U.uTint, c.r, c.g, c.b);
 		use(0, "uCity", cityT); gl.uniform4fv(U.uCityAt, corner(info.city)); use(1, "uNoise", clouds);
 		// the three places the camera is nearest to
 		const three = near(p).slice(0, 3), on = [];

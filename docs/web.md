@@ -84,6 +84,10 @@ a match (`web_shots.gd --live`); it runs in real time and never twice the same.
 | `web/flight/films.mjs`, `cards.mjs` | pack films and pictures for the page |
 | `scripts/godot_offscreen.py` | runs Godot with real rendering and no window, for these and for `scripts/make_video.sh` (`GODOT=scripts/godot_offscreen.py`) |
 
+**The films are not in the repository:** they weigh about 90 MB and are new with every change of the look. `war.json` holds
+their checksums, and `scripts/web_films.py`, which every deploy runs, fetches the right ones from the live site where they
+are missing. Without them the page flies over the first picture of each battle.
+
 **How it stays quick.** The flight's own first view, a still picture, shows at once (`img/flight-first-*.webp`). The heights
 of the city, the first place and the first picture of its film are enough to begin; the film follows, and the next battle is
 fetched while one looks at this one. Films left behind are given back. Phones get smaller films. When frames come slowly the

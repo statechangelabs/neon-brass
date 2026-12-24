@@ -92,6 +92,8 @@ p { margin: 0 0 1em; }
 .hero h1 { font: 400 clamp(35px, 5.4vw, 74px)/1.04 var(--display); color: #fff; text-wrap: balance; text-shadow: 0 2px 26px rgba(3, 5, 9, 0.9); }
 .lede { margin: 22px 0 0; max-width: 36em; font-size: clamp(17px, 1.5vw, 20px); color: #e3e9fa; text-wrap: pretty; text-shadow: 0 1px 12px #03050a; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 30px 0 0; }
+.hero .next { margin: 20px 0 0; max-width: 34em; font-size: 15px; line-height: 1.5; color: #c9d2ec; border-left: 2px solid var(--brass); padding-left: 12px; text-shadow: 0 1px 10px #03050a; }
+.hero .next b { display: block; width: fit-content; margin-bottom: 7px; padding: 3px 9px; font: 600 12px/1.4 var(--body); letter-spacing: 0.1em; text-transform: uppercase; color: #120c02; background: var(--brass); }
 .fly { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 18px; color: #fff; text-decoration-color: var(--brass); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 .stop { padding: clamp(56px, 8vw, 110px) var(--gutter); }
@@ -136,8 +138,8 @@ p { margin: 0 0 1em; }
 [data-flight="on"] .words::before { content: ""; position: absolute; z-index: -1; inset: -46px -40px; background: rgba(4, 7, 12, 0.86); filter: blur(26px); }
 [data-flight="on"] .rail { position: fixed; z-index: 5; right: 14px; top: 50%; transform: translateY(-50%); display: grid; gap: 4px; opacity: var(--rail, 0); transition: opacity 0.3s; }
 .rail a { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 32px; min-height: 32px; color: #dfe6fa; font: 600 13px/1 var(--body); text-decoration: none; }
-.rail a::after { content: ""; width: 9px; height: 9px; margin: 0 6px; transform: rotate(45deg); border: 1px solid var(--brass); background: rgba(5, 8, 13, 0.7); }
-.rail a[aria-current]::after { background: var(--amber); box-shadow: 0 0 10px rgba(255, 173, 51, 0.8); }
+.rail a::after { content: ""; width: 9px; height: 9px; margin: 0 6px; transform: rotate(45deg); border: 1px solid var(--brass); background: rgba(5, 8, 13, 0.85); box-shadow: 0 0 0 4px rgba(5, 8, 13, 0.6); }
+.rail a[aria-current]::after { background: var(--amber); box-shadow: 0 0 0 4px rgba(5, 8, 13, 0.6), 0 0 12px 3px rgba(255, 173, 51, 0.7); }
 .rail span { opacity: 0; transition: opacity 0.15s; text-shadow: 0 0 6px #000; }
 .rail a:hover span, .rail a:focus-visible span { opacity: 1; }
 [data-flight="on"] .captions { display: block; }

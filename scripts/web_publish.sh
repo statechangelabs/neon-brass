@@ -24,6 +24,7 @@ scripts/web_deploy.sh --dry-run    # stages web/.deploy/dist and builds /get-sta
 files="$(find web/.deploy/dist -type f | wc -l | tr -d ' ')"; size="$(du -sh web/.deploy/dist | cut -f1)"
 echo "web_publish: $files files, $size, commit $at${dirty:+, with changes that are not committed}"
 
+if [[ "$MODE" == draft || "$MODE" == live ]]; then python3 scripts/web_films.py || { echo "web_publish: films are missing" >&2; exit 1; }; fi
 if [[ "$MODE" == live ]]; then
 	git fetch -q origin main
 	[[ -z "$dirty" ]] || { echo "web_publish: commit or undo your changes first; the live site shows what is on main" >&2; exit 1; }
@@ -32,7 +33,7 @@ fi
 # Every page and script as staged, the downloads leading to the newest release, a clip in byte ranges (iPhones ask so).
 check() {
 	local to="${1%/}" bad=0 f path
-	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json; do
+	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json flight/raid.av1.mp4 flight/after_s.hevc.mp4; do
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
 		cmp -s <(curl -fsSL "$to/$path") "web/.deploy/dist/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
 	done

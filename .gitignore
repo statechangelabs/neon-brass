@@ -21,3 +21,6 @@ game/assets/audio/music/local/
 
 # scratch: downloads, trials and logs that nobody needs
 .graveyard/
+
+# the films of the website's flight: scripts/web_films.py fetches them (docs/web.md)
+web/site/flight/*.mp4
