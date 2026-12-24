@@ -1261,7 +1261,7 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 		for id in Mechs.chassis_ids():
 			if Mechs.built_at(id) == b.type and not b.trains.has(id):
 				b.trains.append(id)
-	if airships and String(Airships.unit().trained_at) == b.type and Airships.flown_by(f):
+	if airships and String(Airships.unit().trained_at) == b.type and Airships.flown_by(b.faction):
 		b.trains = b.trains + [Airships.TYPE]
 	b.researches = st.get("researches", [])
 	b.dropoff = bool(bt.get("dropoff", false))

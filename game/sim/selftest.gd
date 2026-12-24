@@ -30,8 +30,8 @@ func _init() -> void:
 	if "--balance" in args:
 		balance_sweep(int(_arg(args, "--seeds", "6")))
 	print("")
-	print("SELFTEST %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
-	quit(0 if fails == 0 else 1)
+	print("SELFTEST %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 and checks > 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
+	quit(0 if fails == 0 and checks > 0 else 1)
 
 
 func _arg(args: PackedStringArray, key: String, def: String) -> String:
