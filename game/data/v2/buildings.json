@@ -425,8 +425,8 @@
     "armor",
     "logistics",
     "mobility",
-    "tailwind",
-    "fireproof"
+    "long_strides",
+    "iron_knees"
    ],
    "ability": "walk",
    "ability_cooldown": 200,

@@ -2876,6 +2876,8 @@ func test_caravan() -> void:
 	knee.walking = true
 	check(a._damage(knee, 101, 1, -1) == 65 - knee.armor, "Iron Knees: a third less damage on the road")
 	check(a.debug_ent(a.debug_spawn(0, "airship", 20.5, 20.5)).max_hp == 230, "the Skiff flies in matches with airships")
+	for f in a.factions:   # what a lab offers must exist, and be for its side
+		check(Array(a.bdata["lab"][f].researches).all(func(r): return a.tdata.has(r) and String(a.tdata[r].get("faction", f)) == f), "the lab of the %s offers what there is" % f)
 	check(caravan_match() == caravan_match(), "the same match gives the same state")
 
 
