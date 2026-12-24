@@ -98,7 +98,7 @@ func _initialize() -> void:
 		ok(seen.size() == b._streams[id].size(), id + ": a take never plays")
 
 	# what only the new set has a sound for
-	for c in [[{"type": "shot", "unit_type": "airship", "weapon": "bomb"}, "suits", "sfx.bomb_drop"], [{"type": "crash", "unit_type": "airship"}, "hackers", "sfx.airship_crash"],
+	for c in [[{"type": "hit", "unit_type": "airship"}, "suits", "sfx.bomb_hit"], [{"type": "crash", "unit_type": "airship"}, "hackers", "sfx.airship_crash"],
 			[{"type": "death", "unit_type": "airship", "fall_ticks": 70}, "suits", "sfx.airship_fall"], [{"type": "death", "unit_type": "tank"}, "suits", ""],
 			[{"type": "death", "unit_type": "barracks", "fall_ticks": 70}, "caravan", "sfx.airship_fall"], [{"type": "crash", "unit_type": "barracks"}, "caravan", "sfx.airship_crash"],
 			[{"type": "shot", "unit_type": "tank"}, "breakers", "sfx.crusher"], [{"type": "shot", "unit_type": "tank"}, "suits", ""], [{"type": "seat_out"}, "", "sfx.seat_out"]]:
@@ -142,6 +142,10 @@ func _initialize() -> void:
 	b._queue.clear()
 	b.play("sfx.emp", Vector2(30, 30), Vector2(30, 30), 22.0, 5)
 	ok(b._queue[0].bus == "Front", "the arc gun must run on the Front bus: " + str(b._queue[0].bus))
+	b._queue.clear()
+	# a warning is heard wherever the camera is, and does not make the battle step back
+	b.play("sfx.alert_under_attack", Vector2(120, 120), Vector2(30, 30), 22.0)
+	ok(b._queue.size() == 1 and b._queue[0].bus == "SFX", "a far warning must be heard, beside the battle: " + str(b._queue))
 	b._queue.clear()
 
 	# four sides at once: far more shots than can be heard. The limits hold in every frame, and voices are left alone.

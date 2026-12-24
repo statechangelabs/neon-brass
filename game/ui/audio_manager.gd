@@ -44,8 +44,8 @@ var _rng := RandomNumberGenerator.new()
 var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frames_audible": {}}
 var meter := false
 var _duck := 0.0
-## Whether the new battle sounds play for someone who never touched the switch.
-const NEW_SOUNDS_DEFAULT := false
+## Whether the new battle sounds play for someone who never touched the switch. false = back to the old ones for everybody.
+const NEW_SOUNDS_DEFAULT := true
 ## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
 var _battle: BattleSound = null
 var _sfx_log := false
@@ -69,7 +69,7 @@ static func start_meter() -> void:
 static func report() -> Dictionary:
 	return _inst.stats.duplicate(true) if is_live() else {}
 
-## The switch for the new battle sounds: the settings page, or --sounds=new|old for one run. Off unless someone turns it on.
+## The switch for the new battle sounds: the settings page, or --sounds=new|old for one run.
 static func new_sounds_wanted() -> bool:
 	var args := OS.get_cmdline_user_args()
 	if "--sounds=new" in args or "--sounds=old" in args:
@@ -266,6 +266,8 @@ static func event_sfx(ev: Dictionary, factions: Array) -> String:
 	var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "suits"
 	match t:
 		"shot":
+			if ev.has("weapon") and str(ev.weapon) == "bomb":
+				return ""      # a bomb falls without a sound; it is heard where it hits
 			match ut:
 				"tank": return "sfx.emp" if fac == "hackers" else "sfx.cannon"
 				"worker": return ""

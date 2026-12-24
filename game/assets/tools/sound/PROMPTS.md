@@ -77,7 +77,9 @@ Takes of one file must be clearly different from each other in rhythm, weight an
 
 ## Airships and Breakers again
 
-What the listening model could not tell for what it is, asked for once more:
+What the listening model could not tell for what it is, asked for once more: (the falling bombs stayed a cartoon
+whistle and are not used, a bomb is heard where it hits; the torch in the game is four pieces of `airship_fire_loop` over the pops of
+`torch_b`)
 
 - torch_b.wav, 8 seconds: five separate short bursts of a flame cutting torch, one every 1.6 seconds, each 0.6 seconds: a soft pop of ignition and a roaring gas flame with spitting sparks. Fire and gas, no metal clack, no motor, no grinder.
 - airship_engine_hackers_b.wav, 10 seconds, a loop: a small old single-cylinder boat motor, putt-putt-putt at an easy idle about five beats a second, soft exhaust, a loose tin cover rattling quietly, a propeller whooshing round. Must not resemble gunfire. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam.
@@ -117,9 +119,13 @@ A listener who hears one take alone must say at once what it is. The takes of on
 
 ## Signals
 
-In place of a computer beep of five seconds for the Suits' sweep, which was the loudest sound in the game, and a low blip for an attack.
+In place of a computer beep of five seconds for the Suits' sweep, which was the loudest sound in the game. The siren (`attack_alarm`) is not
+used: the listener took it for an animal. The horn that sounds for a captured mast, and deeper for an attack, is a piece of
+`airship_engine_suits_b` (last line of this page), played faster. The game's old steam whistle was heard as a cartoon by every listener.
 
 A listener who hears one take alone must say at once what it is. The takes of one file must be clearly different recordings. These two are signals in a war at night in the rain: serious, heavy, mechanical; no beep, no computer, no bell, no melody.
 
 - sweep.wav, 14 seconds: three separate sweeps of a huge old searchlight and listening station, one every 4.6 seconds, each about three seconds. Each: a heavy relay clunks, a big electric motor starts to turn an iron dish with a low growing hum, the hum swells once and sinks again as the dish passes, a last clunk. Deep and dark, in the distance.
 - attack_alarm.wav, 9 seconds: three separate short bursts of a hand-cranked air-raid siren, one every 3 seconds, each about one and a half seconds: only the low growl as it winds up and falls away again, hoarse and mechanical, far away over roofs. It never reaches a high clean howl.
+
+- airship_engine_suits_b.wav, 10 seconds, a loop: heavy propeller engines of a huge old bomber airship passing slowly overhead, a deep beating drone, two engines slightly out of step so that the throb swells and falls. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. No turbine, no jet.
