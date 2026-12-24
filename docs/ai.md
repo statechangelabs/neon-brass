@@ -295,6 +295,14 @@ Everything here is keyed on `obs.mechs`, which only a v2 match with `"mechs": tr
   - Knob `mech_loadout` takes `"lance+plating"`, `["lance","plating"]` or a list of loadouts used in turn. With it, the bot trains mechs in place of tanks when the match has the setting.
   - With the setting on, the bot books every mech as a tank. Without the setting the knob does nothing.
 
+### Seats (`docs/seats.md`)
+
+Only when the observation has `seats` (more than two seats, or allies):
+- the system prompt's first lines and endings speak of several players, and a SEATS section follows (`AiGameRules.seats_reference`). It depends on the number of seats and the teams only, so it does not change during a match;
+- the state text starts with who sits where, then how each ally stands (`AiPrompt._seats_text`); visible enemies and known buildings name their owner's seat;
+- the tools have `surrender` (`tools_v2_seats.json`).
+Without `seats` every prompt and schema is byte-identical to plain v2 (`tests/test_seats.gd`).
+
 ### Scripted bot v2 (`scripted_bot_v2.gd`)
 
 `ScriptedBot.decide()` hands every v2 observation to `scripted_bot_v2.gd`, created on the first one with the same controller config and loaded at run time so the v1 path never parses it. Same contract as v1: fog-filtered observation plus public rules and the public map file only, deterministic, ordinary commands, at most 11 commands plus a `wait` (a priority order drops squads and rallies first, never defence).

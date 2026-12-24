@@ -58,9 +58,9 @@ func _draw_inner() -> void:
 			continue
 		var f := clampf(float(hp) / mhp, 0.0, 1.0)
 		var col := Color(0.3, 1.0, 0.45).lerp(Color(1.0, 0.85, 0.2), 1.0 - f) if f > 0.5 else Color(1.0, 0.85, 0.2).lerp(Color(1.0, 0.2, 0.2), 1.0 - f * 2.0)
-		if v.owner_id != local_player and local_player >= 0:
+		if world.hostile(v.owner_id):
 			col = Color(1.0, 0.3, 0.35)
-		elif local_player < 0:
+		elif local_player < 0 or v.owner_id != local_player:   # watching, or an ally
 			col = Art.team_color(v.owner_id).lightened(0.2)
 		draw_rect(r.grow(1), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(r.position, Vector2(w * f, h)), col)

@@ -1,0 +1,95 @@
+{
+ "_doc": "harness/v1_lock.py record --set v2; final state and trace digest per two-player v2 match",
+ "matches": {
+  "canal_cross-adaptive-bulwark-sh-23": {
+   "hash": "0000000073652a59",
+   "ticks": 9319,
+   "trace": "4973cb085660c1fe",
+   "winner": 0
+  },
+  "canal_cross-mast-mast-hs-23": {
+   "hash": "000000007f729d93",
+   "ticks": 19300,
+   "trace": "828b709a89fc526f",
+   "winner": 1
+  },
+  "canal_cross-raiders-harass-hh-11": {
+   "hash": "00000000e0fce67d",
+   "ticks": 15170,
+   "trace": "c6523da125fef08a",
+   "winner": 0
+  },
+  "canal_cross-rush-boom-sh-47": {
+   "hash": "0000000061dbf4dc",
+   "ticks": 9842,
+   "trace": "02b3205aa1dcd126",
+   "winner": 1
+  },
+  "district_two-drone_wing-turtle-ss-11": {
+   "hash": "00000000420a1214",
+   "ticks": 13716,
+   "trace": "ecb99dfc0cacad8d",
+   "winner": 0
+  },
+  "district_two-hard-normal-hs-11": {
+   "hash": "00000000a4b31eb8",
+   "ticks": 9985,
+   "trace": "cc43c0a65e101dd9",
+   "winner": 0
+  },
+  "district_two-mech-hard-hs-23-mechs": {
+   "hash": "00000000b558b95c",
+   "ticks": 15124,
+   "trace": "39a3c931ebf07038",
+   "winner": 1
+  },
+  "district_two-outpost-swarm-sh-23": {
+   "hash": "000000000f7698f5",
+   "ticks": 10091,
+   "trace": "f8fe40b8273d2dac",
+   "winner": 1
+  },
+  "district_two-overclock-fortress-hs-47": {
+   "hash": "00000000cb694691",
+   "ticks": 8081,
+   "trace": "418581fe9530e336",
+   "winner": 0
+  },
+  "frontier-bulwark-raiders-sh-47": {
+   "hash": "00000000b03807c7",
+   "ticks": 19015,
+   "trace": "0d078ede3d6aea36",
+   "winner": 0
+  },
+  "frontier-outpost-tycoon-hs-23": {
+   "hash": "00000000c55aed1a",
+   "ticks": 36000,
+   "trace": "e3741a7d9f047da8",
+   "winner": 1
+  },
+  "long_haul-hard-hard-sh-11": {
+   "hash": "0000000059b8d369",
+   "ticks": 17638,
+   "trace": "add6f6c46192d1d3",
+   "winner": 1
+  },
+  "long_haul-tycoon-timing-hs-47": {
+   "hash": "000000005554270e",
+   "ticks": 10802,
+   "trace": "6c2a6e2760ab5234",
+   "winner": 1
+  },
+  "pool-easy-normal-sh-13-friction": {
+   "hash": "00000000a5485705",
+   "ticks": 8828,
+   "trace": "068976f6d10c07cc",
+   "winner": 1
+  },
+  "pool-hard-hard-hs-12-friction": {
+   "hash": "00000000e46ef37b",
+   "ticks": 8383,
+   "trace": "4df7f3c8319aaa16",
+   "winner": 0
+  }
+ }
+}

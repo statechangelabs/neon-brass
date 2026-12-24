@@ -26,7 +26,7 @@ NUM = (int, float)
 TOOLS = {"move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally",
          "use_ability", "group", "wait", "note"}
 TOOLS_BY_RULESET = {"v1": TOOLS, "v2": TOOLS | {"research"}}
-END_REASONS = {"hq", "elimination", "mast", "tick_cap", "scenario", ""}   # "scenario": a microscenario (docs/scenarios.md)
+END_REASONS = {"hq", "elimination", "mast", "tick_cap", "surrender", "scenario", ""}   # "scenario": a microscenario (docs/scenarios.md)
 _ENUMS: dict[tuple, dict] = {}
 
 
@@ -65,7 +65,7 @@ def _check_fields(obj: dict, spec: dict, where: str, errs: list) -> None:
 
 
 def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks: int | None = None,
-                      ruleset: str = "v1", lean: bool = False, mechs: bool = False) -> None:
+                      ruleset: str = "v1", lean: bool = False, mechs: bool = False, n_seats: int = 2) -> None:
     """lean: the match ran with config "trace_lean", so a decision that recorded no prompt (no
     prompt_meta.system_prompt) is written without its observation (game/runner/trace_writer.gd).
     mechs: the match had the v2 mechs setting (docs/mechs.md)."""
@@ -77,8 +77,8 @@ def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks:
     _check_fields(d, spec, where, errs)
     if errs and errs[-1].startswith(where + ": missing"):
         return
-    if d.get("player") not in (0, 1):
-        errs.append(f"{where}: player must be 0 or 1")
+    if d.get("player") not in range(n_seats):
+        errs.append(f"{where}: player must be 0 to {n_seats - 1}")
     if isinstance(d.get("tick"), int) and isinstance(d.get("apply_tick"), int):
         if d["tick"] < 0:
             errs.append(f"{where}: negative tick")
@@ -95,7 +95,7 @@ def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks:
         for i, c in enumerate(cmds):
             if not isinstance(c, dict) or not isinstance(c.get("tool"), str):
                 errs.append(f"{where}: commands[{i}] must be an object with a string 'tool'")
-            elif c["tool"] not in tools:
+            elif c["tool"] not in tools and not (c["tool"] == "surrender" and ruleset == "v2"):
                 warns.append(f"{where}: commands[{i}] unknown tool '{c['tool']}'" + (f" ({ruleset})" if ruleset != "v1" else ""))
             else:
                 for k, v in c.items():
@@ -156,8 +156,9 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
     if ruleset not in RULESETS:
         errs.append(f"{path}:{rows[0][0]}: unknown ruleset {ruleset!r}")
     mid = None
-    decisions_per_player = [0, 0]
-    sum_rewards = [0.0, 0.0]
+    n_seats = len(first["factions"]) if isinstance(first.get("factions"), list) and first.get("teams") else 2
+    decisions_per_player = [0] * n_seats
+    sum_rewards = [0.0] * n_seats
     for idx, (n, d) in enumerate(rows):
         where = f"{path}:{n}"
         if not isinstance(d, dict):
@@ -180,14 +181,15 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
             if idx != 0:
                 errs.append(f"{where}: match_start not on first line")
             _check_fields(d, MATCH_START, where, errs)
-            if isinstance(d.get("factions"), list) and len(d["factions"]) != 2:
-                errs.append(f"{where}: factions must have 2 entries")
-            if isinstance(d.get("controllers"), list) and len(d["controllers"]) != 2:
-                errs.append(f"{where}: controllers must have 2 entries")
+            for k in ("factions", "controllers"):
+                if isinstance(d.get(k), list) and len(d[k]) != n_seats or not 2 <= n_seats <= 4:
+                    errs.append(f"{where}: {k} must have {n_seats if n_seats <= 4 else '2 to 4'} entries")
+            if "teams" in d and not (isinstance(d["teams"], list) and len(d["teams"]) == n_seats and len(set(d["teams"])) > 1):
+                errs.append(f"{where}: teams must name every seat's team, and more than one")
         elif t == "decision":
             info["decisions"] += 1
-            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs)
-            if d.get("player") in (0, 1):
+            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs, n_seats)
+            if d.get("player") in range(n_seats):
                 decisions_per_player[d["player"]] += 1
                 if isinstance(d.get("reward"), dict) and _isnum(d["reward"].get("step")):
                     sum_rewards[d["player"]] += d["reward"]["step"] + float(d["reward"].get("terminal", 0) or 0)
@@ -195,17 +197,19 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
             if idx != len(rows) - 1:
                 errs.append(f"{where}: match_end not on last line")
             _check_fields(d, MATCH_END, where, errs)
-            if d.get("winner") not in (0, 1, 2):
-                errs.append(f"{where}: winner must be 0, 1 or 2")
+            if d.get("winner") not in range(n_seats + 1):
+                errs.append(f"{where}: winner must be a seat, or {n_seats} for a draw")
+            if first.get("teams") and (not isinstance(d.get("winners"), list) or (d.get("winner") in range(n_seats)) != bool(d["winners"])):
+                errs.append(f"{where}: winners must list the winning seats")
             if "end_reason" in d and d["end_reason"] not in END_REASONS:
                 errs.append(f"{where}: end_reason {d['end_reason']!r} not in {sorted(END_REASONS)}")
             elif "end_reason" not in d and ruleset != "v1":
                 warns.append(f"{where}: {ruleset} match_end has no end_reason (sim without win_reason?)")
             rets = d.get("returns")
-            if not (isinstance(rets, list) and len(rets) == 2 and all(_isnum(r) for r in rets)):
-                errs.append(f"{where}: returns must be [r0, r1] numbers")
+            if not (isinstance(rets, list) and len(rets) == n_seats and all(_isnum(r) for r in rets)):
+                errs.append(f"{where}: returns must be one number per seat")
             else:
-                for p in (0, 1):
+                for p in range(n_seats):
                     if decisions_per_player[p] and abs(rets[p] - sum_rewards[p]) > 1e-6 * max(1.0, abs(rets[p])):
                         errs.append(f"{where}: returns[{p}]={rets[p]} != sum of step+terminal rewards {sum_rewards[p]}")
             info["winner"] = d.get("winner")
@@ -221,6 +225,7 @@ def validate_replay(path: str | Path) -> list[str]:
         r = json.loads(Path(path).read_text())
     except (OSError, json.JSONDecodeError) as e:
         return [f"{path}: unreadable ({e})"]
+    seats = range(len((r.get("config") or {}).get("players") or [0, 0]))
     if r.get("v") != 1:
         errs.append(f"{path}: v must be 1")
     for k, t in (("config", dict), ("actions", list), ("final_hash", int), ("ticks", int)):
@@ -228,8 +233,8 @@ def validate_replay(path: str | Path) -> list[str]:
             errs.append(f"{path}: '{k}' must be {t.__name__}")
     last = -1
     for i, a in enumerate(r.get("actions", []) or []):
-        if not (isinstance(a, dict) and isinstance(a.get("tick"), int) and a.get("player") in (0, 1) and isinstance(a.get("cmd"), dict)):
-            errs.append(f"{path}: actions[{i}] must be {{tick:int, player:0|1, cmd:{{}}}}")
+        if not (isinstance(a, dict) and isinstance(a.get("tick"), int) and a.get("player") in seats and isinstance(a.get("cmd"), dict)):
+            errs.append(f"{path}: actions[{i}] must be {{tick:int, player:<seat>, cmd:{{}}}}")
             continue
         if a["tick"] < last:
             errs.append(f"{path}: actions[{i}] out of tick order")

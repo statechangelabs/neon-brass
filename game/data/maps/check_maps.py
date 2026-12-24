@@ -10,6 +10,9 @@ alternating mirrored pairs of resources, masts and sites) and reachability. Maps
 "ruleset": "v2" also get the layout rules: base content per side, site free space, build and
 turret room, choke widths, natural defensibility, masts and the sim's A* budget.
 
+A map with "frames" (docs/maps.md, two to four starts) is checked by its own rules, check_seats: every side must be the
+exact image of start 0's under its frame, or, for the maps in EVEN, have even walks. The layout numbers are the same.
+
 Movement matches the sim's A* (game/sim/pathfinder.gd): 8-connected, octile costs 10/14, no
 corner cutting (a diagonal step needs both orthogonal neighbours open). Path lengths are in
 tiles. Exit code 0 means every map passed.
@@ -92,6 +95,8 @@ class Map:
         self.nodes = [r for r in d.get("resources", [])]
         self.masts = [(m["x"], m["y"]) for m in d.get("masts", [])]
         self.sites = [(s["x"], s["y"], s["kind"]) for s in d.get("sites", [])]
+        self.frames = d.get("frames")       # maps of two to four starts
+        self.n = len(self.starts)
 
     # --- geometry helpers -------------------------------------------------------------------
     def idx(self, x, y):
@@ -127,7 +132,7 @@ class Map:
                 if row[x] == "#":
                     self.terrain[y * W + x] = True
         self.hq_tiles = set()
-        for i in range(2):
+        for i in range(self.n):
             tx, ty = self.hq_tl(i)
             for y in range(ty, ty + HQ_SIZE):
                 for x in range(tx, tx + HQ_SIZE):
@@ -371,7 +376,14 @@ def check_format(m, rep):
         bad = set(r) - set(".#~")
         if bad:
             rep.err("row %d has characters %s (only . # ~)" % (y, sorted(bad)))
-    rep.check(len(m.starts) == 2, "starts must have 2 entries")
+    if m.frames is None:
+        rep.check(len(m.starts) == 2, "starts must have 2 entries")
+    else:
+        rep.check(2 <= m.n <= 4 and len(m.frames) == m.n, "a map with frames has 2 to 4 starts and a frame for each")
+        lay = d.get("layouts", {})
+        rep.check(str(m.n) in lay, "layouts must say who starts where when every start is taken")
+        for k, v in lay.items():
+            rep.check(len(v) == (4 if k == "2v2" else int(k)) == len(set(v)) and all(0 <= i < m.n for i in v), "layout %s: %s" % (k, v))
     for s in m.starts:
         rep.check(all(float(v).is_integer() for v in s), "start %s is not integral" % (s,))
     for r in m.nodes:
@@ -432,7 +444,7 @@ def check_symmetry(m, rep):
 
 def check_objects(m, rep):
     """HQ footprints, nodes and masts sit on open ground and do not overlap."""
-    for i in range(2):
+    for i in range(m.n):
         tx, ty = m.hq_tl(i)
         for y in range(ty - 1, ty + HQ_SIZE + 1):
             for x in range(tx - 1, tx + HQ_SIZE + 1):
@@ -474,8 +486,8 @@ def check_reachability(m, rep, out):
                 seen[n] = True
                 q.append(n)
     out["reach"] = seen
-    tx1, ty1 = m.hq_tl(1)
-    rep.check(any(seen[t] for t in m.open_ring(tx1, ty1, HQ_SIZE, HQ_SIZE)), "start 1 is not reachable from start 0")
+    for i in range(1, m.n):
+        rep.check(any(seen[t] for t in m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE)), "start %d is not reachable from start 0" % i)
     need = MIN_NODE_FREE_NEIGHBOURS if m.v2 else 1
     worst = 9
     for r in m.nodes:
@@ -714,7 +726,7 @@ def turret_spots(m, centre, own_rect):
 def check_room(m, rep, out):
     full = [True] * (m.W * m.H)
     spots = {}
-    for p in range(2):
+    for p in range(m.n):
         start = sim_build_spots(m, p, hq_explored(m, p))
         anytime = sim_build_spots(m, p, full)
         spots[p] = (len(start), len(anytime))
@@ -722,7 +734,7 @@ def check_room(m, rep, out):
         rep.check(len(anytime) >= MIN_BUILD_SPOTS, "HQ %d: only %d build spots (3x3 + walkway)" % (p, len(anytime)))
     out["build_spots"] = spots
     tur = {}
-    for p in range(2):
+    for p in range(m.n):
         tx, ty = m.hq_tl(p)
         n = turret_spots(m, m.hq_centre(p), (tx, ty, tx + HQ_SIZE - 1, ty + HQ_SIZE - 1))
         tur["hq%d" % p] = n
@@ -884,7 +896,7 @@ def check_astar(m, rep, out):
     worst = (0, None)
     fails = []
     targets = []
-    for i in range(2):
+    for i in range(m.n):
         tx, ty = m.hq_tl(i)
         targets.append(("HQ%d" % i, (tx - 1, ty - 1, tx + HQ_SIZE, ty + HQ_SIZE)))
     for k, (x, y, kind) in enumerate(m.sites):
@@ -894,10 +906,10 @@ def check_astar(m, rep, out):
     for r in m.nodes:
         targets.append(("node(%d,%d)" % (r["x"], r["y"]), (r["x"] - 1, r["y"] - 1, r["x"] + 1, r["y"] + 1)))
     sources = []
-    for p in range(2):
+    for p in range(m.n):
         sources.append(("HQ%d" % p, p, unit_start_tile(m, p)))
     for k, (x, y, kind) in enumerate(m.sites):
-        sources.append(("site%d" % k, k % 2, m.idx(x + 1, y + 1)))
+        sources.append(("site%d" % k, k % m.n, m.idx(x + 1, y + 1)))
     for (sname, p, st) in sources:
         for (tname, rect) in targets:
             if sname == tname:
@@ -930,6 +942,16 @@ def check_map(path):
         if rep.errors:
             return m, rep, out
         m.build_blocked()
+        if m.frames is not None:
+            check_objects(m, rep)
+            check_reachability(m, rep, out)
+            out["hq_dist"] = [m.dijkstra(m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE)) for i in range(m.n)]
+            check_chokes(m, rep, out, enforce=True)
+            check_seats(m, rep, out)
+            check_room(m, rep, out)
+            check_astar(m, rep, out)
+            out["complete"] = True
+            return m, rep, out
         check_symmetry(m, rep)
         check_objects(m, rep)
         check_reachability(m, rep, out)
@@ -951,6 +973,65 @@ def check_map(path):
     return m, rep, out
 
 
+# maps whose starts cannot be exact images of each other: how far their walks may differ, as a share of the longest
+EVEN = {"tripod": 0.06}
+SEAT_SITES = ["home", "natural", "third", "third", "centre"]
+SEAT_THIRD_DIST = (22.0, 37.0)
+SEAT_MASTS = (4, 8)         # in all; an even number, so that a majority is more than half
+
+
+def check_seats(m, rep, out):
+    """Maps with frames: each side has the same sites, nodes and brass at the same distances from its headquarters, and
+    is the exact image of start 0's side (or, for the maps in EVEN, has walks of nearly the same length)."""
+    from gen_maps import image
+    W, H, n = m.W, m.H, m.n
+    spec = {"home": HOME_NODES, "natural": NATURAL_NODES, "third": THIRD_NODES, "centre": CENTRE_NODES}
+    far = {"natural": NATURAL_DIST, "third": SEAT_THIRD_DIST}
+    per = [[k for k in range(len(m.sites)) if k % n == i] for i in range(n)]
+    groups = classify_nodes(m, rep)
+    rep.check(SEAT_MASTS[0] <= len(m.masts) <= SEAT_MASTS[1] and len(m.masts) % 2 == 0, "%d masts (an even number from %d to %d)" % ((len(m.masts),) + SEAT_MASTS))
+    for i in range(n):
+        rep.check(sorted(m.sites[k][2] for k in per[i]) == sorted(SEAT_SITES), "start %d has the sites %s" % (i, [m.sites[k][2] for k in per[i]]))
+    for k, (x, y, kind) in enumerate(m.sites):
+        amount = spec[kind]
+        nodes = [m.nodes[j] for j in groups[k]]
+        rep.check(len(nodes) == amount[0] and all((r["amount"], r.get("yield_pct", 100)) == amount[1:] for r in nodes),
+                  "site %d %s (%d,%d): %d nodes %s, want %s" % (k, kind, x, y, len(nodes), sorted({(r["amount"], r.get("yield_pct", 100)) for r in nodes}), amount))
+        e = euclid(Map.site_centre(m.sites[k]), m.hq_centre(k % n))
+        if kind in far:
+            rep.check(far[kind][0] <= e <= far[kind][1], "site %d %s: %.1f tiles from its headquarters, want %.0f-%.0f" % (k, kind, e, *far[kind]))
+        for yy in range(y - 1, y + DEPOT_SIZE + 1):
+            for xx in range(x - 1, x + DEPOT_SIZE + 1):
+                rep.check(m.inside(xx, yy) and not m.blocked[m.idx(xx, yy)], "site %d %s: (%d,%d) in or beside its depot is not free" % (k, kind, xx, yy))
+    # how far each start walks: to the others, to its sites, to the masts
+    hd = out["hq_dist"]
+    walk = lambda i, x, y, size: rect_path(m, hd[i], x - 1, y - 1, x + size, y + size) / 10.0
+    out["walks"] = {"starts": [[walk(i, *m.hq_tl(j), HQ_SIZE) if i != j else 0.0 for j in range(n)] for i in range(n)],
+                    "sites": [walk(k % n, x, y, DEPOT_SIZE) for k, (x, y, _) in enumerate(m.sites)],
+                    "masts": [[walk(i, x, y, 1) for i in range(n)] for (x, y) in m.masts]}
+    if m.name in EVEN:
+        tol = EVEN[m.name]
+        pairs = [out["walks"]["starts"][i][j] for i in range(n) for j in range(i)]
+        rep.check(max(pairs) - min(pairs) <= tol * max(pairs), "the walks between the starts differ by more than %d%%: %s" % (100 * tol, pairs))
+        near = [sorted(ms[i] for ms in out["walks"]["masts"])[:3] for i in range(n)]
+        rep.check(all(max(c) - min(c) <= 7.0 for c in zip(*near)), "the walks to the three nearest masts differ too much: %s" % near)
+        out["even"] = "neighbours %.1f-%.1f tiles apart" % (min(pairs), max(pairs))
+        return
+    bad = 0
+    for i, f in enumerate(m.frames):
+        for y in range(H):
+            for x in range(W):
+                ix, iy = image(f, W, H, x, y)
+                bad += m.tile(x, y) != m.tile(ix, iy)
+        hx, hy = m.hq_tl(0)
+        rep.check(m.hq_tl(i) == image(f, W, H, hx, hy, HQ_SIZE), "start %d is not the image of start 0" % i)
+        for label, items, size in (("node", [(r["x"], r["y"]) for r in m.nodes], 1), ("mast", m.masts, 1), ("site", [s[:2] for s in m.sites], DEPOT_SIZE)):
+            for k in range(0, len(items), n):
+                rep.check(tuple(items[k + i]) == image(f, W, H, *items[k], size), "%s %d is not the image of %s %d under start %d's frame" % (label, k + i, label, k, i))
+    rep.check(bad == 0, "%d tiles differ from their image" % bad)
+    out["even"] = "every side is the exact image of start 0's"
+
+
 def rect_path(m, dist, x0, y0, x1, y1):
     best = float("inf")
     for y in range(y0, y1 + 1):
@@ -960,7 +1041,19 @@ def rect_path(m, dist, x0, y0, x1, y1):
     return best
 
 
+def print_seats(m, out):
+    print("  %d starts, layouts %s: %s" % (m.n, ", ".join(sorted(m.d["layouts"])), out["even"]))
+    print("  walk between starts: " + "; ".join("%d: %s" % (i + 1, "/".join("%.0f" % v for j, v in enumerate(r) if j != i)) for i, r in enumerate(out["walks"]["starts"])))
+    for k in range(0, len(m.sites), m.n):
+        print("  %-8s %s  walk %s" % (m.sites[k][2], " ".join("(%d,%d)" % s[:2] for s in m.sites[k:k + m.n]), "/".join("%.0f" % v for v in out["walks"]["sites"][k:k + m.n])))
+    for (x, y), w in zip(m.masts, out["walks"]["masts"]):
+        print("  mast (%d,%d): walk %s" % (x, y, "/".join("%.0f" % v for v in w)))
+    print("  sim A* worst case: %d expansions (%s), budget %d" % (out["astar"][0], out["astar"][1], SIM_MAX_EXPAND))
+
+
 def print_table(m, out):
+    if m.frames is not None:
+        return print_seats(m, out)
     W, H = m.W, m.H
     print("  rush path HQ0->HQ1: %s tiles (straight line %.1f)" % (fmt_path(out.get("rush")), euclid(m.hq_centre(0), m.hq_centre(1))))
     if "start_cut" in out:
@@ -1003,7 +1096,7 @@ def render(m):
             for xx in range(x, x + DEPOT_SIZE):
                 if m.inside(xx, yy):
                     grid[yy][xx] = "S"
-    for i in range(2):
+    for i in range(m.n):
         tx, ty = m.hq_tl(i)
         for yy in range(ty, ty + HQ_SIZE):
             for xx in range(tx, tx + HQ_SIZE):
