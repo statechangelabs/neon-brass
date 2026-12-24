@@ -100,7 +100,7 @@ class InTheGame(unittest.TestCase):
                                                                     capture_output=True, text=True, timeout=600).stdout)
             s = run("--match=default", "--ruleset=v2", "--map=new-small-basin", "--seed=12", "--max-ticks=600", f"--trace={trace}", f"--replay-out={replay}")
             self.assertEqual(s["map"], f"gen{VERSION}-2-small-basin-12")
-            start = common.read_jsonl(trace)[0]
+            start = next(iter(common.read_jsonl(trace)))
             self.assertEqual((start["map"], start["config"]["map"]["gen"]["seed"]), (s["map"], 12))
             self.assertTrue(run(f"--verify-replay={replay}")["ok"])
             made = Path(tmp) / "map.json"
