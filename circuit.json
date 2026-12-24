@@ -3,7 +3,7 @@
   "game": "neon-brass",
   "name": "Neon Brass",
   "tagline": "Two to four gangs fight for a city of brass and neon, and the battle does not wait while you think.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "roles": [
     {
       "id": "hackers",
@@ -165,6 +165,10 @@
       "default": "pool",
       "values": [
         "pool",
+        "new",
+        "new-small",
+        "new-large",
+        "new-huge",
         "district_two",
         "canal_cross",
         "long_haul",
@@ -174,7 +178,7 @@
         "turbine",
         "both_banks"
       ],
-      "about": "the city district; pool lets the seed pick one with room for everybody, and v1 has a map of its own"
+      "about": "the city district; new makes one from the seed that nobody has played on, pool lets the seed pick a known one with room for everybody, and v1 has a map of its own"
     },
     "teams": {
       "default": "none",

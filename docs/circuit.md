@@ -11,6 +11,7 @@ runs), `game/runner/circuit_verify.gd` (tells it again from the replay).
 python3 harness/circuit.py setup                                                                  # once, and after a pull
 python3 harness/circuit.py run    circuit/matches/bots.json traces/circuit/bots                   # two scripted bots
 python3 harness/circuit.py verify circuit/matches/bots.json traces/circuit/bots                   # the same match again?
+python3 harness/circuit.py run    circuit/matches/new-ground.json traces/circuit/new-ground      # on a map made for it
 python3 harness/circuit.py run    circuit/matches/local-models.json traces/circuit/local-models   # two Ollama models
 python3 harness/circuit.py run    circuit/matches/melee.json traces/circuit/melee                 # four bots, everyone alone
 python3 harness/circuit.py run    circuit/matches/teams.json traces/circuit/teams                 # two against two
@@ -59,7 +60,7 @@ through the rival's fog nor into its thoughts.
 | Rule | Values | Default |
 |---|---|---|
 | `ruleset` | `v2` (Depth), `v1` (Rush) | `v2` |
-| `map` | `pool` (the seed picks), or a map's name | `pool`; v1 plays its own map |
+| `map` | `new` (made from the match's seed, nobody has played on it: [generated-maps.md](generated-maps.md)), `new-small`, `new-large`, `new-huge`, `pool` (the seed picks one of the known maps), or a map's name | `pool`; v1 plays its own map |
 | `teams` | `none`, `2v2` (four seats, v2 only) | `none` |
 | `friction` | `off`, `low`, `medium`, `high` ([friction.md](friction.md)), v2 only | `off` |
 | `max_ticks` | 20 ticks to the second; when they run out, the healthier headquarters wins | `72000`, an hour |

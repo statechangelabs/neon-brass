@@ -6,7 +6,7 @@ extends SceneTree
 
 const SimScript := preload("res://sim/sim.gd")
 const MapGen := preload("res://sim/mapgen.gd")
-const LOCK := "res://data/maps/made_lock.json"
+const LOCK := "res://sim/made_maps_lock.json"
 const LOCKED := [[2, false, "small", "oldtown", 1], [2, false, "medium", "canals", 5531], [2, false, "medium", "common", 999999999], [2, false, "large", "railway", 77],
 	[2, false, "medium", "harbour", 6], [2, false, "small", "basin", 2], [3, false, "medium", "square", 3], [4, false, "medium", "avenue", 4], [4, true, "medium", "river", 0]]
 

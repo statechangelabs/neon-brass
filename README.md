@@ -127,7 +127,8 @@ data already collected stays comparable. [docs/harness.md](docs/harness.md) has 
   microscenarios and friction, and WebMCP in a local browser build.
 - **Rules:** the **Depth** rules (ruleset v2: counters, tech, expansions, masts to hold, larger
   maps) are the default. They take two, three or four players, everyone alone or two against two
-  ([docs/seats.md](docs/seats.md)). **Rush** (ruleset v1: three units, three buildings, one map) is the original
+  ([docs/seats.md](docs/seats.md)), on hand-made maps or on a new one made for the match
+  ([docs/generated-maps.md](docs/generated-maps.md)). **Rush** (ruleset v1: three units, three buildings, one map) is the original
   game, frozen so earlier data stays comparable; pick it in match setup or with `--ruleset=v1`.
 - **Unfinished:** the desktop builds are unsigned, the browser build is not on the website, and the
   models we trained cannot yet beat the scripted hard bot. [docs/status.md](docs/status.md) and the

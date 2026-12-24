@@ -393,6 +393,9 @@ func _init(cfg: Dictionary = {}) -> void:
 	var m = cfg.get("map", "res://data/maps/district_one.json")
 	if v2:
 		m = _v2_map_choice(cfg)
+	elif m is String and MapGen.asks(m):
+		setup_error = "a map made from a seed needs ruleset v2 (docs/generated-maps.md)"
+		m = "district_one"
 	if m is Dictionary:
 		_map_data = m
 		if m.has("gen"):

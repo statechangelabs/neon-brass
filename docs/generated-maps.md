@@ -42,3 +42,23 @@ Homes come in four kinds, the same for all sides of one map: walled with gates (
 
 Streets, houses, water, walls, masts and where the others start are known from the first second, to people, bots and models alike, as on a city plan. **Brass has to be found**: a field is shown, listed and told once somebody of the side has seen it. The scripted bot follows this rule too: on the hand-made maps it knows every field from the map file, here it sends a worker to look.
 
+## What "fair" is taken to mean
+
+A map is fair when two equal players win equally often from either side of it. That cannot be read off a map, so the maker reads numbers that should decide it, compares them between the sides, and throws a map away when they are too far apart. On a mirrored map these numbers are equal by themselves; here each side has its own, and what one lacks in one place it may have in another, within limits.
+
+All walks are real ones, on foot, round houses and over bridges, measured the way the simulation's units walk. (`game/sim/selftest_maps.gd` sends infantry and tanks: they took at most 3.6 tiles longer or shorter than the number says, on walks of 12 to 35 tiles.)
+
+| Number, per seat | What it says | Worth, in tiles of walking |
+|---|---|---|
+| `natural`, `thirds`, `centre`, `remotes` | the walk from the headquarters to each of its own brass fields | 1, 0.7 and 0.2 per tile; remotes 0 |
+| `risk` | the nearest enemy's walk to the same fields: how exposed they are | 0.15 per tile, natural and thirds |
+| `gates` | how wide home and natural are open together: the sum of their gates, or without walls the free tiles on the narrowest line round both. More than 24 counts as 24, since nobody holds such a line | 0.6 per tile |
+| `land` | the share of the open ground it reaches before any other seat | 0.1 per percent |
+| `mast_lead` | for every mast the nearest enemy's walk less its own | 0.3 per tile, on average |
+| `foes`, `ally` | the walks to the other headquarters | not weighed; the maker keeps them within 12 % of each other |
+| `open` | how much of the ground round each third is free | not weighed |
+
+The mining itself needs no number: every home is one of eight turns of the same plan, and every other field one of two plans with the same walk, so workers earn the same everywhere (the self-test lets every seat of three maps gather for two minutes: within 4 %).
+
+The column on the right adds the numbers up to one `score`. Between allies the mean counts, and with three or four sides the best and the worst are compared. A map is thrown away when two sides differ by more than 3 tiles in the score, or by more than `LIMITS` in one number alone: 3 tiles to the natural or on average to the thirds, 6 to the centre field, 3 tiles of gates, 18 % of the land. So no single way of playing should find a great advantage on one side, even if the weights are wrong for it.
+

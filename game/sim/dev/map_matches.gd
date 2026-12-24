@@ -4,8 +4,10 @@ extends SceneTree
 ## round the table, so what is left is the ground. One JSON line to a match; run again, it goes on where it stopped.
 ##
 ##   godot --headless --path game -s res://sim/dev/map_matches.gd -- --maps=/abs/maps.jsonl --out=/abs/won.jsonl \
-##         [--seeds=2] [--first=0] [--level=hard] [--presets=boom,rush: in turn, map by map] [--factions=hackers,suits] [--part=0/2] [--minutes=20] [--max=28800]
+##         [--seeds=2] [--first=0] [--level=hard] [--presets=boom,rush: in turn, map by map] [--factions=hackers,suits] [--part=0/2] [--minutes=20] [--max=28800] [--every=60]
 ##
+## --every: ticks between two decisions of a bot, for all alike (default: the level's own). Their thinking is most of the
+## cost of a match, so 60 makes one about half as dear.
 ## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
 ## A line out: {map, k, turn, faction, preset, won: start or -1, starts, ticks, reason, met: tick of the first shot at an
 ## enemy, made: [[brass gathered by the start at minute 1, 2, ..] per start], army: the same for what its army cost}
@@ -54,14 +56,14 @@ func _main() -> void:
 				if Time.get_ticks_msec() > stop:
 					quit()
 					return
-				var r: Dictionary = await _play(m, n, k, turn, facs[k % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
+				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), facs[k % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
 				r.merge({"map": name, "k": k, "turn": turn})
 				f.store_line(JSON.stringify(r))
 				f.flush()
 	quit()
 
 
-func _play(m: Variant, n: int, k: int, turn: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
+func _play(m: Variant, n: int, k: int, turn: int, every: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var teams := n == 4 and m is Dictionary and bool(m.get("gen", {}).get("teams", false))
 	var pl := []
@@ -69,6 +71,8 @@ func _play(m: Variant, n: int, k: int, turn: int, fac: String, preset: String, l
 		var c := {"type": "scripted", "level": level}
 		if preset != "":
 			c["preset"] = preset
+		if every > 0:
+			c["tune"] = {"every": every}
 		var p := {"faction": fac, "controller": c, "start": (i + turn) % n}
 		if teams:
 			p["team"] = "ab"[((i + turn) % n) / 2]
