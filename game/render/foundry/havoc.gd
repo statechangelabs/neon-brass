@@ -100,6 +100,25 @@ func _put(mm: MultiMesh, where: Transform3D, c: Color, data: Color) -> int:
 	mm.set_instance_custom_data(i, data)
 	return i
 
+## One of everything far below the map, so that the first shot of a match does not make the picture stand still.
+func warm(p: Vector3) -> Array:
+	throw_stones(p, 2, 1.0, STONE)
+	spray(p, HOT, 2, 1.0)
+	flash(p, HOT, 1.0, 0.5)
+	fire(p, 1.0, 0.3)
+	puff(p, 1.0, 0.5, 1.0, IRON, Vector3.ZERO)
+	ring(p, 1.0, HOT)
+	var heap := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE
+	heap.mesh = pm
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://render/foundry/ruin.gdshader")
+	heap.material_override = m
+	add_child(heap)
+	heap.global_position = p
+	return [heap]
+
 func later(seconds: float, what: Callable) -> void:
 	_later.append([now + seconds, what])
 
@@ -268,7 +287,9 @@ func cannon(a: Vector3, b: Vector3, team: Color, size := 1.0, trail := false) ->
 
 ## The blast of a shell, a bomb or a death. size 1 = a shell of the artillery.
 func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
-	var foot := Vector3(p.x, maxf(p.y, 0.0) if not ground else 0.0, p.z)
+	if p.y < -1.0:                                                       # WorldView warms the effects up far below the map
+		ground = false
+	var foot := Vector3(p.x, p.y if not ground else 0.0, p.z)
 	flash(p + Vector3(0, 0.35 * size, 0), Color(1.6, 1.0, 0.5), 2.5 * size, 0.13, 0.6)
 	var f := fx._fx(foot + Vector3(0, 0.7 * size, 0), 0.35 + 0.25 * size)
 	var l := fx._flash_light(f, Color(1.0, 0.62, 0.28), 7.0 * size, 4.2 + 3.6 * size)
@@ -288,7 +309,7 @@ func explosion(p: Vector3, size: float, tint := HOT, ground := true) -> void:
 		_shake_houses(foot, size)
 	if size >= 1.2:
 		ring(foot, 3.4 * size, HOT)
-	if size >= 1.1:                                                      # only the large ones move the picture
+	if size >= 1.1 and p.y > -1.0:                                       # only the large ones move the picture
 		var d := Vector2(p.x - fx.focus.x, p.z - fx.focus.z).length()
 		fx.shake.emit(0.20 * size * clampf(1.2 - d / 24.0, 0.0, 1.0))
 
