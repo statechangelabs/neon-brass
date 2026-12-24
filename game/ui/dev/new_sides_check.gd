@@ -394,7 +394,7 @@ func _caravan() -> void:
 	await _ticks(260)
 	await create_timer(1.2).timeout
 	_check("it_settled_there", [v.data.get("walking", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
-	_check("its_feet_came_along", v._legs_on.all(func(l): return (l.foot as Vector3).distance_to(v.position + l.rest) < 0.6))
+	_check("its_feet_came_along", v._legs_on.all(func(l): return (l.foot as Vector3).distance_to(v.position + Vector3(l.hip.x, 0, l.hip.z)) < 0.1))
 	await _click(_at(hq))
 	sent.clear()
 	await _key(KEY_J)
