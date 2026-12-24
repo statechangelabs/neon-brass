@@ -292,7 +292,7 @@ def make(item, check):
     Rl = np.stack([.5 - dx * 1.6, .5 + dy * 1.6, .5 + hgt], 2)
     save = lambda a, end, q: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(M.OUT, id + end), quality=q, method=6)
     os.makedirs(M.OUT, exist_ok=True)
-    save(C, "_color.webp", 92); save(Mk, "_mask.webp", 90); save(Rl, "_relief.webp", 88)
+    save(C, "_color.webp", 92); save(M.half(Mk), "_mask.webp", 90); save(M.half(Rl), "_relief.webp", 88)
     V = {k: [np.concatenate(x) if i != 4 else np.concatenate(x) for i, x in enumerate(p)] for k, p in b.parts.items()}
     write(os.path.join(M.OUT, id + ".glb"), V, b.pivot)
     size = [1.0, float(max((v[0] + b.pivot[k])[:, 1].max() for k, v in V.items())), float(D)]

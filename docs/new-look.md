@@ -93,6 +93,9 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **The form maker's raw colors are wrong**: cyan comes out orange. A fixed mix of its channels, measured against a picture, puts them right (`true_colors` in `art/model.py`). Since then the tool finds by itself which way a form faces.
 - **Each side needs its own material, not only its own shapes.** Drawn from one brief, all five came out rusty brown. A cast per side (`GRADE` in `foundry.gd`) made the Suits black, the Breakers rust and the Caravan dusty.
 - **Words leak, and gentle words work.** "Big studio" in a prompt put film cameras on shop signs. The image tool also refuses some pictures of single guns; the lamplighters carry their lighting pole instead.
+- **A dark line round a figure parts a crowd, and at 0.03 tiles it is a comic.** At 0.013 (`outline.gdshader`) nobody sees a line, only that the figures stand apart. Light shoulders and dark feet do as much, because the camera looks down.
+- **Whoever rides must sit up.** The first rider of the Caravan lay over the handlebar under a scarf, and from above looked like an animal. Upright, with a helmet, two round shoulder plates and a rifle beyond the front wheel, it is a person at once.
+- **The sun may color the street, not the sides.** At dusk `Hours` takes about half of the sun's color back from people and buildings (`own`), so that each side keeps its own.
 - **A clip can lie.** The scripts for clips asked the simulation for its events one tick too late, so no fight showed a single shot until December 24. The engine's own words now go to a file beside every clip, and a number (71 shots or 0) settled what looking at frames had missed.
 - **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
 

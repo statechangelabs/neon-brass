@@ -379,6 +379,12 @@ def cut(p, t, c, ray, cam, parts):
     return p, t[left], c, out
 
 
+def half(a):
+    """Masks and reliefs are kept at half the size of the colors: from the game's camera nobody sees the difference,
+    and they are two thirds of what a building weighs."""
+    return cv2.resize(np.asarray(a, np.float32), (a.shape[1] // 2, a.shape[0] // 2), interpolation=cv2.INTER_AREA)
+
+
 def true_colors(c):
     """The form maker's colors are weak and mixed up: cyan comes out orange, brown pale blue. This mix of its three
     channels was measured against a picture at 33,000 places and brings blue and green from no likeness to 0.6."""
@@ -527,7 +533,7 @@ def finish(item, raw, check):
                   **{k: np.round(np.array(x) - v0, 4).tolist() for k, x in spots.items() if x}))
     im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
     im(C).save(os.path.join(OUT, id + "_color.webp"), quality=92, method=6)
-    im(M).save(os.path.join(OUT, id + "_mask.webp"), quality=90, method=6)
+    im(half(M)).save(os.path.join(OUT, id + "_mask.webp"), quality=90, method=6)
     say(f"painted, {100 * (total > .02).mean():.0f}% from the picture")
     if check:
         sheet(os.path.join(check, id + ".jpg"), v, f2, uv, n, C, M, pics[0] if pics else None, kind)

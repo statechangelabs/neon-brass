@@ -298,7 +298,7 @@ def make(item, check):
         Image.fromarray((np.clip(np.dstack([rgb, A]), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(M.OUT, id + "_color.webp"), quality=92, method=6)
     else:
         save(rgb, "_color.webp", 92)
-    save(Mk, "_mask.webp", 90); save(Rl, "_relief.webp", 88)
+    save(M.half(Mk), "_mask.webp", 90); save(M.half(Rl), "_relief.webp", 88)
     V = {k: [np.concatenate(q) for q in p] for k, p in b.parts.items()}
     v, nn, u, c, t = V["Body"]
     sunk = min(0.0, float(v[:, 1].min()))            # what stands on legs is lifted until its feet touch the ground
