@@ -1,6 +1,6 @@
 // Looks at the flight in a browser without a window (docs/web.md, "The flight"):
 //   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first] [--url=<address>] [--slow]
-// Serves web/site as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third),
+// Serves web/site as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third, 2.5@8 the same with its film at second 8),
 // saves a picture and prints how fast it ran. --still looks at the page for visitors with reduced motion.
 // --slow loads it once at 4 Mbit/s with 80 ms of delay and says when the first words and the flight were there.
 // --first writes the flight's own first view to web/site/img/flight-first-{wide,tall}.webp, the picture
@@ -16,7 +16,7 @@ const site = join(dirname(fileURLToPath(import.meta.url)), "../site");
 const args = process.argv.slice(2), out = args.find((a) => !a.startsWith("--")) || ".";
 const opt = (n, d) => { const a = args.find((x) => x === "--" + n || x.startsWith(`--${n}=`)); return a ? a.split("=")[1] ?? true : d; };
 const first = opt("first", false), still = opt("still", false);
-const places = String(opt("at", first ? "0" : "0,0.5,1,1.5,2,2.5,3,4,5,5.5,6")).split(",").map(Number);
+const places = String(opt("at", first ? "0" : "0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.6,6")).split(",").map((s) => s.split("@").map(Number));   // [place, second of the film there]
 const sizes = String(opt("sizes", first ? "1600x1000,780x1688" : "1600x900,390x844")).split(",").map((s) => s.split("x").map(Number));
 mkdirSync(out, { recursive: true });
 
@@ -27,8 +27,14 @@ const server = createServer((q, r) => {
 	if (path === "/download/latest.json") { r.writeHead(200, { "Content-Type": "application/json" }); return r.end(JSON.stringify({ version: "0.1.4", published_at: "2026-12-21T19:15:16Z", files: { mac: { size: 129064867 }, windows: { size: 105897564 }, linux: { size: 96604906 } } })); }
 	const f = join(site, path === "/" ? "index.html" : path);
 	if (!f.startsWith(site) || !existsSync(f) || !statSync(f).isFile()) { r.writeHead(404); return r.end(); }
-	r.writeHead(200, { "Content-Type": TYPES[extname(f)] || "application/octet-stream", ...headers });
-	r.end(readFileSync(f));
+	const type = { "Content-Type": TYPES[extname(f)] || "application/octet-stream", ...headers }, all = readFileSync(f), part = /bytes=(\d+)-(\d*)/.exec(q.headers.range || "");
+	if (part) { // films are asked for in parts
+		const a = +part[1], b = Math.min(part[2] ? +part[2] : all.length - 1, all.length - 1);
+		r.writeHead(206, { ...type, "Accept-Ranges": "bytes", "Content-Range": `bytes ${a}-${b}/${all.length}`, "Content-Length": b - a + 1 });
+		return r.end(all.subarray(a, b + 1));
+	}
+	r.writeHead(200, { ...type, "Accept-Ranges": "bytes", "Content-Length": all.length });
+	r.end(all);
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const url = opt("url", `http://127.0.0.1:${server.address().port}/`);
@@ -90,9 +96,10 @@ try {
 			}
 			if (!up) { failed = 1; console.log(`${w}x${h}: the flight did not start`); await save(`fail-${w}x${h}.png`); continue; }
 			if (first) await js('document.head.insertAdjacentHTML("beforeend", ""); for (const e of document.querySelectorAll(".nav,.hero-copy,.rail")) e.hidden = true');
-			for (const p of places) {
+			for (const [p, second] of places) {
 				await js(`scrollTo({top: flight.scrollFor(${p}), behavior: "instant"})`);
 				for (let i = 0; i < 60; i++) { await pause(100); if (i > 8 && (await js("flight.settled()"))) break; }
+				if (second !== undefined) { await js(`flight.film(${second})`); await pause(450); }
 				// The picture must be of now: two drawn frames after the last change, and where the page says it is.
 				await js("new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))");
 				const at = await js("flight.stats().p");
@@ -101,7 +108,7 @@ try {
 					const png = join(home, `first-${w}.png`), name = w > h ? "wide" : "tall";
 					writeFileSync(png, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" }, s)).data, "base64"));
 					execFileSync("cwebp", ["-quiet", "-q", "62", "-m", "6", png, "-o", join(site, `img/flight-first-${name}.webp`)]);
-				} else await save(`${w}x${h}-${p.toFixed(1)}.png`);
+				} else await save(`${w}x${h}-${p.toFixed(1)}${second === undefined ? "" : "at" + second}.png`);
 			}
 			console.log(`${w}x${h}:`, JSON.stringify(await js("flight.stats()")), "bytes", await js('performance.getEntriesByType("resource").reduce((a, e) => a + (e.encodedBodySize || 0), 0)'));
 			if (!first) { // one flight from end to end, for the speed

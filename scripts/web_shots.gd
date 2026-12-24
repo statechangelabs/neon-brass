@@ -12,6 +12,7 @@ extends SceneTree
 ##
 ##   --live=<live.json>   instead: play a match with a coached model in real time, type it orders, and
 ##                        photograph the screen after each of its decisions. Needs the model's server.
+## Add --look=foundry for the new look.
 
 class SeatDriver extends MatchDriver:
 	## The replay of a match, sat down to in one of its seats.
@@ -86,12 +87,14 @@ func _shot(s: Dictionary) -> void:
 	for c in g.hud.root.get_children():
 		if c is ObjectiveCard:
 			c.queue_free()
+	if s.has("coach"):
+		_coached(s.coach)
 	g.set_auto_cam(false, false)
 	g.show_cam_label = false
 	if s.has("light"):
 		Light.apply(g.world, Light.resolve(s.light, lights))
 	g.driver.set_speed(float(s.get("speed", 1.0)))
-	g.driver.seek(int(s.tick) - int(30 * g.driver.speed))
+	g.driver.seek(int(s.tick) - int(s.get("lead", 30 * g.driver.speed)))
 	g._refresh_view()
 	g.world.cam.edge_scroll = false   # no mouse here, which reads as one in the corner
 	g.world.cam.keys_enabled = false
@@ -100,6 +103,9 @@ func _shot(s: Dictionary) -> void:
 	g.look_at_tile(Vector2(s.at[0], s.at[1]), false)
 	_pick(s)
 	while int(g.sim.tick) < int(s.tick):
+		if s.has("coach") and not s.coach.has("said") and s.coach.has("order") and int(g.sim.tick) >= int(s.coach.order.tick):
+			s.coach["said"] = true
+			g.hud.thinking.order_result(int(s.coach.seat), str(s.coach.order.text), {"ok": true, "tick": int(s.coach.order.tick)})
 		await process_frame
 	g.driver.paused = false
 	await _save(str(s.name))
@@ -107,6 +113,20 @@ func _shot(s: Dictionary) -> void:
 	g = null
 	for i in 4:
 		await process_frame
+
+
+## A replay keeps a coach's orders to itself: its cards have no order box. "coach": {"seat", "order": {"text", "tick"}} gives
+## the seat the card its coach had, with the strategy of the recorded match and the order that was given in it.
+func _coached(c: Dictionary) -> void:
+	var panel: ThinkingPanel = g.hud.thinking
+	var seat := int(c.seat)
+	var who: Dictionary = g.config.get("players", [])[seat]
+	var cc: Dictionary = who.get("controller", {})
+	var old: Control = panel.cards[seat]
+	panel.add_player(seat, "P%d %s" % [seat + 1, str(who.faction).capitalize()], "%s · %s · coached" % [cc.get("type", ""), cc.get("model", "")],
+		{"mode": "coached", "ruleset": GameData.ruleset, "strategy": AiOrders.strategy_text(cc.get("strategy", ""), str(who.faction), GameData.ruleset)})
+	panel.move_child(panel.cards[seat], old.get_index())
+	old.queue_free()
 
 
 func _pick(s: Dictionary) -> void:

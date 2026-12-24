@@ -120,16 +120,16 @@ p { margin: 0 0 1em; }
 [data-flight="on"] .sky { display: block; position: fixed; inset: 0; height: 100vh; height: 100lvh; z-index: 0; background: #05080d url("/img/flight-first-wide.webp") center / cover no-repeat; }
 .sky canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s ease-out; }
 .sky canvas[data-ready] { opacity: 1; }
-[data-flight="on"] .hero { background: none; min-height: 100vh; min-height: 100svh; margin-bottom: 110vh; }
+[data-flight="on"] .hero { background: none; min-height: 100vh; min-height: 100svh; margin-bottom: 200vh; }
 /* A soft dark patch shaped to the words keeps them readable over whatever passes below. */
 .hero-copy { position: relative; }
 .hero-copy::before { content: ""; position: absolute; z-index: -1; inset: -45vh -40vw -30vh calc(-1 * var(--gutter)); background: radial-gradient(ellipse 100% 100% at 0% 78%, rgba(10, 6, 18, 0.9) 0%, rgba(10, 6, 18, 0.8) 34%, rgba(10, 6, 18, 0.45) 62%, rgba(10, 6, 18, 0) 92%); -webkit-mask-image: linear-gradient(#000 66%, transparent 97%); mask-image: linear-gradient(#000 66%, transparent 97%); }
-[data-flight="on"] .stop { height: 135vh; padding: 0; margin-bottom: 85vh; }
-[data-flight="on"] .stop:last-of-type { margin-bottom: 215vh; }
+[data-flight="on"] .stop { height: 135vh; padding: 0; margin-bottom: 200vh; }
+[data-flight="on"] .stop:last-of-type { margin-bottom: 330vh; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
 [data-flight="on"] .pane[data-away] { visibility: hidden; }
 /* The city around it steps back while the picture speaks. */
-[data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.36); }
+[data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.16); }
 [data-flight="on"] .screen picture { box-shadow: 0 0 0 1px rgba(3, 5, 9, 0.9), 0 30px 110px rgba(0, 0, 0, 0.85); }
 [data-flight="on"] .screen { justify-self: center; width: min(100%, calc((100vh - 150px) * 16 / 9)); }
 [data-flight="on"] .words { position: relative; pointer-events: auto; }

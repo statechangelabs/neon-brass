@@ -17,7 +17,7 @@
 # The flight's files keep their names; flight.js asks for them with their version (?v=).
 /flight/*
   Cache-Control: public, max-age=31536000
-/flight/city.json
+/flight/war.json
   ! Cache-Control
   Cache-Control: no-cache
 /flight/stops.js
