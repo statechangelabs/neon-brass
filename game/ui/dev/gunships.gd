@@ -36,9 +36,9 @@ func _initialize() -> void:
 
 func _process(_d: float) -> bool:
 	frames += 1
-	if frames == 10 + shot * 40 and shot < lights.size() and world.hours:
+	if frames == 120 + shot * 40 and shot < lights.size() and world.hours:
 		world.hours.hold = lights[shot]
-	if frames == 44 + shot * 40:
+	if frames == 154 + shot * 40:
 		root.get_viewport().get_texture().get_image().save_png("%s/gunships_%s.png" % [out, lights[shot]])
 		shot += 1
 		if shot >= lights.size():

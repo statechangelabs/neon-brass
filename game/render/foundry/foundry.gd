@@ -537,3 +537,25 @@ static func _streak(radius: float, long: float, mat: Material) -> MeshInstance3D
 	m.rotation.z = -PI / 2
 	m.position.x = -long * 0.5
 	return m
+
+## A shell of the artillery: it climbs and falls on a steep arc, nose first, glowing, with smoke behind it.
+static func lob(fx: Vfx, a: Vector3, b: Vector3, team: Color, flight: float) -> void:
+	var apex := 2.0 + Vector2(b.x - a.x, b.z - a.z).length() * 0.3
+	var f := fx._fx(a, maxf(0.1, flight))
+	var shell := Node3D.new()
+	f.add_child(shell)
+	shell.add_child(_streak(0.075, 0.55, Mats.glow(Color(1.0, 0.70, 0.38), 5.0)))
+	shell.add_child(_streak(0.12, 1.5, Mats.additive(Color(team.r, team.g, team.b, 0.30))))
+	var smoke := [0.0]
+	f.on_update = func(n: Vfx.Fx, k: float, d: float) -> void:
+		var q := a.lerp(b, k)
+		q.y += 4.0 * apex * k * (1.0 - k)
+		var dir := (b - a + Vector3(0, 4.0 * apex * (1.0 - 2.0 * k), 0)).normalized()
+		n.global_position = q
+		shell.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT) * Basis(Vector3.UP, PI / 2)
+		smoke[0] += d
+		if smoke[0] > 0.05:
+			smoke[0] = 0.0
+			puff(fx, q, 0.45, 0.7, 0.1, Color(0.20, 0.18, 0.17, 0.42), 0.25)
+	f.on_done = func(_n: Vfx.Fx) -> void:
+		fx.explosion(b, 1.0, team)

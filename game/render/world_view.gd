@@ -1334,9 +1334,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
-			if Foundry.on() and (ut in ["infantry", "raider", "tank"] or (ut == "turret" and fac != "hackers")):
-				Foundry.volley(vfx, a, b, col, ut == "tank" or ut == "turret")
-				if ut == "tank":
+			if Foundry.on() and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
+				Foundry.volley(vfx, a, b, col, not ut in ["infantry", "raider"])
+				if ut == "tank" or ut == "bastion":
 					cam.add_shake(0.06)
 				return
 			match ut:
@@ -1355,7 +1355,10 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
 					var shell := Color(1.0, 0.78, 0.4) if fac == "hackers" else Art.AMBER
-					vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
+					if Foundry.on():
+						Foundry.lob(vfx, a, dst.global_position if dst else b, col, fl)
+					else:
+						vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
 					vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.0)
 					vfx.steam_burst(a, 5)
 					cam.add_shake(0.04)

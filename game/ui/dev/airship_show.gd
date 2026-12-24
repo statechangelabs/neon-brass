@@ -93,7 +93,7 @@ func _process(delta: float) -> bool:
 			a.front = minf(a.front + 0.055 * delta, 0.42)     # the clip shows in 3 seconds what a match shows in 12
 		if at >= DOWN and a._fall.is_empty():
 			var c: Vector2 = s[4]
-			a.fall(Vector3(c.x, 0, c.y), 3.3)
+			a.fall(Vector3(c.x, 0, c.y), 3.3, _crush.bind(Vector2(c.x, c.y)))
 	for b in bombs:
 		if b[0] > 0.0 and t >= float(b[0]):
 			b[0] = -1.0
@@ -113,3 +113,13 @@ func _process(delta: float) -> bool:
 		print("clip done, %d frames, %d effects alive" % [frame, world.vfx.get_child_count()])
 		return true
 	return false
+
+## What the rules of airships do at a crash (docs/airships.md on rhdeck/breakers): everything within 2.5 tiles is hurt, in the
+## inner half fully. This branch's sim has no airships yet, so the clip does it.
+func _crush(at: Vector2) -> void:
+	for e in sim.view(-1).entities:
+		if e.kind == "unit":
+			var far := at.distance_to(Vector2(float(e.x), float(e.y)))
+			if far < 2.5:
+				var ent = sim.debug_ent(int(e.id))
+				sim._damage(ent, 400 if far < 1.25 else 200, -1, -1)

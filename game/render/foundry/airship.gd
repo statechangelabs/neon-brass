@@ -182,8 +182,17 @@ static func _eye(how: String) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-		m.albedo_texture = Mats.soft_dot_texture()
-		m.albedo_color = Color(1.0, 0.80, 0.45, 0.95) if how == "warm" else Color(1.0, 0.36, 0.08, 0.85)
+		var g := Gradient.new()                       # a hot point with a faint halo, or the even glow of a furnace
+		g.set_color(0, Color(1.0, 0.97, 0.88, 1.0) if how == "warm" else Color(1.0, 0.50, 0.14, 0.95))
+		g.set_color(1, Color(1.0, 0.45, 0.08, 0.0))
+		for s in ([[0.10, Color(1.0, 0.90, 0.62, 1.0)], [0.17, Color(1.0, 0.62, 0.22, 0.38)], [0.45, Color(1.0, 0.52, 0.14, 0.09)]] if how == "warm" else [[0.35, Color(1.0, 0.40, 0.09, 0.62)]]):
+			g.add_point(s[0], s[1])
+		var dot := GradientTexture2D.new()
+		dot.gradient = g
+		dot.fill = GradientTexture2D.FILL_RADIAL
+		dot.fill_from = Vector2(0.5, 0.5)
+		dot.fill_to = Vector2(0.5, 0.0)
+		m.albedo_texture = dot
 		_eye_mats[how] = m
 	return _eye_mats[how]
 

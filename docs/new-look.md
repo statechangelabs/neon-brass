@@ -93,6 +93,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **The form maker's raw colors are wrong**: cyan comes out orange. A fixed mix of its channels, measured against a picture, puts them right (`true_colors` in `art/model.py`). Since then the tool finds by itself which way a form faces.
 - **Each side needs its own material, not only its own shapes.** Drawn from one brief, all five came out rusty brown. A cast per side (`GRADE` in `foundry.gd`) made the Suits black, the Breakers rust and the Caravan dusty.
 - **Words leak, and gentle words work.** "Big studio" in a prompt put film cameras on shop signs. The image tool also refuses some pictures of single guns; the lamplighters carry their lighting pole instead.
+- **A clip can lie.** The scripts for clips asked the simulation for its events one tick too late, so no fight showed a single shot until December 24. The engine's own words now go to a file beside every clip, and a number (71 shots or 0) settled what looking at frames had missed.
 - **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
 
 ## What is there
@@ -101,7 +102,7 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 |---|---|---|
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
 | Suits | all; the Gyro Drone has its model and still flies as the old one | all |
-| Breakers | Cutter, Crusher; the others are drawn and being made | all drawn; hall, crane bay, pattern room and yard are made |
+| Breakers | all, the Crawler and a heap of wreckage included; nothing on them moves yet but the legs of people | all; the Magnet Post was drawn on tracks although it is a building |
 | Lamplighters, Caravan | one soldier and one machine each | headquarters |
 
 ## Still open
