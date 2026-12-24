@@ -1,5 +1,7 @@
 # Rendering: renderer, look match, perf tooling (#25)
 
+This page describes the renderer and the first look. What players get since December 2026 is the new look, [new-look.md](new-look.md); the first look stays as a choice in the settings and as the fallback on OpenGL.
+
 ## Renderer
 
 `project.godot` uses the **mobile** renderer (Metal on macOS, Vulkan elsewhere), with

@@ -404,6 +404,7 @@ static func edge(w: int, h: int) -> Node3D:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://render/foundry/far_city.gdshader")
 	m.set_shader_parameter("far_tex", load(GROUND + "far_city.webp"))
+	m.set_shader_parameter("noise_tex", noise())
 	far.material_override = m
 	far_mat = m
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

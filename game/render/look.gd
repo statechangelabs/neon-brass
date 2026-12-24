@@ -41,9 +41,9 @@ static func _init_state() -> void:
 		_state[f] = true
 	var args := OS.get_cmdline_user_args()
 	_state["foundry"] = Mats.rd and not args.has("--look=first") and (wants_new() or args.has("--look=foundry"))
-	if _state["foundry"]:
-		for f in REPLACED:
-			_state[f] = false
+	if _state["foundry"]:                      # it stands on the light map, the marks and the signs, whatever the first look was set to
+		for f in FEATURES:
+			_state[f] = not f in REPLACED
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--look-off="):
 			for f in a.trim_prefix("--look-off=").split(","):
