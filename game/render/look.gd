@@ -31,6 +31,7 @@ const REPLACED := ["ink", "inkfx", "mist", "grade"]   # what the new look does w
 
 static var _state := {}
 static var _ready := false
+static var _next := false
 
 static func _init_state() -> void:
 	_ready = true
@@ -53,9 +54,20 @@ static func _init_state() -> void:
 				else:
 					_state[f] = false
 
-## What the player has chosen on the settings page, or else the default.
+## What the player has chosen on the settings page; without a choice what the graphics card can do (SlowCard), then the default.
 static func wants_new() -> bool:
-	return bool(Settings.get_value("render", "foundry", NEW_BY_DEFAULT))
+	return choose(Settings.get_value("render", "foundry", true) if Settings.has_value("render", "foundry") else null, bool(Settings.get_value("render", "slow_card", false)), NEW_BY_DEFAULT)
+
+static func choose(chosen: Variant, slow_card: bool, default: bool) -> bool:
+	return bool(chosen) if chosen != null else default and not slow_card
+
+## A changed look belongs to the next world that is drawn (WorldView.setup): the present one keeps the look it was built in.
+static func from_next_world() -> void:
+	_next = true
+
+static func new_world() -> void:
+	if _next:
+		reload()
 
 static func on(feature: String) -> bool:
 	if not _ready:
@@ -68,4 +80,5 @@ static func k(feature: String) -> float:
 
 ## Re-read settings and flags (Settings toggle, tests).
 static func reload() -> void:
+	_next = false
 	_ready = false

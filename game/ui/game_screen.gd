@@ -168,6 +168,7 @@ func _begin() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.build(world, spectate)
+	SlowCard.watch(self, driver, func(text: String) -> void: hud.alert(text, Art.AMBER, 14.0))
 	hud.action.connect(_on_hud_action)
 	intent = IntentOverlay.new()
 	hud.root.add_child(intent)

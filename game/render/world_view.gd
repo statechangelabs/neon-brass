@@ -68,6 +68,7 @@ var _falling := {}            # entity id -> Airship that has been shot down and
 var _moon: DirectionalLight3D
 
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
+	Look.new_world()
 	map = p_map
 	W = int(map.get("width", 64))
 	H = int(map.get("height", 64))

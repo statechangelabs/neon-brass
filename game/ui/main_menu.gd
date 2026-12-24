@@ -224,9 +224,9 @@ func _open_settings() -> void:
 		var look := CheckBox.new()
 		look.text = "First look only: ink outlines, light pools, battle marks (from the next match on)"
 		look.disabled = modern.button_pressed
-		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.reload(); look.disabled = on)
+		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.from_next_world(); look.disabled = on)
 		look.button_pressed = Settings.get_value("render", "lookdev", true)
-		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
+		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.from_next_world())
 		v.add_child(look)
 	v.add_child(Settings.render_scale_row())
 	if Updater.available() or Updater.override_url() != "":
