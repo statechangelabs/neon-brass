@@ -11,7 +11,7 @@ Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `
 | `new` | a map of its own for every match, made from the match's seed |
 | `new-large`, `new-canals`, `new-small-basin` | the same, of this size or kind |
 | `new-canals-5531` | this map seed, whatever the match's seed |
-| `gen2-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
+| `gen3-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
 
 ```sh
 scripts/play.sh --play --map=new-basin
@@ -28,9 +28,9 @@ In match setup the first map in the list is a new one, with its picture: a size,
 |---|---|
 | `square` | a great open square with a landmark in the middle, narrow streets round it |
 | `railway` | a rail yard right across the map: long lanes between trains, and few crossings that do not lie opposite each other |
-| `harbour` | one side is water, with piers that hold rich brass and have one way out (not for four alone) |
+| `harbour` | one side is water, with piers that hold rich brass and have one way out |
 | `avenue` | wide avenues at a slant across the grid, meeting in a round place |
-| `basin` | round water in the middle: everybody goes round it, or two or three bridges lead to an island |
+| `basin` | round water in the middle: everybody goes round it, or bridges lead to an island (two or three; for three or four alone a bridge from every side) |
 | `river` | a winding river between the sides, with two or three bridges |
 | `canals` | a net of canals with many bridges |
 | `oldtown` | small blocks, three-wide streets, some of them dead ends |
@@ -112,6 +112,17 @@ It waits for the project owner's word, like every larger run.
 6. **The numbers** are taken from the finished ground, and the map is kept or thrown away.
 
 A thrown-away map costs only time: the next attempt goes on from the same seed. `make_maps.gd` prints how many attempts a map took and why the others went.
+
+**How often a try is good enough, and what that rules out.** For two players between one try in ten and three in four pass, whatever the kind and size, and a map takes 0.1 to 3 seconds of processor time. With more players more has to be even at once, and some kinds hardly ever are: canals for four alone at the normal size passed in none of 60 tries, a rail yard in one of 68. A match on such a wish would wait for up to a minute and then have no map. So a kind is offered only where at least one try in 40 passes and a map takes no more than about eight seconds of processor time (`MapGen.UNEVEN` lists the others, counted over 36 to 216 tries each). A seed never draws one of the others, match setup shows them greyed out, and asking for one is refused at once with the kinds there are. In the game itself a map for four alone took 2 seconds on average at the normal size, 3 at large and 10 at huge (four maps each, processor time); huge for four is the one wait that is long.
+
+| Players | small | medium | large | huge |
+|---|---|---|---|---|
+| two | all | all | all | all |
+| three | not harbour, canals | all | not canals | not canals |
+| two against two | square only | not canals | not harbour, canals | all |
+| four alone | square, avenue, oldtown, common | square, avenue, basin, oldtown, common | not harbour, canals | square, avenue, common |
+
+Most tries fail there on the walks between the homes: a canal or a rail yard has few crossings, and with three or four homes they cannot lie well for everybody. Placing the crossings by the homes, and not by chance, is what would bring these kinds back.
 
 `check_maps.py` reads finished maps with code of its own (format, brass, reach, gates against the narrowest cut, room to build, the pathfinder's steps). `game/sim/made_maps_lock.json` holds digests of nine maps; a change to what the maker makes needs a new `MapGen.VERSION`, because a map's name stands for one map for ever.
 

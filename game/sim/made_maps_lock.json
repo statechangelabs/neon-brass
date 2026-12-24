@@ -1,15 +1,15 @@
 {
  "_doc": "What sim/mapgen.gd makes of a few recipes (md5 of the map as JSON). Written by sim/selftest_maps.gd --record; a change needs a new MapGen.VERSION.",
  "maps": {
-  "gen2-2-large-railway-77": "0fe84989615ac4b181c49e2bbc24dd9a",
-  "gen2-2-medium-canals-5531": "a24b825ac3691573896976d51d224980",
-  "gen2-2-medium-common-999999999": "b80e6c7a7c5fbf1bbbad2cb8afd9a663",
-  "gen2-2-medium-harbour-6": "eb9a1c81e59fb76cc24328ee0c6c3714",
-  "gen2-2-small-basin-2": "2e4c5c7f6f99c751bc8941fde5ad1928",
-  "gen2-2-small-oldtown-1": "6cd5d50cd9491d2ca0c132c0ba065518",
-  "gen2-2v2-medium-river-0": "5da2ac2a13f86cceaea4587545f9e2fc",
-  "gen2-3-medium-square-3": "7e3c70f5e291bc23ce34e893157d9b28",
-  "gen2-4-medium-avenue-4": "57df2cd85f16f89f19eed541faf1d386"
+  "gen3-2-large-railway-77": "4ca3adc18072368974575dff69d49539",
+  "gen3-2-medium-canals-5531": "36a960eaf373122fc08cb5bd28362c44",
+  "gen3-2-medium-common-999999999": "aba67349f305795255f6329d64a5face",
+  "gen3-2-medium-harbour-6": "9c5633002e3b2ce4cdf2edc14090ce31",
+  "gen3-2-small-basin-2": "a0d84fcebc3161f2f9e22f77d298a87e",
+  "gen3-2-small-oldtown-1": "0ce2c56443249cf4c6d78eac3d9d8875",
+  "gen3-2v2-medium-river-0": "1b84a388eeefca42c4f54ef2c0643e0a",
+  "gen3-3-medium-square-3": "c0f0d7df6394b1fe7c01b95341d6a6d3",
+  "gen3-4-medium-avenue-4": "b0fbb94fb262175e1c135393b8267678"
  },
- "version": 2
+ "version": 3
 }

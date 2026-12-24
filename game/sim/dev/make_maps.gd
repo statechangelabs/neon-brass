@@ -15,13 +15,14 @@ func _init() -> void:
 		o[kv[0]] = kv[1] if kv.size() > 1 else "true"
 	var sd := str(o.get("seeds", "1")).split("..")
 	var sizes := str(o.get("size", "medium")).split(",")
-	var chars := str(o.get("character", ",".join(MapGen.CHARACTERS))).split(",")
+	var chars := str(o.get("character", "")).split(",", false)       # none given: every kind that has even places
 	var f: FileAccess = FileAccess.open(str(o.out), FileAccess.WRITE) if o.has("out") else null
 	var n := 0
 	var pics := []
 	for s in range(int(sd[0]), int(sd[-1]) + 1):
 		var t0 := Time.get_ticks_usec()
-		var r: Dictionary = MapGen.make({"seed": s, "seats": int(o.get("seats", 2)), "teams": o.has("teams"), "size": sizes[n % sizes.size()], "character": chars[n % chars.size()]}, {"loose": o.has("loose")})
+		var kinds: Array = Array(chars) if chars.size() > 0 else MapGen.kinds(int(o.get("seats", 2)), o.has("teams"), sizes[n % sizes.size()])
+		var r: Dictionary = MapGen.make({"seed": s, "seats": int(o.get("seats", 2)), "teams": o.has("teams"), "size": sizes[n % sizes.size()], "character": kinds[n % kinds.size()]}, {"loose": o.has("loose")})
 		var ms := (Time.get_ticks_usec() - t0) / 1000
 		n += 1
 		if r.has("error"):

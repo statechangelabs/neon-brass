@@ -99,6 +99,15 @@ func test_wishes() -> void:
 	check(MapGen.grant("new-tiny", 1, 2, false).has("error"), "an unknown word is refused")
 	var s := SimScript.new({"ruleset": "v2", "seed": 1, "map": "new-tiny", "players": [{}, {}]})
 	check(s.setup_error.contains("tiny"), "and the match says so: " + s.setup_error)
+	# a kind without even places is neither drawn nor made after a hundred tries: it is refused at once, with the others named
+	for n in [[2, false], [3, false], [4, false], [4, true]]:
+		for sz in MapGen.SIZES:
+			var fit := MapGen.kinds(n[0], n[1], sz)
+			check(fit.size() >= (1 if n[1] and sz == "small" else 3), "%s %s: there are kinds to choose from: %s" % [n, sz, fit])
+			var strays := range(400).filter(func(sd): return not MapGen.recipe("new-" + sz, sd, n[0], n[1]).character in fit)
+			check(strays.is_empty(), "%s %s: a seed draws only from these, not %s" % [n, sz, strays])
+	var no := MapGen.grant("new-canals", 5, 4, false)
+	check(str(no.get("error", "")).contains("avenue"), "canals for four alone are refused, and the message says what there is: " + str(no.get("error", "")))
 
 
 func players(n: int, teams: bool = false) -> Array:

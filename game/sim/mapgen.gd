@@ -13,13 +13,19 @@ extends RefCounted
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
-const VERSION := 2
+const VERSION := 3
 const SIZES := ["small", "medium", "large", "huge"]
 ## What the map is about: the one large thing that decides how it is played.
 const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river", "canals", "oldtown", "common"]
 ## Edge of the square whose area the map has, by seats: two / three and four.
 const EDGE := {"small": [80, 100], "medium": [104, 128], "large": [144, 172], "huge": [208, 248]}
 const MAX_ATTEMPTS := 160
+## Kinds without even places, by seats and size: see kinds().
+const UNEVEN := {
+	"3-small": ["harbour", "canals"], "3-large": ["canals"], "3-huge": ["canals"],
+	"4-small": ["basin", "railway", "harbour", "river", "canals"], "4-medium": ["railway", "harbour", "river", "canals"],
+	"4-large": ["harbour", "canals"], "4-huge": ["basin", "railway", "harbour", "river", "canals", "oldtown"],
+	"2v2-small": ["basin", "railway", "harbour", "avenue", "river", "canals", "oldtown", "common"], "2v2-medium": ["canals"], "2v2-large": ["harbour", "canals"]}
 ## How far two sides may be apart in each number (walks in tenths of a tile, gates in tiles, land in tenths of a percent).
 ## Every number has to be close by itself. Version 1 added them up with weights; those did not name the winner of 40 test
 ## matches, and nobody knows better ones yet (docs/generated-maps.md).
@@ -83,7 +89,7 @@ static func make(recipe: Dictionary, opts: Dictionary = {}) -> Dictionary:
 
 
 ## Is this config "map" a wish for a made map? "new" (the match's seed makes it), "new-large", "new-canals-5531", or a made
-## map's own name, "gen2-2-medium-canals-5531".
+## map's own name, "gen3-2-medium-canals-5531".
 static func asks(map: String) -> bool:
 	return map == "new" or map.begins_with("new-") or (map.begins_with("gen") and map.substr(3, 1).is_valid_int() and map.contains("-"))
 
@@ -127,14 +133,21 @@ static func recipe(wish: String, match_seed: int, n_seats: int, in_teams: bool) 
 		else:
 			return {"error": "'%s' in map '%s' is no size (%s), character (%s) or seed" % [parts[k], wish, ", ".join(PackedStringArray(SIZES)), ", ".join(PackedStringArray(CHARACTERS))]}
 	if r.character == "":
-		r.character = ground_of(r.seed, n_seats, in_teams)
+		r.character = ground_of(r.seed, n_seats, in_teams, r.size)
 	return r
 
 
 ## The kind of ground a seed gets when nobody asks for one.
-static func ground_of(sd: int, n_seats: int, in_teams: bool) -> String:
-	var fit := CHARACTERS.filter(func(c): return c != "harbour" or n_seats != 4 or in_teams)
+static func ground_of(sd: int, n_seats: int, in_teams: bool, sz: String = "medium") -> String:
+	var fit := kinds(n_seats, in_teams, sz)
 	return fit[(sd * 7 + sd / 3) % fit.size()]
+
+
+## The kinds of ground that hold even places for this many seats. The others are left out because nearly every try is
+## thrown away as unfair, and the match would wait a minute and then have no map (counted in docs/generated-maps.md).
+static func kinds(n_seats: int, in_teams: bool, sz: String) -> Array:
+	var out: Array = UNEVEN.get("%s-%s" % ["2v2" if in_teams else str(n_seats), sz], [])
+	return CHARACTERS.filter(func(c): return not c in out)
 
 
 ## A name for people. It comes from the seed and says nothing about the ground.
@@ -201,8 +214,9 @@ func _make(recipe: Dictionary, opts: Dictionary) -> Dictionary:
 	foes = range(seats).map(func(p): return range(seats).filter(func(q): return _side(q) != _side(p)))
 	if not size in SIZES or not character in CHARACTERS:
 		return {"error": "unknown size or character: %s, %s" % [size, character]}
-	if character == "harbour" and seats == 4 and not teams:
-		return {"error": "a harbour map has no four even places: play it with two, three or 2 against 2"}
+	var fit := kinds(seats, teams, size)
+	if not character in fit and not loose:
+		return {"error": "%s ground of size %s has no even places for %s; these have: %s" % [character, size, "2 against 2" if teams else "%d players" % seats, ", ".join(PackedStringArray(fit))]}
 	var why := {}
 	for attempt in MAX_ATTEMPTS:
 		_seed(seed_value * 1000003 + attempt * 7919 + seats * 101 + (17 if teams else 0) + SIZES.find(size) * 1009 + CHARACTERS.find(character) * 10007)
@@ -878,6 +892,10 @@ func _avenue(cx: int, cy: int) -> void:
 
 ## A round basin in the middle. Either everybody goes round it, or bridges lead to an island.
 func _basin(cx: int, cy: int) -> bool:
+	var round_it := seats > 2 and not teams      # round a basin that lies aside, or by two or three bridges, their walks are never even
+	if round_it:
+		cx = W / 2 + _rr(-2, 2)
+		cy = H / 2 + _rr(-2, 2)
 	var a := W * _rr(17, 22) / 100
 	var b := H * _rr(17, 22) / 100
 	for k in keep:           # it keeps clear of the homes, round as it is
@@ -890,7 +908,7 @@ func _basin(cx: int, cy: int) -> bool:
 		return false
 	var isle := mini(a, b) >= 17 and _chance(55)
 	var ways := _shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]])
-	var n := _rr(2, 3)
+	var n := 4 if round_it else _rr(2, 3)
 	for y in range(cy - b - 6, cy + b + 7):
 		for x in range(cx - a - 6, cx + a + 7):
 			if x < 0 or y < 0 or x >= W or y >= H:

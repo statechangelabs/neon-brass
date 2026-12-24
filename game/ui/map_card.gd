@@ -87,11 +87,17 @@ func offer(choices: Array, chosen: String, seats: int, teams: bool, v2: bool) ->
 		maps.add_item(str(c[0]))
 		_values.append(c[1])
 	maps.select(maxi(0, _values.find(chosen)))
-	var harbour := GROUND_NAMES.keys().find("harbour")      # it has no four even places
-	_ground.set_item_disabled(harbour, seats == 4 and not teams)
-	if _ground.selected == harbour and _ground.is_item_disabled(harbour):
-		_ground.select(0)
 	_refresh()
+
+
+## Not every kind of ground has even places for this many seats at this size: those cannot be picked.
+func _only_even_kinds() -> void:
+	var fit := MapGen.kinds(_seats, _teams, MapGen.SIZES[_size.selected])
+	var names: Array = GROUND_NAMES.keys()
+	for i in names.size():
+		_ground.set_item_disabled(i, names[i] != "" and not names[i] in fit)
+	if _ground.is_item_disabled(_ground.selected):
+		_ground.select(0)
 
 
 func picked() -> Variant:
@@ -106,7 +112,7 @@ func value() -> Variant:
 	var c: String = GROUND_NAMES.keys()[_ground.selected]
 	var sd := int(seed_box.value)
 	return "gen%d-%s-%s-%s-%d" % [MapGen.VERSION, "2v2" if _teams else str(_seats), MapGen.SIZES[_size.selected],
-		c if c != "" else MapGen.ground_of(sd, _seats, _teams), sd]
+		c if c != "" else MapGen.ground_of(sd, _seats, _teams, MapGen.SIZES[_size.selected]), sd]
 
 
 func another() -> void:
@@ -117,6 +123,7 @@ func _refresh() -> void:
 	var is_new: bool = picked() is String and picked() == NEW
 	_made_row.visible = is_new
 	_again.visible = is_new
+	_only_even_kinds()
 	var v := str(value())
 	if v == _shown or not is_inside_tree():
 		return
