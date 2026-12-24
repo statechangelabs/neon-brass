@@ -7,6 +7,7 @@ extends Node
 ## AudioManager.install(root) once, then use the static helpers anywhere.
 
 const BUSES := ["Music", "SFX", "Ambience"]
+const BattleSound := preload("res://ui/battle_sound.gd")
 const POOL := 16
 ## Short aliases -> manifest ids ("%s" = faction of the local player)
 const ALIAS := {
@@ -43,6 +44,11 @@ var _rng := RandomNumberGenerator.new()
 var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frames_audible": {}}
 var meter := false
 var _duck := 0.0
+## Whether the new battle sounds play for someone who never touched the switch.
+const NEW_SOUNDS_DEFAULT := false
+## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
+var _battle: BattleSound = null
+var _sfx_log := false
 
 static func install(root: Node) -> void:
 	if _inst and is_instance_valid(_inst):
@@ -62,6 +68,25 @@ static func start_meter() -> void:
 ## Dev: {played: {id: n}, missing: {id: n}, throttled, peak_db: {bus: dB}, frames_audible: {bus: n}}
 static func report() -> Dictionary:
 	return _inst.stats.duplicate(true) if is_live() else {}
+
+## The switch for the new battle sounds: the settings page, or --sounds=new|old for one run. Off unless someone turns it on.
+static func new_sounds_wanted() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if "--sounds=new" in args or "--sounds=old" in args:
+		return "--sounds=new" in args
+	return bool(Settings.get_value("audio", "new_sounds", NEW_SOUNDS_DEFAULT))
+
+static func use_new_sounds(on: bool) -> void:
+	if not is_live() or on == (_inst._battle != null):
+		return
+	if on:
+		_inst._battle = BattleSound.new()
+		_inst._battle.stats = _inst.stats
+		_inst._battle.log_on = _inst._sfx_log
+		_inst.add_child(_inst._battle)
+	else:
+		_inst._battle.queue_free()
+		_inst._battle = null
 
 ## Briefly lower the music under a big moment (HQ alarm, big explosion).
 static func duck(amount_db: float = 8.0, secs: float = 1.2) -> void:
@@ -124,6 +149,10 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(mi, lim)
 	# saved volumes: Settings.apply() at startup ran before these buses existed
 	Settings.apply()
+	_sfx_log = "--sfx-log" in OS.get_cmdline_user_args()      # one line per world sound started, to compare old and new
+	if "--no-music" in OS.get_cmdline_user_args():            # films that compare sound effects
+		set_volume("Music", 0.0)
+	use_new_sounds(new_sounds_wanted())
 	if _pending_music != "":
 		_play_list(_pending_music)
 	if not _pending_amb.is_empty():
@@ -186,15 +215,26 @@ static func get_volume(bus: String) -> float:
 
 ## Map §4 sim events to sounds; quieter with distance from the camera focus.
 ## factions: per-player faction names (for faction-flavoured weapons).
-static func on_events(events: Array, listener: Vector2, factions: Array = [], hear_radius: float = 26.0) -> void:
+## cam_dist: the camera's zoom, which the new sounds need to know what is on the screen.
+static func on_events(events: Array, listener: Vector2, factions: Array = [], hear_radius: float = 26.0, cam_dist: float = 22.0) -> void:
 	if not is_live():
 		return
 	for ev in events:
 		var id := event_sfx(ev, factions)
+		if _inst._battle:
+			var owner := int(ev.get("owner", -1))
+			var own := _inst._battle.own_id(ev, str(factions[owner]) if owner >= 0 and owner < factions.size() else "")
+			id = own if own != "" else id
 		if id == "":
 			continue
 		var t := str(ev.get("type", ""))
-		var d := listener.distance_to(Vector2(float(ev.get("x", 0)), float(ev.get("y", 0))))
+		var at := Vector2(float(ev.get("x", 0)), float(ev.get("y", 0)))
+		if _inst._battle and _inst._battle.has(id):
+			_inst._battle.play(id, at, listener, cam_dist, int(ev.get("from", -1)))
+			if id == "sfx.explosion_big" and listener.distance_to(at) < hear_radius * 0.5:
+				duck(3.0, 0.6)
+			continue
+		var d := listener.distance_to(at)
 		if d > hear_radius and t != "hq_destroyed" and t != "alert" and not t in MAP_WIDE_V2:
 			continue
 		if (t == "gather" or t == "deposit") and d > hear_radius * 0.4:
@@ -210,6 +250,11 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 		var ends := t == "hq_destroyed" or t == "mast_victory"
 		if ends or (id == "sfx.explosion_big" and d < hear_radius * 0.5):
 			duck(9.0 if ends else 5.0, 2.5 if ends else 0.8)
+
+## Engines and fires of the new sounds follow what is on the picture.
+static func on_view(entities: Array, focus: Vector2, cam_dist: float, factions: Array) -> void:
+	if is_live() and _inst._battle:
+		_inst._battle.on_view(entities, focus, cam_dist, factions)
 
 ## Ruleset v2 events heard at any distance (mast state is public, spec-v2 §6).
 const MAP_WIDE_V2 := ["mast_capture", "mast_victory"]
@@ -335,10 +380,13 @@ func _play_sfx(id: String, volume_db: float, pitch_var: float) -> void:
 	if best == null:
 		best = _pool[_rng.randi() % _pool.size()]
 	best.stream = s
+	best.bus = "Signals" if _battle and BattleSound.is_signal(id) else "SFX"
 	best.set_meta("id", id)
 	best.volume_db = volume_db
 	best.pitch_scale = 1.0 + _rng.randf_range(-pitch_var, pitch_var)
 	best.play()
+	if _sfx_log:
+		print("[sfx] %.3f %s %.1f dB" % [now / 1000.0, id, volume_db])
 	stats.played[id] = int(stats.played.get(id, 0)) + 1
 
 func _set_ambience(ids: Array) -> void:
