@@ -122,9 +122,12 @@ func _prepare() -> void:
 	world.cam.dist = 21.0
 	world.cam._target_dist = 21.0
 	world.cam.focus(Vector2(spec.area[0], spec.area[1]))
-	var light: Dictionary = (Hours.data().lights[spec.get("hour", "night")] as Dictionary).duplicate()
+	var all: Dictionary = Hours.data().lights
+	var hour: Variant = "rain" if _clip else spec.get("hour", "night")     # a clip is always the rainy night
+	var light: Dictionary = Hours._mix(all[hour[0]], all[hour[1]], float(hour[2])) if hour is Array else (all[hour] as Dictionary).duplicate()
 	light["wet"] = 1.0
-	light.merge(spec.get("light", {}), true)
+	if not _clip:
+		light.merge(spec.get("light", {}), true)
 	if _clip:
 		light.rain = maxf(light.rain, 0.9)
 		light.cloud = maxf(light.cloud, 0.5)

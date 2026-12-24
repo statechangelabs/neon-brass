@@ -1,5 +1,5 @@
 {
-	"about": "The battles of the website's flight (scripts/web_war.gd): prepared, then played by the real simulation. Places in tiles of the map. area and plate: middle x, middle y, width, height as the picture has them (its height is 0.84 of the street's depth). seats: at most four, each with its side and where its headquarters stands; colours by seat are cyan, magenta, yellow, violet. place: who stands where. orders: at which second who does what. over: where on the page's way the battle lies (whole numbers are its stops). way: the camera there: the place it looks at, how far and how steep, then the weather and the light; tall: what is different on an upright screen.",
+	"about": "The battles of the website's flight (scripts/web_war.gd): prepared, then played by the real simulation. Places in tiles of the map. area and plate: middle x, middle y, width, height as the picture has them (its height is 0.84 of the street's depth). seats: at most four, each with its side and where its headquarters stands; colours by seat are cyan, magenta, yellow, violet. place: who stands where. hour: a light of game/data/light.json, or a mix of two. orders: at which second who does what. over: where on the page's way the battle lies (whole numbers are its stops). way: the camera there: the place it looks at, how far and how steep, then the weather and the light; tall: what is different on an upright screen.",
 	"map": "district_two",
 	"ppt": 48,
 	"lens": 15,
@@ -20,7 +20,7 @@
 		{"p": 6, "x": 26, "z": 60, "dist": 23, "pitch": 54, "yaw": 0, "side": 0, "lift": 0, "rain": 0, "cloud": 0.35, "mist": 0.7, "expose": 1.15, "color": 1.06, "storm": 0, "r": 1, "g": 1, "b": 1, "tall": {"x": 27, "dist": 28}}
 	],
 	"battles": [
-		{"name": "raid", "over": 0.3, "seed": 7, "clip": [[21, 12, 17], [15, 11.5, 13.5]], "upright": [[19, 12.5, 24], [17, 12, 20]], "area": [16, 11.5, 32, 19.25], "plate": [18, 14, 56, 36], "seconds": 15, "lead": 3.0, "hour": "dusk",
+		{"name": "raid", "over": 0.3, "seed": 7, "clip": [[21, 12, 17], [15, 11.5, 13.5]], "upright": [[19, 12.5, 24], [17, 12, 20]], "area": [16, 11.5, 32, 19.25], "plate": [18, 14, 56, 36], "seconds": 15, "lead": 3.0, "hour": ["dusk", "night", 0.6],
 			"seats": [{"side": "hackers", "hq": [10, 10]}, {"side": "suits", "hq": [66, 66]}],
 			"place": [
 				{"who": "works", "seat": 0, "type": "factory", "at": [14, 5]},
