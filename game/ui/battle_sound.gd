@@ -1,0 +1,214 @@
+extends Node
+## The new battle sounds, behind a switch (docs/sound.md). AudioManager owns one of these while the switch is on and hands it
+## every world sound that ui/sound_set.json knows; everything else keeps the old path.
+##
+## What it does that the old path does not: it places a sound by where it is on the screen, muffles what is off it, never plays
+## the same take twice running, spreads the shots of one tick over that tick, and holds each kind of sound to a few voices, so
+## that a fight of four sides stays a fight and not a wall of noise. Voices and warnings have a bus of their own, and the battle
+## steps back under them.
+##
+## Time is counted in frame deltas, not by the wall clock, so a film made with Movie Maker sounds like the match did.
+
+const SET := "res://ui/sound_set.json"
+const VOICES := 24
+const TICK_S := 0.05            # one sim tick: the shots of a tick arrive together and are spread over it
+const LATE_S := 0.14            # a sound that would start later than this is dropped: it would no longer fit the picture
+const CROWD_S := 0.25
+const EDGE_DB := -3.0           # at the edge of the screen, against its middle
+const OFF_DB := -16.0           # one more half screen further out
+const FAR_EDGE := 1.15          # from here on through the muffled bus
+const SIGNAL_IDS := ["voice.", "sfx.alert", "sfx.alarm", "sfx.steam_whistle"]
+
+var sounds: Dictionary = {}
+var groups: Dictionary = {}
+var stats: Dictionary = {}      # AudioManager's: played / throttled
+var log_on := false
+
+var _voices: Array[AudioStreamPlayer2D] = []
+var _streams: Dictionary = {}   # id -> Array[AudioStream]
+var _bag: Dictionary = {}       # id -> indexes still to play
+var _last: Dictionary = {}      # id -> index played last
+var _next_at: Dictionary = {}   # id -> earliest time of the next start
+var _recent: Dictionary = {}    # group -> start times
+var _queue: Array = []
+var _clock := 0.0
+var _rng := RandomNumberGenerator.new()
+
+static func read_set() -> Dictionary:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(SET)) if FileAccess.file_exists(SET) else null
+	return d if d is Dictionary else {}
+
+static func is_signal(id: String) -> bool:
+	return SIGNAL_IDS.any(func(p): return id.begins_with(p))
+
+func _ready() -> void:
+	name = "BattleSound"
+	_rng.randomize()
+	var d := read_set()
+	groups = d.get("groups", {})
+	for id in d.get("sounds", {}):
+		var e: Dictionary = d.sounds[id]
+		var list: Array = []
+		for f in e.get("files", []):
+			var p := str(d.get("folder", "")) + str(f)
+			if ResourceLoader.exists(p):
+				list.append(load(p))
+		if not list.is_empty():     # no file: the id keeps its old sound
+			sounds[id] = e
+			_streams[id] = list
+	_make_buses()
+	for i in VOICES:
+		var p := AudioStreamPlayer2D.new()
+		p.bus = "Battle"
+		p.attenuation = 0.0001      # level is set here, from the screen; the node only pans
+		p.max_distance = 1000000.0
+		add_child(p)
+		_voices.append(p)
+
+func has(id: String) -> bool:
+	return sounds.has(id)
+
+## Battle and BattleFar run into SFX, so the player's volume slider rules both. Signals carries voices and warnings; the
+## compressor on Battle listens to it.
+func _make_buses() -> void:
+	for b in [["Battle", "SFX"], ["BattleFar", "Battle"], ["Signals", "SFX"]]:
+		if AudioServer.get_bus_index(b[0]) >= 0:
+			continue
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, b[0])
+		AudioServer.set_bus_send(i, b[1])
+		if b[0] == "Battle":
+			var under := AudioEffectCompressor.new()
+			under.sidechain = "Signals"
+			under.threshold = -34.0
+			under.ratio = 4.0
+			under.attack_us = 8000.0
+			under.release_ms = 300.0
+			AudioServer.add_bus_effect(i, under)
+			var glue := AudioEffectCompressor.new()
+			glue.threshold = -16.0
+			glue.ratio = 3.0
+			glue.attack_us = 4000.0
+			glue.release_ms = 160.0
+			AudioServer.add_bus_effect(i, glue)
+		elif b[0] == "BattleFar":
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 1400.0
+			lp.resonance = 0.4
+			AudioServer.add_bus_effect(i, lp)
+
+## Where a tile lies on the screen: x and y are -1..1 inside it. Worked out from the camera's zoom and lens, so it needs no
+## rendered frame.
+static func on_screen(tile: Vector2, focus: Vector2, dist: float, aspect: float) -> Vector2:
+	var half_h := dist * CameraRig.DIST_K * tan(deg_to_rad(CameraRig.FOV * 0.5))
+	var d := tile - focus
+	return Vector2(d.x / maxf(half_h * aspect, 0.1), d.y / maxf(half_h / sin(deg_to_rad(62.0)), 0.1))
+
+## Level in dB for a place on the screen, or -INF when it is out of earshot. `reach`: how many half screens beyond the edge the
+## sound still carries.
+static func level_at(p: Vector2, dist: float, reach: float) -> float:
+	var edge := maxf(absf(p.x), absf(p.y))
+	if edge > 1.0 + reach:
+		return -INF
+	var g := EDGE_DB * minf(edge, 1.0) + (OFF_DB * (edge - 1.0) / maxf(reach, 0.01) if edge > 1.0 else 0.0)
+	return g + clampf(-10.0 * log(dist / 22.0) / log(10.0), -5.0, 1.5)     # further out is quieter
+
+func play(id: String, tile: Vector2, focus: Vector2, dist: float) -> void:
+	var e: Dictionary = sounds[id]
+	var size := get_viewport().get_visible_rect().size
+	var p := on_screen(tile, focus, dist, size.x / maxf(size.y, 1.0))
+	var vol := level_at(p, dist, float(e.get("reach", 0.8)))
+	if vol == -INF:
+		return
+	var every := float(e.get("every_ms", 0)) / 1000.0
+	var due := maxf(_clock + _rng.randf() * TICK_S, float(_next_at.get(id, 0.0)))
+	if due > _clock + LATE_S:
+		stats.throttled = int(stats.get("throttled", 0)) + 1
+		return
+	_next_at[id] = due + every
+	_queue.append({"id": id, "due": due, "vol": vol + float(e.get("gain", 0.0)), "x": p.x, "far": maxf(absf(p.x), absf(p.y)) > FAR_EDGE})
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if _queue.is_empty():
+		return
+	var due_now := _queue.filter(func(q): return q.due <= _clock)
+	_queue = _queue.filter(func(q): return q.due > _clock)
+	due_now.sort_custom(func(a, b): return a.vol > b.vol)     # the nearest first, so that limits cut the farthest
+	for q in due_now:
+		_start(q)
+
+func _start(q: Dictionary) -> void:
+	var id: String = q.id
+	var e: Dictionary = sounds[id]
+	var group := str(e.get("group", ""))
+	# a crowd of one kind gets quieter one by one: twice as many shots are louder, but not twice as loud
+	var rec: Array = _recent.get(group, []).filter(func(t): return _clock - t < CROWD_S)
+	var vol: float = q.vol - 1.5 * log(1.0 + rec.size()) / log(2.0) + _rng.randf_range(-1.0, 1.0) * float(e.get("level_var", 1.5))
+	var v := _voice(id, group, vol, int(e.get("max", 4)), int((groups.get(group, {}) as Dictionary).get("max", 6)))
+	if v == null:
+		stats.throttled = int(stats.get("throttled", 0)) + 1
+		return
+	rec.append(_clock)
+	_recent[group] = rec
+	var k := _take(id)
+	v.stream = _streams[id][k]
+	v.bus = "BattleFar" if q.far else "Battle"
+	v.volume_db = vol
+	v.pitch_scale = pow(2.0, _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0)) / 12.0)
+	var size := get_viewport().get_visible_rect().size
+	v.position = get_viewport().canvas_transform.affine_inverse() * (Vector2(clampf(float(q.x), -1.0, 1.0) * 0.7 + 1.0, 1.0) * 0.5 * size)
+	v.set_meta("id", id)
+	v.set_meta("group", group)
+	v.set_meta("at", _clock)
+	v.play()
+	stats.played[id] = int(stats.played.get(id, 0)) + 1
+	if log_on:
+		print("[sfx] %.3f %s#%d %.1f dB x=%.2f%s" % [_clock, id, k, vol, q.x, " far" if q.far else ""])
+
+## A free voice; or, when the kind is at its limit, the one of that kind that matters least by now, if it matters less than the new
+## one. null: the new one is dropped.
+func _voice(id: String, group: String, vol: float, max_id: int, max_group: int) -> AudioStreamPlayer2D:
+	var of_id: Array = []
+	var of_group: Array = []
+	var busy: Array = []
+	var idle: AudioStreamPlayer2D = null
+	for v in _voices:
+		if not v.playing:
+			idle = v
+			continue
+		busy.append(v)
+		if v.get_meta("group", "") == group:
+			of_group.append(v)
+			if v.get_meta("id", "") == id:
+				of_id.append(v)
+	var from: Array = of_id if of_id.size() >= max_id else (of_group if of_group.size() >= max_group else ([] if idle else busy))
+	if from.is_empty():
+		return idle
+	var least: AudioStreamPlayer2D = null
+	var least_vol := INF
+	for v in from:
+		var now_vol: float = v.volume_db - 20.0 * (_clock - float(v.get_meta("at", 0.0)))     # its tail has been dying away since
+		if now_vol < least_vol:
+			least_vol = now_vol
+			least = v
+	return least if least_vol < vol - 3.0 else null
+
+## The next take of a sound: all of them once in random order, then again, never the same one twice running.
+func _take(id: String) -> int:
+	var n: int = _streams[id].size()
+	var bag: Array = _bag.get(id, [])
+	if bag.is_empty():
+		bag = range(n)
+		for i in range(n - 1, 0, -1):
+			var j := _rng.randi_range(0, i)
+			var t = bag[i]
+			bag[i] = bag[j]
+			bag[j] = t
+		if n > 1 and bag[n - 1] == int(_last.get(id, -1)):
+			bag.push_front(bag.pop_back())
+	var k: int = bag.pop_back()
+	_bag[id] = bag
+	_last[id] = k
+	return k

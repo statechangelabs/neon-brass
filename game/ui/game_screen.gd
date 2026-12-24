@@ -432,7 +432,7 @@ func _on_events(evs: Array) -> void:
 	world.play_events(evs, driver.speed)
 	Perf.add("events_vfx", pt)
 	pt = Perf.t0()
-	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions)
+	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions, 26.0, world.cam.dist)
 	Perf.add("events_audio", pt)
 	# Spectating one agent's seat: announce only that side's events (the others would tell it what its fog hides).
 	var told := evs if agent_lock < 0 else evs.filter(func(e): return int(e.get("owner", -1)) == agent_lock)
