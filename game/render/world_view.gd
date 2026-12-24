@@ -1047,19 +1047,16 @@ func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
 		factions[owner] if owner >= 0 and owner < factions.size() else "", 1.0)
 	var to := Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z)))
 	# where it comes down, and how far the crash reaches: time to get out from under it
+	v.hide_team_ring()
 	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	var reach := float(GameData.airship_rule("crash_radius")) / 1000.0
-	tm.inner_radius = reach - 0.07
-	tm.outer_radius = reach
-	tm.rings = 40
-	tm.ring_segments = 4
-	ring.mesh = tm
-	ring.material_override = Mats.glow(Color(1.0, 0.45, 0.1), 1.8)
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * 2.0 * float(GameData.airship_rule("crash_radius")) / 1000.0
+	ring.mesh = pm
+	ring.material_override = Vfx.ground_ring_mat(Color(1.0, 0.5, 0.12, 0.75), 0.07, 0.12, 20.0)
+	(ring.material_override as ShaderMaterial).set_shader_parameter("arc", Color(1.0, 0.24, 0.08, 1.0))
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ring)
-	ring.position = to + Vector3(0, 0.05, 0)
-	ring.scale.y = 0.3
+	ring.position = to + Vector3(0, 0.07, 0)
 	_sinking[id] = {"visual": v, "ring": ring, "from": p, "to": to, "tick": int(ev.get("tick", _now)), "ticks": ticks, "facing": facing}
 
 func _sunk(id: int) -> void:
@@ -1079,7 +1076,9 @@ func _sink_all(alpha: float, delta: float, us: float) -> void:
 		s.visual.position = (s.from as Vector3).lerp(s.to, 1.0 - (1.0 - k) * (1.0 - k))
 		s.visual.scale = Vector3(us, 1.0, us)
 		s.visual.sink(k, delta)
-		s.ring.visible = fmod(k * 9.0, 1.0) < 0.62
+		var m: ShaderMaterial = s.ring.material_override   # it fills like a clock, and the ground under it warms up
+		m.set_shader_parameter("progress", k)
+		m.set_shader_parameter("fill", 0.12 + 0.3 * k * k)
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
@@ -1386,18 +1385,18 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
-			vfx.explosion(p + Vector3(0, 3.0, 0), 0.8, Color(1.0, 0.5, 0.15))
+			vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
 		"crash":
 			var suits: bool = owner >= 0 and owner < factions.size() and factions[owner] == "suits"
 			var ship: Dictionary = _sinking.get(int(ev.get("from", -1)), {})
-			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5, col)
+			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5)
 			_sunk(int(ev.get("from", -1)))
 			cam.add_shake(0.6)
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
 		"death" when str(ev.get("unit_type", "")) == "airship":
-			vfx.explosion(p + Vector3(0, 2.6, 0), 1.0, Color(1.0, 0.5, 0.15))
+			vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
 			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
 		"death":
 			var ut := str(ev.get("unit_type", ""))

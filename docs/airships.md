@@ -41,7 +41,7 @@ The rules a model reads are written from the same file (`AiGameRules.airships_re
 
 The model is a stand-in. The fire rides with the ship (`EntityVisual.burning`): the skin chars, the ribs glow through,
 smoke stays behind. While it falls the simulation no longer has it; `WorldView._sink` draws it down from its `death` event
-in game time, with a blinking ring where it will hit, as wide as the crash reaches. The wreck lies glowing for 15 seconds
+in game time, over a ring that shows where it will hit and how far the crash reaches; it fills like a clock. The wreck lies glowing for 15 seconds
 and is only a picture.
 
 By hand: the ship is the factory's third unit (`C`). A right click on a gun or a house sends it there to bomb; `J` lets a
