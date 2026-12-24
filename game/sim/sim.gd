@@ -72,6 +72,8 @@ const DATA_DIR := "res://data/"
 const PATH_BUDGET_PER_TICK := 4    # A* searches per player per tick (per player, so id order gives no side an edge)
 const PATH_STEPS := 5000           # one A* search gives up after this many tiles; on maps made from a seed after three
 								   # fifths of the map, if that is more
+const PATH_SHARE := 2500           # made maps: a search counts once more against that budget for every so many tiles it opened, so
+								   # that an army on a large map sets out over a few ticks and not in one long one
 const NOPATH_WAIT := 20            # v2: ticks a unit waits before searching again after A* found no step
 
 
@@ -2780,8 +2782,11 @@ func _compute_path(u: Ent) -> void:
 		u.path_i = 0
 		return
 	var fr := _frame[u.owner]
+	var opened := pf.expansions_total
 	var tiles := pf.find(block, st % W, st / W, u.rx0, u.ry0, u.rx1, u.ry1, _path_steps, fr == FRAME_HALF_TURN,
 		_to_rel.get(fr, PackedInt32Array()), _to_abs.get(fr, PackedInt32Array()))
+	if _map_data.has("gen"):
+		_budget[u.owner] -= (pf.expansions_total - opened) / PATH_SHARE
 	var wp := PackedInt32Array()
 	var n := tiles.size()
 	var no_step := false

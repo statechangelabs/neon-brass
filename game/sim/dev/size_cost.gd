@@ -2,7 +2,7 @@ extends SceneTree
 ## What a map's size costs (docs/generated-maps.md, Sizes): one match of scripted bots per map, with the time of each part.
 ##   godot --headless --path game -s res://sim/dev/size_cost.gd -- --maps=medium:2,huge:2,huge:4 [--seed=1] [--minutes=8] [--level=hard]
 ## One JSON line per map: {map, w, h, tiles, make_ms, step_ms: {mean, p99, most}, look_ms: mean of an observation,
-## think_ms: mean of a bot's decision, steps: A* tiles opened per tick, met: minute of the first shot, state_tokens,
+## think_ms: mean of a bot's decision, opened: tiles the pathfinder opened in one tick (the same on every machine, busy or not), met: minute of the first shot, state_tokens,
 ## first_base: minute a seat's first depot at a field stood}
 
 const Sim := preload("res://sim/sim.gd")
@@ -46,6 +46,7 @@ func _one(map: String, n: int, sd: int, ticks: int, level: String) -> Dictionary
 	var met := -1
 	var base := -1
 	var opened: int = sim.pf.expansions_total
+	var per_tick := PackedInt64Array()
 	while sim.winner() == -1 and sim.tick < ticks:
 		var todo := []
 		for i in n:
@@ -68,8 +69,10 @@ func _one(map: String, n: int, sd: int, ticks: int, level: String) -> Dictionary
 				elif str(cmd.get("tool", "")) != "note":
 					sim.submit(d[0], cmd, -1)
 			ready[d[0]] = maxi(sim.tick + 1 + wait, sim.tick + 10)
+		var o0: int = sim.pf.expansions_total
 		var s0 := Time.get_ticks_usec()
 		sim.step()
+		per_tick.append(sim.pf.expansions_total - o0)
 		steps.append(Time.get_ticks_usec() - s0)
 		if met < 0 and sim.players.any(func(p): return p.last_alert > 0):
 			met = sim.tick
@@ -81,7 +84,8 @@ func _one(map: String, n: int, sd: int, ticks: int, level: String) -> Dictionary
 	for x in steps:
 		all += x
 	steps.sort()
+	per_tick.sort()
 	return {"map": sim.map_name, "seats": n, "w": sim.W, "h": sim.H, "tiles": sim.W * sim.H, "make_ms": made / 1000, "ticks": sim.tick,
 		"step_ms": {"mean": snappedf(all / 1000.0 / steps.size(), 0.01), "median": snappedf(steps[steps.size() / 2] / 1000.0, 0.01), "p99": snappedf(steps[steps.size() * 99 / 100] / 1000.0, 0.01), "most": snappedf(steps[-1] / 1000.0, 0.01)},
-		"look_ms": snappedf(looks / 1000.0 / count, 0.01), "think_ms": snappedf(thinks / 1000.0 / count, 0.01), "opened_per_tick": (sim.pf.expansions_total - opened) / sim.tick,
+		"look_ms": snappedf(looks / 1000.0 / count, 0.01), "think_ms": snappedf(thinks / 1000.0 / count, 0.01), "opened": {"mean": (sim.pf.expansions_total - opened) / sim.tick, "p99": per_tick[per_tick.size() * 99 / 100], "most": per_tick[-1]},
 		"met_min": snappedf(met / 1200.0, 0.1), "first_base_min": snappedf(base / 1200.0, 0.1), "units": sim._order.size(), "state_tokens": Prompt.state_text_v2(sim.observe(0)).length() / 4}
