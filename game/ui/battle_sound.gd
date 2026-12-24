@@ -32,6 +32,7 @@ const LOOP_STALE_S := 0.5       # no new picture for this long (paused, match ov
 
 var sounds: Dictionary = {}
 var loops: Dictionary = {}
+var trims: Dictionary = {}       # old sounds that stay in use, and how much quieter (dB) they are beside the new ones
 var groups: Dictionary = {}
 var stats: Dictionary = {}      # AudioManager's: played / throttled
 var log_on := false
@@ -65,6 +66,7 @@ func _ready() -> void:
 	_rng.randomize()
 	var d := read_set()
 	groups = d.get("groups", {})
+	trims = d.get("trims", {})
 	for id in d.get("sounds", {}):
 		var e: Dictionary = d.sounds[id]
 		var list: Array = []
@@ -245,7 +247,8 @@ func play(id: String, tile: Vector2, focus: Vector2, dist: float, who: int = -1)
 		stats.throttled = int(stats.get("throttled", 0)) + 1
 		return
 	_next_at[id] = due + every
-	var q := {"id": id, "due": due, "vol": vol + float(e.get("gain", 0.0)), "x": p.x, "semis": 0.0, "bus": "Front" if bool(e.get("front", false)) else "Battle"}
+	# a warning of this set stands beside the battle and is not placed in it; only voices make the battle step back
+	var q := {"id": id, "due": due, "vol": vol + float(e.get("gain", 0.0)), "x": p.x, "semis": 0.0, "bus": "SFX" if is_signal(id) else ("Front" if bool(e.get("front", false)) else "Battle")}
 	var spread := float(e.get("spread", 0.0))
 	if spread > 0.0 and who >= 0:
 		var own := RandomNumberGenerator.new()
@@ -255,7 +258,7 @@ func play(id: String, tile: Vector2, focus: Vector2, dist: float, who: int = -1)
 		if own.randf() < 0.45:
 			q.bus = "BattleBack"
 			q.vol -= 2.0
-	if maxf(absf(p.x), absf(p.y)) > FAR_EDGE:
+	if maxf(absf(p.x), absf(p.y)) > FAR_EDGE and not is_signal(id):
 		q.bus = "BattleFar"
 	_queue.append(q)
 
@@ -291,7 +294,7 @@ func _start(q: Dictionary) -> void:
 	v.bus = q.bus
 	v.volume_db = vol + CENTRE_DB
 	v.set_meta("vol", vol)
-	v.pitch_scale = pow(2.0, (float(q.semis) + _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0))) / 12.0)
+	v.pitch_scale = float(e.get("pitch", 1.0)) * pow(2.0, (float(q.semis) + _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0))) / 12.0)
 	v.position = _pan(q.x)
 	v.set_meta("id", id)
 	v.set_meta("group", group)

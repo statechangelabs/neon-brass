@@ -382,7 +382,7 @@ func _play_sfx(id: String, volume_db: float, pitch_var: float) -> void:
 	best.stream = s
 	best.bus = "Signals" if _battle and BattleSound.is_signal(id) else "SFX"
 	best.set_meta("id", id)
-	best.volume_db = volume_db
+	best.volume_db = volume_db + (float(_battle.trims.get(id, 0.0)) if _battle else 0.0)
 	best.pitch_scale = 1.0 + _rng.randf_range(-pitch_var, pitch_var)
 	best.play()
 	if _sfx_log:
