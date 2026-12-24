@@ -1560,6 +1560,10 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if ship.get("ship"):                  # the new ship breaks, burns and lights the street by itself
 				_sunk(int(ev.get("from", -1)))
 				return
+			if havoc:                             # in a match that runs fast the ship is down before this is told
+				_sunk(int(ev.get("from", -1)))
+				havoc.explosion(p, 2.2, col)
+				return
 			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5)
 			_sunk(int(ev.get("from", -1)))
 			cam.add_shake(0.6)
