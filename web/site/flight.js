@@ -490,6 +490,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		removeEventListener("pointermove", pointer); document.removeEventListener("visibilitychange", sight); canvas.removeEventListener("webglcontextlost", lost);
 	}
 	sizes.observe(canvas); sizes.observe(document.body);
+	for (const s of stops) if (s.screen) sizes.observe(s.screen);
 	addEventListener("pointermove", pointer, { passive: true });
 	document.addEventListener("visibilitychange", sight); canvas.addEventListener("webglcontextlost", lost);
 	aim(p, 0, 0, 0); wishes(0); keepUp();

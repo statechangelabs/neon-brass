@@ -1,6 +1,6 @@
 // Looks at the flight in a browser without a window (docs/web.md, "The flight"):
-//   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first]
-// Serves web/site as it is, flies to each place on the way (2.5 is halfway from the second stop to the third),
+//   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first] [--url=<address>]
+// Serves web/site as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third),
 // saves a picture and prints how fast it ran. --still looks at the page for visitors with reduced motion.
 // --first writes the flight's own first view to web/site/img/flight-first-{wide,tall}.webp, the picture
 // that stands in for it until it is ready. Needs Chrome; CHROME names another one.
@@ -30,7 +30,7 @@ const server = createServer((q, r) => {
 	r.end(readFileSync(f));
 });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-const url = `http://127.0.0.1:${server.address().port}/`;
+const url = opt("url", `http://127.0.0.1:${server.address().port}/`);
 
 const home = mkdtempSync(join(tmpdir(), "nb-look-"));
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
