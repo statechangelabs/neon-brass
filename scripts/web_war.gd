@@ -278,9 +278,10 @@ func _sync() -> void:
 			m.position = Vector3(v.position.x, roof * 0.5, v.position.z)
 			world.add_child(m)
 			_blocks[id] = m
-		if v.kind == "mast" and v._cap_mat:            # rings that tell a player something, and hide the street from a visitor
-			v._cap_mat.set_shader_parameter("fill", 0.0)
-			v._cap_mat.set_shader_parameter("base", Color(v.mast_color(), 0.0))
+		if v.kind == "mast":                            # rings that tell a player something, and hide the street from a visitor
+			for m: MeshInstance3D in v.find_children("*", "MeshInstance3D", true, false):
+				if m.material_override == v._cap_mat:
+					m.visible = false
 		if v._light and v._light.material_override != _glow:
 			v._light.material_override = _glow
 			(v._light.mesh as PlaneMesh).size *= 1.25

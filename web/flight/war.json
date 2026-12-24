@@ -167,7 +167,7 @@
 				{"at": 9.4, "who": "moon2", "do": "crash"},
 				{"at": 11.6, "who": "moon3", "do": "crash"},
 				{"at": 0, "who": "ship", "do": "attack_move", "to": [51, 63]}]},
-		{"name": "after", "over": 5.6, "seed": 21, "clip": [[24, 62, 18], [29, 62, 14]], "area": [28, 61, 32, 19.25], "plate": [28, 59, 56, 36], "seconds": 16, "lead": 5.0, "hour": "dawn",
+		{"name": "after", "over": 5.6, "seed": 21, "clip": [[24, 62, 18], [29, 62, 14]], "area": [28, 61, 32, 19.25], "plate": [28, 59, 56, 36], "seconds": 16, "lead": 5.0, "hour": ["dawn", "rain", 0.62],
 			"seats": [{"side": "hackers", "hq": [66, 4]}, {"side": "suits", "hq": [66, 40]}, {"side": "breakers", "hq": [4, 4]}],
 			"place": [
 				{"who": "depot", "seat": 1, "type": "depot", "at": [31, 58]},
