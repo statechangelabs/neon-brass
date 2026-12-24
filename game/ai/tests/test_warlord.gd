@@ -52,7 +52,7 @@ func _fight(t, pair: Array) -> void:
 						continue
 					var r: Dictionary = s.submit(p, c)
 					orders[p] += 1
-					results[p].append(r.merged({"cmd": c}))
+					results[p].append({"cmd": c, "result": r})
 					if not r.ok and r.error != "pop_cap":
 						refused[p][str([i, c.tool, r.get("detail", "")])] = true
 				var g: Array = bots[p]._v2._fronts
