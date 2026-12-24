@@ -26,7 +26,7 @@ import trimesh
 import xatlas
 from PIL import Image
 from scipy.optimize import minimize
-from scipy.spatial import cKDTree
+from scipy.spatial import ConvexHull, cKDTree
 from trimesh.ray.ray_pyembree import RayMeshIntersector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -346,7 +346,7 @@ def hit(ray, cam, at):
 def cut(p, t, c, ray, cam, parts):
     """Cuts what moves out of the raw form. A part is a round piece around a picture point `at`, `r` picture points wide,
     from `low` (share of the height) upward; `reach` = [length, half width] adds what sticks out to the front, such as guns.
-    `lid` = how much of `r` the dark floor in the cut covers: less where `r` takes in everything above the cut."""
+    `lid`: "outline" gives the cut a floor with the outline of the piece below it, for towers cut right through."""
     lo, hi = p.min(0), p.max(0)
     left, out = np.ones(len(t), bool), []
     mid = p[t].mean(1)
@@ -368,15 +368,24 @@ def cut(p, t, c, ray, cam, parts):
             inside |= (mid[:, 2] > o[2]) & (mid[:, 2] < o[2] + q["reach"][0]) & (np.abs(mid[:, 0] - o[0]) < q["reach"][1]) & (mid[:, 1] > y0)
         inside &= left
         left &= ~inside
-        a = np.linspace(0, 2 * np.pi, 33)[:-1]      # both sides of the cut get a floor
-        ring = np.stack([o[0] + np.cos(a) * r * q.get("lid", .97), np.full(32, y0), o[2] + np.sin(a) * r * q.get("lid", .97)], 1)
-        lid = np.vstack([ring, [[o[0], y0, o[2]]]])
-        fan = np.array([[32, (i + 1) % 32, i] for i in range(32)])
-        dark = np.tile([[.05, .045, .04]], (33, 1))
+        if q.get("lid") == "outline":               # the cut goes through everything: its floor has the outline of what is left below
+            H = hi[1] - lo[1]
+            rim = p[np.unique(t[left])]
+            rim = rim[np.abs(rim[:, 1] - y0) < .04 * H][:, [0, 2]]
+            rim = rim[ConvexHull(rim).vertices]
+            rim = rim.mean(0) + (rim - rim.mean(0)) * .97
+            ring = np.stack([rim[:, 0], np.full(len(rim), y0), rim[:, 1]], 1)
+        else:
+            a = np.linspace(0, 2 * np.pi, 33)[:-1]      # both sides of the cut get a floor
+            ring = np.stack([o[0] + np.cos(a) * r * .97, np.full(32, y0), o[2] + np.sin(a) * r * .97], 1)
+        k = len(ring)
+        lid = np.vstack([ring, [[*ring.mean(0)]]])
+        fan = np.array([[k, (i + 1) % k, i] for i in range(k)])
+        dark = np.tile([[.05, .045, .04]] if k == 32 else [[.16, .14, .12]], (k + 1, 1))
         out.append(dict(q, pivot=np.array([o[0], y0, o[2]]), tris=t[inside]))
         base = len(p)
         p, c = np.vstack([p, lid]), np.vstack([c, dark])
-        t, left, mid = np.vstack([t, fan + base]), np.r_[left, np.ones(32, bool)], np.vstack([mid, lid[fan].mean(1)])
+        t, left, mid = np.vstack([t, fan + base]), np.r_[left, np.ones(k, bool)], np.vstack([mid, lid[fan].mean(1)])
     return p, t[left], c, out
 
 
