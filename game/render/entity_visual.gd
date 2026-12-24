@@ -1231,6 +1231,8 @@ var alt := FLY_ALT              # how high it flies
 var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
 var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
 var _stride_t := 0.0
+var _up := 0.0                  # 0 = it stands, 1 = it walks
+var _has_legs := false
 var _legs_on: Array = []        # Caravan's building (docs/caravan.md): [hip, knee, side, phase] of the legs it walks on
 var _shade: MeshInstance3D      # its shadow while it walks
 var lift := 0.0                 # how high it is drawn above the street
@@ -1681,7 +1683,8 @@ func _build_walk() -> void:
 	var f := footprint
 	var iron := Mats.metal(Color(0.2, 0.2, 0.24), 0.5, 0.7)
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
-	for i in 4:
+	_has_legs = _foundry != null and type == "hq"   # its model in the new look stands on eight of its own
+	for i in (0 if _has_legs else 4):
 		for side in [-1, 1]:
 			var hip := Node3D.new()
 			hip.position = Vector3((i - 1.5) * f * 0.27, 0.25, side * f * 0.42)
@@ -1700,7 +1703,7 @@ func _build_walk() -> void:
 
 ## k: 0 = it stands on the ground, its legs away; 1 = it walks. `stride` turns the legs.
 func _stand(k: float, stride: float) -> void:
-	lift = WALK_ALT * k
+	lift = (0.3 if _has_legs else WALK_ALT) * k
 	_model_root.position.y = lift + 0.05 * k * sin(stride * 2.0)
 	_model_root.rotation.x = 0.018 * k * sin(stride)
 	_shade.visible = k > 0.03
@@ -1717,7 +1720,8 @@ func _walk(delta: float) -> void:
 	var going := bool(data.get("walking", false))
 	if going:
 		_stride_t += delta * 5.5
-	_stand(move_toward(lift / WALK_ALT, 1.0 if going else 0.0, delta * 1.4), _stride_t)
+	_up = move_toward(_up, 1.0 if going else 0.0, delta * 1.4)
+	_stand(_up, _stride_t)
 
 ## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
 ## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
