@@ -52,6 +52,36 @@ func _initialize() -> void:
 	ok(b != null and b.sounds.size() == set_.sounds.size(), "switched on, every sound of the set must load")
 	ok(AudioServer.get_bus_send(AudioServer.get_bus_index("Battle")) == &"SFX", "the battle must run through SFX, where the volume slider is")
 
+	# the mixer itself, with a steady noise: level in the middle, side, and how far the battle steps back under a voice
+	var noise := _noise()
+	var alone := AudioStreamPlayer.new()
+	alone.stream = noise
+	alone.bus = "SFX"
+	root.add_child(alone)
+	alone.play()
+	var plain: Vector2 = await _level("SFX") - Vector2.ONE * AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))
+	alone.stop()
+	var v0: AudioStreamPlayer2D = b._voices[0]
+	v0.stream = noise
+	v0.volume_db = Battle.CENTRE_DB
+	v0.position = root.get_visible_rect().size * 0.5
+	v0.play()
+	var middle: Vector2 = await _level("Battle")
+	v0.position.x = 0.0
+	var left: Vector2 = await _level("Battle")
+	v0.position.x = root.get_visible_rect().size.x * 0.5
+	alone.bus = "Signals"
+	alone.volume_db = 6.0
+	alone.play()
+	var under: Vector2 = await _level("Battle")
+	alone.queue_free()
+	v0.stop()
+	v0.stream = null
+	ok(absf(middle.x - plain.x) < 2.0 and absf(middle.x - middle.y) < 0.5, "the middle of the screen must be as loud as a plain player: %s, %s" % [middle, plain])
+	ok(left.x - left.y > 6.0 and left.x - left.y < 14.0, "the left edge: %s" % left)
+	ok(middle.x - under.x > 4.0 and middle.x - under.x < 9.0, "under a voice the battle steps back by about 7 dB: %s, %s" % [middle, under])
+	var mix := {"plain": plain, "middle": middle, "left": left, "under_voice": under}
+
 	# never the same take twice running, and all of them get their turn
 	for id in b.sounds:
 		var seen := {}
@@ -97,5 +127,31 @@ func _initialize() -> void:
 	AudioManager.use_new_sounds(false)
 	await process_frame
 	ok(am._battle == null, "switching off in a match must take the mixer away")
-	print(JSON.stringify({"sound_test": "pass" if bad.is_empty() else "fail", "checks": n, "storm": {"asked": asked, "dropped": int(am.stats.throttled) - played0, "most_at_once": most}, "bad": bad.slice(0, 20)}))
+	print(JSON.stringify({"sound_test": "pass" if bad.is_empty() else "fail", "checks": n, "storm": {"asked": asked, "dropped": int(am.stats.throttled) - played0, "most_at_once": most}, "mix": mix, "bad": bad.slice(0, 20)}))
 	quit(0 if bad.is_empty() else 1)
+
+## Two seconds of even noise at -20 dB, looped.
+func _noise() -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 48000
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = 96000
+	var d := PackedByteArray()
+	d.resize(192000)
+	for i in 96000:
+		d.encode_s16(i * 2, randi_range(-3277, 3277))
+	w.data = d
+	return w
+
+## Loudest left and right of a bus over a third of a second, once it has settled.
+func _level(bus: String) -> Vector2:
+	await create_timer(0.5).timeout
+	var most := Vector2(-200, -200)
+	var i := AudioServer.get_bus_index(bus)
+	var until := Time.get_ticks_msec() + 300
+	while Time.get_ticks_msec() < until:
+		most.x = maxf(most.x, AudioServer.get_bus_peak_volume_left_db(i, 0))
+		most.y = maxf(most.y, AudioServer.get_bus_peak_volume_right_db(i, 0))
+		await process_frame
+	return most

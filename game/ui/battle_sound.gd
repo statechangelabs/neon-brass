@@ -17,6 +17,7 @@ const CROWD_S := 0.25
 const EDGE_DB := -3.0           # at the edge of the screen, against its middle
 const OFF_DB := -16.0           # one more half screen further out
 const FAR_EDGE := 1.15          # from here on through the muffled bus
+const CENTRE_DB := 6.02          # AudioStreamPlayer2D gives each side half of a sound in the middle
 const SIGNAL_IDS := ["voice.", "sfx.alert", "sfx.alarm", "sfx.steam_whistle"]
 
 var sounds: Dictionary = {}
@@ -62,6 +63,7 @@ func _ready() -> void:
 		p.bus = "Battle"
 		p.attenuation = 0.0001      # level is set here, from the screen; the node only pans
 		p.max_distance = 1000000.0
+		p.panning_strength = 2.0      # the project setting halves it: this makes about 10 dB between the ears at the edge of the screen
 		add_child(p)
 		_voices.append(p)
 
@@ -83,12 +85,13 @@ func _make_buses() -> void:
 			under.sidechain = "Signals"
 			under.threshold = -34.0
 			under.ratio = 4.0
+			under.mix = 0.55            # the rest passes untouched, so the battle steps back by 7 dB and is never muted
 			under.attack_us = 8000.0
 			under.release_ms = 300.0
 			AudioServer.add_bus_effect(i, under)
 			var glue := AudioEffectCompressor.new()
 			glue.threshold = -16.0
-			glue.ratio = 3.0
+			glue.ratio = 1.3            # Godot counts what is over the threshold twice: this is about 2 to 1
 			glue.attack_us = 4000.0
 			glue.release_ms = 160.0
 			AudioServer.add_bus_effect(i, glue)
@@ -155,10 +158,11 @@ func _start(q: Dictionary) -> void:
 	var k := _take(id)
 	v.stream = _streams[id][k]
 	v.bus = "BattleFar" if q.far else "Battle"
-	v.volume_db = vol
+	v.volume_db = vol + CENTRE_DB
+	v.set_meta("vol", vol)
 	v.pitch_scale = pow(2.0, _rng.randf_range(-1.0, 1.0) * float(e.get("pitch_semis", 1.0)) / 12.0)
 	var size := get_viewport().get_visible_rect().size
-	v.position = get_viewport().canvas_transform.affine_inverse() * (Vector2(clampf(float(q.x), -1.0, 1.0) * 0.7 + 1.0, 1.0) * 0.5 * size)
+	v.position = get_viewport().canvas_transform.affine_inverse() * (Vector2(clampf(float(q.x), -1.0, 1.0) + 1.0, 1.0) * 0.5 * size)
 	v.set_meta("id", id)
 	v.set_meta("group", group)
 	v.set_meta("at", _clock)
@@ -189,7 +193,7 @@ func _voice(id: String, group: String, vol: float, max_id: int, max_group: int) 
 	var least: AudioStreamPlayer2D = null
 	var least_vol := INF
 	for v in from:
-		var now_vol: float = v.volume_db - 20.0 * (_clock - float(v.get_meta("at", 0.0)))     # its tail has been dying away since
+		var now_vol: float = float(v.get_meta("vol", 0.0)) - 20.0 * (_clock - float(v.get_meta("at", 0.0)))     # its tail has been dying away since
 		if now_vol < least_vol:
 			least_vol = now_vol
 			least = v

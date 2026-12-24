@@ -223,8 +223,6 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 			continue
 		var t := str(ev.get("type", ""))
 		var at := Vector2(float(ev.get("x", 0)), float(ev.get("y", 0)))
-		if _inst._sfx_log:
-			print("[sfx?] %s %s %.0f" % [id, ev.get("unit_type", ""), listener.distance_to(at)])
 		if _inst._battle and _inst._battle.has(id):
 			_inst._battle.play(id, at, listener, cam_dist)
 			if id == "sfx.explosion_big" and listener.distance_to(at) < hear_radius * 0.5:

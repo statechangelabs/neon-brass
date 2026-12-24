@@ -49,5 +49,5 @@ godot --headless --path game -s res://ui/dev/sound_test.gd      # switch, files,
 godot --headless --path game -s res://ui/dev/audio_audit.gd     # the old set and the music, unchanged
 ```
 
-`--sfx-log` prints every world sound a match asks for (`[sfx?]`) and every one that starts (`[sfx]`). `--no-music` mutes the music for
+`--sfx-log` prints every world sound that starts. `--no-music` mutes the music for
 one run. With `--movie` they make films that compare the two sets ([video.md](video.md)).
