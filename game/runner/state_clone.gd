@@ -27,7 +27,7 @@ const SHARED_PROPS := {"rules": true, "udata": true, "bdata": true, "_map_data":
 ## it adapts, so it is state), plus the teacher's prompt recording, which never changes play (the
 ## branch server drops record_prompt from restored sources, so a restore differs from its source there).
 const DIGEST_SKIP := {"rules": true, "udata": true, "bdata": true, "_map_data": true, "config": true,
-	"_circles": true, "tdata": true, "_teacher": true, "_teacher_notes": true, "_cfg": true}
+	"_circles": true, "_beams": true, "_beams_at": true, "tdata": true, "_teacher": true, "_teacher_notes": true, "_cfg": true}
 
 
 static func copy(v: Variant, memo: Dictionary) -> Variant:
