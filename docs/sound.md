@@ -43,7 +43,9 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 2. Add it to `recipe.json`, run `make_set.py <raw folder>`, and look at `measure.py` for clicks, loudness, and takes that are too alike
    (over about 0.8 is the same recording twice).
 3. Put the files into `sound_set.json`, a row into `ASSETS.md`, and import.
-4. Check, and then **listen**: numbers find clicks and wrong levels, not a sound that is dull or wrong.
+4. Compare it in a fight, not only alone: record or film the same seconds with both versions. A purer electric arc and more rifle takes
+   won alone and lost there.
+5. Check, and then **listen**: numbers find clicks and wrong levels, not a sound that is dull or wrong.
 
 ```sh
 godot --headless --path game -s res://ui/dev/sound_test.gd      # switch, files, limits, placing

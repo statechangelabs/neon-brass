@@ -114,8 +114,9 @@ if __name__ == "__main__":
             for k in src.get("use", range(len(found))):
                 a, b = found[k]
                 y = x[max(0, a - 480):b + 480].copy()
-                if "under" in r:
-                    y = layer(y, raw, r["under"], n)
+                under = src.get("under", r.get("under"))
+                if under and not src.get("plain"):
+                    y = layer(y, raw, under, n)
                 y, cut = one(y, r)
                 n += 1
                 sf.write(OUT / f"{name}_{n}.ogg", y if r.get("stereo") else y[:, :1], SR, format="OGG", subtype="VORBIS", compression_level=0.4)
