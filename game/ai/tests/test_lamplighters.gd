@@ -1,9 +1,10 @@
 extends RefCounted
-## The Lamplighters (docs/lamplighters.md) on the AI side: tools, rules text, state text. The bot comes later.
+## The Lamplighters (docs/lamplighters.md) on the AI side: tools, rules text, state text, and the bot that plays them.
 
 const Tools = preload("res://ai/tools.gd")
 const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
+const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 const SimScript = preload("res://sim/sim.gd")
 
 
@@ -32,4 +33,34 @@ func run(t) -> bool:
 	t.check(user.contains("Outside your light: 1 units"), "and who stands outside")
 	t.check(user.contains("1x1 ("), "and where the next lamp may go")
 	t.check(not Prompt.user_message_rules(s.observe(1), {}, [], "suits").contains("Your light"), "the other side's state does not")
+
+	# the bot: a chain of lamps toward the enemy, and the army in its light
+	var bot = BotV2.new(0, {"level": "hard"}, "lamplighters")
+	var m := SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": "lamplighters"}, {"faction": "suits"}]})
+	var refused := {}
+	var n := 0
+	for i in 6000:
+		if i % 20 == 0:
+			for c in bot.decide(m.observe(0), {"tick": m.tick}).commands:
+				if c.tool in ["wait", "note"]:
+					continue
+				var r: Dictionary = m.submit(0, c)
+				if not r.ok:
+					n += 1
+					refused[str([c.tool, c.get("building", ""), r.get("error")])] = true
+		if i == 4500:   # somebody cuts the chain
+			var lamps := m._order.filter(func(e): return e.type == "lamp" and e.done)
+			t.check(lamps.size() >= 4, "it puts up lamps (%d)" % lamps.size())
+			if lamps.size() >= 4:
+				m._damage(lamps[1], 9999, 1, -1)
+		m.step()
+	var ours := m._order.filter(func(e): return e.type == "lamp" and e.done)
+	var hq: Array = m._order.filter(func(e): return e.type == "hq")
+	var far_out := 0.0
+	for e in ours:
+		if e.lit:
+			far_out = maxf(far_out, Vector2(e.x - hq[0].x, e.y - hq[0].y).length() / 1000.0)
+	t.check(ours.all(func(e): return e.lit), "it mends the chain when it is cut (%d of %d burn)" % [ours.filter(func(e): return e.lit).size(), ours.size()])
+	t.check(far_out > 20.0, "and carries the light far out (%.0f tiles)" % far_out)
+	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys())])
 	return true
