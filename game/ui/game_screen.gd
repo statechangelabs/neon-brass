@@ -1160,9 +1160,18 @@ func _placement_ok(tile: Vector2i) -> bool:
 			return false
 	return true
 
+const HOVER_EVERY := 100        # ms between two looks at what is under a mouse that rests: it takes the outline of every house
+var _hover_at := Vector2.INF
+var _hover_ms := 0
+
 func _update_hover() -> void:
 	var mp := get_viewport().get_mouse_position()
-	world.hovered_id = world.entity_at_screen(mp) if not mode in ["build", "walk"] else -1
+	if mode in ["build", "walk"]:
+		world.hovered_id = -1
+	elif mp != _hover_at or Time.get_ticks_msec() - _hover_ms >= HOVER_EVERY or (world.hovered_id >= 0 and not world.visuals.has(world.hovered_id)):
+		_hover_at = mp
+		_hover_ms = Time.get_ticks_msec()
+		world.hovered_id = world.entity_at_screen(mp)
 	var cur := "ui.cursor.default"
 	match mode:
 		"attack_move": cur = "ui.cursor.attack"
