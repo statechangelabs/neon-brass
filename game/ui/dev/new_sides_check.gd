@@ -226,6 +226,7 @@ func _moonshiner() -> void:
 	_check("fall_ordered", sent, ["use_ability:ok"])
 	await _ticks(90)
 	_check("it_fell", _hp(ship), 0)
+	await create_timer(1.5).timeout   # the crash shakes the camera
 	sent.clear()
 	var r := Rect2(_at(men[0]), Vector2.ZERO)
 	for m in men:
