@@ -14,6 +14,7 @@ uniform float team_energy = 1.7;
 uniform float warm_energy = 1.25;
 uniform float edge = 0.0;               // light in the owner's color around people and vehicles
 uniform float calm = 0.0;               // small things: duller metal and coarser detail, so that they do not glitter
+uniform float tower = 0.0;              // 1 = a gun tower
 uniform float owned = 0.0;              // 1 = a thing of a side: whatever is cyan in its drawing is its owner's paint
 uniform vec3 grade = vec3(1.0);        // a side's own cast: black lacquer, rust, dust; brass, paint and lamps are left out
 uniform vec3 own = vec3(1.0);          // takes half of the sun's color back, so that at dusk every side keeps its own (Hours)
@@ -89,6 +90,7 @@ void fragment() {
 	vec4 pool = texture(light_tex, (wpos.xz + wnorm.xz * 0.6) / map_size);
 	vec3 bounce = pool.rgb * exp(-wpos.y * 0.75) * (0.55 + 0.45 * clamp(0.6 - wnorm.y, 0.0, 1.0));
 	if (relief > 0.0) bounce *= 1.0 - smoothstep(0.1, 0.6, wnorm.y);   // the light at its foot does not reach a roof
+	bounce *= 1.0 - 0.85 * tower;                                     // nor color a gun tower like the street it stands on
 	// a thin cold line of moonlight where a surface turns away, so that every form keeps its edge
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float ground = smoothstep(-0.05, 0.7, wpos.y);
