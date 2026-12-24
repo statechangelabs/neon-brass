@@ -172,6 +172,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 				_body.rotation.z = nod
 		if not _legs.is_empty():
 			_walk_legs(delta)
+		if _saw or not _jaws.is_empty():
+			_tools(delta)
 		if _turret and target_pos is Vector3:
 			var d: Vector3 = target_pos - global_position
 			if d.length() > 0.1:
@@ -217,8 +219,26 @@ func _walk_legs(delta: float) -> void:
 	if _body:
 		_body.position.y = absf(cos(_leg_phase)) * 0.035 * _leg_amp
 
+var _fired := -9.0              # when it last shot, sawed or bit
+var _saw: Node3D                # the blade of a Cutter's saw
+var _saw_speed := 3.0
+var _jaws: Array = []           # a Crusher's: left, right
+
+## Saws run faster and jaws snap shut when they strike; at rest a saw idles and jaws breathe.
+func _tools(delta: float) -> void:
+	var since := _t - _fired
+	if _saw:
+		_saw_speed = move_toward(_saw_speed, 36.0 if since < 1.0 else 3.0, delta * (120.0 if since < 1.0 else 24.0))
+		_saw.rotation.z -= _saw_speed * delta
+	if _jaws.size() == 2:
+		var shut := clampf(since / 0.10, 0.0, 1.0) * (1.0 - smoothstep(0.22, 0.75, since))
+		var open := lerpf(0.17 + 0.05 * sin(_t * 1.7 + id), -0.15, shut)
+		_jaws[0].rotation.y = open
+		_jaws[1].rotation.y = -open
+
 func on_fire() -> void:
 	_recoil = 1.0
+	_fired = _t
 	if _anim and _shot_clip and _clips.has("attack"):
 		_anim.stop()
 		_anim.speed_scale = 1.0
@@ -465,6 +485,11 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 			arm(sks[0], id, gun, _team)
 	if mt == "worker":
 		_carry = _box(_body, Vector3(0.22, 0.16, 0.22), Mats.glow(CARRY_COL, CARRY_ENERGY), Vector3(-0.26, height * 0.72, 0), true)
+	_saw = _foundry.find_child("Blade", true, false) as Node3D
+	for jaw in ["JawL", "JawR"]:
+		var j := _foundry.find_child(jaw, true, false) as Node3D
+		if j:
+			_jaws.append(j)
 	var light := Foundry.pool(id)
 	if light:
 		_model_root.add_child(light)
@@ -572,6 +597,8 @@ func _foundry_tick(delta: float) -> void:
 		else:
 			n.rotation.y = sin(_t * float(mv[2]) + id) * 0.7
 	var lamps := 0.0 if last_known or p < 1.0 else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
+	if _t - _fired < 0.6 and lamps > 0.0:                      # a tower flares up when it strikes: coils, magnet, furnace
+		lamps += 2.2 * (1.0 - (_t - _fired) / 0.6)
 	var soot := clampf((0.72 - hp) / 0.72, 0.0, 1.0) if p >= 1.0 else 0.0
 	var stands := 99.0 if p >= 1.0 else 0.05 + height * p
 	var now := Vector3(lamps, snappedf(soot, 0.02), stands)
