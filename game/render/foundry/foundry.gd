@@ -566,3 +566,16 @@ static func lob(fx: Vfx, a: Vector3, b: Vector3, team: Color, flight: float) -> 
 			puff(fx, q, 0.45, 0.7, 0.1, Color(0.20, 0.18, 0.17, 0.42), 0.25)
 	f.on_done = func(_n: Vfx.Fx) -> void:
 		fx.explosion(b, 1.0, team)
+
+## How the Breakers fight: a torch two tiles long, or shears and jaws that close on iron.
+static func close_blow(fx: Vfx, a: Vector3, b: Vector3, team: Color, who: String) -> void:
+	var hot := Color(1.0, 0.66, 0.28)
+	if who == "infantry":
+		for i in 4:
+			puff(fx, a.lerp(b, 0.25 + 0.22 * i), 0.35 + 0.12 * i, 0.28, 1.0, Color(0.10, 0.07, 0.05, 0.5), 0.5, (b - a) * 0.9)
+		fx.sparks(b, hot, 6, 3.0)
+		return
+	fx.sparks(b, hot, 22 if who in ["tank", "bastion"] else 12, 5.0)
+	fx.impact(b, hot, 0.9 if who in ["tank", "bastion"] else 0.6)
+	if who in ["tank", "bastion"]:
+		fx.shake.emit(0.05)

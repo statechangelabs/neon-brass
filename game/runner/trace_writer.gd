@@ -7,7 +7,8 @@ extends RefCounted
 # Reward (spec §11):
 #   step = 0.001*Δbrass_gathered + 0.01*(Δenemy_value_destroyed − Δown_value_lost)/100
 #          − 0.0002*cost_ticks
-#   terminal = +1 win / −1 loss / 0 draw (added to the player's last decision and to returns).
+#   terminal = +1 win / −1 loss / 0 draw (added to the player's last decision and to returns). With more than two seats
+#              or allies every seat of the winning team gets +1; in a draw those who share first place get 0, the others −1.
 
 const U := preload("res://runner/rutil.gd")
 const V := 1
@@ -26,6 +27,13 @@ var lines_written: int = 0
 ## Match config "trace_lean": decisions that recorded no prompt are written without their observation
 ## (the scripted opponents of a data league); results, rewards and recorded seats stay whole.
 var lean: bool = false
+
+
+func set_seats(n: int) -> void:
+	_open.resize(n)
+	returns.resize(n)
+	for p in n:
+		returns[p] = 0.0
 
 
 func open(p: String, mid: String) -> bool:
@@ -114,9 +122,14 @@ func _close(p: int, snap: Dictionary, terminal: float, is_final: bool) -> void:
 
 
 func write_end(winner: int, ticks: int, stats: Dictionary, wall_ms: int, final_snaps: Array, extra: Dictionary) -> void:
-	for p in range(2):
+	for p in returns.size():
 		var term := 0.0
-		if winner == p:
+		if extra.has("winners"):
+			if winner < returns.size():
+				term = 1.0 if p in extra["winners"] else -1.0
+			elif not extra["places"].is_empty() and int(extra["places"][p]) > 1:
+				term = -1.0
+		elif winner == p:
 			term = 1.0
 		elif winner == 1 - p:
 			term = -1.0

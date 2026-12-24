@@ -27,6 +27,7 @@ var _model_root: Node3D
 var _t := 0.0
 var _recoil := 0.0
 var _team: Color
+var ring_corners := 0           # shape of the ring under a unit (WorldView.team_shape); set before setup
 var _flash := 0.0
 var _dim_mat: StandardMaterial3D
 var _lit := true                # building glow parts on (off while under construction / remembered)
@@ -59,6 +60,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 	_team = Art.team_color(owner_id)
 	_model_root = Node3D.new()
 	add_child(_model_root)
+	if type == "wreck":
+		data = e   # what it was
 	match kind:
 		"unit":
 			if type == "airship" and Airship.has("airship_" + faction):
@@ -78,6 +81,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 			_build_scaffold()
 		"mast":
 			_build_mast()
+		"resource" when type == "wreck":
+			_build_wreck()
 		_:
 			if not _build_resource_model():
 				if not _build_resource_sprite():
@@ -226,7 +231,7 @@ func muzzle_world() -> Vector3:
 	if _tip and is_instance_valid(_tip) and _tip.is_inside_tree():
 		return _tip.global_position   # v2 weapons: launcher / mortar / turret tip marker
 	if flying:
-		return global_position + Vector3(0, fly_alt - (0.8 if airship else 0.1), 0)
+		return global_position + Vector3(0, alt - (0.8 if airship else 0.1), 0)
 	match type:
 		"tank":
 			if _turret and _muzzle is Vector3:
@@ -242,11 +247,11 @@ func muzzle_world() -> Vector3:
 
 ## Where shots land and clicks pick: mid-body, or the hull of a flying unit at altitude.
 func aim_world() -> Vector3:
-	return global_position + Vector3(0, fly_alt if flying else height * 0.45, 0)
+	return global_position + Vector3(0, alt if flying else height * 0.45, 0)
 
 ## Screen-pick anchor height (WorldView.entity_at_screen / entities_in_rect).
 func pick_height(ground: float) -> float:
-	return fly_alt if flying else ground
+	return alt if flying else ground
 
 func set_last_known(v: bool) -> void:
 	if v == last_known:
@@ -424,7 +429,6 @@ static func foundry_size(id: String) -> Vector2:
 var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
 var _foundry: Node3D
 var airship: Airship            # an airship keeps its own node: it outlives the unit while it falls
-var fly_alt := FLY_ALT
 var _foundry_meshes: Array = []
 var _foundry_state := Vector3(-1, -1, -1)
 
@@ -478,7 +482,7 @@ static func arm(skeleton: Skeleton3D, id: String, gun: String, team: Color) -> v
 
 func _build_airship() -> void:
 	flying = true
-	fly_alt = Airship.ALT
+	alt = Airship.ALT
 	footprint = 1.8
 	height = Airship.ALT + 0.7
 	var w := Foundry.world
@@ -536,7 +540,7 @@ func _free_turret() -> void:
 
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:
-	if kind == "resource" and Foundry.has(type):
+	if kind == "resource" and type != "wreck" and Foundry.has(type):
 		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.24, 0.9])
 		return
 	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
@@ -584,7 +588,7 @@ func _build_unit_model(as_type := "") -> bool:
 	if Foundry.has("%s_%s" % [mt, faction]):
 		_build_foundry_unit("%s_%s" % [mt, faction], mt)
 		return true
-	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt])
+	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt, "model.unit.%s.suits" % mt])   # a side without its own models borrows these
 	if e.is_empty():
 		return false
 	var h := float(e.get("height", 1.0))
@@ -741,7 +745,7 @@ func _build_building_model() -> bool:
 	if Foundry.has("%s_%s" % [type, faction]):
 		_build_foundry_building("%s_%s" % [type, faction])
 		return true
-	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type])
+	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type, "model.building.%s.suits" % type])
 	if e.is_empty():
 		return false
 	var s := footprint
@@ -983,7 +987,7 @@ func _team_base(fp: float) -> void:
 		# one quad: contact shadow + thin team ring (#49); the glowing disc hid the unit
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(fp * 1.36, fp * 1.36)
-		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6 if _foundry == null else 0.92), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+		var base := _mesh(_model_root, pm, Mats.unit_base(_team, 0.85, 0.6 if _foundry == null else 0.92, ring_corners), Vector3(0, 0.03, 0), Vector3.ZERO, true)
 		base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		return
 	var ring := _torus(_model_root, fp * 0.42, fp * 0.42 + 0.06, Mats.glow(_team, 2.2), Vector3(0, 0.03, 0))
@@ -1197,7 +1201,7 @@ func set_ring_color(c: Color) -> void:
 ## Types only ruleset v2 fields (docs/spec-v2.md §2). v1 entities never reach these builders,
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
-const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider"]
+const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider", "airship", "crawler"]
 const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
@@ -1208,6 +1212,14 @@ const MAST_NEUTRAL := Color(0.8, 0.76, 1.0)
 const CHARGE_COL := Color(1.0, 0.4, 0.1)
 
 var flying := false
+var alt := FLY_ALT              # how high it flies
+var _hull: MeshInstance3D       # airship
+var _hull_size := Vector2.ZERO  # its length and width
+var _hull_col := Color.BLACK
+var _ribs: Array = []           # MeshInstance3D: they glow through when the skin burns
+var _hull_fire: StandardMaterial3D
+var _flames: Array = []         # CPUParticles3D: they ride with the ship (burning)
+var _fire_light: OmniLight3D
 ## Jammed building (Hackers tank `jam`): its neon stutters and its head twitches. WorldView
 ## sets it from jam events (or a view `jammed` flag) and adds the static sparks.
 var jammed := false
@@ -1281,6 +1293,10 @@ func _build_v2_unit() -> void:
 			_build_siege()
 		"drone":
 			_build_drone()
+		"airship":
+			_build_airship_plain()
+		"crawler":
+			_build_crawler()
 		"mech":
 			_build_mech(Array(data.get("loadout", [])) if data.get("loadout") is Array else [])
 
@@ -1564,10 +1580,132 @@ func _build_drone() -> void:
 		pm.size = Vector2(1.3, 1.3)
 		_mesh(_model_root, pm, Mats.unit_base(Color.BLACK, 0.0, 0.6), Vector3(0, 0.025, 0), Vector3.ZERO, true)
 
+## Crawler (docs/breakers.md), a stand-in until its model comes: a smelter on tracks with a glowing door and a chimney.
+func _build_crawler() -> void:
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	var iron := Mats.metal(Color(0.24, 0.21, 0.2), 0.6, 0.6)
+	var rust := Mats.matte(Color(0.42, 0.24, 0.15), 0.9)
+	for side in [-1, 1]:
+		_box(_body, Vector3(2.5, 0.42, 0.34), iron, Vector3(0, 0.21, side * 0.72))
+	_box(_body, Vector3(2.2, 0.7, 1.2), rust, Vector3(0, 0.75, 0))
+	_cyl(_body, 0.5, 0.6, 0.7, iron, Vector3(-0.35, 1.4, 0))
+	_cyl(_body, 0.14, 0.2, 1.0, iron, Vector3(-0.9, 1.6, 0.35))
+	_box(_body, Vector3(0.06, 0.42, 0.7), Mats.glow(Art.AMBER, 3.0), Vector3(1.12, 0.7, 0), true)
+	_box(_body, Vector3(1.8, 0.07, 0.07), Mats.glow(_team, 2.4), Vector3(0, 1.12, 0.6), true)
+	_box(_body, Vector3(1.8, 0.07, 0.07), Mats.glow(_team, 2.4), Vector3(0, 1.12, -0.6), true)
+	height = 2.0
+	footprint = 2.4
+	_team_base(footprint)
+
+## Wreck (docs/breakers.md), a stand-in: a few dark plates on the street and a last ember, larger for larger things.
+func _build_wreck() -> void:
+	_body = _model_root
+	var of := str(data.get("of", "infantry")) if not data.is_empty() else "infantry"
+	var s := 2.2 if of == "airship" else (1.3 if of in ["tank", "siege", "crawler"] or not of in ["worker", "infantry", "antiarmor", "raider", "drone"] else 0.7)
+	if Foundry.has("wreck"):
+		_foundry = Foundry.thing("wreck", Color.BLACK, 1.45 * s, 0.0, float((id * 137) % 360))
+		_model_root.add_child(_foundry)
+		height = 0.5
+		footprint = 0.9 * s
+		return
+	var dark := Mats.matte(Color(0.13, 0.11, 0.1), 0.95)
+	for i in 4:
+		var a := i * 1.7 + id * 0.6
+		var p := _box(_model_root, Vector3(0.5, 0.1, 0.32) * s, dark, Vector3(cos(a), 0.12 + 0.05 * i, sin(a)) * Vector3(0.26 * s, 1, 0.26 * s))
+		p.rotation = Vector3(0.3 * sin(a), a, 0.4 * cos(a))
+	_box(_model_root, Vector3(0.12, 0.05, 0.12) * s, Mats.glow(Color(1.0, 0.4, 0.12), 1.6), Vector3(0, 0.1, 0), true)
+	height = 0.4
+	footprint = 0.9 * s
+
+## Airship (docs/airships.md), a stand-in until its model comes: a long hull under brass ribs with a team-lit band, a
+## gondola below and a tail. The Dividend is 5 tiles long, the Moonshiner 3.5 and patched.
+func _build_airship_plain() -> void:
+	flying = true
+	alt = 3.0
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	_body.position.y = alt
+	var l := 5.0 if faction == "suits" else 3.5
+	var w := 1.7 if faction == "suits" else 1.5
+	var skin := Mats.metal(Color(0.16, 0.16, 0.2), 0.45, 0.6) if faction == "suits" else Mats.matte(Color(0.42, 0.33, 0.24), 0.9)
+	_hull = _sphere(_body, 0.5, skin, Vector3.ZERO)
+	_hull.scale = Vector3(l, w * 0.85, w)
+	_hull_size = Vector2(l, w)
+	_hull_col = Color(0.16, 0.16, 0.2) if faction == "suits" else Color(0.42, 0.33, 0.24)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	for i in 3:
+		var x := (i - 1) * l * 0.24
+		var r := w * 0.5 * sqrt(1.0 - pow(2.0 * x / l, 2.0))
+		_ribs.append(_torus(_body, r - 0.01, r + 0.04, brass if i != 1 else Mats.glow(_team, 2.6), Vector3(x, 0, 0), Vector3(0, 0, PI / 2)))
+	_box(_body, Vector3(l * 0.3, 0.24, 0.34), brass, Vector3(0.1 * l, -w * 0.5, 0))
+	_box(_body, Vector3(l * 0.26, 0.06, 0.36), Mats.glow(Art.AMBER, 1.6), Vector3(0.1 * l, -w * 0.47, 0), true)
+	_box(_body, Vector3(l * 0.16, w * 0.7, 0.06), Mats.glow(_team, 1.2), Vector3(-l * 0.45, 0.1, 0))
+	_box(_body, Vector3(l * 0.16, 0.06, w * 0.9), skin, Vector3(-l * 0.45, 0, 0))
+	height = alt + 0.8
+	footprint = 1.8
+	_team_base(footprint)
+
+## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
+## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
+func burning(k: float) -> void:
+	k = clampf(k, 0.0, 1.0)
+	var l := _hull_size.x
+	var w := _hull_size.y
+	if _flames.is_empty():
+		for spec in [[0.2, 0.09, 1.15], [-0.17, 0.12, 0.85], [0.0, 0.38, 0.45]]:   # where, how long, how big
+			var fire := Vfx.fire_emitter(Vector3(l * spec[1], 0.12, w * 0.24), w * spec[2])
+			fire.position = Vector3(l * spec[0], w * 0.34, 0)
+			_body.add_child(fire)
+			_flames.append(fire)
+		var smoke := Vfx.smoke_emitter(Vector3(l * 0.25, 0.1, 0.2), w)
+		var embers := Vfx.ember_emitter(Vector3(l * 0.3, 0.1, w * 0.3))
+		smoke.position.y = w * 0.55
+		embers.position.y = w * 0.4
+		_body.add_child(smoke)
+		_body.add_child(embers)
+		_fire_light = OmniLight3D.new()
+		_fire_light.light_color = Color(1.0, 0.5, 0.2)
+		_fire_light.omni_range = 7.0
+		_fire_light.shadow_enabled = false
+		_fire_light.position.y = -0.9
+		_body.add_child(_fire_light)
+		_hull_fire = Mats.matte(_hull_col, 0.95).duplicate()
+		_hull_fire.emission_enabled = true
+		_hull.material_override = _hull_fire
+	var flicker := 0.8 + 0.2 * sin(_t * 23.0) * sin(_t * 7.0)
+	_hull_fire.albedo_color = Mats.col(_hull_col.lerp(Color(0.05, 0.035, 0.03), 0.35 + 0.65 * k))
+	_hull_fire.emission = Mats.col(Color(0.075, 0.016, 0.003) * (0.35 + 0.65 * k) * flicker)
+	var step := roundf(k * 4.0) / 4.0   # few steps: Mats keeps one material per colour
+	for i in _ribs.size():
+		if i != 1:   # the middle one keeps the colour of its side
+			(_ribs[i] as MeshInstance3D).material_override = Mats.glow(Color(1.0, 0.36, 0.08), 0.8 + 1.4 * step)
+	for fire: CPUParticles3D in _flames:
+		fire.scale_amount_max = 0.8 + 0.9 * k
+		fire.scale_amount_min = 0.45 + 0.5 * k
+	_fire_light.light_energy = (1.6 + 2.4 * k) * flicker
+
+## A lost airship on its way down (WorldView._sink): k = 0 .. 1 of the fall. The nose goes first.
+func sink(k: float, delta: float) -> void:
+	_t += delta
+	_model_root.rotation.y = -_facing
+	_body.position.y = lerpf(alt, 0.5, pow(k, 1.7))
+	_body.rotation.z = -0.95 * smoothstep(0.0, 0.8, k)
+	_body.rotation.x = 0.35 * k * sin(1.0 + k * 4.0)
+	burning(1.0)
+
+## Only its shadow on the street: the ring in the colour of its side goes.
+func hide_team_ring() -> void:
+	for c in _model_root.get_children():
+		if c is MeshInstance3D and c.material_override == Mats.unit_base(_team, 0.85, 0.6, ring_corners):
+			c.material_override = Mats.unit_base(Color.BLACK, 0.0, 0.75)
+
 ## Hover: bob around FLY_ALT, lean into the flight direction, spin the rotors.
 func _fly(delta: float) -> void:
 	var speed := _prev.distance_to(_cur) * Sim.TICKS_PER_SEC
-	_body.position.y = FLY_ALT + sin(_t * 2.3 + id * 0.7) * 0.07
+	if _hull and bool(data.get("burning", false)):   # docs/airships.md: lost, and everybody sees it
+		burning(1.0 - 2.0 * float(data.get("hp", 0)) / maxf(1.0, float(data.get("max_hp", 1))))
+	_body.position.y = alt + sin(_t * 2.3 + id * 0.7) * 0.07
 	_body.rotation.z = lerpf(_body.rotation.z, -clampf(speed * 0.06, 0.0, 0.3), minf(1.0, delta * 4.0))
 	for i in _rotors.size():
 		(_rotors[i] as Node3D).rotation.y += delta * (38.0 if i % 2 == 0 else -38.0)
@@ -1907,8 +2045,8 @@ func mast_capturer() -> int:
 		var v: Variant = data.get(k)
 		if v is int or v is float:
 			return int(v)
-	if mast_progress() > 0.0 and owner_id >= 0:
-		return 1 - owner_id
+	if mast_progress() > 0.0 and owner_id in [0, 1]:
+		return 1 - owner_id   # a view without `capturer` is of a two-player match
 	return -1
 
 func _update_mast() -> void:

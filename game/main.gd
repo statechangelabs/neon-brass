@@ -8,7 +8,7 @@ extends Node
 ##   --play                    quick battle: human (P1 hackers) vs scripted suits
 ##   --spectate                AI vs AI (scripted vs scripted unless --p0/--p1 given)
 ##   --match=<cfg.json>        rendered match when the config has "headless": false
-##   --replay=<replay.json>    rendered replay playback (thinking from the sidecar)
+##   --replay=<replay.json> [--replay-from=<tick>]   rendered replay playback (thinking from the sidecar)
 ##   --seed= --p0= --p1= --f0= --f1= --speed=   overrides (same syntax as runner/cli.gd)
 ##   --close-after=<sec>       with --match: quit this long after the match is decided (unattended Circuit matches,
 ##                             docs/circuit.md); without it the window stays on the result
@@ -17,6 +17,7 @@ extends Node
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
+##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
 ##   --ruleset=v1|v2           --play / --spectate / --online=create under this ruleset (docs/spec-v2.md); v2 (Depth)
 ##                             is the default, v1 is Rush. With v2 the map
 ##                             defaults to rules.default_map (district_two); --map=<name|path|pool>
@@ -78,6 +79,8 @@ func _ready() -> void:
 		_cam_override = [float(p[0]), float(p[1]), float(p[2]) if p.size() > 2 else -1.0]
 	if opts.has("replay"):
 		_start_replay(str(opts.replay))
+		if opts.has("replay-from") and _screen is GameScreen and _screen.driver.error == "":
+			(_screen as GameScreen).driver.seek(int(opts["replay-from"]))
 	elif opts.has("match"):
 		_start_match({}, _args)
 		if opts.has("close-after"):
@@ -224,8 +227,12 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 	if str(opts.get("ruleset", MatchSetup.DEFAULT_RULESET)) != "v2":
 		return cfg
 	var out := MatchSetup.as_v2(cfg, str(opts.map) if opts.has("map") else "")
+	if not opts.has("map") and (int(opts.get("seats", 2)) > 2 or ["p2", "p3", "f2", "f3"].any(func(k): return opts.has(k))):
+		out.erase("map")   # three or four seats (docs/seats.md): the sim picks a map with room for them
 	if opts.has("mechs") and not str(opts.mechs) in ["false", "0", "off"]:
 		out["mechs"] = true
+	if opts.has("airships") and not str(opts.airships) in ["false", "0", "off"]:   # docs/airships.md
+		out["airships"] = true
 	return out
 
 func _set_cursor() -> void:

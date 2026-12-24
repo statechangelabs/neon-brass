@@ -252,11 +252,14 @@ func _on_lobby(state: String, info: Dictionary) -> void:
 		"waiting":
 			_lobby_code.text = str(info.code)
 			_expires_at = Time.get_ticks_msec() + int(info.get("expires_ms", 600000))
-			_lobby_line.text = "Share this code with the other player. They open Online › Join with code and type it."
+			_lobby_line.text = ("Share this code with the other player. They open Online › Join with code and type it." if int(info.get("seats", 2)) == 2
+				else "Share this code with the %d other players. They open Online › Join with code and type it." % (int(info.seats) - 1))
 			_set_buttons([["Copy code", func(): DisplayServer.clipboard_set(str(info.code)); _lobby_hint.text = "Copied."], ["Cancel", _cancel]])
 		"peer_joined":
 			_lobby_line.text = "The other player is in: starting…"
 			_expires_at = 0
+		"joined_some":   # three or four seats (docs/seats.md)
+			_lobby_line.text = "%d of %d players are here. The match starts when all are." % [int(info.filled), int(info.seats)]
 		"peer_left":
 			_lobby_line.text = "The other player left before the start. The code still works: share it again."
 			_expires_at = Time.get_ticks_msec() + 60000 if _expires_at == 0 else _expires_at

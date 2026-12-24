@@ -93,7 +93,11 @@ static func verify(replay_path: String, on_step: Callable = Callable()) -> Dicti
 			if not r.get("ok", false):
 				rejected += 1
 			i += 1
+		var before: int = sim.tick
 		sim.step()
+		if sim.tick == before:   # decided earlier than in the recording: the sim stands still from here on
+			divergence = before if divergence == -1 else divergence
+			break
 		if on_step.is_valid():
 			on_step.call(sim)
 		var key := str(sim.tick)
@@ -109,6 +113,8 @@ static func verify(replay_path: String, on_step: Callable = Callable()) -> Dicti
 	}
 	if sim.has_method("win_reason"):
 		res["end_reason"] = str(sim.win_reason())
+	if "multi" in sim and sim.multi:   # docs/seats.md
+		res["places"] = sim.places()
 	# A "pool" or default map is resolved by the sim; if the pool changed since recording, say so.
 	if rep.has("map_name") and str(rep["map_name"]) != res["map_name"]:
 		res["recorded_map_name"] = str(rep["map_name"])

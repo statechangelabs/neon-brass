@@ -13,7 +13,18 @@ var _show := SHOW_SECS
 var _closing := false
 
 ## [icon id, text] rows; spectate swaps the controls row for a viewer's legend.
-static func rows(spectate: bool) -> Array:
+static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "") -> Array:
+	var r := _rules_rows(spectate, seats, allies)
+	if faction == "breakers":   # docs/breakers.md
+		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max 60)."]
+		r.insert(1, ["ui.icon.resource.brass", "Whatever dies leaves a WRECK for a minute. Right-click it with workers and they cut it up for brass."])
+	if GameData.airships:   # docs/airships.md
+		r.insert(r.size() - 1, ["ui.icon.attack",
+			"The others may send AIRSHIPS. They wreck guns and buildings under them. A touch of your Cutters' torch sets them on fire, and they crash on whatever is below." if faction == "breakers" else
+			"AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."])
+	return r
+
+static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
 	var r := [
 		["ui.icon.resource.brass", "Workers mine BRASS from the glowing nodes and carry it to the HQ (+N pops up)."],
 		["ui.icon.build", "Brass buys a barracks (trains infantry), then a factory (trains tanks)."],
@@ -27,14 +38,22 @@ static func rows(spectate: bool) -> Array:
 			["ui.icon.attack", ("Win by destroying the enemy HQ, or by holding most NEON MASTS for %s: park army units beside a mast to capture it." % GoalStrip._mmss(vt)) if vt > 0
 				else "Destroy the enemy HQ to win. NEON MASTS pay brass and give vision: park army units beside one to capture it."],
 		]
+	if seats > 2 or allies:   # docs/seats.md
+		r[2] = ["ui.icon.attack", "%s Whoever loses their HQ is out; the last side standing wins. Holding most NEON MASTS wins too." % (
+			"Your ally shares what they see, and you win or lose together." if allies and not spectate else ("Allies share a frame top-left." if allies else "Everyone for themselves."))]
+		if spectate:
+			r.append(["ui.icon.info", "Each side has its colour. Top-left: who leads, with brass, army and HQ health. F2 looks through one side's eyes."])
+		else:
+			r.append(["ui.icon.info", "Select a worker and press B to build. Top-left: who is who. F1: all controls."])
+		return r
 	if spectate:
 		r.append(["ui.icon.info", "Cyan = P1, magenta = P2. Top-left: what each side is working toward. Click anything to see what it is doing."])
 	else:
 		r.append(["ui.icon.info", "Select a worker and press B to build. Top-left tells you what to do next. F1: all controls."])
 	return r
 
-static func legend_box(spectate: bool, size: int = 15) -> VBoxContainer:
-	return _rows_box(rows(spectate), size)
+static func legend_box(spectate: bool, size: int = 15, seats: int = 2, allies: bool = false, faction: String = "") -> VBoxContainer:
+	return _rows_box(rows(spectate, seats, allies, faction), size)
 
 static func _rows_box(row_list: Array, size: int) -> VBoxContainer:
 	var v := VBoxContainer.new()
@@ -74,7 +93,7 @@ static func scenario_rows(sc: Dictionary) -> Array:
 		r.append(["ui.icon.info", " ".join(fails)])
 	return r
 
-func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}) -> void:
+func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2, allies: bool = false, faction: String = "") -> void:
 	hud = p_hud
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.3)))
@@ -96,7 +115,7 @@ func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}) -> void:
 	head.add_child(hint)
 	v.add_child(head)
 	if scenario.is_empty():
-		v.add_child(legend_box(spectate, 16))
+		v.add_child(legend_box(spectate, 16, seats, allies, faction))
 	else:
 		offset_left = -380
 		offset_right = 380

@@ -45,6 +45,15 @@ running it on an M3 Max Mac that day, unless marked otherwise.
 - **Things that cost money or publish:** `remote_api` players, `harness/cloud/*` (HF Jobs,
   Modal), Hugging Face uploads. The docs mark several as needing Akshay's go-ahead.
 
+- **"The other player" may be three.** Added 2026-12-23 with #121 (two to four seats). The writer's (Claude's) own
+  inference, not the owner's words; the owner asked for matches of up to four, 2 on 2 and everyone alone. Why it matters:
+  before #121 nearly every part of the code said "the other one" as `1 - p`, `for p in 2`, `[0, 0]` or "2 means a draw" (the
+  list is in #121). Such a line passes every two-player test, so nothing but a reader who knows better catches it. Code
+  cannot hold it: `1 - p` is right in v1 and the microscenarios.
+- **The source had fallen behind.** On 2026-12-23 `AGENTS.md` held several changes made in it directly (downloads, the
+  online server, the audio checks, The Circuit). `annotated.md` was brought up to it, checked to compile to the same bytes,
+  before #121's change.
+
 ## Not in the file (kept here)
 
 - Halo competition detail (cutoff Dec 13 2026): `docs/submission-plan.md`. Dated; not for

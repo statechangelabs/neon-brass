@@ -53,8 +53,10 @@ class Tmp(unittest.TestCase):
 class MatchFileTest(Tmp):
     def test_roles_and_seed(self):
         roles = lambda *s, **k: [x["role"] for x in circuit.load_match(self.match(script("A", "hard"), script("B", "easy"), *s, **k))["seats"]]
-        self.assertEqual(roles({"role": "suits"}), ["suits", "hackers"], "one role named leaves the other")
-        self.assertEqual({tuple(roles(seed=s)) for s in ("0" * 32, "1" * 32, "2" * 32, "3" * 32, "4" * 32, "5" * 32)}, {("hackers", "suits"), ("suits", "hackers")}, "the seed deals them")
+        self.assertEqual(roles({"role": "suits"})[0], "suits", "a role named stays")
+        self.assertNotIn("suits", roles({"role": "suits"})[1:], "and the other seat gets another one")
+        dealt = {tuple(roles(seed=f"{s:032x}")) for s in range(60)}
+        self.assertEqual(dealt, {(a, b) for a in circuit.ROLES for b in circuit.ROLES if a != b}, "the seed deals every pairing, either way round")
         self.assertEqual(roles({"role": "suits"}, {"role": "suits"}), ["suits", "suits"])
         f = self.match(script("A", "hard"), script("B", "easy"))
         m = json.loads(f.read_text())
@@ -66,7 +68,7 @@ class MatchFileTest(Tmp):
         a, b = script("A", "hard"), script("B", "easy")
         for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": 7}, "seed must be"), ({"seed": "9F" * 16}, "seed must be"), ({"rules": {"fog": 1}}, "unknown rules: fog"),
                         ({"rules": {"map": "moon"}}, "rule map cannot be 'moon'"), ({"rules": {"max_ticks": 0}}, "rule max_ticks"),
-                        ({"seats": []}, "two seats"), ({"circuit": 2}, '"circuit": 1')]:
+                        ({"seats": []}, "takes 2 to 4 seats"), ({"circuit": 2}, '"circuit": 1')]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
                 circuit.load_match(self.match(a, b, **kw))
         with self.assertRaisesRegex(circuit.CircuitError, "no role 'elves'"):
@@ -77,21 +79,55 @@ class MatchFileTest(Tmp):
     def test_shipped_matches_and_circuit_json(self):
         for f in MATCHES:
             circuit.load_match(f)
-        self.assertEqual(circuit.GAME["seats"], {"min": 2, "max": 2})
+        self.assertEqual([circuit.GAME["seats"], circuit.GAME["teams"]], [{"min": 2, "max": 4}, True])
+        maps = {p.stem for p in (GAME_DIR / "data" / "maps").glob("*.json")}
+        self.assertLessEqual(set(circuit.GAME["rules"]["map"]["values"]) - {"pool"}, maps)
         orders = (GAME_DIR / "ai" / "orders.gd").read_text()
         self.assertIn(f"const ORDER_MAX_CHARS := {circuit.COACHING_LIMIT}\n", orders)
         self.assertIn(f"const STRATEGY_MAX_CHARS := {circuit.GAME['prompt_limit']}\n", orders)
         self.assertLessEqual(set(circuit.GAME["short"]), set(circuit.RULES))
         self.assertTrue((REPO_ROOT / circuit.GAME["poster"]).exists())
 
+    def four(self, *teams, n=4, **extra):
+        seats = [{"seat": i, "contestant": script("ABCD"[i], "easy"), **({"team": t} if t else {})} for i, t in enumerate(teams or [None] * n)]
+        return circuit.load_match(self.match(script("A", "easy"), script("B", "easy"), seats=seats, **extra))
+
+    def test_seats_and_teams(self):
+        self.assertEqual([len(self.four(n=n)["seats"]) for n in (2, 3, 4)], [2, 3, 4])
+        roles = [s["role"] for s in self.four()["seats"]]
+        self.assertEqual(max(map(roles.count, circuit.ROLES)) - min(map(roles.count, circuit.ROLES)) <= 1, True, "the factions are dealt evenly")
+        teams = lambda m: [s.get("team") for s in m["seats"]]
+        self.assertEqual(teams(self.four()), [None] * 4, "nobody named a team: everybody is alone")
+        self.assertEqual(teams(self.four(rules={"teams": "2v2"})), ["a", "a", "b", "b"])
+        self.assertEqual(teams(self.four("x", "y", "x", "y", rules={"teams": "2v2"})), ["x", "y", "x", "y"], "the seats say who is with whom")
+        self.assertEqual(teams(self.four("x", "x", None, None)), ["x", "x", None, None], "two together against two alone")
+        for args, kw, why in [(("x", "x", "x", "y"), {"rules": {"teams": "2v2"}}, "say something else"), ((), {"n": 3, "rules": {"teams": "2v2"}}, "needs four seats"),
+                              (("x",) * 4, {}, "nobody to play against"), ((), {"rules": {"ruleset": "v1"}}, "v1.* takes two seats"), ((), {"n": 5}, "2 to 4 seats")]:
+            with self.subTest(why), self.assertRaisesRegex(circuit.CircuitError, why):
+                self.four(*args, **kw) if kw.get("n") != 5 else circuit.load_match(self.match(script("A", "easy"), script("B", "easy"), seats=[{"seat": i, "contestant": script("A", "easy")} for i in range(5)]))
+        m = self.four("x", "x", "y", "y")
+        c = circuit.game_config(m, [circuit.make_seat(s, self.out, "unused") for s in m["seats"]], self.out, window=False)
+        self.assertEqual([p["team"] for p in c["players"]], ["x", "x", "y", "y"])
+
+    def test_places_and_scores(self):
+        seats = lambda *t: [{"team": x} if x else {} for x in t]
+        self.assertEqual(circuit.places_of({"winner": 1}, 2), [2, 1])
+        self.assertEqual(circuit.places_of({"winner": 2}, 2), [1, 1], "a draw")
+        self.assertEqual([circuit.score_of(p, [1, 1, 3, 3], seats("a", "a", "b", "b")) for p in range(4)], [1, 1, 0, 0])
+        self.assertEqual([circuit.score_of(p, [2, 1, 4, 3], seats(None, None, None, None)) for p in range(4)], [0.667, 1, 0, 0.333])
+        self.assertEqual([circuit.score_of(p, [1, 1], seats(None, None)) for p in range(2)], [0.5, 0.5])
+
     def test_config(self):
-        m = circuit.load_match(self.match(script("A", "hard"), who("Ada", {"kind": "person"}), {"role": "suits"}))
+        m = circuit.load_match(self.match(script("A", "hard"), who("Ada", {"kind": "person"}), {"role": "suits"}, {"role": "hackers"}))
         seats = [circuit.make_seat(s, self.out, "unused") for s in m["seats"]]
         c = circuit.game_config(m, seats, self.out, window=True)
         self.assertEqual([c["ruleset"], c["map"], c["time_mode"], c["headless"]], ["v2", "pool", "realtime", False])
         self.assertEqual([(p["faction"], p["controller"]["type"]) for p in c["players"]], [("suits", "scripted"), ("hackers", "human")])
         self.assertTrue(c["circuit"]["hold"], "a person could read the file, so it waits for the end")
         self.assertNotIn("friction", c)
+        self.assertNotIn("airships", c)
+        m["rules"]["airships"] = "on"
+        self.assertIs(circuit.game_config(m, seats, Path("/tmp/x"), window=True)["airships"], True)
         self.assertGreater(int(c["seed"]), 2**53, "all 63 bits, as text")
         m["rules"]["ruleset"] = "v1"
         c = circuit.game_config(m, seats, self.out, window=False)
@@ -211,7 +247,8 @@ class GodotCircuitTest(Tmp):
         self.assertEqual([r["ended_by"], r["seats"][0]["missed"], r["seats"][0]["coached"]], ["tick_cap", 0, False], "coaching before is not coaching during")
         self.assertGreater(r["seats"][0]["tokens"]["in"], 0)
         self.assertTrue(all("- Strategy: Be bold. Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
-        self.assertEqual([(e["t"], e["sees"], e["text"]) for e in ev if e.get("do") == "coach"], [(0.0, [0], "Ada's coach says: Attack now.")])
+        self.assertEqual([(e["t"], e["sees"], e["text"], e["data"]) for e in ev if e.get("do") == "coach"],
+                         [(0.0, [0], "Ada's coach says: Attack now.", {"note": "Attack now."})])
         circuit.verify(m, self.out, GODOT)
 
     def test_a_dead_server_is_missed_and_excused(self):
@@ -254,7 +291,7 @@ class GodotCircuitTest(Tmp):
         subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}",
                         "--order=Attack now."], capture_output=True, text=True, timeout=170)
         told = [e for e in read_jsonl(self.out / "events.jsonl") if e.get("do") == "coach"]
-        self.assertEqual([(e["type"], e["sees"], e["text"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.")])
+        self.assertEqual([(e["type"], e["sees"], e["text"], e["data"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.", {"note": "Attack now."})])
         self.assertGreaterEqual(told[0]["t"], 2)
         self.assertNotIn("Attack now.", str(MockModel.requests[0]))
         self.assertIn("Attack now.", str(MockModel.requests[-1]))

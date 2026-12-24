@@ -28,5 +28,6 @@
  "mast": {"capture_radius": 3000, "capture_ticks": 300, "income": 5, "income_ticks": 100, "vision": 6000, "victory_ticks": 4800},
  "default_map": "district_two",
  "map_pool": ["district_two", "canal_cross", "long_haul"],
- "extra_maps": ["frontier"]
+ "extra_maps": ["frontier", "roundhouse"],
+ "seat_maps": {"_doc": "maps with room for this many seats (docs/seats.md): the first is the default, \"pool\" draws from all; two seats use default_map, map_pool and extra_maps", "3": ["tripod"], "4": ["turbine", "both_banks"], "2v2": ["both_banks", "turbine"]}
 }

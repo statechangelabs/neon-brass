@@ -36,8 +36,8 @@ func _init() -> void:
 	test_determinism_and_replay()
 	test_shipped_solvable()
 	print("")
-	print("SELFTEST_SCENARIOS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
-	quit(0 if fails == 0 else 1)
+	print("SELFTEST_SCENARIOS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 and checks > 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
+	quit(0 if fails == 0 and checks > 0 else 1)
 
 
 func check(cond: bool, what: String) -> void:

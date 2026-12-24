@@ -35,6 +35,7 @@ var _t := 0.0
 var _puff := 0.0
 var _smoke := 0.0
 var _fall := {}
+var lead := -1.0                    # from 0 to 1: how far it has fallen, told by the match's ticks; below 0 it falls by the clock
 
 static func has(p_id: String) -> bool:
 	return Foundry.has(p_id)
@@ -305,7 +306,10 @@ func _process(delta: float) -> void:
 		_burn(delta)
 
 func _sink(delta: float) -> void:
-	_fall.t += delta / float(_fall.life)
+	if lead < 0.0 or float(_fall.t) >= 1.0:
+		_fall.t += delta / float(_fall.life)
+	else:
+		_fall.t = lead
 	var t: float = _fall.t
 	var shadow := get_node_or_null("Shadow") as Node3D
 	if t < 1.0:
