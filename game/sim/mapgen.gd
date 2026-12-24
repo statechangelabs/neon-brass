@@ -13,7 +13,7 @@ extends RefCounted
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
-const VERSION := 3
+const VERSION := 4
 const SIZES := ["small", "medium", "large", "huge"]
 ## What the map is about: the one large thing that decides how it is played.
 const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river", "canals", "oldtown", "common"]
@@ -21,11 +21,8 @@ const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river",
 const EDGE := {"small": [80, 100], "medium": [104, 128], "large": [144, 172], "huge": [208, 248]}
 const MAX_ATTEMPTS := 160
 ## Kinds without even places, by seats and size: see kinds().
-const UNEVEN := {
-	"3-small": ["harbour", "canals"], "3-large": ["canals"], "3-huge": ["canals"],
-	"4-small": ["basin", "railway", "harbour", "river", "canals"], "4-medium": ["railway", "harbour", "river", "canals"],
-	"4-large": ["harbour", "canals"], "4-huge": ["basin", "railway", "harbour", "river", "canals", "oldtown"],
-	"2v2-small": ["basin", "railway", "harbour", "avenue", "river", "canals", "oldtown", "common"], "2v2-medium": ["canals"], "2v2-large": ["harbour", "canals"]}
+const UNEVEN := {"3-small": ["basin", "harbour"], "4-small": ["basin", "harbour", "canals"], "4-huge": ["basin", "oldtown"],
+	"2v2-small": ["basin", "harbour", "river", "canals"]}
 ## How far two sides may be apart in each number (walks in tenths of a tile, gates in tiles, land in tenths of a percent).
 ## Every number has to be close by itself. Version 1 added them up with weights; those did not name the winner of 40 test
 ## matches, and nobody knows better ones yet (docs/generated-maps.md).
@@ -89,7 +86,7 @@ static func make(recipe: Dictionary, opts: Dictionary = {}) -> Dictionary:
 
 
 ## Is this config "map" a wish for a made map? "new" (the match's seed makes it), "new-large", "new-canals-5531", or a made
-## map's own name, "gen3-2-medium-canals-5531".
+## map's own name, "gen4-2-medium-canals-5531".
 static func asks(map: String) -> bool:
 	return map == "new" or map.begins_with("new-") or (map.begins_with("gen") and map.substr(3, 1).is_valid_int() and map.contains("-"))
 
@@ -253,7 +250,8 @@ func _attempt() -> String:
 	avenues = []
 	places = []
 	land = [0, 0, W, H]
-	base = _one_of(BASES[character])
+	# behind walls or water each home has its gates on other sides: with more than two that is seldom even
+	base = _one_of(BASES[character] if seats == 2 else BASES[character] + ["open"])
 	rim = 3 if base == "moat" else 2
 	keep = []
 	homes = []
@@ -374,9 +372,13 @@ func _place_homes() -> bool:
 		if (loose or seats == 2 or _even(yards)) and (corners < 4 or _chance(4)):
 			break
 		yards = []
+	var together := seats > 2 and not loose and not yards.is_empty()
+	if together:
+		_even_sides(yards)
 	for y in yards:
 		var h := {}
-		_shuffle(y.sides)
+		if not together:
+			_shuffle(y.sides)
 		for k in y.sides.size():
 			h = _with_natural(y.home, y.hq, y.nx, y.ny, y.sides, k)
 			if not h.is_empty():
@@ -385,6 +387,55 @@ func _place_homes() -> bool:
 			return false
 		homes.append(h)
 	return not yards.is_empty()
+
+
+## With three or four homes a natural that looks to the middle lies open, and one behind the home is safe: drawn one by one
+## they are seldom alike. So the sides are drawn together, among the sets in which every natural is about as far from the
+## nearest enemy (six tiles), or else the most even set. The side drawn comes first in each yard's list.
+func _even_sides(yards: Array) -> void:
+	for y in yards:
+		_shuffle(y.sides)
+	var far := []            # per yard and side: the natural's straight way to the nearest enemy
+	for p in seats:
+		var a := []
+		for side in yards[p].sides:
+			var b: Array = yards[p].home
+			var c := [b[0] + b[2] / 2 + [0, 1, 0, -1][side] * (b[2] / 2 + rim + 8), b[1] + b[3] / 2 + [-1, 0, 1, 0][side] * (b[3] / 2 + rim + 8)]
+			var least := FAR
+			for q in foes[p]:
+				var dx := absi(c[0] - yards[q].hq[0])
+				var dy := absi(c[1] - yards[q].hq[1])
+				least = mini(least, maxi(dx, dy) * 10 + mini(dx, dy) * 4)
+			a.append(least)
+		far.append(a)
+	var sets := [[]]
+	for p in seats:
+		var more := []
+		for t in sets:
+			for k in far[p].size():
+				more.append(t + [k])
+		sets = more
+	var good := []
+	var best := FAR
+	for t in sets:
+		var lo := FAR
+		var hi := 0
+		for p in seats:
+			lo = mini(lo, far[p][t[p]])
+			hi = maxi(hi, far[p][t[p]])
+		var apart := maxi(hi - lo, 60)
+		if apart < best:
+			best = apart
+			good = []
+		if apart == best:
+			good.append(t)
+	if good.is_empty():
+		return
+	var pick: Array = _one_of(good)
+	for p in seats:
+		var side: int = yards[p].sides[pick[p]]
+		yards[p].sides.erase(side)
+		yards[p].sides.push_front(side)
 
 
 ## Straight across and round corners, before anything is built: is everybody about as far from the others?
@@ -607,7 +658,7 @@ func _cut(r: Array, level: int, ward: String) -> void:
 	var tall: bool = r[3] > r[2] if absi(r[2] - r[3]) * 4 > r[2] + r[3] or r[2] <= most or r[3] <= most else _chance(50)
 	var whole: int = r[3] if tall else r[2]
 	var w: int = STREET[character][mini(level / 2, 3)]
-	var wet := character == "canals" and level < 3 and whole >= 44
+	var wet := character == "canals" and level < (3 if seats == 2 else 2) and whole >= 44
 	if character == "oldtown" and level > 3 and _chance(24):       # an alley that leads nowhere
 		var part := _rr(3, maxi(3, (r[2] if tall else r[3]) - 4))
 		alleys.append([r, tall, part, _chance(50)])
@@ -635,7 +686,7 @@ func _cut(r: Array, level: int, ward: String) -> void:
 		_cut([r[0] + a + w, r[1], whole - a - w, r[3]], level + 1, ward)
 
 
-## Water four wide with bridges, every 16 to 26 tiles one.
+## Water four wide with bridges, every 16 to 26 tiles one; for more than two players every 10 to 17.
 func _canal(c: Array, flat: bool) -> void:
 	var whole: int = c[2] if flat else c[3]
 	var at := _rr(3, 12)
@@ -645,7 +696,7 @@ func _canal(c: Array, flat: bool) -> void:
 		var piece := [c[0] + a, c[1], b - a, c[3]] if flat else [c[0], c[1] + a, c[2], b - a]
 		_water(piece)
 		a = at + _rr(4, 6)
-		at = a + _rr(12, 20)
+		at = a + (_rr(12, 20) if seats == 2 else _rr(6, 11))      # with more homes than two a detour is seldom the same for all
 
 
 ## Water where nothing else is: it ends at the walls of a home and leaves the ground before the gates dry.
@@ -857,7 +908,7 @@ func _railway() -> void:
 			if to - a >= 3:
 				_put(box.call(side * 18, a, 2, to - a))
 			a = b + 7
-			b = a + _rr(20, 30)
+			b = a + (_rr(20, 30) if seats == 2 else _rr(9, 15))
 	for row in 2:
 		var b := _rr(2, 9)
 		while b < along - 8:
@@ -934,7 +985,7 @@ func _basin(cx: int, cy: int) -> bool:
 	return true
 
 
-## A river between the sides, winding, with three bridges.
+## A river between the sides, winding, with three bridges; with more than two players five.
 func _river() -> void:
 	var up := _apart_in_x()
 	var across := W if up else H
@@ -946,7 +997,7 @@ func _river() -> void:
 		bends.append([a, clampi(mid + _rr(-across / 9, across / 9), across * 3 / 10, across * 7 / 10)])
 		a += _rr(16, 26)
 	var bridges := []
-	var n := 3 if along >= 90 else 2
+	var n := (3 if seats == 2 else 5) if along >= 90 else 2
 	for k in n:
 		bridges.append([along * (2 * k + 1) / (2 * n) + _rr(-along / 16, along / 16), _rr(5, 7)])
 	var i := 0

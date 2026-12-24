@@ -8,7 +8,7 @@ const SimScript := preload("res://sim/sim.gd")
 const MapGen := preload("res://sim/mapgen.gd")
 const LOCK := "res://sim/made_maps_lock.json"
 const LOCKED := [[2, false, "small", "oldtown", 1], [2, false, "medium", "canals", 5531], [2, false, "medium", "common", 999999999], [2, false, "large", "railway", 77],
-	[2, false, "medium", "harbour", 6], [2, false, "small", "basin", 2], [3, false, "medium", "square", 3], [4, false, "medium", "avenue", 4], [4, true, "medium", "river", 0]]
+	[2, false, "medium", "harbour", 6], [2, false, "small", "basin", 2], [3, false, "medium", "square", 3], [4, false, "medium", "avenue", 4], [4, true, "medium", "river", 0], [4, false, "medium", "canals", 8]]
 
 var fails := 0
 var checks := 0
@@ -27,6 +27,7 @@ func _init() -> void:
 	test_equal_homes()
 	test_fog()
 	test_water()
+	test_far_ways()
 	print("")
 	print("SELFTEST_MAPS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if fails == 0 else 1)
@@ -106,8 +107,8 @@ func test_wishes() -> void:
 			check(fit.size() >= (1 if n[1] and sz == "small" else 3), "%s %s: there are kinds to choose from: %s" % [n, sz, fit])
 			var strays := range(400).filter(func(sd): return not MapGen.recipe("new-" + sz, sd, n[0], n[1]).character in fit)
 			check(strays.is_empty(), "%s %s: a seed draws only from these, not %s" % [n, sz, strays])
-	var no := MapGen.grant("new-canals", 5, 4, false)
-	check(str(no.get("error", "")).contains("avenue"), "canals for four alone are refused, and the message says what there is: " + str(no.get("error", "")))
+	var no := MapGen.grant("new-small-canals", 5, 4, false)
+	check(str(no.get("error", "")).contains("avenue"), "small canals for four alone are refused, and the message says what there is: " + str(no.get("error", "")))
 
 
 func players(n: int, teams: bool = false) -> Array:
@@ -211,3 +212,67 @@ func test_water() -> void:
 		wet = wet or s.block[(s.debug_ent(foot).y / 1000) * 32 + s.debug_ent(foot).x / 1000] != 0
 	check(s.debug_ent(air).x > 18000, "a drone flies over it")
 	check(not wet and s.debug_ent(foot).x < 17000, "infantry goes round")
+
+
+## Long ways on large ground: a search may take several ticks and finds the same way; one for a goal that cannot be reached
+## ends at the nearest tile there is a way to, without opening half the map; and an army sets out without a halt.
+func test_far_ways() -> void:
+	section("far ways")
+	var r := made([2, false, "huge", "canals", 2])
+	var s := SimScript.new({"ruleset": "v2", "seed": 1, "map": r.map, "players": players(2)})
+	var w: int = s.W
+	var units := [0, 1].map(func(p): return s.debug_ent(s.debug_spawn(p, "infantry", r.map.starts[p].x, r.map.starts[p].y + (3 if r.map.starts[p].y < s.H / 2 else -3))))
+	var most := 0
+	var off := 0
+	var other := 0
+	for n in 18:
+		var u = units[n % 2]
+		var st: int = (u.y / 1000) * w + u.x / 1000
+		var q := Vector2i(20 + n * 37 % (w - 40), 20 + n * 53 % (s.H - 40))
+		while s.block[q.y * w + q.x] != 0:           # a street, not a house
+			q.x += 1
+		var kept: PackedByteArray = s.block.duplicate()
+		var shut: Array = [] if n < 6 else ([Vector2i(0, 0)] if n < 12 else range(49).map(func(i): return Vector2i(i % 7 - 3, i / 7 - 3)).filter(func(v): return maxi(absi(v.x), absi(v.y)) == 3))
+		for d in shut:                       # nothing in the way, or built over, or a wall right round it
+			s.block[(q.y + d.y) * w + q.x + d.x] = 1
+		u.rx0 = q.x
+		u.rx1 = q.x
+		u.ry0 = q.y
+		u.ry1 = q.y
+		var fr: int = s._frame[n % 2]
+		var whole: PackedInt32Array = s.pf.find(s.block, st % w, st / w, q.x, q.y, q.x, q.y, w * s.H, fr == s.FRAME_HALF_TURN, s._to_rel.get(fr, PackedInt32Array()), s._to_abs.get(fr, PackedInt32Array()))
+		var before: int = s.pf.expansions_total
+		for i in 100:
+			s._tiles.fill(700)
+			if s._search_on(u, st):
+				break
+		var way: PackedInt32Array = s._search[n % 2].pf.way()
+		if n < 6:
+			other += int(way != whole)
+		else:
+			most = maxi(most, s.pf.expansions_total - before)
+			var a: int = whole[-1] if whole.size() > 0 else st
+			var b: int = way[-1] if way.size() > 0 else st
+			off += int(s.pf._heur(a % w, a / w, q.x, q.y, q.x, q.y) != s.pf._heur(b % w, b / w, q.x, q.y, q.x, q.y))
+		s.block = kept
+	check(other == 0, "in pieces a search finds the way it finds at once (%d of 6 do not)" % other)
+	check(off == 0, "without a way it ends as near as a search of the whole map does (%d of 12 do not)" % off)
+	check(most < w * s.H / 2, "and opens less than half the map: %d of %d tiles" % [most, w * s.H])
+	var army := []
+	var at := []
+	for i in 24:
+		army.append(s.debug_spawn(0, "infantry", r.map.starts[0].x - 3 + i % 6, r.map.starts[0].y + (4 + i / 6) * (1 if r.map.starts[0].y < s.H / 2 else -1)))
+		at.append([s.debug_ent(army[i]).x, s.debug_ent(army[i]).y])
+	s.submit(0, {"tool": "move", "units": army, "x": r.map.starts[1].x, "y": r.map.starts[1].y - 5})
+	var top := 0
+	var gone := -1
+	for t in 200:
+		var o: int = s.pf.expansions_total
+		s.step()
+		top = maxi(top, s.pf.expansions_total - o)
+		if range(24).all(func(i): return s.debug_ent(army[i]).x != at[i][0] or s.debug_ent(army[i]).y != at[i][1]):
+			gone = t + 1
+			break
+	check(top <= s.PATH_TILES + 2, "a tick opens at most %d tiles for an army of 24, may %d" % [top, s.PATH_TILES])
+	check(gone > 0 and gone <= 80, "and after %d ticks all of it is on its way" % gone)
+	print("  an army of 24 is on its way after %d ticks, at most %d tiles opened in one; goals without a way: %d" % [gone, top, most])
