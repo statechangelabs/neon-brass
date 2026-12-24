@@ -11,6 +11,7 @@ extends RefCounted
 ## the seat that has them.
 
 const U := preload("res://runner/rutil.gd")
+const Airships := preload("res://sim/airships.gd")
 
 ## What a commentator would mention. Shots, hits, single brass trips and wear are left to the replay.
 const HAPPENINGS := {
@@ -18,11 +19,12 @@ const HAPPENINGS := {
 	"train_done": "%s trained a %s.", "train_failed": "%s's %s failed as it was finished.", "death": "%s lost a %s.",
 	"research_done": "%s finished researching %s.", "ability": "%s used %s.", "sweep": "%s swept the map with sensors.",
 	"jam": "%s jammed a building.", "mast_capture": "%s took a Neon Mast.", "mast_victory": "%s held the masts long enough to win.",
+	"ignite": "%s's %s caught fire.", "crash": "%s's %s crashed.",
 	"hq_destroyed": "%s's headquarters fell.", "seat_out": "%s is out of the match.",
 }
 ## Announced to every player whatever their fog shows.
 const PUBLIC := ["mast_capture", "mast_victory", "hq_destroyed", "seat_out"]
-const BIG := {"build_done": 1, "research_done": 1, "mast_capture": 1, "mast_victory": 3, "hq_destroyed": 3, "seat_out": 3}
+const BIG := {"build_done": 1, "research_done": 1, "mast_capture": 1, "mast_victory": 3, "ignite": 1, "crash": 2, "hq_destroyed": 3, "seat_out": 3}
 
 var names: Array = ["Player 1", "Player 2", "Player 3", "Player 4"]
 var _f: FileAccess
@@ -44,6 +46,7 @@ func open(cfg: Dictionary, config: Dictionary) -> String:
 		var d: Variant = U.read_json(dir + f)
 		if d is Dictionary:
 			_labels.merge(d)
+	_labels[Airships.TYPE] = Airships.unit()
 	var path := str(cfg.get("events", ""))
 	if path == "":
 		return ""
