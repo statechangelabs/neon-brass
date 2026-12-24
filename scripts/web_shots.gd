@@ -159,6 +159,19 @@ func _live(plan: Dictionary) -> void:
 			due[0] = true
 			said[0] += int(str(r.get("thinking", "")).strip_edges() != "")
 	g.driver.decision.connect(heard)
+	# A scripted bot plays the opening at high speed, then hands its side to the model: a position with two armies.
+	if plan.has("opening"):
+		var agent: Dictionary = g.driver.runner.agents[seat]
+		var model: Object = agent.controller
+		agent.controller = load("res://runner/factory.gd").make_controller({"type": "scripted", "level": str(plan.opening.level)}, seat, cfg).controller
+		g.driver.set_speed(8.0)
+		while not g.driver.finished and int(g.sim.tick) < int(plan.opening.until):
+			await process_frame
+		agent.controller = model
+		g.driver.set_speed(1.0)
+		due[0] = false
+		said[0] = 0
+	g.set_auto_cam(false, false)
 	var orders: Array = plan.get("orders", [])
 	while not g.driver.finished and int(g.sim.tick) < int(plan.get("until", 9000)):
 		await process_frame
@@ -167,6 +180,7 @@ func _live(plan: Dictionary) -> void:
 			if order.has("light"):
 				Light.apply(g.world, Light.resolve(order.light, lights))
 			var text := str(order.text)
+			_watch(seat)
 			var box: LineEdit = g.hud.thinking.order_edit(seat)
 			box.grab_focus()
 			for i in text.length():   # typed, so the picture before sending is of a real order too
@@ -186,9 +200,34 @@ func _live(plan: Dictionary) -> void:
 			if count[0] >= 6 and said[0] == 0:
 				printerr("web_shots: the model plays without a word in its panel; try \"native_tools\": false for its seat")
 				break
+			_watch(seat)
 			for i in 12:
 				await process_frame
 			await _save("turn_%05d" % int(g.sim.tick))
 	g.queue_free()   # leaving saves the match
 	for i in 6:
 		await process_frame
+
+
+## Look at the seat's army where most of it stands, or at its headquarters.
+func _watch(seat: int) -> void:
+	var army: Array = []
+	var home := Vector2.ZERO
+	for v: EntityVisual in g.world.visuals.values():
+		if v.owner_id != seat or v.last_known:
+			continue
+		var at := Vector2(v.position.x, v.position.z)
+		if v.type == "hq":
+			home = at
+		elif v.kind == "unit" and v.type != "worker":
+			army.append(at)
+	var best := home
+	var most := 0
+	for a: Vector2 in army:
+		var near := army.filter(func(b: Vector2) -> bool: return a.distance_to(b) < 7.0)
+		if near.size() > most:
+			most = near.size()
+			best = near.reduce(func(sum: Vector2, b: Vector2) -> Vector2: return sum + b, Vector2.ZERO) / near.size()
+	g.world.cam.dist = 21.0
+	g.world.cam._target_dist = 21.0
+	g.look_at_tile(best, false)
