@@ -463,12 +463,12 @@ func _build_ground() -> void:
 func _build_water() -> void:
 	var seen := {}
 	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.02, 0.2, 0.25)
+	wet.albedo_color = Color(0.05, 0.34, 0.42)
 	wet.roughness = 0.08
 	wet.metallic = 0.3
 	wet.emission_enabled = true
-	wet.emission = Color(0.0, 0.2, 0.26)
-	wet.emission_energy_multiplier = 0.55
+	wet.emission = Color(0.02, 0.4, 0.5)
+	wet.emission_energy_multiplier = 0.9
 	var kerb := Mats.matte(Color(0.34, 0.26, 0.17), 0.7)
 	for y in H:
 		for x in W:

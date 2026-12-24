@@ -1127,17 +1127,28 @@ func _place_fields() -> String:
 		sites.append(["home", p, hx.call(HOME_SITE[0], 3), hy.call(HOME_SITE[1], 3), nodes])
 	if not _naturals():
 		return "a natural does not fit"
+	if not loose:                 # what will not change any more is looked at before the dear part
+		var out_there := []
+		for p in seats:
+			var st: Array = sites[seats + p]
+			var e := FAR
+			for q in _foes(p):
+				e = mini(e, _to(q, [st[2], st[3], 3, 3]))
+			out_there.append(e)
+		if _apart(out_there) > _limit("risk_natural"):
+			return "unfair: risk_natural"
 	var big: int = SIZES.find(size)
 	var apart := FAR             # the shortest way between two enemies
 	for w in _walks():
 		apart = mini(apart, w[0])
-	# [kind, shortest and longest walk from home, least and most the enemy's walk is of ours in percent, how unlike two seats' may be]
-	var want := [["third", 200, 300, 140, 900, 12], ["third", 260, 400, 125, 600, 25], ["centre", 280, maxi(560, apart * 7 / 10), 100, 150, 40]]
+	# [kind, shortest and longest walk from home, least and most the enemy's walk is of ours in percent, how unlike two
+	# seats' may be, and how much longer or shorter one's walk may be than the one they are chosen after]
+	var want := [["third", 200, 300, 140, 900, 12, 4], ["third", 260, 400, 125, 600, 25, 12], ["centre", 280, maxi(560, apart * 7 / 10), 100, 150, 40, 16]]
 	if big >= 2:
-		want.insert(2, ["third", 330, 600, 115, 600, 45])
-		want.append(["remote", 420, maxi(900, apart * 8 / 10), 100, 900, 80])
+		want.insert(2, ["third", 330, 600, 115, 600, 45, 20])
+		want.append(["remote", 420, maxi(900, apart * 8 / 10), 100, 900, 80, 90])
 	if big >= 3:
-		want.append(["remote", 420, maxi(1100, apart), 100, 900, 100])
+		want.append(["remote", 420, maxi(1100, apart), 100, 900, 100, 110])
 	for w in want:
 		if not _pick(w):
 			return "no even set of %s fields" % w[0]
@@ -1225,10 +1236,11 @@ func _pick(w: Array) -> bool:
 			run += 1 if g[t] == 2 else 0
 			wet[t] = run + (wet[t - S] if y > 0 else 0)
 	var lists: Array = []
+	var step := 2 if size in ["small", "medium"] else 3
 	for p in seats:
 		var l := []
-		for y in range(5, H - 7, 2):
-			for x in range(5, W - 7, 2):
+		for y in range(5, H - 7, step):
+			for x in range(5, W - 7, step):
 				var t := _at(x + 1, y + 1)
 				var d: int = fields[p][t]
 				if d < w[1] or d > w[2] or g[t] != 0:
@@ -1281,6 +1293,8 @@ func _pick(w: Array) -> bool:
 						break
 			else:
 				for o in lists[p]:
+					if absi(o[0] - goal[0]) > w[6]:
+						continue
 					var s: int = absi(o[0] - goal[0]) * 2 + absi(o[1] - goal[1])
 					if s < cs and not set_.any(func(q): return (q[2] - o[2]) * (q[2] - o[2]) + (q[3] - o[3]) * (q[3] - o[3]) < 256):
 						cs = s
@@ -1372,8 +1386,9 @@ func _wipe(plot: Array) -> void:
 func _place_masts() -> String:
 	_fields()
 	var spots := []
-	for y in range(4, H - 4, 2):
-		for x in range(4, W - 4, 2):
+	var step := 2 if size in ["small", "medium"] else 4
+	for y in range(4, H - 4, step):
+		for x in range(4, W - 4, step):
 			if not _open3(x, y):
 				continue
 			var d := []
