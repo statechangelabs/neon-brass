@@ -86,7 +86,7 @@ func debris(pos: Vector3, count: int, radius: float, team: Color) -> void:
 		var pick := _rng.randf()
 		var c := Color(0.07, 0.07, 0.08)
 		if pick > 0.85:
-			c = Color(team.r, team.g, team.b) * 0.55
+			c = Color(team.r, team.g, team.b) * 0.55 if not Foundry.on() else Color(0.26, 0.17, 0.07)
 		elif pick > 0.55:
 			c = Art.BRASS_DARK
 		_debris.set_instance_color(i, Mats.col(c))

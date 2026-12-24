@@ -7,6 +7,7 @@ instance uniform float age = 0.0;
 instance uniform float heat = 1.0;
 instance uniform float seed = 0.0;
 instance uniform vec4 tint = vec4(0.05, 0.045, 0.05, 1.0);
+instance uniform vec4 gas = vec4(0.0, 0.0, 0.0, 0.0);   // neon in the fire: color, and how much of it
 
 void vertex() {
 	mat4 m = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
@@ -35,6 +36,7 @@ void fragment() {
 	vec3 smoke = tint.rgb * lit + vec3(0.32, 0.09, 0.02) * heat * (1.0 - age) * smoothstep(0.2, 0.7, n);
 	float a = dens * tint.a * (1.0 - smoothstep(0.55, 1.0, age));
 	a *= smoothstep(1.0, 0.86, length(p));
-	ALBEDO = smoke * a + ember(hot) * a * 1.5;
+	vec3 flame = mix(ember(hot), gas.rgb * 2.2 * smoothstep(0.05, 0.3, hot), gas.a * (1.0 - smoothstep(0.35, 0.85, hot)));
+	ALBEDO = smoke * a + flame * a * 1.5;
 	ALPHA = a;
 }

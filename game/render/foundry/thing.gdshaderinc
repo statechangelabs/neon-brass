@@ -10,13 +10,14 @@ uniform vec2 map_size = vec2(64.0);
 uniform float fog_enabled = 0.0;
 uniform float team_energy = 1.7;
 uniform float warm_energy = 1.25;
+uniform float edge = 0.0;               // light in the owner's color around people and vehicles
 uniform float lift = 1.0;               // people and vehicles are small and take a little more light
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;      // lamps and windows: 0 = dark, above 1 = at work
 instance uniform float hurt = 0.0;     // 0 = whole, 1 = about to fall
 instance uniform float built = 99.0;   // height up to which it stands; the rest is not there yet
 #ifdef FADE
-uniform float fade = 0.22;
+uniform float fade = 0.30;
 #endif
 
 varying vec3 wpos;
@@ -85,7 +86,8 @@ void fragment() {
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	SPECULAR = 0.5 * vis;
-	EMISSION = (lamp * lit + glow + c * bounce * 2.4 + (c * 0.8 + 0.04) * rim * vec3(0.30, 0.42, 0.62) * wnorm.y * step(0.0, wnorm.y)) * vis;
+	EMISSION = (lamp * lit + glow + c * bounce * 2.4 + (c * 0.8 + 0.04) * rim * vec3(0.30, 0.42, 0.62) * wnorm.y * step(0.0, wnorm.y)
+		+ team.rgb * smoothstep(0.62, 0.95, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0)) * edge) * vis;
 #ifdef FADE
 	ALPHA = mix(1.0, fade, smoothstep(0.15, 0.7, wpos.y));
 #endif

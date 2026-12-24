@@ -281,7 +281,7 @@ def write(path, V, pivot):
     f = lambda x: np.asarray(x, np.float32)
     meshes, nodes = [], []
     for k, (v, n, u, c, t) in V.items():
-        col = np.stack([c, c, c, np.ones_like(c)], 1)
+        col = np.stack([c, c, c, np.ones_like(c)], 1) if c.ndim == 1 else c
         meshes.append(dict(name=k, primitives=[dict(attributes=dict(POSITION=put(f(v), "VEC3", 34962), NORMAL=put(f(n), "VEC3", 34962), TEXCOORD_0=put(f(u), "VEC2", 34962), COLOR_0=put(f(col), "VEC4", 34962)),
                                                     indices=put(t.astype(np.uint32).ravel(), "SCALAR", 34963), material=0)]))
         nodes.append(dict(name=k, mesh=len(meshes) - 1, translation=pivot[k].tolist()))

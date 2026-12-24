@@ -133,7 +133,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	core.add_child(trail)
 	trail.position = Vector3(-length * 0.9, 0, 0)
-	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), 0.75 if style != "shell" else 1.1)
+	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), (0.75 if style != "shell" else 1.1) * (0.6 if Foundry.on() else 1.0))
 	var dir := (b - a).normalized()
 	if dir.length() > 0.01:
 		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
@@ -143,7 +143,7 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 		var p := a.lerp(b, k)
 		p.y += sin(k * PI) * arc
 		n.global_position = p
-		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0))
+		halo.scale = Vector3.ONE * (0.5 + 0.1 * sin(k * 30.0)) * (0.6 if Foundry.on() else 1.0)
 	f.on_done = func(_n: Fx) -> void:
 		impact(b, color, 0.6 if style != "shell" else 1.0)
 

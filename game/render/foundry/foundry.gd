@@ -41,8 +41,9 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 		if bool(facts(id).get("relief", false)):
 			m.set_shader_parameter("relief_tex", load(DIR + id + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
-		elif not id in ["lamp", "mast_hackers", "dish_hackers"]:
+		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
 			m.set_shader_parameter("lift", 1.7)
+			m.set_shader_parameter("edge", 0.30)
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:
@@ -113,10 +114,10 @@ static func environment(env: Environment, moon: DirectionalLight3D) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.60, 0.67, 0.82)
-	env.ambient_light_energy = 0.30
+	env.ambient_light_energy = 0.22
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC     # keeps neon in its color where ACES bleaches it
-	env.tonemap_exposure = 1.35
-	env.tonemap_white = 4.5
+	env.tonemap_exposure = 1.12
+	env.tonemap_white = 4.0
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_strength = 1.0
@@ -125,8 +126,8 @@ static func environment(env: Environment, moon: DirectionalLight3D) -> void:
 	env.glow_hdr_scale = 1.6
 	env.fog_enabled = false
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.16
+	env.adjustment_saturation = 1.12
 	env.adjustment_color_correction = null
 	moon.light_color = Color(0.74, 0.84, 1.0)
 	moon.light_energy = 0.75
@@ -178,8 +179,9 @@ static func houses() -> bool:
 	return has(HOUSES[0]) and has(HOUSES[1]) and has(HOUSES[2])
 
 ## Fills one block of the map with houses that look toward the camera, each on a lot near its own
-## proportions. Returns the block's box; its height is that of the tallest house.
-static func block(w: WorldView, blk: Dictionary, comp: Array, mn: Vector2i, mx: Vector2i, whole: bool) -> AABB:
+## proportions. Every house is entered with the WorldView by itself, so that only the one that
+## hides somebody turns see-through.
+static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: bool) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(mn) ^ 0x51f7
 	var lots: Array = []
@@ -188,7 +190,6 @@ static func block(w: WorldView, blk: Dictionary, comp: Array, mn: Vector2i, mx: 
 	else:
 		for r in _rectangles(comp):
 			_split(r, rng, lots)
-	var top := 1.0
 	for lot: Rect2i in lots:
 		var best := ""
 		var score := 1e9
@@ -206,15 +207,19 @@ static func block(w: WorldView, blk: Dictionary, comp: Array, mn: Vector2i, mx: 
 		n.position = Vector3(lot.position.x + lot.size.x * 0.5, 0, lot.position.y + lot.size.y * 0.5)
 		w.add_child(n)
 		for c in n.find_children("*", "MeshInstance3D", true, false):
-			blk.meshes.append(c)
 			(c as MeshInstance3D).set_instance_shader_parameter("lit", rng.randf_range(0.55, 1.1))
-		top = maxf(top, k.y * float(size[1]))
+		var top := k.y * float(size[1])
+		for y in lot.size.y:
+			for x in lot.size.x:
+				w._tower_at[lot.position + Vector2i(x, y)] = w._blocks.size()
+		w._blocks.append({"meshes": n.find_children("*", "MeshInstance3D", true, false), "tank": null, "faded": false, "hold": 0.0,
+			"box": AABB(Vector3(lot.position.x, 0, lot.position.y), Vector3(lot.size.x, top, lot.size.y))})
+		w._max_tower_h = maxf(w._max_tower_h, top)
 		# the windows of the front stand in the wet street before it
 		if lot.end.y > mx.y:
 			for i in lot.size.x * 2:
 				w.lightmap.add_core(Vector2(lot.position.x + 0.25 + i * 0.5, lot.end.y + 0.1), Color(1.0, 0.56, 0.22), 0.16, rng.randf_range(0.2, 1.1))
 			w.lightmap.add_light(Vector2(lot.position.x + lot.size.x * 0.5, lot.end.y + 0.5), Color(1.0, 0.58, 0.26), 0.8 + lot.size.x * 0.5, 0.55)
-	return AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, top, mx.y - mn.y + 1))
 
 ## Cuts a block of any shape into as few rectangles as a simple search finds.
 static func _rectangles(comp: Array) -> Array:
@@ -327,20 +332,27 @@ static func steam(at: Vector3) -> Node3D:
 	return p
 
 # ------------------------------------------------------------------ fire and smoke
+static var _noise: ImageTexture
+
+static func noise() -> ImageTexture:
+	if _noise == null:
+		var n := FastNoiseLite.new()
+		n.frequency = 0.02
+		n.fractal_octaves = 4
+		var img := n.get_seamless_image(256, 256)
+		img.generate_mipmaps()
+		_noise = ImageTexture.create_from_image(img)
+	return _noise
+
 static var _puff_mat: ShaderMaterial
 static var _puff_mesh: QuadMesh
 
 ## One puff at `pos` that lives `life` seconds, `size` tiles wide; see fire.gdshader for heat and tint.
-static func puff(fx: Vfx, pos: Vector3, size: float, life: float, heat: float, tint: Color, rise := 0.4, drift := Vector3.ZERO) -> void:
+static func puff(fx: Vfx, pos: Vector3, size: float, life: float, heat: float, tint: Color, rise := 0.4, drift := Vector3.ZERO, gas := Color(0, 0, 0, 0)) -> void:
 	if _puff_mat == null:
-		var noise := FastNoiseLite.new()
-		noise.frequency = 0.02
-		noise.fractal_octaves = 4
-		var img := noise.get_seamless_image(256, 256)
-		img.generate_mipmaps()
 		_puff_mat = ShaderMaterial.new()
 		_puff_mat.shader = preload("res://render/foundry/fire.gdshader")
-		_puff_mat.set_shader_parameter("noise_tex", ImageTexture.create_from_image(img))
+		_puff_mat.set_shader_parameter("noise_tex", noise())
 		_puff_mesh = QuadMesh.new()
 	var f := fx._fx(pos, life)
 	var m := MeshInstance3D.new()
@@ -351,6 +363,7 @@ static func puff(fx: Vfx, pos: Vector3, size: float, life: float, heat: float, t
 	m.set_instance_shader_parameter("heat", heat)
 	m.set_instance_shader_parameter("seed", randf() * 40.0)
 	m.set_instance_shader_parameter("tint", tint)
+	m.set_instance_shader_parameter("gas", gas)
 	m.set_instance_shader_parameter("age", 0.0)
 	f.add_child(m)
 	f.on_update = func(n: Vfx.Fx, k: float, d: float) -> void:

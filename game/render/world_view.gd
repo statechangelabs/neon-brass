@@ -522,8 +522,7 @@ func _build_city() -> void:
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
 		if Foundry.houses():
-			blk.box = Foundry.block(self, blk, comp, mn, mx, rect_full)
-			_max_tower_h = maxf(_max_tower_h, (blk.box as AABB).size.y)
+			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
 			for hm in ["city_a", "city_b", "city_c"]:
 				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
 		elif not kit.is_empty():
@@ -539,10 +538,11 @@ func _build_city() -> void:
 		else:
 			for p in comp:
 				blk.meshes.append(_tower(box, mat, Vector3(p.x, 0, p.y), Vector3(1, h, 1)))
-		for p in comp:
-			_tower_at[p] = _blocks.size()
-		_blocks.append(blk)
-		_max_tower_h = maxf(_max_tower_h, h)
+		if not Foundry.houses():
+			for p in comp:
+				_tower_at[p] = _blocks.size()
+			_blocks.append(blk)
+			_max_tower_h = maxf(_max_tower_h, h)
 		# neon sign on the street-facing side + brass roof tank / pipes
 		var cx := (mn.x + mx.x + 1) * 0.5
 		var cz := (mn.y + mx.y + 1) * 0.5

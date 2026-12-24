@@ -97,7 +97,7 @@ def load_raw(path):
         c = c[cKDTree(p).query(m.vertices)[1]]
     lab = trimesh.graph.connected_component_labels(m.edges_unique, node_count=len(m.vertices))
     n = np.bincount(lab[m.faces[:, 0]])
-    keep = n[lab[m.faces[:, 0]]] > max(60, .002 * len(m.faces))     # crumbs that float beside the thing
+    keep = n[lab[m.faces[:, 0]]] > max(60, .01 * len(m.faces))     # crumbs that float beside the thing
     m = trimesh.Trimesh(m.vertices, m.faces[keep], process=False)
     used = np.unique(m.faces)
     back = np.full(len(m.vertices), -1)
