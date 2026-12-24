@@ -8,7 +8,8 @@ Try it: "Scripted · warlord" and "At war" in the match menu, or
 
 ```sh
 scripts/play.sh --spectate --p0=scripted:warlord --p1=scripted:warlord --airships --war
-scripts/play.sh --spectate --menu-page=bots     # the menu, with both already picked
+scripts/play.sh --spectate --menu-page=bots       # the menu, with both already picked
+scripts/play.sh --spectate --menu-page=bots-2v2   # four of them, two against two, each with a side of its own
 ```
 
 ## How it plays
