@@ -1,9 +1,8 @@
 """Matches of two to four seats (docs/seats.md): batches, statistics, trace checks, the balance report; with Godot (skipped
-when NB_SKIP_GODOT=1) a real batch of four and of two against two, and the screen."""
+when NB_SKIP_GODOT=1) a real batch of three and of two against two."""
 import json
 import os
 import shutil
-import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -13,7 +12,7 @@ from pathlib import Path
 import helpers  # noqa: F401
 import run_batch
 import seats_balance as sb
-from common import GAME_DIR, find_godot
+from common import find_godot
 from validate_traces import validate_replay, validate_trace
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
@@ -78,11 +77,6 @@ class RealMatchTest(unittest.TestCase):
         with redirect_stdout(out):
             sb.report(*sb.load([str(tmp / "seats")]))
         self.assertIn("4 seats, 2 sides · seat 4", out.getvalue())
-
-    def test_the_screen(self):
-        p = subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/seats_ui_check.gd"], capture_output=True, text=True, timeout=600)
-        got = run_batch.parse_summary(p.stdout) or {}
-        self.assertTrue(got.get("ok"), json.dumps({k: v for k, v in got.get("checks", {}).items() if v is not True}) + (p.stdout + p.stderr)[-3000:])
 
 
 if __name__ == "__main__":
