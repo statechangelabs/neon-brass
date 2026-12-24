@@ -9,6 +9,7 @@ const DIR := "res://assets/models/foundry/"
 const GROUND := "res://assets/terrain/foundry/"
 const THING := preload("res://render/foundry/thing.gdshader")
 const THING_FADE := preload("res://render/foundry/thing_fade.gdshader")
+const THING_CUT := preload("res://render/foundry/thing_cut.gdshader")
 const STREET := preload("res://render/foundry/street.gdshader")
 
 static var far_mat: ShaderMaterial
@@ -36,7 +37,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 	var key := id + ("|fade" if fade else "")
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
-		m.shader = THING_FADE if fade else THING
+		m.shader = THING_FADE if fade else (THING_CUT if bool(facts(id).get("cut", false)) else THING)
 		m.set_shader_parameter("color_tex", load(DIR + id + "_color.webp"))
 		m.set_shader_parameter("mask_tex", load(DIR + id + "_mask.webp"))
 		if bool(facts(id).get("relief", false)):

@@ -4,7 +4,7 @@ extends Node3D
 ## brass ribs glow through, breaks, sinks and crashes. Made by art/airship.py; its nose looks toward
 ## +X here, like every unit. Only a picture: the sim decides when it burns, where it falls and whom it hurts.
 
-const LONG := {"airship_suits": 6.0, "airship_hackers": 4.2}   # length in tiles
+const LONG := {"airship_suits": 6.4, "airship_hackers": 4.6}   # length in tiles
 const ALT := 3.0                                                # how high the middle of the hull floats
 const BURN_ALIVE := 0.034                                       # how fast the fire runs along the hull, in lengths a second
 
@@ -23,6 +23,10 @@ var _points := PackedVector3Array() # places on the hull where flames may stand
 var _screws: Array = []
 var _light: OmniLight3D
 var _flames: Array = []             # MeshInstance3D, the layers of the wall of fire
+var _lamp: OmniLight3D
+var _turrets: Array = []            # Node3D; they search the ground while it flies
+var _search: SpotLight3D
+var _beam: MeshInstance3D
 var _glow: MeshInstance3D           # its reflection in the street
 const LAYERS := 6
 var _t := 0.0
@@ -55,6 +59,8 @@ static func _mat(p_id: String, part: String) -> ShaderMaterial:
 			m.shader = preload("res://render/foundry/airship_gas.gdshader")
 		elif part == "Flame":
 			m.shader = preload("res://render/foundry/airship_flame.gdshader")
+		elif part == "Beam":
+			m.shader = preload("res://render/foundry/beam.gdshader")
 		elif part == "Glow":
 			m.shader = preload("res://render/foundry/airship_glow.gdshader")
 			m.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
@@ -83,7 +89,13 @@ func _build() -> void:
 		m.material_override = _mat(id, str(c.name))
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visible = not (str(c.name).begins_with("Frame") or str(c.name).begins_with("Gas"))
-		(_fore if str(c.name).ends_with("Fore") else _aft).add_child(m)
+		if str(c.name).begins_with("Turret"):
+			m.position = (c as Node3D).position
+			m.set_instance_shader_parameter("seat", m.position)
+			(_fore if m.position.z > 0.0 else _aft).add_child(m)
+			_turrets.append(m)
+		else:
+			(_fore if str(c.name).ends_with("Fore") else _aft).add_child(m)
 		m.set_instance_shader_parameter("team", team)
 		_meshes.append(m)
 	src.free()
@@ -109,6 +121,41 @@ func _build() -> void:
 	sh.position.y = 0.04 - ALT
 	sh.name = "Shadow"
 	add_child(sh)
+	# in flight its lamps light the street below in its owner's color: that way one sees where it is, and whose
+	_lamp = OmniLight3D.new()
+	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.25)
+	_lamp.light_energy = 2.4
+	_lamp.omni_range = 4.6
+	_lamp.omni_attenuation = 0.8
+	_lamp.shadow_enabled = false
+	_lamp.position.y = -1.3
+	add_child(_lamp)
+	# a searchlight under the bow sweeps the street ahead of it
+	_search = SpotLight3D.new()
+	_search.light_color = Color(1.0, 0.93, 0.80)
+	_search.light_energy = 26.0
+	_search.spot_range = 9.0
+	_search.spot_angle = 13.0
+	_search.spot_attenuation = 0.6
+	_search.spot_angle_attenuation = 0.5
+	_search.shadow_enabled = false
+	_search.position = Vector3(long * 0.30, -0.35, 0)
+	add_child(_search)
+	_beam = MeshInstance3D.new()
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.07
+	cone.bottom_radius = 0.80
+	cone.height = 3.6
+	cone.radial_segments = 20
+	cone.rings = 1
+	cone.cap_top = false
+	cone.cap_bottom = false
+	_beam.mesh = cone
+	_beam.material_override = _mat(id, "Beam")
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.rotation.x = PI / 2.0                    # its upper rim at the lamp, its axis along the light
+	_beam.position.z = -1.8
+	_search.add_child(_beam)
 
 static var _blade_mat: StandardMaterial3D
 
@@ -190,12 +237,22 @@ func _apply() -> void:
 ## Shot down: it glides to `crash` (on the street) within `seconds`. `done` is called at the impact.
 func fall(crash: Vector3, seconds: float, done := Callable()) -> void:
 	ignite()
+	_lamp.visible = false
+	_search.visible = false
 	_fall = {"from": global_position, "to": crash, "life": seconds, "t": 0.0, "front": front, "done": done, "hits": 0}
 
 func _process(delta: float) -> void:
 	_t += delta
 	for s: Node3D in _screws:
 		s.rotation.z += delta * (22.0 if _fall.is_empty() else 22.0 * maxf(0.0, 1.0 - float(_fall.t) * 1.4))
+	for i in _turrets.size():                  # each looks for its own prey
+		var want := sin(_t * (0.31 + 0.07 * i) + i * 2.1) * 1.1 + 0.35 * sin(_t * 0.9 + i)
+		var gun := _turrets[i] as Node3D
+		if gun.has_meta("loose"):
+			continue
+		gun.rotation.y = lerp_angle(gun.rotation.y, want * (0.45 if i == 0 else 1.0), minf(1.0, delta * 1.5)) if _fall.is_empty() else gun.rotation.y
+	if _search.visible:
+		_search.rotation = Vector3(deg_to_rad(-58.0 + 9.0 * sin(_t * 0.7)), -PI / 2.0 + 0.55 * sin(_t * 0.45), 0)
 	if _fall.is_empty():
 		_ship.position.y = sin(_t * 0.9) * 0.05
 		_ship.rotation.z = sin(_t * 0.7) * 0.02
@@ -211,7 +268,7 @@ func _sink(delta: float) -> void:
 	var t: float = _fall.t
 	var shadow := get_node_or_null("Shadow") as Node3D
 	if t < 1.0:
-		front = lerpf(float(_fall.front), 0.76, pow(t, 0.85))      # the nose burns as it hits the ground
+		front = lerpf(float(_fall.front), 0.52, t)               # the bow keeps its skin and its weight until the ground
 		var from: Vector3 = _fall.from
 		var to: Vector3 = _fall.to
 		var way := t * (1.6 - 0.6 * t)                        # it still glides, slower and slower
@@ -229,6 +286,8 @@ func _sink(delta: float) -> void:
 			var mid := _ship.to_global(Vector3.ZERO)
 			Foundry.blast(fx, mid, 1.0 * long / 6.0, Color(team, 0.9))
 			_fling(mid, 7, 3.0)
+			if _turrets.size() > 1:
+				_throw(_turrets[_turrets.size() / 2])
 			fx.sparks(mid, Color(1.0, 0.6, 0.2), int(40 * fx.quality), 7.0)
 			fx.shake.emit(0.2)
 		if shadow:
@@ -236,7 +295,7 @@ func _sink(delta: float) -> void:
 			shadow.scale = Vector3.ONE * lerpf(1.0, 0.8, t)
 		return
 	var after := (t - 1.0) * float(_fall.life)                   # seconds on the ground
-	front = 0.76 + after * 0.30
+	front = 0.52 + after * 0.16
 	if shadow:
 		shadow.visible = false
 	# the bow stops, the rest of the ship comes after it: the stern is flung up, folds over and slams down
@@ -254,9 +313,9 @@ func _sink(delta: float) -> void:
 	for m: MeshInstance3D in _meshes:
 		if str(m.name).begins_with("Frame"):
 			m.set_instance_shader_parameter("cooling", 1.0 + after * 0.9)
-	if after > 9.0:
-		position.y -= delta * 0.35                               # the wreck settles into the street
-	if after > 13.0:
+	if after > 16.0:
+		position.y -= delta * 0.30                               # the wreck settles into the street
+	if after > 20.0:
 		queue_free()
 
 ## Burning panels and pieces of the frame that fly from `p` and tumble down.
@@ -285,6 +344,26 @@ func _fling(p: Vector3, count: int, speed: float) -> void:
 				m.global_position.y = 0.05
 			m.scale = Vector3.ONE * (1.0 - smoothstep(0.75, 1.0, k))
 
+## A turret is torn off its ring and tumbles into the street.
+func _throw(gun: Node3D) -> void:
+	gun.set_meta("loose", true)
+	var way := [Vector3(randf_range(-1.6, 1.6), 4.6, randf_range(1.2, 2.6))]
+	var spin := Vector3(randf_range(-4, 4), randf_range(-2, 2), randf_range(-4, 4))
+	gun.reparent(self)
+	gun.top_level = true
+	var tw := create_tween()
+	tw.tween_method(func(_k: float) -> void:
+		var d := get_process_delta_time()
+		if gun.global_position.y > 0.12 or way[0].y > 0.0:
+			way[0].y -= 8.0 * d
+			gun.global_position += way[0] * d
+			gun.rotation += spin * d
+		elif not gun.has_meta("down"):
+			gun.set_meta("down", true)
+			gun.global_position.y = 0.12
+			fx.sparks(gun.global_position, Color(1.0, 0.6, 0.2), 14, 3.0)
+	, 0.0, 1.0, 4.0)
+
 func _strike(p: Vector3, size: float, first: bool) -> void:
 	p.y = 0.0
 	Foundry.blast(fx, p, size, Color(team, 0.85))
@@ -295,7 +374,7 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 	if marks:
 		marks.scorch(p, size * 1.25)
 		marks.debris(p, 16, size * 1.2, team)
-	Foundry.fire(fx, p, size * 1.25, 8.5)
+	Foundry.fire(fx, p, size * 1.25, 11.0)
 	if first:
 		_shock(p)
 		var l := fx._flash_light(self, Color(1.0, 0.7, 0.45), 9.0, 13.0)

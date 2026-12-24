@@ -6,11 +6,12 @@ uniform sampler2D color_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic;
 instance uniform vec4 team : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform float lit = 1.0;
+instance uniform vec3 seat = vec3(0.0);   // where a turret stands on the ship
 uniform float lamps = 1.0;
 varying vec3 wnorm;
 
 void vertex() {
-	at = VERTEX;
+	at = VERTEX + seat;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
@@ -25,7 +26,7 @@ void fragment() {
 		vec2 panel = floor(vec2(at.z * 13.0, atan(at.x, at.y) * 1.59));
 		float hold = fract(sin(dot(panel, vec2(127.1, 311.7))) * 43758.5453);
 		float tear = texture(noise_tex, vec2(at.z * 4.3 + at.x * 2.1, at.y * 5.1 - at.x * 3.3) + panel * 0.13).r;
-		rag = tear - mix(0.72, 0.30, step(0.42, hold)) - b * 0.42;
+		rag = tear - mix(0.62, 0.24, step(0.34, hold)) - b * 0.40;
 		if (rag < 0.0) discard;
 	}
 	vec3 c = t.rgb * COLOR.r;

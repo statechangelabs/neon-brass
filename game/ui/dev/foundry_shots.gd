@@ -3,6 +3,7 @@ extends SceneTree
 ## real map, drawn by the real WorldView from the real sim, photographed at given moments.
 ##   scripts/godot_offscreen.py --path game -s res://ui/dev/foundry_shots.gd -- --look=foundry \
 ##       --out=/abs/folder [--shots=base:30,fight:150] [--map=district_two] [--set=streak_energy:1.4]
+## --lights=dusk,night,rain,grey,dawn takes the last shot once more in each of these lights (data/light.json).
 ## A shot is name:frame; the names and their cameras are in SHOTS. Leave out --look=foundry for the old look.
 const SHOTS := {"base": [Vector2(12.0, 9.5), 15.0], "fight": [Vector2(13.5, 13.5), 21.0], "close": [Vector2(13.0, 15.5), 11.0],
 	"wide": [Vector2(20, 18), 40.0], "town": [Vector2(23, 17), 20.0], "building": [Vector2(14.5, 8.5), 9.0]}
@@ -13,6 +14,8 @@ var shots: Array = []
 var frames := 0
 var seen := 0
 var fight_from := 60
+var lights: Array = []
+var light_at := -1
 
 func _initialize() -> void:
 	var want := "base:30,fight:150,close:165"
@@ -21,6 +24,7 @@ func _initialize() -> void:
 		if a.begins_with("--out="): out = a.substr(6)
 		elif a.begins_with("--shots="): want = a.substr(8)
 		elif a.begins_with("--map="): map_name = a.substr(6)
+		elif a.begins_with("--lights="): lights = a.substr(9).split(",")
 	for w in want.split(","):
 		shots.append([w.get_slice(":", 0), int(w.get_slice(":", 1))])
 	DirAccess.make_dir_recursive_absolute(out)
@@ -50,6 +54,14 @@ func _aim(name: String) -> void:
 
 func _process(_delta: float) -> bool:
 	frames += 1
+	if light_at >= 0:                     # one light after the other, the fight stands still
+		if (frames - light_at) % 14 == 12:
+			root.get_viewport().get_texture().get_image().save_png("%s/light_%s.png" % [out, lights.pop_front()])
+			print("saved light, left ", lights.size())
+			if lights.is_empty():
+				return true
+			world.set_light(Hours.data().lights[lights[0]])
+		return false
 	if frames >= fight_from and frames % 3 == 0:
 		sim.step()
 	world.sync(sim.view(-1))
@@ -62,6 +74,9 @@ func _process(_delta: float) -> bool:
 			print("saved ", shots[i][0])
 			if i + 1 < shots.size():
 				_aim(shots[i + 1][0])
-			else:
+			elif lights.is_empty():
 				return true
+			else:
+				light_at = frames
+				world.set_light(Hours.data().lights[lights[0]])
 	return false

@@ -223,11 +223,14 @@ def smooth(lo, hi, x):
     return x * x * (3 - 2 * x)
 
 
-def marks(rgb, warm=True, least=0):
-    """From colors alone: what is lit in the owner's color, what glows warm, what is bare metal."""
+def marks(rgb, warm=True, least=0, paint=False):
+    """From colors alone: what is lit in the owner's color, what glows warm, what is bare metal.
+    With `paint`, worn and dirty paint in that color counts too, however dark it is."""
     hsv = cv2.cvtColor(rgb.astype(np.float32), cv2.COLOR_RGB2HSV)
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     team = smooth(155, 168, h) * (1 - smooth(196, 212, h)) * smooth(.38, .6, s) * smooth(.3, .6, v)
+    if paint:
+        team = smooth(152, 164, h) * (1 - smooth(204, 214, h)) * smooth(.24, .42, s) * smooth(.07, .20, v)
     glow = smooth(16, 24, h) * (1 - smooth(46, 56, h)) * smooth(.80, .93, v) * smooth(.30, .5, s) if warm else 0 * v
     if least:   # a window is an area, a glint on brass is a dot
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (least, least))
@@ -413,7 +416,7 @@ def finish(item, raw, check):
     high = any("high" in q[5] for q in pics)
     for rgb, a, cam, flow, k, end in pics:
         inside = cv2.erode((a > .97).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
-        mk = marks(rgb, least=max(5, rgb.shape[1] // 160))
+        mk = marks(rgb, least=max(5, rgb.shape[1] // 160), paint="like" in item)
         for flip in ((1, 1, 1), (-1, 1, 1)) if item.get("mirror", kind in ("vehicle", "character")) else ((1, 1, 1),):
             S = np.array(flip, float)
             PP, NN = P * S, N * S
@@ -442,7 +445,7 @@ def finish(item, raw, check):
     gray = base.mean(1, keepdims=True)
     base = np.clip(gray + (base - gray) * .55 + (np.median(base, 0) - np.median(gray)) * .45, 0, 1)
     color = base * (1 - sure) + got * sure
-    rest = marks(base[None], warm=kind == "building")[0]
+    rest = marks(base[None], warm=kind == "building", paint="like" in item)[0]
     mk = rest * (1 - sure) + mask / np.maximum(total, 1e-9)[:, None] * sure
     # a guess in the owner's color that is not an owner's place turns gray
     hsv = cv2.cvtColor(np.clip(color, 0, 1).astype(np.float32)[None], cv2.COLOR_RGB2HSV)[0]

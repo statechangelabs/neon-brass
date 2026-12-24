@@ -11,6 +11,15 @@ shares of the ship's length; t runs from the tail (0) to the nose (1), v from th
     "fins": {"level": [t0, t1], "upright": [t0, t1], "at": [x...]}    where the plan and the flank show fins, and where the upright ones stand
     "cabin": {"t": [t0, t1], "v": [v0, v1], "wide": half its width, "deck": v}
     "screws": [[t, v, x, radius]...]                                  on both sides, unless x is 0
+    "solids": [...]                   iron that stands out from the hull; it blackens in a fire and does not burn away. Places are read
+                                      off the two pictures: p = across the plan, v = down the flank, each a share of the length
+        {"loft": [[t, p0, p1, v0, v1]...], "cut": .3}         a body through these cross-sections, its corners cut by that share
+        {"turret": [t, p, r], "v": [v0, v1], "top": .72, "barrels": [[p, t0, t1, v, radius]...]}    turns by itself
+        {"pipe": [[t, p, v], [t, p, v]], "r": radius}         a barrel or a strut
+        {"sheet": "plan" | "flank", "t": [t0, t1], "p": [p0, p1], "v": [v0, v1]}    a flat piece cut out of that picture: a fin, teeth;
+                                      from the plan it runs from (p0, v0) to (p1, v1), from the flank from p0 at t0 to p1 at t1
+        "both": true                  the same on the other side     "shift": s    the flank shows it that much further to the bow
+        "drop": d    and that much lower
 
 The model is 1 long, its nose looks toward +Z. Each piece comes twice, Fore and Aft, because a burning ship breaks in two.
 """
@@ -66,7 +75,7 @@ def make(item, check):
     C, A = np.zeros((tall, WIDE, 3), np.float32), np.zeros((tall, WIDE), np.float32)
     C[:th], C[th + 8:th + 8 + sh], A[:th], A[th + 8:th + 8 + sh] = top, side, ta, sa
     Mk = np.zeros_like(C)
-    Mk[:th], Mk[th + 8:th + 8 + sh] = M.marks(top, least=7), M.marks(side, least=5)
+    Mk[:th], Mk[th + 8:th + 8 + sh] = M.marks(top, least=7, paint=True), M.marks(side, least=5, paint=True)
     T = lambda t, v: (t, v * WIDE / tall)                    # place in the plan
     S = lambda t, v: (t, (v * WIDE + th + 8) / tall)         # place in the flank
     prof, flank = np.array(item["profile"]), np.array(item["flank"])
@@ -114,7 +123,7 @@ def make(item, check):
         for i in range(4):
             j = (i + 1) % 4
             out.quad(name, [a + c[i], a + c[j], b + c[j], b + c[i]], [(0, 0)] * 4, white(1, 0))
-    ribs = np.r_[np.linspace(prof[0, 0] + .045, .5, 7), np.linspace(.5, .955, 7)[1:]]
+    ribs = np.r_[np.linspace(prof[0, 0] + .045, .5, 7), np.linspace(.5, min(.955, prof[-1, 0] - .03), 7)[1:]]
     spokes = [2 * np.pi * i / 10 for i in range(10)]
     at = lambda t, a: [np.sin(a) * rad(t) * .965, np.cos(a) * rad(t) * .965, t - .5]
     for t in ribs:
@@ -125,9 +134,10 @@ def make(item, check):
             beam("Frame" + ("Fore" if t0 >= .5 else "Aft"), at(t0, a), at(t1, a), .0024)
     # fins are cut out of the pictures
     f = item["fins"]
-    t0, t1 = f["level"]
+    t0, t1 = f.get("level", [0, 0])
     h = th / WIDE
-    out.quad("SkinAft", [[axis, 0, t0 - .5], [axis, 0, t1 - .5], [axis - h, 0, t1 - .5], [axis - h, 0, t0 - .5]], [T(t0, 0), T(t1, 0), T(t1, h), T(t0, h)], white(1, 1))
+    if t1 > t0:
+        out.quad("SkinAft", [[axis, 0, t0 - .5], [axis, 0, t1 - .5], [axis - h, 0, t1 - .5], [axis - h, 0, t0 - .5]], [T(t0, 0), T(t1, 0), T(t1, h), T(t0, h)], white(1, 1))
     t0, t1 = f["upright"]
     mid = np.interp(t1, flank[:, 0], (flank[:, 1] + flank[:, 2]) / 2)
     grow = item.get("fin_scale", rad(.5) * 2 / (low(.5) - up(.5)))
@@ -136,11 +146,95 @@ def make(item, check):
         lean = x * 1.6
         Y = lambda v: (mid - v) * grow
         out.quad("SkinAft", [[x + lean * Y(0), Y(0), t0 - .5], [x + lean * Y(v1), Y(v1), t0 - .5], [x + lean * Y(v1), Y(v1), t1 - .5], [x + lean * Y(0), Y(0), t1 - .5]], [S(t0, 0), S(t0, v1), S(t1, v1), S(t1, 0)], white(1, 1))
+    vc = item.get("flank_axis", (up(.5) + low(.5)) / 2)
+    pivots = {}
+
+    def iron(name, P, shift=0.0, ao=1.0, pivot=np.zeros(3), drop=0.0):
+        """One flat face that takes its pixels from the picture that sees it best."""
+        P = np.asarray(P, float)
+        nn = np.cross(P[1] - P[0], P[2] - P[0])
+        if np.linalg.norm(nn) < 1e-12:
+            nn = np.cross(P[2] - P[0], P[-1] - P[0])
+        nn = nn / max(np.linalg.norm(nn), 1e-12)
+        if nn[1] > .5:
+            uv = [T(p[2] + .5, axis - p[0]) for p in P]
+        elif abs(nn[0]) > abs(nn[2]):
+            uv = [S(p[2] + .5 + shift, vc - p[1] + drop) for p in P]
+        else:                       # faces to the bow or stern: the pixels just behind the edge, seen from the side
+            wide = max(np.ptp(P[:, 0]), 1e-6)
+            uv = [S(p[2] + .5 + shift - np.sign(nn[2]) * (.004 + .5 * (p[0] - P[:, 0].min()) / wide * min(wide, .05)), vc - p[1] + drop) for p in P]
+        ao = ao * (.62 if nn[1] < -.5 else 1.0)
+        out.add(name, P - pivot, np.tile(nn, (len(P), 1)), uv, np.tile(white(ao, 0), (len(P), 1)), [[0, i, i + 1] for i in range(1, len(P) - 1)])
+
+    def ring(p0, p1, v0, v1, cut):
+        """The eight corners of a cross-section, counterclockwise as seen from the bow."""
+        x0, x1, y0, y1 = sorted((axis - p0, axis - p1)) + sorted((vc - v0, vc - v1))
+        cx, cy = (x1 - x0) * cut, (y1 - y0) * cut
+        return [(x1, y0 + cy), (x1, y1 - cy), (x1 - cx, y1), (x0 + cx, y1), (x0, y1 - cy), (x0, y0 + cy), (x0 + cx, y0), (x1 - cx, y0)]
+
+    def tube(name, a, b, r, shift=0.0, pivot=np.zeros(3), sides=6):
+        a, b = np.asarray(a, float), np.asarray(b, float)
+        d = (b - a) / np.linalg.norm(b - a)
+        x = np.cross([0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0], d)
+        x /= np.linalg.norm(x)
+        y = np.cross(d, x)
+        c = [x * np.cos(k) * r + y * np.sin(k) * r for k in np.linspace(0, 2 * np.pi, sides + 1)[:-1] + np.pi / sides]
+        for i in range(sides):
+            j = (i + 1) % sides
+            iron(name, [a + c[i], a + c[j], b + c[j], b + c[i]], shift, pivot=pivot)
+        iron(name, [b + k for k in c], shift, .3, pivot)
+
+    for g in item.get("solids", []):
+        s = g.get("shift", 0.0)
+        for side_ in ((1, -1) if g.get("both") else (1,)):
+            flip = lambda p: p if side_ > 0 else 2 * axis - p
+            if "loft" in g:
+                L = [(q[0], ring(flip(q[1]), flip(q[2]), q[3], q[4], g.get("cut", .2))) for q in g["loft"]]
+                for (ta_, A_), (tb_, B_) in zip(L[:-1], L[1:]):
+                    n_ = g.get("part") or ("SkinFore" if (ta_ + tb_) / 2 >= .5 else "SkinAft")
+                    for i in range(8):
+                        j = (i + 1) % 8
+                        F = [[*A_[i], ta_ - .5], [*A_[j], ta_ - .5], [*B_[j], tb_ - .5], [*B_[i], tb_ - .5]]
+                        iron(n_, F, s, drop=g.get("drop", 0.0))
+                for (te, E), o_ in ((L[0], 1), (L[-1], -1)):
+                    iron("SkinFore" if te >= .5 else "SkinAft", [[*e, te - .5] for e in E][::-o_], s, drop=g.get("drop", 0.0))
+            elif "pipe" in g:
+                a_, b_ = [[axis - flip(q[1]), vc - q[2], q[0] - .5] for q in g["pipe"]]
+                tube("SkinFore" if g["pipe"][0][0] >= .5 else "SkinAft", a_, b_, g["r"], s)
+            elif "sheet" in g:
+                (a0, a1), (p0, p1), (v0_, v1_) = g["t"], g["p"], g["v"]
+                X = lambda p: axis - flip(p)
+                if g["sheet"] == "plan":
+                    P_ = [[X(p0), vc - v0_, a0 - .5], [X(p0), vc - v0_, a1 - .5], [X(p1), vc - v1_, a1 - .5], [X(p1), vc - v1_, a0 - .5]]
+                    u_ = [T(a0, flip(p0)), T(a1, flip(p0)), T(a1, flip(p1)), T(a0, flip(p1))]
+                else:
+                    P_ = [[X(p0), vc - v0_, a0 - .5], [X(p1), vc - v0_, a1 - .5], [X(p1), vc - v1_, a1 - .5], [X(p0), vc - v1_, a0 - .5]]
+                    u_ = [S(a0 + s, v0_ + g.get("drop", 0.0)), S(a1 + s, v0_ + g.get("drop", 0.0)), S(a1 + s, v1_ + g.get("drop", 0.0)), S(a0 + s, v1_ + g.get("drop", 0.0))]
+                out.quad("SkinFore" if a0 >= .5 else "SkinAft", P_, u_, white(1, 0))
+            elif "turret" in g:
+                (t_, p_, r_), (v0_, v1_) = g["turret"], g["v"]
+                k_ = f"Turret{len(pivots) + 1}"
+                o_ = np.array([axis - flip(p_), vc - v1_, t_ - .5])
+                pivots[k_] = o_
+                n8 = 8
+                ang_ = np.linspace(0, 2 * np.pi, n8 + 1)[:-1] + np.pi / n8
+                up_, w_, wt = v1_ - v0_, r_ / np.cos(np.pi / n8), g.get("top", .72)
+                lo_ = [o_ + [np.sin(k) * w_, 0, np.cos(k) * w_] for k in ang_]
+                hi_ = [o_ + [np.sin(k) * w_ * wt, up_, np.cos(k) * w_ * wt] for k in ang_]
+                for i in range(n8):
+                    j = (i + 1) % n8
+                    iron(k_, [lo_[i], lo_[j], hi_[j], hi_[i]], s, pivot=o_)
+                iron(k_, hi_, s, pivot=o_)
+                for pb, t0_, t1_, vb, rb in g.get("barrels", []):
+                    tube(k_, [axis - flip(pb), vc - vb, t0_ - .5], [axis - flip(pb), vc - vb, t1_ - .5], rb, s, o_, 6)
+
     # the cabin hangs below: two cut-out sides with a dark body between them
-    q = item["cabin"]
+    q = item.get("cabin")
+    if q is None:
+        q = dict(t=[.5, .5], v=[0, 0], wide=0, deck=0)
     (t0, t1), (v0, v1), w = q["t"], q["v"], q["wide"]
     hang = q.get("hang", low(.5))
-    Y = lambda v: -rad(.5) + (hang - v) * q.get("scale", 1.0)
+    Y = (lambda v: -rad(.5) + (hang - v) * q.get("scale", 1.0)) if item.get("cabin") else (lambda v: vc - v)
     for lo, hi, end in ((t0, .5, "Aft"), (.5, t1, "Fore")):
         if lo >= hi:
             continue
@@ -163,24 +257,29 @@ def make(item, check):
     save(Image.fromarray(np.dstack([b8(C), b8(A)])), "_color.webp", 92)
     save(Image.fromarray(b8(Mk)), "_mask.webp", 90)
     V = {k: [np.concatenate(x) for x in p] for k, p in out.p.items()}
-    B.write(os.path.join(M.OUT, id + ".glb"), V, {k: np.zeros(3) for k in V})
+    B.write(os.path.join(M.OUT, id + ".glb"), V, {k: pivots.get(k, np.zeros(3)) for k in V})
     rng = np.random.default_rng(3)
     t, a = rng.uniform(.06, .95, 260), rng.uniform(-2.2, 2.2, 260)
     pts = np.stack([np.sin(a) * rad(t), np.cos(a) * rad(t), t - .5], 1)
     screws = [[sx * x, float(Y(v)), t - .5, r] for t, v, x, r in item.get("screws", []) for sx in ((1, -1) if x else (1,))]
     n = sum(len(v[4]) for v in V.values())
-    M.note(id, dict(size=[round(float(rad(.5) * 2), 4), round(float(np.ptp(V["SkinAft"][0][:, 1])), 4), 1.0], triangles=int(n), points=np.round(pts, 3).tolist(), screws=np.round(screws, 4).tolist()))
+    M.note(id, dict(size=[round(float(rad(.5) * 2), 4), round(float(np.ptp(V["SkinAft"][0][:, 1])), 4), 1.0], triangles=int(n), turrets=len(pivots), points=np.round(pts, 3).tolist(), screws=np.round(screws, 4).tolist()))
     print(f"{id}: {n} triangles; " + ", ".join(f"{k} {len(v[4])}" for k, v in V.items()))
     if check:
         side_px = max(tall, WIDE)
         Cq, Mq = np.zeros((side_px, side_px, 3), np.float32), np.zeros((side_px, side_px, 3), np.float32)
         Cq[:tall, :WIDE], Mq[:tall, :WIDE] = C * (A[..., None] > .5) + .16 * (A[..., None] <= .5), Mk
         row = []
-        for names, views in ((("SkinFore", "SkinAft"), ((62, 90), (62, 35), (30, 120))), (("FrameFore", "FrameAft"), ((50, 60),))):
-            v, nn, u = (np.vstack([V[k][i] for k in names]) for i in (0, 1, 2))
-            t = np.vstack([V[names[0]][4], V[names[1]][4] + len(V[names[0]][0])])
+        for names, views in ((("SkinFore", "SkinAft"), ((62, 90), (62, 35), (35, 60))), (("FrameFore", "FrameAft"), ((50, 60),))):
+            names = names + tuple(pivots) if names[0] == "SkinFore" else names
+            v, nn, u = (np.vstack([V[k][i] + (pivots.get(k, 0) if i == 0 else 0) for k in names]) for i in (0, 1, 2))
+            t, z = [], 0
+            for k in names:
+                t.append(V[k][4] + z)
+                z += len(V[k][0])
+            t = np.vstack(t)
             for e, turn in views:
-                row.append(M.draw(v, np.vstack([t, t[:, ::-1]]), u * [WIDE / side_px, tall / side_px], nn, Cq + (.4 if names[0][0] == "F" else 0), Mq, M.Camera([e, turn, 5, 470, 240, 240]), 480))
+                row.append(M.draw(v, np.vstack([t, t[:, ::-1]]), u * [WIDE / side_px, tall / side_px], nn, Cq + (.4 if names[0][0] == "F" else 0), Mq, M.Camera([e, turn, 5, 760, 360, 360]), 720))
         os.makedirs(check, exist_ok=True)
         Image.fromarray((np.clip(np.hstack(row), 0, 1) * 255).astype(np.uint8)).save(os.path.join(check, id + ".jpg"), quality=90)
 

@@ -413,8 +413,13 @@ func _build_resource_sprite() -> bool:
 
 # --------------------------------------------------------------- the new look (docs/new-look.md)
 ## How tall the people and how long the vehicles stand, in tiles.
-const FOUNDRY_TALL := {"worker": 1.4, "infantry": 1.6}
-const FOUNDRY_LONG := {"tank": 2.3}
+# how large the things of the new look are drawn: x = length on the ground, or y = height, in tiles
+const FOUNDRY_SIZE := {"worker": Vector2(0, 1.45), "infantry": Vector2(0, 1.65), "tank": Vector2(2.5, 0),
+	"infantry_breakers": Vector2(0, 1.75), "infantry_caravan": Vector2(1.9, 0), "tank_hackers": Vector2(0, 2.35),
+	"tank_breakers": Vector2(2.7, 0), "tank_lamplighters": Vector2(2.4, 0), "tank_caravan": Vector2(3.0, 0)}
+
+static func foundry_size(id: String) -> Vector2:
+	return FOUNDRY_SIZE.get(id, FOUNDRY_SIZE.get(id.get_slice("_", 0), Vector2(1.5, 0)))
 var _movers: Array = []         # [Node3D, "spin" | "sweep", speed]: what turns on a building
 var _foundry: Node3D
 var airship: Airship            # an airship keeps its own node: it outlives the unit while it falls
@@ -427,7 +432,8 @@ func _build_foundry_unit(id: String, mt: String) -> void:
 	_body = Node3D.new()
 	_model_root.add_child(_body)
 	# models look toward +Z, units drive toward +X
-	_foundry = Foundry.thing(id, _team, FOUNDRY_LONG.get(mt, 0.0), FOUNDRY_TALL.get(mt, 0.0), 90.0)
+	var size := foundry_size(id)
+	_foundry = Foundry.thing(id, _team, size.x, size.y, 90.0)
 	_body.add_child(_foundry)
 	height = float(Foundry.facts(id).size[1]) * _foundry.scale.y
 	var tn := _foundry.find_child("Turret", true, false) as Node3D

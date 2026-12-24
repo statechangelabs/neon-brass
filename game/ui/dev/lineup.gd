@@ -31,7 +31,7 @@ func _initialize() -> void:
 				continue
 			var tank := id.begins_with("tank")
 			var kind := id.get_slice("_", 0)
-			var n := Foundry.thing(id, SEATS[seat], EntityVisual.FOUNDRY_LONG.get(kind, 0.0), EntityVisual.FOUNDRY_TALL.get(kind, 0.0), ROW[i][2])
+			var n := Foundry.thing(id, SEATS[seat], EntityVisual.foundry_size(id).x, EntityVisual.foundry_size(id).y, ROW[i][2])
 			n.position = Vector3(18.0 + i * 2.1 + (1.0 if i == 7 else 0.0) + (0.4 if seat % 2 == 1 else 0.0), 0, 4.0 + seat * 3.6)
 			world.add_child(n)
 			var shade := MeshInstance3D.new()
