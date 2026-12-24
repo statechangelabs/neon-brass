@@ -136,6 +136,8 @@ static func lay(w: WorldView, l: Dictionary) -> void:
 	if Foundry.far_mat:
 		var air: Color = c.call(l.air)
 		Foundry.far_mat.set_shader_parameter("air", Vector3(air.r, air.g, air.b))
+		Foundry.far_mat.set_shader_parameter("lamps", float(l.lamps))
+		Foundry.far_mat.set_shader_parameter("flash", flash)
 		Foundry.far_mat.set_shader_parameter("day", clampf(float(l.sky_energy), 0.2, 1.0))
 	if w.havoc:
 		w.havoc.sky(c.call(l.air), flash)

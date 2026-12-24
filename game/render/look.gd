@@ -21,11 +21,12 @@ extends RefCounted
 ## Content switch (not part of the pass: on with every renderer and with the pass off):
 ##   models    bespoke Blender models (assets/models/neon_brass/) for faction buildings, the
 ##             brass node and tanks; off = the Kenney kit stand-ins (`legacy` manifest entries)
-## Under construction (docs/new-look.md), off unless `-- --look=foundry` or Settings "render" /
-## "foundry" asks for it:
+## The new graphics (docs/new-look.md): Settings "render" / "foundry", or for one run `-- --look=foundry` / `-- --look=first`.
+## A player who has not chosen gets NEW_BY_DEFAULT. Where the graphics card cannot do it (Mats.rd) the first look stays:
 ##   foundry   real materials, a new street, sky, houses and models; replaces ink, mist and grade
 const FEATURES := ["value", "lightmap", "ink", "inkfx", "mist", "grade", "vignette", "grain", "discs", "detail", "marks", "debris", "signs"]
 const CONTENT := ["models"]
+const NEW_BY_DEFAULT := false          # true = players get the new graphics, and may switch back in the settings
 const REPLACED := ["ink", "inkfx", "mist", "grade"]   # what the new look does without
 
 static var _state := {}
@@ -38,7 +39,8 @@ static func _init_state() -> void:
 		_state[f] = master
 	for f in CONTENT:
 		_state[f] = true
-	_state["foundry"] = Mats.rd and (bool(Settings.get_value("render", "foundry", false)) or OS.get_cmdline_user_args().has("--look=foundry"))
+	var args := OS.get_cmdline_user_args()
+	_state["foundry"] = Mats.rd and not args.has("--look=first") and (wants_new() or args.has("--look=foundry"))
 	if _state["foundry"]:
 		for f in REPLACED:
 			_state[f] = false
@@ -50,6 +52,10 @@ static func _init_state() -> void:
 						_state[k] = false
 				else:
 					_state[f] = false
+
+## What the player has chosen on the settings page, or else the default.
+static func wants_new() -> bool:
+	return bool(Settings.get_value("render", "foundry", NEW_BY_DEFAULT))
 
 static func on(feature: String) -> bool:
 	if not _ready:

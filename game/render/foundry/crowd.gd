@@ -5,10 +5,10 @@ extends RefCounted
 ## apart, a soft pull brings everybody back, nobody is pushed into a wall, a house or ore. Only a picture: sim, replays and
 ## what a model is told know nothing of it. Rings, clicks, muzzles and hits follow what is drawn (EntityVisual.drift).
 
-static var ROOM := {"worker": 0.42, "infantry": 0.52, "antiarmor": 0.58, "raider": 0.75, "tank": 1.0, "siege": 1.0, "crawler": 1.35, "mech": 0.8}
+static var ROOM := {"worker": 0.48, "infantry": 0.62, "antiarmor": 0.69, "raider": 0.88, "tank": 1.18, "siege": 1.18, "crawler": 1.55, "mech": 0.95}
 const DEEP := 0.72               # the camera looks down at a slant: whoever stands in front hides more of the one behind than of the one beside
-static var FAR := 2.4                 # no figure is drawn further than this from its place, in tiles
-static var GLIDE := 1.3               # how fast it moves there, in tiles a second
+static var FAR := 2.8                 # no figure is drawn further than this from its place, in tiles
+static var GLIDE := 2.0               # how fast it moves there, in tiles a second
 const CELL := 2.8
 
 var w: WorldView
@@ -31,7 +31,7 @@ func _free(p: Vector2) -> bool:
 
 ## After each tick: who stands too close to whom? A few rounds only, starting from the places of the last tick, so that a
 ## formation settles within a second and then stands still. Only for whoever is in the picture or close to it.
-static var ROUNDS := 3
+static var ROUNDS := 5
 const LOOSE := 0.7               # how much closer two may come within the rounds of one tick
 func solve(rounds := ROUNDS) -> void:
 	var n := 0
