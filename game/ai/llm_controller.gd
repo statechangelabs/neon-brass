@@ -172,7 +172,7 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 		sys = lm.system
 		user = lm.user
 	elif _ruleset == "v2":
-		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs, _Rules.seats_of(obs))
+		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs, _Rules.seats_of(obs), _Rules.airships_of(obs))
 		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	else:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
@@ -197,7 +197,7 @@ static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list
 	var pl: bool = bool(opts.get("plan", true))
 	var mc: int = clampi(int(opts.get("max_commands", 6)), 1, _Tools.MAX_COMMANDS)
 	if _Rules.ruleset_of(obs, String(opts.get("ruleset", "v1"))) == "v2":
-		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs), _Rules.seats_of(obs)),
+		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs), _Rules.seats_of(obs), _Rules.airships_of(obs)),
 			"user": _Prompt.user_message_rules(obs, ctx, note_list, f, pl, ob), "advice": {}}
 	if bool(opts.get("rules", false)):
 		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl),
@@ -231,7 +231,7 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	_ruleset = ruleset_for(obs, ctx)
 	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
-	var tools: Array = _Tools.openai_tools(PackedStringArray(), _ruleset, _mechs, _ruleset == "v2" and not _Rules.seats_of(obs).is_empty())
+	var tools: Array = _Tools.openai_tools(PackedStringArray(), _ruleset, _mechs, _ruleset == "v2" and not _Rules.seats_of(obs).is_empty(), _Rules.airships_of(obs))
 	var attempts := 0
 	var res: Dictionary = {}
 	var messages: Array = []
@@ -345,7 +345,7 @@ static func commands_from_reply(thinking_field: String, content: String, native_
 			repairs.append_array(rp.repairs)
 		calls = fixed
 	var batch := _Tools.validate_batch(calls, int(map.get("w", 64)), int(map.get("h", 64)), max_cmds, rs,
-		rs == "v2" and _Rules.mechs_of(obs), rs == "v2" and not _Rules.seats_of(obs).is_empty())
+		rs == "v2" and _Rules.mechs_of(obs), rs == "v2" and not _Rules.seats_of(obs).is_empty(), _Rules.airships_of(obs))
 	return {"ex": ex, "used": used, "repairs": repairs, "batch": batch}
 
 

@@ -46,6 +46,8 @@ func _init() -> void:
 	test_mechs_combat()
 	test_mechs_determinism()
 	test_mechs_friction()
+	test_airships()
+	test_airship_worth()
 	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
@@ -2423,3 +2425,120 @@ func mech_act(s: SimScript, p: int, k: int) -> void:
 	if mechs.size() >= 3:
 		var es: Array = o["map"]["enemy_start"]
 		s.submit(p, {"tool": "attack_move", "units": mechs, "x": es[0], "y": es[1]})
+
+
+# ------------------------------------------------------------------ airships (docs/airships.md)
+
+func air(f0: String = "suits", f1: String = "hackers", on: bool = true) -> SimScript:
+	var cfg := {"ruleset": "v2", "seed": 1, "map": open_map(64, 64), "players": [{"faction": f0}, {"faction": f1}], "rules": {"damage_jitter_pct": 0}}
+	if on:
+		cfg["airships"] = true
+	return SimScript.new(cfg)
+
+
+func events_of(s: SimScript, type: String) -> Array:
+	return s.events_since(-1).filter(func(e): return e.type == type)
+
+
+func test_airships() -> void:
+	section("airships: setting, fire, fall, crash")
+	var off := air("suits", "hackers", false)
+	check(not off.udata.has("airship") and not off.observe(0).has("airships"), "setting off: no airship anywhere")
+	check(not off.debug_ent(off.debug_spawn(0, "factory", 20, 20)).trains.has("airship"), "setting off: the factory does not build one")
+	var s := air()
+	check(s.observe(0).get("airships") == true, "the observation says the match has airships")
+	var fac := s.debug_spawn(0, "factory", 20, 20)
+	s.players[0].brass = 5000
+	check(s.submit(0, {"tool": "train", "building": fac, "unit": "airship"}).get("error") == "requires_building", "an airship needs a lab")
+	check(not s.observe(0).available.train[str(fac)].has("airship"), "and is not offered before")
+	s.debug_spawn(0, "lab", 26, 20)
+	check(s.submit(0, {"tool": "train", "building": fac, "unit": "airship"}).ok and s.observe(0).available.train[str(fac)].has("airship"), "with a lab it is built at the factory")
+	# fire: from half its strength it burns until it falls
+	var ship := s.debug_spawn(0, "airship", 40.5, 30.5)
+	var e = s.debug_ent(ship)
+	check(e.flying and e.hp == 480, "it flies")
+	s._damage(e, 230, 1, -1)
+	check(e.alight_at == -1, "above half its strength it does not burn")
+	s._damage(e, 20, 1, -1)
+	check(e.alight_at >= 0 and events_of(s, "ignite").size() == 1, "at half its strength it catches fire")
+	check(s.observe(0).own.units.any(func(u): return u.get("burning", false)), "its owner is told")
+	var own := s.debug_spawn(0, "infantry", 46.4, 30.5)
+	var far := s.debug_spawn(0, "infantry", 52.5, 30.5)
+	var foe := s.debug_spawn(1, "worker", 46.0, 31.5)
+	var house := s.debug_spawn(1, "depot", 44, 32)
+	s.submit(0, {"tool": "move", "units": [ship], "x": 60.5, "y": 30.5})
+	var n := 0
+	while s.debug_ent(ship) != null and n < 400:
+		s.step()
+		n += 1
+	check(n >= 220 and n <= 240, "and falls about twelve seconds later (%d ticks)" % n)
+	check(int(s.stats()[1].kills) == 1, "whoever set it alight gets the credit")
+	var d: Dictionary = events_of(s, "death")[-1]
+	check(int(d.fall_ticks) == 70 and absf(float(d.crash_x) - float(d.x) - 2.0) < 0.01, "it glides on two tiles while it sinks")
+	for p in [[own, d.crash_x], [foe, d.crash_x], [far, float(d.crash_x) + 5.0]]:   # stand them where it comes down
+		var u = s.debug_ent(p[0])
+		u.x = int(float(p[1]) * 1000)
+		u.y = 30500
+	var h = s.debug_ent(house)
+	h.x = int(float(d.crash_x) * 1000)
+	var hp0 := [s.debug_ent(own).hp, h.hp, s.debug_ent(far).hp]
+	run(s, 69)
+	check(events_of(s, "crash").is_empty(), "nothing is hurt while it sinks")
+	run(s, 2)
+	check(events_of(s, "crash").size() == 1 and s.debug_ent(foe) == null, "the crash kills what is under it")
+	check(s.debug_ent(own) == null or s.debug_ent(own).hp < hp0[0], "its own side too")
+	check(s.debug_ent(house).hp < hp0[1] - 100, "a building under it loses a lot (%d of %d left)" % [s.debug_ent(house).hp, hp0[1]])
+	check(s.debug_ent(far).hp == hp0[2], "five tiles away nobody is hurt")
+	check(int(s.stats()[0].kills) == 1, "an own loss is nobody's kill, an enemy's is the owner's")
+	# the Moonshiner's crew may let it fall
+	var m := air("hackers", "suits")
+	var b := m.debug_spawn(0, "airship", 30.5, 30.5)
+	var t := m.debug_spawn(1, "turret", 30, 30)
+	check(m.submit(0, {"tool": "use_ability", "unit": b, "ability": "crash"}).ok, "a Moonshiner can be let fall")
+	run(m, 75)
+	check(m.debug_ent(b) == null and (m.debug_ent(t) == null or m.debug_ent(t).hp < 200), "on a gun right under it")
+	check(air().submit(0, {"tool": "use_ability", "unit": 1, "ability": "crash"}).get("error") != null, "nobody else can")
+	# the same match twice
+	check(airship_match() == airship_match(), "the same match gives the same state")
+
+
+func airship_match() -> int:
+	var s := air("suits", "hackers")
+	for i in 3:
+		s.debug_spawn(0, "airship", 20.5 + i, 20.5)
+	for i in 6:
+		s.debug_spawn(1, "infantry", 34.5 + i, 34.5)
+	s.debug_spawn(1, "turret", 36, 36)
+	s.submit(0, {"tool": "attack_move", "units": ids_of(s, 0, "airship"), "x": 37.0, "y": 37.0})
+	run(s, 900)
+	return s.state_hash()
+
+
+## What one airship does to a line of guns, alone and with soldiers beside them: [value it destroyed, does it live, ticks].
+func raid(f: String, soldiers: int, guns: int) -> Array:
+	var foe := "hackers" if f == "suits" else "suits"
+	var s := air(f, foe)
+	var ship := s.debug_spawn(0, "airship", 20.5, 32.5)
+	for i in guns:
+		s.debug_spawn(1, "turret", 34 + 3 * (i % 2), 31 + 3 * (i / 2))
+	s.debug_spawn(1, "barracks", 40, 31)
+	s.debug_spawn(1, "factory", 40, 36)
+	for i in soldiers:
+		s.debug_spawn(1, "infantry", 33.5 + i % 4, 36.5 + i / 4)
+	s.submit(0, {"tool": "attack_move", "units": [ship], "x": 41.0, "y": 34.0})
+	var n := 0
+	while s.debug_ent(ship) != null and n < 2400:
+		s.step()
+		n += 1
+	run(s, 80)
+	return [int(s.stats()[0].value_destroyed), s.debug_ent(ship) != null, n]
+
+
+func test_airship_worth() -> void:
+	section("airships: strong when let through, a waste when met")
+	for f in ["suits", "hackers"]:
+		var cost := int(air(f, "suits").udata.airship[f].cost)
+		for k in [[0, 0], [0, 2], [0, 4], [4, 2], [8, 2], [12, 2]]:
+			var r := raid(f, k[0], k[1])
+			print("  %s (%d brass) against %d soldiers and %d guns: destroyed %d, %s after %d ticks" % [f, cost, k[0], k[1], r[0], "alive" if r[1] else "down", r[2]])
+

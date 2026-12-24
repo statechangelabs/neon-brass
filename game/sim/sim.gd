@@ -10,6 +10,7 @@ extends RefCounted
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
 const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
+const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
 const ScenarioScript := preload("res://sim/scenario.gd")
 
 const TICK_MS := 50
@@ -46,7 +47,7 @@ const G_TO_NODE := 0
 const G_MINING := 1
 const G_TO_DROP := 2
 
-const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8,
+const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8, "airship": 9,
 	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18,
 	"brass_node": 20, "mast": 21}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
@@ -56,7 +57,7 @@ const TOOLS := ["move", "attack", "attack_move", "stop", "gather", "build", "tra
 const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const BUILD_TYPES_V2 := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const TOOLS_V2 := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note", "research", "surrender"]
-const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2}
+const ARMOR_CODES := {"light": 0, "armoured": 1, "structure": 2, "gasbag": 3}
 const MAST_INTERVAL := 10          # mast capture / victory check cadence (ticks)
 const EXPANSION_TAKEN_MT := 6000   # observe().available.expansions: a drop-off this close marks a site taken
 
@@ -162,7 +163,9 @@ class Ent:
 	var acls := 0              # armour class code (ARMOR_CODES)
 	var wpn := ""              # weapon id (rules.damage_table row)
 	var min_rng := 0           # siege: cannot fire at targets closer than this (edge distance)
-	var flying := false        # drone: straight-line flight, no A*, no blocking, no separation
+	var flying := false        # drone, airship: straight-line flight, no A*, no blocking, no separation
+	var alight_at := -1        # airship: the tick it caught fire, and by whom
+	var lit_by := -1
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -257,6 +260,7 @@ class Proj:
 	var slow_ticks := 0
 	var utype := ""
 	var wpn := ""
+	var crash := false         # an airship coming down: hurts whatever is there, whoever owns it
 
 
 # ---------------------------------------------------------------- state
@@ -319,6 +323,7 @@ var _omni_p := -1                 # observe_full: the player whose observation i
 var obs_group_over := 30          # observe(): above this many own units, own.units become per-type groups (v2: pop_max)
 # mechs prototype (docs/mechs.md): on only in a v2 match whose config has "mechs": true; v1 and plain v2 never touch it
 var mechs := false
+var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
 # Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
 # none of the code below draws from rng or changes state, so matches are bit for bit as before.
 const FRICTION_LEVELS := ["off", "low", "medium", "high"]
@@ -370,6 +375,8 @@ func _init(cfg: Dictionary = {}) -> void:
 		_init_v2_data(cfg)
 		if bool(cfg.get("mechs", false)):
 			_init_mechs()
+		if bool(cfg.get("airships", false)):
+			_init_airships()
 	elif bool(cfg.get("mechs", false)):
 		push_warning("Sim: \"mechs\" needs ruleset v2; ignored")
 	if not v2:
@@ -446,6 +453,8 @@ func step() -> void:
 			_update_building(e)
 	if not _projs.is_empty():
 		_update_projectiles()
+	if airships:
+		_burn()
 	if not _dead.is_empty():
 		_cleanup()
 	if _fr_wear > 0 and t > 0 and t % _fr_wear_every == 0:
@@ -622,6 +631,9 @@ func state_hash() -> int:
 			hsh = _hash_ent_v2(hsh, e)
 		if mechs:
 			hsh = _hash_ent_mech(hsh, e)
+		if airships and e.type == Airships.TYPE:
+			hsh = _mix(hsh, e.alight_at)
+			hsh = _mix(hsh, e.lit_by)
 	for p: Player in players:
 		hsh = _mix(hsh, p.brass)
 		hsh = _mix(hsh, p.resources_gathered)
@@ -641,6 +653,9 @@ func state_hash() -> int:
 		hsh = _mix(hsh, pr.impact)
 		hsh = _mix(hsh, pr.target)
 		hsh = _mix(hsh, pr.dmg)
+		if pr.crash:
+			hsh = _mix(hsh, pr.x)
+			hsh = _mix(hsh, pr.y)
 	hsh = _mix(hsh, _queue.size())
 	if _scn != null:
 		for v in _scn.hash_values():
@@ -904,6 +919,20 @@ func _init_mechs() -> void:
 		udata[id] = ch
 		unit_types.append(id)
 		army_types.append(id)
+
+
+## Airships (docs/airships.md): one more unit type and one more armour class.
+func _init_airships() -> void:
+	airships = true
+	udata = udata.duplicate()
+	udata[Airships.TYPE] = Airships.unit()
+	unit_types = unit_types + [Airships.TYPE]
+	army_types.append(Airships.TYPE)
+	var d := Airships.data()
+	for wk in dmg_table:
+		dmg_table[wk].append(int(d.damage.get(wk, 100)))
+	for wk in ["bomb", "crash"]:
+		dmg_table[wk] = [int(d[wk].light), int(d[wk].armoured), int(d[wk].structure), int(d[wk].gasbag)]
 
 
 ## v2 map: no `map` -> rules.default_map; "pool" -> rules.map_pool[seed % len(pool)].
@@ -1232,6 +1261,8 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 		for id in Mechs.chassis_ids():
 			if Mechs.built_at(id) == b.type and not b.trains.has(id):
 				b.trains.append(id)
+	if airships and String(Airships.unit().trained_at) == b.type and Airships.flown_by(f):
+		b.trains = b.trains + [Airships.TYPE]
 	b.researches = st.get("researches", [])
 	b.dropoff = bool(bt.get("dropoff", false))
 	b.pop_prov = int(bt.get("pop_provided", 0))
@@ -2280,6 +2311,9 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var rt := String(st.get("requires_tech", ""))
 	if rt != "" and not _tech_done(p, rt):
 		return _err("requires_tech", "%s needs %s: research %s at your lab first" % [ut, rt, rt])
+	var rb := String(st.get("requires_building", ""))
+	if rb != "" and not _has_done(p, rb):
+		return _err("requires_building", "%s requires a finished %s" % [ut, rb])
 	var cnt: int = c["count"]
 	var pend := {} if ex else _pending(p)
 	var qn: int = b.queue.size() + int(pend.get("q", {}).get(b.id, 0))
@@ -2471,6 +2505,14 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			return _err("cant_afford", "sweep costs %d, have %d" % [u.ab_cost, avail])
 		if ex:
 			_do_sweep(u, sx, sy)
+		return {"ok": true}
+	if ab == "crash":
+		if ex:   # the crew lets it fall on what is right below
+			u.state = S_IDLE
+			u.hp = 0
+			u.alive = false
+			u.killer = -1
+			_dead.append(u)
 		return {"ok": true}
 	if u.kind != K_UNIT:
 		return _err("no_ability", "%s %s has no targeted ability" % [u.faction, u.type])
@@ -3056,6 +3098,11 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 				var prio := 2
 				if e.kind == K_UNIT:
 					prio = 0 if e.dmg > 0 else 1
+				if airships:
+					if u.type == Airships.TYPE:   # bombs are for guns, then for buildings
+						prio = 2 if e.kind == K_UNIT else (0 if e.dmg > 0 else 1)
+					elif e.type == Airships.TYPE and _dmg_pct(u.wpn, e.acls) < 50:
+						prio = 3   # whoever hardly reaches it shoots at everything else first
 				var score := prio * 1000000000 + d * 4096 + (e.id & 4095)
 				if score < best_score:
 					best_score = score
@@ -3071,8 +3118,11 @@ func _fire(u: Ent, t: Ent) -> void:
 		dmg = u.dmg * (100 - jit + rng.randi_range(0, 2 * jit)) / 100
 	if dmg < 1:
 		dmg = 1
-	_event("shot", u.x, u.y, {"from": u.id, "to": t.id, "tx": float(t.ox) / MT, "ty": float(t.oy) / MT,
-		"unit_type": u.type, "owner": u.owner, "travel_ticks": u.proj_ticks})
+	var shot := {"from": u.id, "to": t.id, "tx": float(t.ox) / MT, "ty": float(t.oy) / MT,
+		"unit_type": u.type, "owner": u.owner, "travel_ticks": u.proj_ticks}
+	if airships and u.type == Airships.TYPE:
+		shot["weapon"] = u.wpn
+	_event("shot", u.x, u.y, shot)
 	var pr := Proj.new()
 	pr.impact = tick + u.proj_ticks
 	pr.owner = u.owner
@@ -3103,7 +3153,81 @@ func _update_projectiles() -> void:
 	_projs = keep
 
 
+## A burning airship loses strength every tick until it falls.
+func _burn() -> void:
+	for e: Ent in _order:
+		if e.alight_at < 0 or not e.alive:
+			continue
+		var total := e.max_hp * Airships.rule("alight_pct") / 100
+		var n := Airships.rule("burn_ticks")
+		var k := tick - e.alight_at + 1
+		e.hp -= total * k / n - total * (k - 1) / n
+		if e.hp <= 0:
+			e.hp = 0
+			e.alive = false
+			e.killer = e.lit_by
+			_dead.append(e)
+
+
+func _ignite(e: Ent, by: int) -> void:
+	e.alight_at = tick
+	e.lit_by = by
+	_event("ignite", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type})
+	_note(e.owner, "airship %d is on fire at (%d,%d): it will fall, choose where" % [e.id, e.x / MT, e.y / MT])
+
+
+## A dead airship sinks for a while, gliding on if it was flying, and then crashes. Adds what the screen needs to `d`.
+func _fall(e: Ent, d: Dictionary) -> void:
+	var pr := Proj.new()
+	pr.crash = true
+	pr.impact = tick + Airships.rule("fall_ticks")
+	pr.owner = e.owner
+	pr.src = e.id
+	pr.x = e.x
+	pr.y = e.y
+	var far := isqrt(e.fx * e.fx + e.fy * e.fy)
+	if e.state == S_MOVING and far > 0:
+		pr.x = clampi(e.x + e.fx * Airships.rule("glide") / far, 0, W * MT - 1)
+		pr.y = clampi(e.y + e.fy * Airships.rule("glide") / far, 0, H * MT - 1)
+	pr.dmg = int(udata[e.type][e.faction]["crash_dmg"])
+	pr.splash = Airships.rule("crash_radius")
+	pr.wpn = "crash"
+	pr.utype = e.type
+	_projs.append(pr)
+	d["fall_ticks"] = Airships.rule("fall_ticks")
+	d["crash_x"] = float(pr.x) / MT
+	d["crash_y"] = float(pr.y) / MT
+	d["facing"] = atan2(float(e.fy), float(e.fx))
+
+
+## Whatever lies under the crash is hurt, its own side too: all of it inside half the radius, half of it further out.
+## Another airship there catches fire; what flies otherwise is above it.
+func _crash(pr: Proj) -> void:
+	var total := 0
+	var pad := pr.splash + 3000
+	for cy in range(clampi((pr.y - pad) / 8000, 0, _ch - 1), clampi((pr.y + pad) / 8000, 0, _ch - 1) + 1):
+		for cx in range(clampi((pr.x - pad) / 8000, 0, _cw - 1), clampi((pr.x + pad) / 8000, 0, _cw - 1) + 1):
+			for e: Ent in _cells[cy * _cw + cx]:
+				if not e.alive or e.kind == K_RESOURCE:
+					continue
+				var dx := maxi(0, absi(e.x - pr.x) - e.w * MT / 2)
+				var dy := maxi(0, absi(e.y - pr.y) - e.h * MT / 2)
+				var d := maxi(0, isqrt(dx * dx + dy * dy) - (e.radius if e.kind == K_UNIT else 0))
+				if d > pr.splash:
+					continue
+				var by := pr.owner if is_foe(pr.owner, e.owner) else -1
+				if e.flying:
+					if e.type == Airships.TYPE and e.alight_at < 0:
+						_ignite(e, by)
+					continue
+				total += _damage(e, pr.dmg * _dmg_pct(pr.wpn, e.acls) / (100 if d * 2 <= pr.splash else 200), by, pr.src)
+	_event("crash", pr.x, pr.y, {"from": pr.src, "owner": pr.owner, "unit_type": pr.utype, "radius": float(pr.splash) / MT, "damage": total})
+
+
 func _impact(pr: Proj) -> void:
+	if pr.crash:
+		_crash(pr)
+		return
 	var t: Ent = ents.get(pr.target)
 	var ix := pr.x
 	var iy := pr.y
@@ -3174,6 +3298,8 @@ func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 		if a != null and a.alive:
 			e.target = by_id
 			e.chase_tile = -1
+	if airships and e.alive and e.type == Airships.TYPE and e.alight_at < 0 and e.hp * 100 <= e.max_hp * Airships.rule("alight_pct"):
+		_ignite(e, by_owner)
 	return d
 
 
@@ -3186,7 +3312,10 @@ func _cleanup() -> void:
 					block[yy * W + xx] = 0
 			ents.erase(e.id)
 			continue
-		_event("death", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]})
+		var death := {"to": e.id, "unit_type": e.type, "owner": e.owner, "kind": KIND_NAMES[e.kind]}
+		if airships and e.type == Airships.TYPE:
+			_fall(e, death)
+		_event("death", e.x, e.y, death)
 		if e.kind == K_RESOURCE:
 			block[e.ty * W + e.tx] = 0
 		elif e.kind == K_BUILDING:
@@ -3339,7 +3468,7 @@ func _check_elimination() -> void:
 			for e: Ent in _order:
 				if e.alive and e.owner == p and e.kind == K_BUILDING and e.done:
 					for ut in e.trains:
-						if v2 and not _tech_ok(p, String(udata[ut][e.faction].get("requires_tech", ""))):
+						if v2 and not (_tech_ok(p, String(udata[ut][e.faction].get("requires_tech", ""))) and _building_ok(p, udata[ut][e.faction])):
 							continue
 						cheapest = mini(cheapest, Mechs.min_cost(ut, e.faction) if mechs and Mechs.is_chassis(ut) else int(udata[ut][e.faction]["cost"]))
 			if players[p].brass >= cheapest:
@@ -3365,6 +3494,11 @@ func _check_elimination() -> void:
 
 func _tech_ok(p: int, tech: String) -> bool:
 	return tech == "" or _tech_done(p, tech)
+
+
+## An airship needs a finished lab: "requires_building" of a unit's faction entry.
+func _building_ok(p: int, st: Dictionary) -> bool:
+	return not airships or not st.has("requires_building") or _has_done(p, String(st.requires_building))
 
 
 ## rules.mast[key] (v2 mast rules).
@@ -3397,7 +3531,7 @@ func _update_masts(t: int) -> void:
 		here.resize(players.size())
 		here.fill(0)
 		for e: Ent in _order:
-			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.type != "worker":
+			if e.alive and e.kind == K_UNIT and e.owner >= 0 and e.type != "worker" and e.type != Airships.TYPE:
 				var dx := e.x - m.x
 				var dy := e.y - m.y
 				if dx * dx + dy * dy <= r2:
@@ -4259,6 +4393,8 @@ func _ent_dict(e: Ent) -> Dictionary:
 		if v2:
 			if e.flying:
 				d["flying"] = true
+			if e.alight_at >= 0:
+				d["burning"] = true
 			if e.waiting:
 				d["waiting"] = true
 		if not e.parts.is_empty():
@@ -4375,6 +4511,8 @@ func _unit_obs(u: Ent) -> Dictionary:
 			d["waiting"] = true
 		if u.flying:
 			d["flying"] = true
+		if u.alight_at >= 0:
+			d["burning"] = true
 	if not u.parts.is_empty():
 		d["loadout"] = u.parts.duplicate()
 	return d
@@ -4449,6 +4587,8 @@ func _observe(p: int) -> Dictionary:
 					d["jammed"] = true
 				if e.flying:
 					d["flying"] = true
+				if e.alight_at >= 0:
+					d["burning"] = true
 			if not e.parts.is_empty():
 				d["loadout"] = e.parts.duplicate()   # a seen mech shows its loadout (docs/mechs.md)
 			enemies.append(d)
@@ -4588,15 +4728,17 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 	}
 	if _fr_on:
 		o2["friction"] = friction_info()
-	if not mechs and not multi:
+	if not mechs and not multi and not airships:
 		return o2
 	# keys only some matches have, each behind the key it belongs to; plain two-seat v2 has none of them:
-	# docs/mechs.md: "mechs" (the parts a loadout can use now); docs/seats.md: "seats" and "allies"
+	# docs/mechs.md: "mechs" (the parts a loadout can use now); docs/seats.md: "seats" and "allies"; docs/airships.md: "airships"
 	var om := {}
 	for k in o2:
 		om[k] = o2[k]
 		if k == "ruleset" and mechs:
 			om["mechs"] = {"parts": Mechs.part_ids()}
+		if k == "ruleset" and airships:
+			om["airships"] = true
 		if k == "map" and multi:
 			om["seats"] = _seats_obs(p)
 		if k == "own" and _members(_team[p]).size() > 1:
@@ -4692,7 +4834,7 @@ func _rel(owner: int, p: int) -> String:
 func _trainable(p: int, b: Ent) -> Array:
 	var out: Array = []
 	for ut in b.trains:
-		if _tech_ok(p, String(udata[ut][b.faction].get("requires_tech", ""))):
+		if _tech_ok(p, String(udata[ut][b.faction].get("requires_tech", ""))) and _building_ok(p, udata[ut][b.faction]):
 			out.append(ut)
 	return out
 
