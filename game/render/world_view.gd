@@ -1400,6 +1400,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"rise", "settle":   # docs/caravan.md
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
+			cam.add_shake(0.12)
 		"death" when str(ev.get("unit_type", "")) == "airship":
 			vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
 			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
@@ -1494,7 +1497,7 @@ func entity_at_screen(sp: Vector2) -> int:
 		var v: EntityVisual = visuals[id]
 		if v.last_known or cam.camera.is_position_behind(v.global_position):
 			continue
-		var gp := v.global_position
+		var gp := v.global_position + Vector3(0, v.lift, 0)
 		var score := 1e9
 		if v.kind == "building":
 			var h := maxf(v.height, 0.5)

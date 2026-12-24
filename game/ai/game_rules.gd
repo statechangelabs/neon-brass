@@ -21,6 +21,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const _Airships = preload("res://sim/airships.gd")
 const _Breakers = preload("res://sim/breakers.gd")
 const _Lamplighters = preload("res://sim/lamplighters.gd")
+const _Caravan = preload("res://sim/caravan.gd")
 
 static var _cache: Dictionary = {}
 
@@ -360,7 +361,7 @@ const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 ## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
 const CLASSIC := ["hackers", "suits"]
 const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"],
-	"lamplighters": ["long_chain", "limelight"]}
+	"lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 
 
 static func _pct(v: float) -> String:
@@ -425,6 +426,8 @@ static func extras_of(obs: Variant) -> Array:
 		out.append("breakers")
 	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Lamplighters.FACTION):
 		out.append("lamplighters")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Caravan.FACTION):
+		out.append("caravan")
 	return out
 
 
@@ -506,6 +509,20 @@ static func lamplighters_reference() -> PackedStringArray:
 		int(d.inside.dmg_pct), int(d.inside.mend_hp), _secs(float(d.inside.mend_ticks)), -int(d.outside.dmg_pct)])
 	L.append("- Where a shell of their siege lands, the ground within %s tiles is lit for %s s, and enemy units on it lose %d hp every %s s. Their turret finds airships from %s tiles." % [
 		_tiles(float(d.flare.radius)), _secs(float(d.flare.ticks)), int(d.flare.burn_hp), _secs(float(d.flare.burn_ticks)), _tiles(float(d.air_sight))])
+	return L
+
+
+## The WALKING BUILDINGS section, for a match one of whose sides is the Caravan: numbers from the data files.
+static func caravan_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var hq := entry("hq", _Caravan.FACTION, "v2")
+	var gun := entry("turret", _Caravan.FACTION, "v2")
+	L.append("WALKING BUILDINGS (Caravan only)")
+	L.append("- Every finished building of the Caravan can walk: use_ability with its id as unit, ability walk and x,y, the tile where its top-left corner settles. The ground must be explored and free, and a street as wide as the building must lead there. It walks %s tiles/s (hq) to %s (turret), and may get up again %s s after it settled." % [
+		_tiles(float(hq.walk_speed) * 20.0), _tiles(float(gun.walk_speed) * 20.0), _secs(float(hq.ability_cooldown))])
+	L.append("- On its legs it does nothing else: it does not train, shoot, research or take brass, and it counts as armoured, so anti-armour weapons hurt it most. Turrets and hqs shoot at it as at a unit.")
+	L.append("- If the place is taken when it arrives, it settles on the nearest free ground within %d tiles." % int(_Caravan.data().walk.settle))
+	L.append("- Their infantry fires while it moves, also under a plain move order. Their antiarmor slows what it hits.")
 	return L
 
 

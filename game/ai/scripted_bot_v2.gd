@@ -23,7 +23,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
-const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"]}
+const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
 const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
@@ -682,6 +682,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_salvage()
 	if _lam:
 		_carry_the_light()
+	if faction == "caravan":
+		_travel()
 	_gather()
 	_rebalance()
 	_research(false)
@@ -1129,6 +1131,8 @@ func _learn(results: Variant) -> void:
 			"use_ability":
 				var ab := String(c.get("ability", ""))
 				_no_try["ab:" + ab] = _t + (3000 if err == "no_ability" else 300)
+				if ab == "walk" and err == "bad_placement" and _walk_to != "":
+					_no_way[_walk_to] = _t + NO_WAY_TICKS
 
 
 # ---------------------------------------------------------------------------
@@ -1356,7 +1360,9 @@ func _doctrine_for(want: String) -> String:
 	var ok: Array = DOCTRINES.get(faction, [])
 	if want == "none" or want == "":
 		return ""
-	if want == "auto" or (faction in ["breakers", "lamplighters"] and not ok.has(want)):
+	if want == "auto" or (faction in ["breakers", "lamplighters", "caravan"] and not ok.has(want)):
+		if faction == "caravan":
+			return "long_strides"
 		if faction == "lamplighters":
 			return "limelight" if float(P.comp.get("infantry", 0)) >= float(P.comp.get("tank", 0)) else "long_chain"
 		if faction == "breakers":
@@ -2385,6 +2391,8 @@ func _worker_target() -> int:
 
 
 func _train_workers() -> void:
+	if bool(_hq.get("walking", false)):   # docs/caravan.md: on its legs it trains nobody
+		return
 	if _hq.is_empty():
 		return
 	if bool(P.all_in) and _waves_sent >= 1:
@@ -2578,6 +2586,12 @@ func _base_count() -> int:
 ## The next expansion site: our side of the map, not taken, natural, then thirds, then the centre.
 ## Explored sites come from available.expansions; the rest from the map file (a worker must look first).
 func _pick_site() -> Dictionary:
+	var s := _sites()
+	return {} if s.is_empty() else s[0]
+
+
+## Every site it could take now, the best first.
+func _sites() -> Array:
 	var cands: Array = []
 	var seen := {}
 	var exps: Variant = _o.get("available", {}).get("expansions", [])
@@ -2617,15 +2631,13 @@ func _pick_site() -> Dictionary:
 		if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(cp) < 8.0):
 			continue
 		out.append(c)
-	if out.is_empty():
-		return {}
 	out.sort_custom(func(a, b):
 		var ka := int(SITE_ORDER[a.kind])
 		var kb := int(SITE_ORDER[b.kind])
 		if ka != kb:
 			return ka < kb
 		return Vector2(a.x, a.y).distance_to(_home) < Vector2(b.x, b.y).distance_to(_home))
-	return out[0]
+	return out
 
 
 func _expansion_due() -> bool:
@@ -3497,6 +3509,62 @@ func _near_tile(p: Vector2, ok: Callable) -> Vector2i:
 		if ok.call(Vector2(tl.x + 0.5, tl.y + 0.5)) and not _bad_spots.has(_spot_key("lamp", tl)) and _is_explored(tl.x, tl.y) and _spot_ok(tl, Vector2i.ONE, 1.0, true):
 			return tl
 	return Vector2i(-1, -1)
+
+
+# ---------------------------------------------------------------------------
+# Caravan (docs/caravan.md): when a field is dug out, the base walks to the next one.
+# ---------------------------------------------------------------------------
+
+const FIELD_DONE := 250        # brass left at a base below which it moves on
+const NO_WAY_TICKS := 2400     # a field to which no street is wide enough is not asked for again this long: houses fall, streets open
+
+var _walk_to := ""             # the building and the field of the last walk it ordered
+var _no_way := {}              # the same -> tick before which it is not tried again
+var _walk_at := -100000
+
+
+## One building at a time: a drop-off whose field is nearly empty goes to the next free field, when no enemy waits there.
+func _travel() -> void:
+	if _defending or _t - _walk_at < 200:
+		return
+	var all: Array = _bld.filter(func(b): return b.get("walking", false))
+	if not all.is_empty():
+		return
+	for B in _bases:
+		var left := 0
+		for n in B.nodes:
+			left += int(n.get("amount", 0))
+		if left >= FIELD_DONE:
+			continue
+		var b: Dictionary = _bld.filter(func(x): return int(x.id) == int(B.id))[0]
+		if String(b.get("ability", "")) != "walk" or int(b.get("ability_ready_in", 0)) > 0:
+			continue
+		for site in _sites():
+			var key := "%s to %d,%d" % [String(B.type), int(site.x), int(site.y)]
+			if not bool(site.get("explored", false)) or _t < int(_no_way.get(key, 0)):
+				continue
+			var tl := _settle_at(site, _fp(String(B.type)))
+			if tl.x < 0:
+				continue
+			_walk_at = _t
+			_walk_to = key
+			_add(PR_BUILD, {"tool": "use_ability", "unit": int(B.id), "ability": "walk", "x": tl.x, "y": tl.y},
+				"%s %d leaves its field (%d brass left) for (%d,%d)" % [String(B.type), int(B.id), left, tl.x, tl.y])
+			return
+
+
+## Where a building of size fp can settle at a site, as near to its middle as it goes; (-1,-1) when nowhere.
+func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var tl := Vector2i(int(site.x) + dx, int(site.y) + dy)
+			var d := Vector2(dx, dy).length()
+			if d < bd and _drop_spot_ok(tl, fp) and range(fp.y).all(func(y): return range(fp.x).all(func(x): return _is_explored(tl.x + x, tl.y + y))):
+				bd = d
+				best = tl
+	return best
 
 
 # ---------------------------------------------------------------------------

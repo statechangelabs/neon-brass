@@ -50,6 +50,7 @@ func _init() -> void:
 	test_airship_worth()
 	test_breakers()
 	test_lamplighters()
+	test_caravan()
 	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	test_perf()
 	print("")
@@ -232,7 +233,7 @@ func test_ruleset_config() -> void:
 	var s := v2(std_map())
 	check(s.v2 and s.ruleset == "v2", "config ruleset v2 -> v2 sim")
 	check(String(s.rules.get("ruleset", "")) == "v2", "v2 rules loaded from data/v2")
-	check(s.tdata.has("weapons") and s.tech_ids.size() == 12, "tech.json loaded (%d techs)" % s.tech_ids.size())
+	check(s.tdata.has("weapons") and s.tech_ids.size() == 14, "tech.json loaded (%d techs)" % s.tech_ids.size())
 	check(int(s.bdata["hq"].get("pop_provided", 0)) == 15 and s.udata.has("siege"), "v2 units/buildings loaded")
 	var v1 := SimScript.new({"seed": 1, "map": "res://data/maps/test_small.json"})
 	check(not v1.v2 and v1.ruleset == "v1" and not v1.rules.has("ruleset"), "no ruleset key -> v1 data")
@@ -2775,5 +2776,119 @@ func lamplighters_match() -> int:
 		s.debug_spawn(1, ["infantry", "tank", "siege", "raider", "antiarmor", "infantry"][i], 18.5 + i, 27.5)
 	for q in 2:
 		s.submit(q, {"tool": "attack_move", "units": s._order.filter(func(e): return e.owner == q and e.kind == 0 and e.type != "worker").map(func(e): return e.id), "x": 21.0, "y": 24.0})
+	run(s, 600)
+	return s.state_hash()
+
+
+# ------------------------------------------------------------------ Caravan (docs/caravan.md)
+
+func test_caravan() -> void:
+	section("Caravan: buildings that walk and settle; firing while driving; doctrines")
+	var cl := v2(open_map(), 1, "suits", "hackers")
+	check(not cl.caravan and not cl.multi, "a match without them has none of it")
+	# a wall across the map with one gap of five tiles and one of three
+	var walls := [[20, 0, 21, 14], [20, 20, 21, 33], [20, 37, 21, 47]]
+	var s := v2(open_map(48, 48, walls, [[12, 3, 1000], [13, 6, 1000]]), 1, "caravan", "suits", {"damage_jitter_pct": 0})
+	check(s.caravan and s.multi and s.observe(1).seats[0].faction == "caravan", "the seats block tells the enemy who they are")
+	s.players[0].brass = 2000
+	var hq := first_of(s, 0, "hq")
+	var b = s.debug_ent(hq)
+	var men := ids_of(s, 0, "worker")
+	s.submit(0, {"tool": "gather", "units": men, "node": s._order.filter(func(e): return e.kind == 2)[0].id})
+	run(s, 300)
+	var from: Array = [b.tx, b.ty]
+	var walk := {"tool": "use_ability", "unit": hq, "ability": "walk"}
+	check(s.submit(0, walk).get("error") == "bad_args", "it wants to know where to")
+	check(s.submit(0, walk.merged({"x": 40, "y": 40})).get("error") == "bad_placement", "not to ground they have not seen")
+	check(s.submit(1, {"tool": "use_ability", "unit": first_of(s, 1, "hq"), "ability": "walk", "x": 30, "y": 30}).get("error") == "no_ability", "the Suits' tower stays where it is")
+	for i in s.players[0].explored.size():
+		s.players[0].explored[i] = 1
+	check(s.submit(0, walk.merged({"x": 18, "y": 9})).get("error") == "bad_placement", "nor onto a wall")
+	check(s.submit(0, walk.merged({"x": 22, "y": 6})).ok, "the Flagship gets up")
+	run(s, 3)
+	check(b.walking and s.block[from[1] * s.W + from[0]] == 0, "the ground it stood on is free")
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "worker"}).get("error") == "requires_building", "on its legs it trains nobody")
+	check(s._nearest_drop(s.debug_ent(men[0])) == null, "and takes no brass")
+	check(s.observe(0).own.hq.get("walking", false) and s.observe(0).own.hq.settles_at == [22, 6], "the observation says where it is going")
+	var n := 0
+	var through := false
+	var clean := true
+	while b.walking and n < 1500:
+		s.step()
+		n += 1
+		if b.tx >= 18 and b.tx <= 21:
+			through = through or (b.ty >= 15 and b.ty <= 16)
+		for yy in range(b.ty, b.ty + 4):
+			for xx in range(b.tx, b.tx + 4):
+				clean = clean and not (xx >= 20 and xx <= 21 and not (yy >= 15 and yy <= 19) and not (yy >= 34 and yy <= 36)) and not (xx >= 26 and xx <= 27 and not (yy >= 28 and yy <= 32) and not (yy >= 11 and yy <= 13))
+	check(not b.walking and b.tx == 22 and b.ty == 6 and s.block[6 * s.W + 22] == 2, "it settles where it was sent (after %d ticks)" % n)
+	check(through and clean, "through the gap that is wide enough, never through a wall")
+	check(events_of(s, "rise").size() == 1 and events_of(s, "settle").size() == 1, "two events tell of it")
+	check(s.submit(0, walk.merged({"x": 22, "y": 7})).get("error") == "on_cooldown", "it rests before it gets up again")
+	run(s, 5)
+	check(ids_of(s, 0, "worker").any(func(i): return s.debug_ent(i).order != 0), "the Drovers go back to work")
+	# a place that is taken meanwhile
+	var car := s.debug_spawn(0, "barracks", 26, 26)
+	s.submit(0, {"tool": "use_ability", "unit": car, "ability": "walk", "x": 34, "y": 26})
+	run(s, 5)
+	s.debug_spawn(0, "depot", 34, 26)
+	run(s, 500)
+	var bc = s.debug_ent(car)
+	check(not bc.walking and (bc.tx >= 37 or bc.ty >= 29 or bc.tx <= 31 or bc.ty <= 23) and bc.tx != 26, "when the place is taken it finds one beside it (%d,%d)" % [bc.tx, bc.ty])
+	# a street that is too narrow
+	var t := v2(open_map(48, 48, [[20, 0, 21, 21], [20, 25, 21, 47]]), 1, "caravan", "suits")
+	for i in t.players[0].explored.size():
+		t.players[0].explored[i] = 1
+	var th := first_of(t, 0, "hq")
+	check(String(t.submit(0, {"tool": "use_ability", "unit": th, "ability": "walk", "x": 30, "y": 22}).get("detail", "")).contains("wide enough"), "no way for the Flagship through a gap of three tiles")
+	var tb := t.debug_spawn(0, "barracks", 12, 22)
+	check(t.submit(0, {"tool": "use_ability", "unit": tb, "ability": "walk", "x": 30, "y": 22}).ok, "but for the Bunk Car, which is three wide")
+
+	# on its legs it is a machine: tank hunters hurt it, and it is lost where it stands
+	var f := v2(open_map(), 1, "caravan", "suits", {"damage_jitter_pct": 0})
+	for i in f.players[0].explored.size():
+		f.players[0].explored[i] = 1
+	var hold = f.debug_ent(f.debug_spawn(0, "depot", 20, 20))
+	check(f._dmg_pct("charge", hold.acls) == 150, "standing it is a building")
+	f.submit(0, {"tool": "use_ability", "unit": hold.id, "ability": "walk", "x": 34, "y": 20})
+	run(f, 4)
+	check(f._dmg_pct("charge", hold.acls) == 200 and f._dmg_pct("rifle", hold.acls) == 50, "walking it is a machine")
+	var gun := f.debug_spawn(1, "turret", 26, 24)
+	run(f, 60)
+	check(hold.hp < hold.max_hp, "guns shoot at what walks past them (%d)" % hold.hp)
+	f._damage(hold, 9999, 1, gun)
+	run(f, 2)
+	check(not hold.alive and f.block[20 * f.W + 20] == 0, "lost on the road, it leaves no hole in the map")
+
+	# an Outrider fires while it drives
+	var d := v2(open_map(), 1, "caravan", "suits", {"damage_jitter_pct": 0})
+	var rider := d.debug_spawn(0, "infantry", 14.5, 20.5)
+	var mark := d.debug_spawn(1, "depot", 20, 22)
+	run(d, 2)
+	d.submit(0, {"tool": "move", "units": [rider], "x": 32.0, "y": 20.5})
+	run(d, 100)
+	check(d.debug_ent(mark).hp < 550 and d.debug_ent(rider).x > 28000, "an Outrider fires while it drives (%d hp, at %d)" % [d.debug_ent(mark).hp, d.debug_ent(rider).x])
+
+	# doctrines, and the Skiff
+	var a := SimScript.new({"ruleset": "v2", "seed": 1, "map": open_map(), "airships": true, "players": [{"faction": "caravan"}, {"faction": "suits"}]})
+	a.players[0].tech_done.append("iron_knees")
+	var knee = a.debug_ent(a.debug_spawn(0, "depot", 20, 20))
+	knee.walking = true
+	check(a._damage(knee, 101, 1, -1) == 65 - knee.armor, "Iron Knees: a third less damage on the road")
+	check(a.debug_ent(a.debug_spawn(0, "airship", 20.5, 20.5)).max_hp == 230, "the Skiff flies in matches with airships")
+	for who in a.factions:   # what a lab offers must exist, and be for its side
+		check(Array(a.bdata["lab"][who].researches).all(func(r): return a.tdata.has(r) and String(a.tdata[r].get("faction", who)) == who), "the lab of the %s offers what there is" % who)
+	check(caravan_match() == caravan_match(), "the same match gives the same state")
+
+
+func caravan_match() -> int:
+	var s := v2(open_map(), 7, "caravan", "suits")
+	for i in s.players[0].explored.size():
+		s.players[0].explored[i] = 1
+	for i in 5:
+		s.debug_spawn(0, "infantry", 18.5 + i, 20.5)
+		s.debug_spawn(1, "infantry", 18.5 + i, 27.5)
+	s.submit(0, {"tool": "use_ability", "unit": first_of(s, 0, "hq"), "ability": "walk", "x": 18, "y": 22})
+	s.submit(1, {"tool": "attack_move", "units": ids_of(s, 1, "infantry"), "x": 20.0, "y": 22.0})
 	run(s, 600)
 	return s.state_hash()

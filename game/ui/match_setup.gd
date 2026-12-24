@@ -39,6 +39,8 @@ const _WebMcp = preload("res://ui/webmcp/webmcp_bridge.gd")
 const AGENT_THINK_MS := 30000
 
 var spectate_preset := false
+var sides_preset := 0          # entry of SIDES the page opens with
+var bots_preset := false       # spectate_preset: two scripted bots and no model
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -216,7 +218,7 @@ func _ready() -> void:
 	_sides = OptionButton.new()
 	for sd in SIDES:
 		_sides.add_item(str(sd[0]))
-	_sides.select(0)
+	_sides.select(sides_preset)
 	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
 	opts.add_child(_sides)
 	opts.add_child(UiTheme.label("   Seed", 14, Art.TEXT_DIM))
@@ -235,7 +237,7 @@ func _ready() -> void:
 	opts.add_child(_ruleset)
 	_air = CheckBox.new()
 	_air.text = "Airships"
-	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.tooltip_text = "Hackers, Suits and the Caravan can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
 	_air.button_pressed = true
 	opts.add_child(_air)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
@@ -390,6 +392,12 @@ func _slot_card(i: int) -> Control:
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
+	var how := UiTheme.label("", 13, Art.TEXT_DIM)   # how that side plays
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(how)
+	var tell := func(k: int) -> void: how.text = str(GameData.faction_info(str(fac.get_item_metadata(k))).get("how", ""))
+	fac.item_selected.connect(tell)
+	tell.call(fac.selected)
 	var ch := HBoxContainer.new()
 	ch.add_child(_lbl("Controller"))
 	var ctrl := OptionButton.new()
@@ -401,7 +409,7 @@ func _slot_card(i: int) -> Control:
 		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
+		ctrl.select(3 if bots_preset else 2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
 	else:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)

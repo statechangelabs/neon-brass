@@ -13,6 +13,7 @@ const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md)
 const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
 const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
+const Caravan := preload("res://sim/caravan.gd")     # docs/caravan.md; only in a match one of them plays in
 const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
 
@@ -174,6 +175,12 @@ class Ent:
 	var until := 0
 	var wreck_ticks := 0       # Breakers' worker: time to fill at a wreck
 	var lit := false           # Lamplighters' lamp: the chain behind it stands
+	var walk_speed := 0        # Caravan's building: how fast it walks; walking: it is on its way to a top-left tile
+	var walking := false
+	var to_tx := 0
+	var to_ty := 0
+	var way: Array = []        # Vector2i top-left tiles still to pass, the last one is where it settles
+	var drive_by := false      # Caravan's Outrider: fires while it drives
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -333,6 +340,7 @@ var obs_group_over := 30          # observe(): above this many own units, own.un
 var mechs := false
 var breakers := false             # docs/breakers.md: one of the seats plays them
 var lamplighters := false         # docs/lamplighters.md: one of the seats plays them
+var caravan := false              # docs/caravan.md: one of the seats plays them
 var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
 var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
@@ -437,6 +445,8 @@ func _init(cfg: Dictionary = {}) -> void:
 		_init_breakers()
 	if players.any(func(p): return p.faction == Lamplighters.FACTION):
 		_init_lamplighters()
+	if players.any(func(p): return p.faction == Caravan.FACTION):
+		_init_caravan()
 	if _scn != null:
 		_scn.setup(self)
 	else:
@@ -473,6 +483,8 @@ func step() -> void:
 		_update_projectiles()
 	if airships:
 		_burn()
+	if caravan:
+		_stride()
 	if breakers:
 		_breakers_tick()
 	if lamplighters:
@@ -656,6 +668,9 @@ func state_hash() -> int:
 		if airships and e.type == Airships.TYPE:
 			hsh = _mix(hsh, e.alight_at)
 			hsh = _mix(hsh, e.lit_by)
+		if e.walking:
+			hsh = _mix(hsh, e.to_ty * W + e.to_tx)
+			hsh = _mix(hsh, e.way.size())
 	for p: Player in players:
 		hsh = _mix(hsh, p.brass)
 		hsh = _mix(hsh, p.resources_gathered)
@@ -1032,6 +1047,217 @@ func _init_lamplighters() -> void:
 
 func _is_lamplighter(p: int) -> bool:
 	return players[p].faction == Lamplighters.FACTION
+
+
+## A match with the Caravan (docs/caravan.md): their buildings can get up and walk.
+func _init_caravan() -> void:
+	caravan = true
+
+
+## For every top-left tile: whether a building of b's size could stand there, its own ground counting as free.
+func _room_for(b: Ent) -> PackedByteArray:
+	var free := PackedByteArray()
+	free.resize(W * H)
+	for k in W * H:
+		free[k] = 1 if block[k] == 0 else 0
+	if not b.walking:
+		for yy in range(b.ty, b.ty + b.h):
+			for xx in range(b.tx, b.tx + b.w):
+				free[yy * W + xx] = 1
+	# one direction after the other: runs of w free tiles in a row, then h such rows below each other
+	var row := PackedByteArray()
+	row.resize(W * H)
+	for y in H:
+		var n := 0
+		for x in range(W - 1, -1, -1):
+			n = n + 1 if free[y * W + x] == 1 else 0
+			row[y * W + x] = 1 if n >= b.w else 0
+	var out := PackedByteArray()
+	out.resize(W * H)
+	for x in W:
+		var n := 0
+		for y in range(H - 1, -1, -1):
+			n = n + 1 if row[y * W + x] == 1 else 0
+			out[y * W + x] = 1 if n >= b.h else 0
+	return out
+
+
+## The way for b through streets that are wide enough, as top-left tiles; empty when there is none. Straight where it can be.
+func _street(b: Ent, tx: int, ty: int) -> Array:
+	var room := _room_for(b)
+	var goal := ty * W + tx
+	var start := b.ty * W + b.tx
+	if room[goal] == 0:
+		return []
+	if start == goal:
+		return [Vector2i(tx, ty)]
+	var from := PackedInt32Array()   # breadth first from the goal, so that each tile knows the next one toward it
+	from.resize(W * H)
+	from.fill(-1)
+	from[goal] = goal
+	var queue := PackedInt32Array([goal])
+	var qi := 0
+	while qi < queue.size() and from[start] == -1:
+		var k := queue[qi]
+		qi += 1
+		var x := k % W
+		var y := k / W
+		for d in [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]:
+			var nx: int = x + d[0]
+			var ny: int = y + d[1]
+			if nx < 0 or ny < 0 or nx >= W or ny >= H:
+				continue
+			var n := ny * W + nx
+			if from[n] != -1 or (room[n] == 0 and n != start):
+				continue
+			if d[0] != 0 and d[1] != 0 and (room[y * W + nx] == 0 or room[ny * W + x] == 0):
+				continue   # it does not squeeze round a corner
+			from[n] = k
+			queue.append(n)
+	if from[start] == -1:
+		return []
+	var tiles: Array = []
+	var k := start
+	while k != goal:
+		k = from[k]
+		tiles.append(Vector2i(k % W, k / W))
+	var out: Array = []
+	var at := Vector2i(b.tx, b.ty)
+	var i := 0
+	while i < tiles.size():
+		var far := i
+		while far + 1 < tiles.size() and _clear_line(room, at, tiles[far + 1]):
+			far += 1
+		out.append(tiles[far])
+		at = tiles[far]
+		i = far + 1
+	return out
+
+
+## Whether every top-left tile on the straight line between two has room.
+func _clear_line(room: PackedByteArray, a: Vector2i, b: Vector2i) -> bool:
+	var n := 2 * maxi(absi(b.x - a.x), absi(b.y - a.y))
+	for i in range(1, n + 1):
+		var x := (2 * n * a.x + 2 * i * (b.x - a.x) + n)
+		var y := (2 * n * a.y + 2 * i * (b.y - a.y) + n)
+		if room[(y / (2 * n)) * W + x / (2 * n)] == 0:
+			return false
+	return true
+
+
+## Why building b may not be sent to settle with its top-left at (tx, ty), "" when it may.
+func _walk_error(p: int, b: Ent, tx: int, ty: int) -> String:
+	if tx < 0 or ty < 0 or tx + b.w > W or ty + b.h > H:
+		return "off the map"
+	for yy in range(ty, ty + b.h):
+		for xx in range(tx, tx + b.w):
+			if players[p].explored[yy * W + xx] == 0:
+				return "you have not seen that ground"
+	if _room_for(b)[ty * W + tx] == 0:
+		return "that ground is taken"
+	if _street(b, tx, ty).is_empty():
+		return "no street that leads there is wide enough"
+	return ""
+
+
+func _set_block(b: Ent, v: int) -> void:
+	for yy in range(b.ty, b.ty + b.h):
+		for xx in range(b.tx, b.tx + b.w):
+			block[yy * W + xx] = v
+
+
+## Building b gets up and walks to (tx, ty), or turns there when it is on its way already.
+func _rise(b: Ent, tx: int, ty: int) -> void:
+	b.way = _street(b, tx, ty)
+	b.to_tx = tx
+	b.to_ty = ty
+	if b.walking:
+		return
+	_set_block(b, 0)
+	b.walking = true
+	b.acls = ARMOR_CODES.armoured   # on its legs it is a machine: what hurts tanks hurts it
+	b.target = -1
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+	_event("rise", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type, "tx": float(tx) + b.w * 0.5, "ty": float(ty) + b.h * 0.5})
+
+
+## Everything of the Caravan's that is on its legs walks on; what has arrived settles, on the nearest free ground when its place
+## was taken meanwhile. When something new stands in the street it looks for another way.
+func _stride() -> void:
+	for b: Ent in _order:
+		if not b.walking or not b.alive:
+			continue
+		if b.way.is_empty():
+			if tick % 20 == 0:
+				var at := _free_ground(b, b.to_tx, b.to_ty)
+				if at.x >= 0:
+					b.to_tx = at.x
+					b.to_ty = at.y
+					b.way = _street(b, at.x, at.y)
+			continue
+		var next: Vector2i = b.way[0]
+		if not _room_at(b, next.x, next.y):
+			b.way = _street(b, b.to_tx, b.to_ty)   # empty: it waits, and settles nearby if the place stays taken
+			continue
+		var gx := next.x * MT + b.w * MT / 2
+		var gy := next.y * MT + b.h * MT / 2
+		var dx := gx - b.x
+		var dy := gy - b.y
+		var d := isqrt(dx * dx + dy * dy)
+		var spd := b.walk_speed * (100 + (int(tdata["long_strides"].walk_pct) if _tech_done(b.owner, "long_strides") else 0)) / 100
+		if d > 0:
+			b.fx = dx
+			b.fy = dy
+		if d > spd:
+			b.x += dx * spd / d
+			b.y += dy * spd / d
+		else:
+			b.x = gx
+			b.y = gy
+			b.way.pop_front()
+		b.tx = clampi((b.x - b.w * MT / 2 + MT / 2) / MT, 0, W - b.w)
+		b.ty = clampi((b.y - b.h * MT / 2 + MT / 2) / MT, 0, H - b.h)
+		if b.way.is_empty() and b.tx == b.to_tx and b.ty == b.to_ty:
+			_settle(b)
+
+
+func _room_at(b: Ent, tx: int, ty: int) -> bool:
+	for yy in range(ty, ty + b.h):
+		for xx in range(tx, tx + b.w):
+			if block[yy * W + xx] != 0:
+				return false
+	return true
+
+
+func _settle(b: Ent) -> void:
+	b.walking = false
+	b.acls = ARMOR_CODES.structure
+	b.ab_ready = tick + (0 if _tech_done(b.owner, "long_strides") else b.ab_cd)
+	_set_block(b, 2)
+	_evict_units(b)
+	_event("settle", b.x, b.y, {"to": b.id, "owner": b.owner, "unit_type": b.type})
+	if b.dropoff:
+		_invalidate_drops(b.owner)
+		for u: Ent in _order:   # those who had nowhere to bring their brass go back to work
+			if u.alive and u.owner == b.owner and u.carry_cap > 0 and u.order == O_IDLE:
+				var n := _free_node(u, -1)
+				if n != null:
+					_start_gather(u, n.id)
+
+
+## The free ground for b nearest to a top-left tile, (-1,-1) when there is none within the settling distance.
+func _free_ground(b: Ent, tx: int, ty: int) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := 1 << 62
+	var r := int(Caravan.data().walk.settle)
+	for y in range(maxi(0, ty - r), mini(H - b.h, ty + r) + 1):
+		for x in range(maxi(0, tx - r), mini(W - b.w, tx + r) + 1):
+			var d := (x - tx) * (x - tx) + (y - ty) * (y - ty)
+			if d < bd and _room_at(b, x, y):
+				bd = d
+				best = Vector2i(x, y)
+	return best
 
 
 ## How far a link of player p's chain may be from the one before, and how far one of their things lights the ground.
@@ -1413,6 +1639,7 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 		u.wpn = String(st.get("weapon", ""))
 		u.min_rng = int(st.get("min_range", 0))
 		u.flying = bool(st.get("flying", false))
+		u.drive_by = bool(st.get("drive_by", false))
 		u.wreck_ticks = int(st.get("wreck_ticks", 0))
 		u.dropoff = bool(st.get("dropoff", false))
 		u.pop_prov = int(st.get("pop_provided", 0))
@@ -1501,6 +1728,7 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 	b.ab_range = int(st.get("ability_range", 0))
 	b.sweep_r = int(st.get("sweep_radius", 0))
 	b.sweep_t = int(st.get("sweep_ticks", 0))
+	b.walk_speed = int(st.get("walk_speed", 0))
 	if b.owner >= 0 and not players[b.owner].fx.is_empty():
 		_recompute(b, false)
 		b.hp = b.max_hp if b.done else maxi(1, b.max_hp / 10)
@@ -2075,7 +2303,7 @@ func _anchored(p: int, type: String, tx: int, ty: int) -> bool:
 	var cx := tx * MT + int(bd["w"]) * MT / 2
 	var cy := ty * MT + int(bd["h"]) * MT / 2
 	for e: Ent in _order:
-		if e.alive and e.owner == p and e.done and at.has(e.type):
+		if e.alive and e.owner == p and e.done and at.has(e.type) and not e.walking:
 			var dx := e.x - cx
 			var dy := e.y - cy
 			if dx * dx + dy * dy <= ar * ar:
@@ -2537,6 +2765,8 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var ut: String = c["unit"]
 	if not b.done:
 		return _err("requires_building", "%s %d is still under construction" % [b.type, b.id])
+	if b.walking:
+		return _err("requires_building", "%s %d is on its legs: it works again when it has settled" % [b.type, b.id])
 	if not b.trains.has(ut):
 		return _err("bad_args", "%s cannot train %s (trains %s)" % [b.type, ut, b.trains])
 	var st: Dictionary = udata[ut][b.faction]
@@ -2755,6 +2985,15 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			return _err("cant_afford", "sweep costs %d, have %d" % [u.ab_cost, avail])
 		if ex:
 			_do_sweep(u, sx, sy)
+		return {"ok": true}
+	if ab == "walk":
+		if not c.has("x") or not c.has("y"):
+			return _err("bad_args", "walk needs x,y (the tile where its top-left corner settles)")
+		var le := _walk_error(p, u, int(c["x"]), int(c["y"]))
+		if le != "":
+			return _err("bad_placement", "%s %d cannot settle at (%d,%d): %s" % [u.type, uid, int(c["x"]), int(c["y"]), le])
+		if ex:
+			_rise(u, int(c["x"]), int(c["y"]))
 		return {"ok": true}
 	if ab == "crash":
 		if ex:   # the crew lets it fall on what is right below
@@ -3253,6 +3492,10 @@ func _update_unit(u: Ent) -> void:
 			return
 	match u.order:
 		O_MOVE, O_AMOVE:
+			if u.drive_by and u.cd <= 0 and u.order == O_MOVE:
+				var prey := _acquire(u, u.rng)
+				if prey != null:
+					_fire(u, prey)
 			if _advance(u):
 				_clear_orders(u)
 		O_GATHER:
@@ -3336,7 +3579,7 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 			for e: Ent in _cells[cy * _cw + cx]:
 				if _team[e.owner] == team or not e.alive:
 					continue
-				if units_only and e.kind != K_UNIT:
+				if units_only and e.kind != K_UNIT and not e.walking:
 					continue
 				if vis[_tile_of_p(e.ox, e.oy, u.owner)] == 0:
 					continue
@@ -3544,6 +3787,8 @@ func _dmg_pct(wpn: String, acls: int) -> int:
 func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 	if not e.alive:
 		return 0
+	if e.walking and _tech_done(e.owner, "iron_knees"):
+		raw = raw * (100 - int(tdata["iron_knees"].less_pct)) / 100
 	var d := raw - e.armor
 	if d < 1:
 		d = 1
@@ -3590,9 +3835,8 @@ func _cleanup() -> void:
 		if e.kind == K_RESOURCE:
 			block[e.ty * W + e.tx] = 0
 		elif e.kind == K_BUILDING:
-			for yy in range(e.ty, e.ty + e.h):
-				for xx in range(e.tx, e.tx + e.w):
-					block[yy * W + xx] = 0
+			if not e.walking:   # on its legs it stands on nobody's ground
+				_set_block(e, 0)
 			var pl: Player = players[e.owner]
 			pl.buildings_lost += 1
 			pl.value_lost += e.cost
@@ -3655,10 +3899,8 @@ func _scuttle(p: int) -> void:
 		if not e.alive or e.owner != p:
 			continue
 		e.alive = false
-		if e.kind == K_BUILDING:
-			for yy in range(e.ty, e.ty + e.h):
-				for xx in range(e.tx, e.tx + e.w):
-					block[yy * W + xx] = 0
+		if e.kind == K_BUILDING and not e.walking:
+			_set_block(e, 0)
 		_event("scuttled", e.x, e.y, {"to": e.id, "unit_type": e.type, "owner": p, "kind": KIND_NAMES[e.kind]})
 		ents.erase(e.id)
 	_order = _order.filter(func(x): return x.alive)
@@ -3953,12 +4195,12 @@ func _nearest_node(u: Ent, from_x: int, from_y: int) -> Ent:
 func _nearest_drop_v2(u: Ent) -> Ent:
 	if u.drop != -1:
 		var d: Ent = ents.get(u.drop)
-		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff:
+		if d != null and d.alive and d.owner == u.owner and d.done and d.dropoff and not d.walking:
 			return d
 	var best: Ent = null
 	var bd := 1 << 62
 	for e: Ent in _order:
-		if e.alive and e.owner == u.owner and e.dropoff and e.done:
+		if e.alive and e.owner == u.owner and e.dropoff and e.done and not e.walking:
 			var d := _dist_to(u, e)
 			if d < bd:
 				bd = d
@@ -4252,6 +4494,9 @@ func _ability_jam(u: Ent) -> void:
 func _update_building(b: Ent) -> void:
 	if not b.done:
 		b.state = S_CONSTRUCTING
+		return
+	if b.walking:   # on its legs it does nothing else
+		b.state = S_MOVING
 		return
 	if b.dmg > 0 and b.jammed_until <= tick:
 		_turret(b)
@@ -4676,6 +4921,9 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["stealth"] = true
 			if e.type == Lamplighters.LAMP:
 				d["lit"] = e.lit
+			if e.walking:
+				d["walking"] = true
+				d["facing"] = atan2(float(e.fy), float(e.fx))
 	elif e.kind == K_RESOURCE or e.kind == K_WRECK:
 		if e.kind == K_WRECK:
 			d["of"] = e.of
@@ -4773,6 +5021,9 @@ func _bld_obs(b: Ent) -> Dictionary:
 		d["progress"] = b.bprog * 100 / b.btotal
 	if b.type == Lamplighters.LAMP:
 		d["lit"] = b.lit
+	if b.walking:
+		d["walking"] = true
+		d["settles_at"] = [b.to_tx, b.to_ty]
 	if b.rally_set:
 		d["rally"] = {"x": _f1(b.rally_x), "y": _f1(b.rally_y)}
 	if v2:
@@ -4853,7 +5104,7 @@ func _observe(p: int) -> Dictionary:
 				else:
 					blds.append(_bld_obs(e))
 				if v2:
-					if e.done and not e.trains.is_empty():
+					if e.done and not e.walking and not e.trains.is_empty():
 						var tl := _trainable(p, e)
 						if not tl.is_empty():
 							train[str(e.id)] = tl
@@ -5204,7 +5455,7 @@ func _bases(p: int, omni: bool) -> Array:
 			per_node[e.gnode] = a
 	var out: Array = []
 	for b: Ent in _order:
-		if not (b.alive and b.owner == p and b.dropoff and b.done):
+		if not (b.alive and b.owner == p and b.dropoff and b.done and not b.walking):
 			continue
 		var nodes := 0
 		var left := 0

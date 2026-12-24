@@ -1,0 +1,4 @@
+{
+ "_doc": "What only a match with the Caravan has (docs/caravan.md). Every building of theirs can get up and walk (ability walk, its walk_speed in milli-tiles per tick is in buildings.json). walk: settle = how far around a taken place it looks for a free one (tiles).",
+ "walk": {"settle": 6}
+}
