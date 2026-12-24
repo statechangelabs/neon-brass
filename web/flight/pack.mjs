@@ -85,9 +85,9 @@ for (const f of readdirSync(from).filter((f) => f.endsWith(".png") && f !== "hal
 	const dst = join(to, name + (name === "units" ? ".webp" : ".avif"));
 	if (name === "units") run("cwebp", ["-quiet", "-q", "82", "-alpha_q", "80", "-m", "6", src, "-o", dst]);
 	else if (name.startsWith("glowground_") && name !== "glowground_far") { // pools of light are soft: half the size will do
-		run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", src, "-vf", "scale=iw/2:-1:flags=area", join(from, "half.png")]);
-		run("avifenc", ["-q", "55", "-s", "6", "-j", "4", "-y", "420", join(from, "half.png"), dst]);
-	} else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "50", "-s", "6", "-j", "4", "-y", "420", src, dst]);
+		run("ffmpeg", ["-nostdin", "-v", "error", "-threads", "2", "-y", "-i", src, "-threads", "2", "-vf", "scale=iw/2:-1:flags=area", join(from, "half.png")]);
+		run("avifenc", ["-q", "55", "-s", "6", "-j", "2", "-y", "420", join(from, "half.png"), dst]);
+	} else run("avifenc", ["-q", /far|east|west/.test(name) ? "55" : "50", "-s", "6", "-j", "2", "-y", "420", src, dst]);
 	total += statSync(dst).size;
 }
 console.log(`pictures: ${(total / 1e6).toFixed(2)} MB in ${to}`);
