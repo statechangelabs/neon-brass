@@ -1035,7 +1035,8 @@ var _hull: MeshInstance3D       # airship
 var _hull_size := Vector2.ZERO  # its length and width
 var _hull_col := Color.BLACK
 var _ribs: Array = []           # MeshInstance3D: they glow through when the skin burns
-var _flames: CPUParticles3D     # they ride with the ship (burning)
+var _hull_fire: StandardMaterial3D
+var _flames: Array = []         # CPUParticles3D: they ride with the ship (burning)
 var _fire_light: OmniLight3D
 ## Jammed building (Hackers tank `jam`): its neon stutters and its head twitches. WorldView
 ## sets it from jam events (or a view `jammed` flag) and adds the static sparks.
@@ -1454,40 +1455,59 @@ func _build_airship() -> void:
 	footprint = 1.8
 	_team_base(footprint)
 
-## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars, the ribs glow through, flames spread
-## along the hull and smoke stays behind in the air.
+## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
+## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
 func burning(k: float) -> void:
 	k = clampf(k, 0.0, 1.0)
-	if _flames == null:
-		_flames = Vfx.fire_emitter(Vector3(_hull_size.x * 0.34, 0.12, _hull_size.y * 0.26), _hull_size.y)
-		_flames.position.y = _hull_size.y * 0.3
-		_body.add_child(_flames)
-		var smoke := Vfx.smoke_emitter(Vector3(_hull_size.x * 0.25, 0.1, 0.2), _hull_size.y)
-		smoke.position.y = _hull_size.y * 0.5
+	var l := _hull_size.x
+	var w := _hull_size.y
+	if _flames.is_empty():
+		for spec in [[0.2, 0.09, 1.15], [-0.17, 0.12, 0.85], [0.0, 0.38, 0.45]]:   # where, how long, how big
+			var fire := Vfx.fire_emitter(Vector3(l * spec[1], 0.12, w * 0.24), w * spec[2])
+			fire.position = Vector3(l * spec[0], w * 0.34, 0)
+			_body.add_child(fire)
+			_flames.append(fire)
+		var smoke := Vfx.smoke_emitter(Vector3(l * 0.25, 0.1, 0.2), w)
+		var embers := Vfx.ember_emitter(Vector3(l * 0.3, 0.1, w * 0.3))
+		smoke.position.y = w * 0.55
+		embers.position.y = w * 0.4
 		_body.add_child(smoke)
+		_body.add_child(embers)
 		_fire_light = OmniLight3D.new()
 		_fire_light.light_color = Color(1.0, 0.5, 0.2)
 		_fire_light.omni_range = 7.0
 		_fire_light.shadow_enabled = false
 		_fire_light.position.y = -0.9
 		_body.add_child(_fire_light)
+		_hull_fire = Mats.matte(_hull_col, 0.95).duplicate()
+		_hull_fire.emission_enabled = true
+		_hull.material_override = _hull_fire
+	var flicker := 0.8 + 0.2 * sin(_t * 23.0) * sin(_t * 7.0)
+	_hull_fire.albedo_color = Mats.col(_hull_col.lerp(Color(0.05, 0.035, 0.03), 0.35 + 0.65 * k))
+	_hull_fire.emission = Mats.col(Color(0.075, 0.016, 0.003) * (0.35 + 0.65 * k) * flicker)
 	var step := roundf(k * 4.0) / 4.0   # few steps: Mats keeps one material per colour
-	_hull.material_override = Mats.matte(_hull_col.lerp(Color(0.05, 0.035, 0.03), 0.35 + 0.65 * step), 0.95)
 	for i in _ribs.size():
 		if i != 1:   # the middle one keeps the colour of its side
 			(_ribs[i] as MeshInstance3D).material_override = Mats.glow(Color(1.0, 0.36, 0.08), 0.8 + 1.4 * step)
-	_flames.scale_amount_max = 0.8 + 0.9 * k
-	_flames.scale_amount_min = 0.45 + 0.5 * k
-	_fire_light.light_energy = (1.6 + 2.4 * k) * (0.8 + 0.2 * sin(_t * 23.0) * sin(_t * 7.0))
+	for fire: CPUParticles3D in _flames:
+		fire.scale_amount_max = 0.8 + 0.9 * k
+		fire.scale_amount_min = 0.45 + 0.5 * k
+	_fire_light.light_energy = (1.6 + 2.4 * k) * flicker
 
 ## A lost airship on its way down (WorldView._sink): k = 0 .. 1 of the fall. The nose goes first.
 func sink(k: float, delta: float) -> void:
 	_t += delta
 	_model_root.rotation.y = -_facing
-	_body.position.y = lerpf(alt, 0.35, k * k)
-	_body.rotation.z = -0.62 * smoothstep(0.0, 0.7, k)
-	_body.rotation.x = 0.4 * k * sin(1.0 + k * 4.0)
+	_body.position.y = lerpf(alt, 0.5, pow(k, 1.7))
+	_body.rotation.z = -0.95 * smoothstep(0.0, 0.8, k)
+	_body.rotation.x = 0.35 * k * sin(1.0 + k * 4.0)
 	burning(1.0)
+
+## Only its shadow on the street: the ring in the colour of its side goes.
+func hide_team_ring() -> void:
+	for c in _model_root.get_children():
+		if c is MeshInstance3D and c.material_override == Mats.unit_base(_team, 0.85, 0.6, ring_corners):
+			c.material_override = Mats.unit_base(Color.BLACK, 0.0, 0.75)
 
 ## Hover: bob around FLY_ALT, lean into the flight direction, spin the rotors.
 func _fly(delta: float) -> void:
