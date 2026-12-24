@@ -411,7 +411,7 @@ func _draw_inner() -> void:
 		elif v.kind == "unit":
 			if labels and far and int(v.data.get("carrying", 0)) > 0:
 				var sp = world.screen_pos(id, 0.3)
-				if sp != null:
+				if sp != null and get_rect().grow(20.0).has_point(sp):     # far outside the picture so small a shape gets lost in rounding
 					var r := 4.0 * zoom + 1.5
 					var pts := PackedVector2Array([sp + Vector2(0, -r * 1.3), sp + Vector2(r, 0), sp + Vector2(0, r * 1.3), sp + Vector2(-r, 0)])
 					var outline := PackedVector2Array([sp + Vector2(0, -r * 1.3 - 2), sp + Vector2(r + 2, 0), sp + Vector2(0, r * 1.3 + 2), sp + Vector2(-r - 2, 0)])
