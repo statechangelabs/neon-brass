@@ -463,12 +463,13 @@ func _build_ground() -> void:
 func _build_water() -> void:
 	var seen := {}
 	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.01, 0.09, 0.115)
-	wet.roughness = 0.12
-	wet.metallic = 0.35
+	wet.albedo_color = Color(0.02, 0.2, 0.25)
+	wet.roughness = 0.08
+	wet.metallic = 0.3
 	wet.emission_enabled = true
-	wet.emission = Color(0.0, 0.07, 0.09)
-	var kerb := Mats.matte(Color(0.16, 0.13, 0.11), 0.8)
+	wet.emission = Color(0.0, 0.2, 0.26)
+	wet.emission_energy_multiplier = 0.55
+	var kerb := Mats.matte(Color(0.34, 0.26, 0.17), 0.7)
 	for y in H:
 		for x in W:
 			if _tile(x, y) != "=" or seen.has(Vector2i(x, y)):
