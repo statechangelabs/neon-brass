@@ -19,6 +19,7 @@ if (!from) { console.error("films: name the folder of the filmed battles"); proc
 const war = JSON.parse(readFileSync(join(here, "war.json"), "utf8")), FPS = 30;
 const map = JSON.parse(readFileSync(join(here, `../../game/data/maps/${war.map}.json`), "utf8"));
 mkdirSync(to, { recursive: true });
+const mac = process.platform === "darwin"; // the Mac's own encoder leaves the processor to others
 const run = (cmd, a) => execFileSync(cmd, a, { stdio: ["ignore", "ignore", "inherit"] });
 const ff = (...a) => run("ffmpeg", ["-nostdin", "-v", "error", "-threads", "2", "-y", ...a]);
 const avif = (png, out, q) => run("avifenc", ["-q", String(q), "-s", draft ? "8" : "4", "-j", "2", "--cicp", "1/13/1", png, out]);
@@ -36,8 +37,8 @@ for (const b of war.battles) {
 	ff(...input, "-frames:v", "1", "-filter_complex", `[0]scale=${w}:${h}[c];[1]scale=${w / 2}:${hh}:flags=neighbor,format=rgb24,pad=${w}:${hh}:0:0[h];[c][h]vstack`, join(dir, "first.png"));
 	avif(join(dir, "first.png"), name("_first.avif"), draft ? 60 : 50);
 	for (const [end, W, H, av1, x264] of [["", w, h, 47, 26], ["_s", Math.round(w * 0.625 / 4) * 4, Math.round(h * 0.625 / 4) * 4, 48, 28]]) {
-		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libsvtav1", "-preset", draft ? "10" : "6", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
-		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libx264", "-preset", draft ? "veryfast" : "slow", "-crf", String(x264), "-g", "150", "-profile:v", "high", "-pix_fmt", "yuv420p", ...tags, name(end + ".mp4"));
+		ff(...input, "-filter_complex", packed(W, H), "-c:v", "libsvtav1", "-preset", draft ? "11" : "8", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
+		ff(...input, "-filter_complex", packed(W, H), ...(mac ? ["-c:v", "h264_videotoolbox", "-b:v", end ? "2200k" : "5200k", "-maxrate", end ? "3400k" : "8000k", "-bufsize", "9M"] : ["-c:v", "libx264", "-preset", draft ? "veryfast" : "slow", "-crf", String(x264)]), "-g", "150", "-profile:v", "high", "-pix_fmt", "yuv420p", ...tags, name(end + ".mp4"));
 	}
 	console.log(`${b.name}: ${n} pictures, place ${kb(name(".avif"))}, first ${kb(name("_first.avif"))}, film ${kb(name(".av1.mp4"))} / ${kb(name(".mp4"))}, for phones ${kb(name("_s.av1.mp4"))} / ${kb(name("_s.mp4"))}`);
 }
