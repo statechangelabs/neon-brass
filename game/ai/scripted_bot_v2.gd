@@ -3382,6 +3382,8 @@ const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well
 var _air_on := false
 var _e_air_seen := -100000     # tick an enemy airship was last seen
 var _air_to := {}              # own airship -> [target id, tick ordered]
+var _air_at := {}              # own airship -> where it was last seen
+var _air_lost: Array = []      # [place, tick] of each one shot down: there are rifles there, seen or not
 
 
 func _ships(list: Array) -> Array:
@@ -3421,6 +3423,9 @@ func _flak(p: Vector2) -> float:
 	for b in _o.get("known_enemy_buildings", []):
 		if String(b.get("type", "")) in ["hq", "turret"] and _v(b).distance_to(p) <= 7.0:
 			v += 0.12
+	for l in _air_lost:
+		if _t - int(l[1]) < 3600 and p.distance_to(l[0]) <= 14.0:
+			v += 0.5
 	return v
 
 
@@ -3428,6 +3433,13 @@ func _flak(p: Vector2) -> float:
 ## sound one bombs what is worth the way and badly guarded, or goes behind the army and takes the guns it meets. A
 ## Moonshiner that will not live long is let fall on what it is over.
 func _fly() -> void:
+	var now := {}
+	for u in _ships(_units):
+		now[int(u.id)] = _v(u)
+	for id in _air_at:
+		if not now.has(id):
+			_air_lost.append([_air_at[id], _t])
+	_air_at = now
 	var marks: Array = _foe_known().filter(func(b): return String(b.get("type", "")) != "sensor")
 	for u in _ships(_units):
 		var id := int(u.id)
