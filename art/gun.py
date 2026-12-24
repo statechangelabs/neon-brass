@@ -3,7 +3,8 @@
     python art/gun.py <id>... [--check=<folder>]
 
 Reads art/sources/<id>.webp (muzzle to the left) and writes <id>.glb, <id>_color.webp and <id>_mask.webp like art/model.py.
-An entry of art/set.json of kind "gun" may set "thick", its greatest width as a share of its length (0.10).
+An entry of art/set.json of kind "gun" may set "thick", its greatest width as a share of its length (0.10), and
+"saw": [x, y, r], a round blade that turns by itself: its middle and radius in the drawing, shares of its length.
 """
 import argparse
 import json
@@ -66,12 +67,29 @@ def make(item, check):
     lift = v[:, 1].min()
     v = v - [0, lift, 0]
     os.makedirs(M.OUT, exist_ok=True)
-    B.write(os.path.join(M.OUT, id + ".glb"), {"Body": [v, N, uv, np.ones(len(v)), t]}, {"Body": np.zeros(3)})
+    V, pivot = {"Body": [v, N, uv, np.ones(len(v)), t]}, {"Body": np.zeros(3)}
+    if "saw" in item:       # the whole blade, on both sides; its wedges show the part of the drawing that no guard covers
+        x, y, r = item["saw"]
+        teeth, z = 24, cap / LONG + .004
+        bv, bn, bu, bt = [], [], [], []
+        for s in (1, -1):
+            for j in range(teeth):
+                a0, a1 = 2 * np.pi * j / teeth, 2 * np.pi * (j + 1) / teeth
+                w0 = np.radians(25 + (j % 9) * 15)                 # where this wedge lies in the drawing, below the axle
+                k = len(bv)
+                for ang, src, rr in ((0, w0, 0), (a0, w0, r * .90), (a1, w0 + np.radians(15), r)):
+                    bv.append([np.cos(ang) * rr, -np.sin(ang) * rr, s * z])
+                    bn.append([0, 0, s])
+                    bu.append([x + np.cos(src) * rr, (y + np.sin(src) * rr) * LONG / h])
+                bt.append([k, k + 2, k + 1] if s > 0 else [k, k + 1, k + 2])
+        V["Blade"] = [np.array(bv), np.array(bn, float), np.array(bu), np.ones(len(bv)), np.array(bt)]
+        pivot["Blade"] = np.array([x - .5, h / 2 / LONG - y - lift, 0])
+    B.write(os.path.join(M.OUT, id + ".glb"), V, pivot)
     mk = M.marks(rgb, least=4)
     b8 = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
     b8(rgb).save(os.path.join(M.OUT, id + "_color.webp"), quality=92, method=6)
     b8(mk).save(os.path.join(M.OUT, id + "_mask.webp"), quality=90, method=6)
-    M.note(id, dict(size=np.round(np.ptp(v, axis=0), 4).tolist(), triangles=len(t), parts={}))
+    M.note(id, dict(size=np.round(np.ptp(v, axis=0), 4).tolist(), triangles=sum(len(q[4]) for q in V.values()), parts={"Blade": "saw"} if "saw" in item else {}))
     print(f"{id}: {len(t)} triangles, {np.round(np.ptp(v, axis=0), 3)}")
     if check:
         S = LONG
