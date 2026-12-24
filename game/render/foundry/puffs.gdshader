@@ -22,6 +22,7 @@ void vertex() {
 	float size = MODEL_MATRIX[1].x * step(0.0, t) * step(t, INSTANCE_CUSTOM.y);
 	vec3 way = MODEL_MATRIX[0].xyz;
 	vec3 at = MODEL_MATRIX[3].xyz + way * t * vec3(1.0, 1.0 - 0.25 * age, 1.0);      // it climbs slower and slower
+	at += INV_VIEW_MATRIX[2].xyz * size * 0.36;          // nearer to the camera, or the street would cut its lower edge off straight
 	VERTEX = at + (INV_VIEW_MATRIX[0].xyz * VERTEX.x + INV_VIEW_MATRIX[1].xyz * VERTEX.y) * size;
 	MODELVIEW_MATRIX = VIEW_MATRIX;
 }

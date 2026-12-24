@@ -11,7 +11,7 @@ void vertex() {
 	float on = step(0.0, k) * step(k, 1.0);
 	float size = length(MODEL_MATRIX[0].xyz) * (0.7 + 0.5 * k) * on;
 	mat4 m = mat4(INV_VIEW_MATRIX[0] * size, INV_VIEW_MATRIX[1] * size, INV_VIEW_MATRIX[2] * size, MODEL_MATRIX[3]);
-	m[3].xyz += INV_VIEW_MATRIX[2].xyz * 0.25;
+	m[3].xyz += INV_VIEW_MATRIX[2].xyz * (0.2 + 0.7 * size);      // see puffs.gdshader
 	MODELVIEW_MATRIX = VIEW_MATRIX * m;
 	tint = COLOR.rgb;
 	turn = INSTANCE_CUSTOM.z;
