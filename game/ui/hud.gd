@@ -29,6 +29,10 @@ var _vision_label: Label
 var _engine_note: Label
 var _think_scroll: ScrollContainer
 var _cmd_panel: PanelContainer
+## Somebody only watches: with nothing selected the two panels beside the minimap make room for the match, and one line
+## says what the keys do.
+var watching := false
+var watch_hint: Label
 var _top_buttons: Array = []
 var cinematic := false
 ## Online (docs/online.md): no Rematch on the end screen (the other player went back to their menu).
@@ -123,6 +127,11 @@ func _build_top(spectate: bool) -> void:
 		_top_buttons.append(b)
 		h.add_child(b)
 
+## How many play and whether some are allies; GameScreen sets both before build().
+var seats := 2
+var allies := false
+var _surrender_btn: Button
+
 func set_resources_text(bb: String) -> void:
 	_res_label.text = bb
 
@@ -175,6 +184,12 @@ func _build_bottom(world: WorldView) -> void:
 	_cmd_grid.add_theme_constant_override("h_separation", 6)
 	_cmd_grid.add_theme_constant_override("v_separation", 6)
 	cv.add_child(_cmd_grid)
+	watch_hint = UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
+	watch_hint.size_flags_vertical = Control.SIZE_SHRINK_END
+	watch_hint.add_theme_stylebox_override("normal", UiTheme.box(Color(0.03, 0.035, 0.06, 0.8), Art.BRASS_DARK, 1, 4, 6))
+	watch_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	watch_hint.visible = false
+	bottom.add_child(watch_hint)
 	# spacer to keep panels from stealing clicks above them
 	_engine_note = UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
 	_engine_note.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -188,6 +203,7 @@ func set_cinematic(on: bool) -> void:
 	cinematic = on
 	_sel_panel.visible = not on
 	_cmd_panel.visible = not on
+	watch_hint.visible = false
 	for b in _top_buttons:
 		b.visible = not on
 	_think_scroll.offset_bottom = -8 if on else -266
@@ -248,6 +264,10 @@ func set_debug(t: String) -> void:
 func set_selection(info: Dictionary) -> void:
 	for c in _sel_box.get_children():
 		c.queue_free()
+	if not cinematic:
+		_sel_panel.visible = not (watching and info.is_empty())
+		_sel_panel.size_flags_horizontal = Control.SIZE_FILL if watching else Control.SIZE_EXPAND_FILL
+		watch_hint.visible = watching and info.is_empty()
 	if info.is_empty():
 		_sel_box.add_child(UiTheme.label("Nothing selected", UiTheme.FS_BODY, Art.TEXT_DIM))
 		_sel_box.add_child(UiTheme.label("Left-click or drag to select.  Right-click to command.  F1 for controls.", UiTheme.FS_SMALL, Art.TEXT_DIM))
@@ -306,6 +326,7 @@ func set_selection(info: Dictionary) -> void:
 var commands: Array = []        # the card as last set (dev checks read it)
 func set_commands(title: String, cmds: Array) -> void:
 	commands = cmds
+	_cmd_panel.visible = not cinematic and not (watching and cmds.is_empty())
 	_cmd_title.text = title
 	for c in _cmd_grid.get_children():
 		c.queue_free()
@@ -424,7 +445,7 @@ func _build_overlays() -> void:
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hint)
 	hv.add_child(hh)
-	hv.add_child(ObjectiveCard.legend_box(false, 13))
+	hv.add_child(ObjectiveCard.legend_box(false, 13, seats, allies))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 14)
@@ -453,6 +474,9 @@ func _build_overlays() -> void:
 	mv.add_child(UiTheme.neon_label("MENU", UiTheme.FS_HEADING, Art.MAGENTA))
 	mv.add_child(UiTheme.button("Resume", func(): toggle_menu()))
 	mv.add_child(UiTheme.button("Controls", func(): _menu.visible = false; toggle_help()))
+	_surrender_btn = UiTheme.button("Surrender and keep watching", func(): _menu.visible = false; action.emit("surrender", null))
+	_surrender_btn.visible = false
+	mv.add_child(_surrender_btn)
 	mv.add_child(UiTheme.button("Surrender / Quit to menu", func(): action.emit("quit_to_menu", null)))
 	mv.add_child(UiTheme.button("Exit game", func(): action.emit("exit", null)))
 	_end_panel = _center_panel(600, 340)
@@ -473,6 +497,10 @@ func _center_panel(w: float, h: float) -> PanelContainer:
 
 func toggle_help() -> void:
 	_help.visible = not _help.visible
+
+## In a match of more than two, giving up does not end it: the others play on (docs/seats.md).
+func offer_surrender(on: bool) -> void:
+	_surrender_btn.visible = on
 
 func toggle_menu() -> void:
 	_menu.visible = not _menu.visible

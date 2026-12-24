@@ -1,0 +1,76 @@
+{
+  "circuit": 1,
+  "id": "teams",
+  "game": "neon-brass",
+  "seed": "c41e88d2075fb93a6d10e7f45a2c9b36",
+  "rules": {
+    "map": "both_banks",
+    "teams": "2v2"
+  },
+  "seats": [
+    {
+      "seat": 0,
+      "role": "hackers",
+      "team": "a",
+      "contestant": {
+        "circuit": 1,
+        "id": "clockwork",
+        "version": 1,
+        "name": "Clockwork",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 1,
+      "role": "suits",
+      "team": "a",
+      "contestant": {
+        "circuit": 1,
+        "id": "tin-soldier",
+        "version": 1,
+        "name": "Tin Soldier",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 2,
+      "role": "hackers",
+      "team": "b",
+      "contestant": {
+        "circuit": 1,
+        "id": "brass-monkey",
+        "version": 1,
+        "name": "Brass Monkey",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    },
+    {
+      "seat": 3,
+      "role": "suits",
+      "team": "b",
+      "contestant": {
+        "circuit": 1,
+        "id": "night-shift",
+        "version": 1,
+        "name": "Night Shift",
+        "maker": "Neon Brass",
+        "player": {
+          "kind": "script",
+          "script": "hard"
+        }
+      }
+    }
+  ]
+}

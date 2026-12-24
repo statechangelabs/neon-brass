@@ -172,6 +172,7 @@ The director weights jam 2.5, sweep 1.5 and mast captures 4.
 
 - Pop shows `pop/cap (max 60)`. The goal strip adds a masts row (a diamond per mast in its owner's colour with capture %, both hold timers against the victory time, "hold N of M to win"), and a depot goal when the cap is reached.
 - Command card from `GameData` + `observe()`. Worker: depot (E), turret (T), lab (L), bastion (G), refinery (Y), sensor (N, Hackers). Buildings: second unit (V) next to Q, third unit (C). Lab: research buttons, a doctrine locks the other one. Suits HQ: sweep (X, then click the map or the minimap). Hackers tank: jam (J, then click an enemy turret or HQ; locked until Overclock). Disabled entries say why (requires, limit, queue full, pop cap and which depot to build, brass, cooldown, doctrine taken, lab busy). Past 6 commands the card switches to 112x44 two-line buttons, so up to 12 fit.
+- Whoever only watches sees the two panels beside the minimap once something is selected; until then one line says what the keys do.
 - Turret placement shows the HQ / depot anchor rings (lime when the ghost is inside). A spot outside them says so.
 - The queue shows research first. Cancel index 0 stops research (spec-v2 §8), so while a lab researches, its first training slot can't be cancelled from here.
 - Every action goes through `GameScreen._submit` -> `Sim.submit`. Sim errors show their detail.

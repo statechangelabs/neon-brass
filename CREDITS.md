@@ -124,6 +124,9 @@ portraits made from it, and the Blender models (first two bullets below) are rel
   (portraits).
 - Models built by Blender scripts in `game/assets/models/neon_brass/` (the scripts are in
   `game/assets/tools/blender/`).
+- The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
+  `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
+  sounds" is off in the settings.
 - **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.

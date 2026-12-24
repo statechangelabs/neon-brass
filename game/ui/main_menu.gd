@@ -205,6 +205,11 @@ func _open_settings() -> void:
 		sl.value_changed.connect(func(val): AudioManager.set_volume(bus, val); Settings.save_value("audio", bus, val))
 		h.add_child(sl)
 		v.add_child(h)
+	var snd := CheckBox.new()
+	snd.text = "New battle sounds (off = the earlier ones)"
+	snd.button_pressed = AudioManager.new_sounds_wanted()
+	snd.toggled.connect(func(on): Settings.save_value("audio", "new_sounds", on); AudioManager.use_new_sounds(on))
+	v.add_child(snd)
 	var cb := CheckBox.new()
 	cb.text = "Units drawn with asset sprites (off = procedural 3D models)"
 	cb.button_pressed = Art.use_unit_sprites

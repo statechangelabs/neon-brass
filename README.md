@@ -1,6 +1,6 @@
 # Neon Brass
 
-A steampunk-neon 1v1 real-time strategy game where humans, scripted bots and LLM agents play each other through tool calls.
+A steampunk-neon real-time strategy game for two to four players, where humans, scripted bots and LLM agents play each other through tool calls.
 
 ![A fight in Neon Brass: Hackers and Suits clash among brass-lit city blocks at night](docs/screens/readme/match.gif)
 
@@ -125,8 +125,9 @@ data already collected stays comparable. [docs/harness.md](docs/harness.md) has 
 - **Works today:** the desktop game with human, scripted-bot, local-model and API-model seats,
   thinking panels, spectating, replays and video export, online matches, the headless harness,
   microscenarios and friction, and WebMCP in a local browser build.
-- **Rules:** the **Depth** rules (ruleset v2: counters, tech, expansions, masts to hold, three larger
-  maps) are the default. **Rush** (ruleset v1: three units, three buildings, one map) is the original
+- **Rules:** the **Depth** rules (ruleset v2: counters, tech, expansions, masts to hold, larger
+  maps) are the default. They take two, three or four players, everyone alone or two against two
+  ([docs/seats.md](docs/seats.md)). **Rush** (ruleset v1: three units, three buildings, one map) is the original
   game, frozen so earlier data stays comparable; pick it in match setup or with `--ruleset=v1`.
 - **Unfinished:** the desktop builds are unsigned, the browser build is not on the website, and the
   models we trained cannot yet beat the scripted hard bot. [docs/status.md](docs/status.md) and the

@@ -67,6 +67,27 @@ var crowd: Crowd              # a place of its own for each in a crowd (new look
 var _falling := {}            # entity id -> Airship that has been shot down and waits for its "death" event
 var _moon: DirectionalLight3D
 
+## Each seat's team (docs/seats.md), named by its lowest seat. GameScreen sets it before anything is drawn.
+var teams: Array = [0, 1]
+
+## True when `owner` is an enemy of whoever sits at this screen (never, for a spectator).
+func hostile(owner: int) -> bool:
+	return local_player >= 0 and owner >= 0 and _team(owner) != _team(local_player)
+
+func _team(p: int) -> int:
+	return int(teams[p]) if p < teams.size() else p
+
+## Corners of the ring under a seat's units, so that allies are seen to belong together in a fight: 0 (a circle) for the
+## first seat's team, then 4 and 3, the same for whoever looks. -1 when nobody has an ally.
+func team_shape(owner: int) -> int:
+	if owner < 0 or not range(teams.size()).any(func(p): return _team(p) != p):
+		return -1
+	var order := []
+	for p in teams.size():
+		if not order.has(_team(p)):
+			order.append(_team(p))
+	return [0, 4, 3][mini(order.find(_team(owner)), 2)]
+
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
 	Look.new_world()
 	map = p_map
@@ -373,7 +394,7 @@ func _prewarm_spawn() -> void:
 	var before := {}
 	for c in vfx.get_children():
 		before[c] = true
-	for i in 2:
+	for i in factions.size():
 		var c := Art.team_color(i)
 		var p := at + Vector3(i * 3.0, 0, 0)
 		vfx.bolt(p, p + Vector3(3, 0, 0), c, "laser")
@@ -1172,6 +1193,7 @@ func sync(view: Dictionary) -> void:
 			v = EntityVisual.new()
 			add_child(v)
 			var owner := int(e.get("owner", -1))
+			v.ring_corners = maxi(0, team_shape(owner))
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else ""
 			var fp := float(e.get("w", GameData.footprint(str(e.type)))) if str(e.kind) == "building" else 1.0
 			v.setup(e, fac, fp)
@@ -1183,7 +1205,7 @@ func sync(view: Dictionary) -> void:
 		if v.type == "sensor" and v.kind == "building":
 			# stealth (v2): its owner (and a spectator) sees it cloaked; the enemy sees it
 			# only while the sim reports it, then plainly
-			v.set_cloak(local_player < 0 or v.owner_id == local_player)
+			v.set_cloak(local_player < 0 or not hostile(v.owner_id))
 	for id in visuals.keys():
 		if not seen.has(id):
 			var gone: EntityVisual = visuals[id]
@@ -1636,8 +1658,10 @@ func set_selected(ids: Array) -> void:
 		v.selected = s.has(id)
 		if v.selected:
 			var c := Color(0.3, 1.0, 0.45)
-			if v.owner_id >= 0 and v.owner_id != local_player and local_player >= 0:
+			if hostile(v.owner_id):
 				c = Color(1.0, 0.25, 0.25)
+			elif local_player >= 0 and v.owner_id >= 0 and v.owner_id != local_player:
+				c = Art.team_color(v.owner_id)   # an ally's
 			elif v.owner_id < 0:
 				c = Art.AMBER
 			v.set_ring_color(c)

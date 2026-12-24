@@ -45,6 +45,11 @@ extends RefCounted
 # (human_applied). An online match that ends off the board (a forfeit, a disconnect) records `forced_end`.
 # With lockstep null nothing here changes.
 #
+# Seats (docs/seats.md, #121): config "players" has 2 to 4 entries (v2; v1 and microscenarios have 2), each with an
+# optional "team". With more than two seats, or allies, the summary, match_end and the replay also say who won
+# ("winners"), every seat's "places" and its "teams"; a draw is the number of seats (2 in a match of two). A seat that is
+# out is not asked again. A match of two without allies keeps every record exactly as it was.
+#
 # The Circuit (docs/circuit.md): config "circuit" has the match told as events while it runs (runner/circuit_events.gd).
 # It only listens: nothing in the match, its trace or its hash changes.
 #
@@ -98,6 +103,7 @@ var friction: String = "off"      # sim.friction_level(): "off" | "low" | "mediu
 var _pending: Array = []         # [{apply_tick, seq, player, cmds:[{idx, cmd}], rec}]
 var _seq: int = 0
 var _value_lost: Array = [0, 0]  # value of own entities that died, per player
+var multi := false               # more than two seats, or allies
 var _last_event_tick: int = -1
 var _values: Dictionary = {}
 var _wall0: int = 0
@@ -136,7 +142,12 @@ func setup(cfg: Dictionary) -> String:
 	fixed_latency_ticks = int(config.get("fixed_latency_ticks", 0))
 	var players: Array = config.get("players", [])
 	if players.size() != 2:
-		return "config.players must have 2 entries"
+		if ruleset != "v2" or U.has_scenario(config):
+			return "config.players must have 2 entries"
+		if players.size() < 2 or players.size() > 4:
+			return "config.players must have 2 to 4 entries"
+	_value_lost.resize(players.size())
+	_value_lost.fill(0)
 	trace_path = U.resolve_path(str(config.get("trace_path", "")))
 	replay_path = U.resolve_path(str(config.get("replay_path", "")))
 	match_id = str(config.get("match_id", ""))
@@ -147,10 +158,13 @@ func setup(cfg: Dictionary) -> String:
 	sim = Factory.make_sim(config)
 	if sim == null:
 		return "could not create sim"
+	if "setup_error" in sim and str(sim.setup_error) != "":
+		return str(sim.setup_error)
+	multi = "multi" in sim and bool(sim.multi)
 	map_name = U.sim_map_name(sim)
 	var ctl_meta: Array = []
 	var omni_flags: Array = []
-	for p in range(2):
+	for p in players.size():
 		var ccfg: Dictionary = players[p].get("controller", {"type": "scripted"})
 		var omni := bool(ccfg.get("omniscient", false))
 		if omni and not sim.has_method("observe_full"):
@@ -167,11 +181,14 @@ func setup(cfg: Dictionary) -> String:
 		ctl_meta.append(meta)
 	trace = TraceWriterScript.new()
 	trace.lean = bool(config.get("trace_lean", false))
+	trace.set_seats(players.size())
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
 	if mechs:
 		start_extra["mechs"] = true
+	if multi:
+		start_extra["teams"] = teams()
 	if sim.has_method("friction_level"):
 		friction = str(sim.friction_level())
 	if friction != "off":   # friction off: match records keep their exact shape
@@ -295,7 +312,7 @@ func tick_once() -> void:
 		_flush_pending()
 	_scheduled_orders(x)
 	for a in agents:
-		if a["is_ai"] and not a["in_flight"] and a["ready_tick"] <= x:
+		if a["is_ai"] and not a["in_flight"] and a["ready_tick"] <= x and not is_out(a["player"]):
 			if time_mode == "realtime":
 				_decide(a, x)   # not awaited: game keeps ticking while the model thinks
 			else:
@@ -306,6 +323,10 @@ func tick_once() -> void:
 	else:
 		_flush_pending()
 	sim.step()
+	if lockstep != null:
+		for p in agents.size():
+			if is_out(p):
+				lockstep.seat_out(p)
 	if circuit != null:
 		circuit.step(sim)
 	_collect_events()
@@ -336,6 +357,10 @@ func advance_realtime(delta_sec: float) -> void:
 # ------------------------------------------------------------------ decisions
 func _snapshot(p: int) -> Dictionary:
 	var st := _player_stats(p)
+	if multi:
+		# with several enemies, what they lost is not all this seat's doing: it counts what it destroyed itself
+		return {"tick": int(sim.tick), "brass_gathered": int(st.get("resources_gathered", 0)),
+			"enemy_value_destroyed": int(st.get("value_destroyed", 0)), "own_value_lost": int(st.get("value_lost", 0))}
 	var snap := {
 		"tick": int(sim.tick),
 		"brass_gathered": int(st.get("resources_gathered", 0)),
@@ -542,12 +567,12 @@ func _flush_pending() -> void:
 		e["rec"]["applied_tick"] = x
 
 
-## Online (lockstep): submit everything due at tick `x`, seat 0 first, then seat 1; this seat's commands in the order
-## they were made (and sent), the other seat's in the order they arrived. Both clients do exactly the same.
+## Online (lockstep): submit everything due at tick `x`, seat by seat from 0; this seat's commands in the order
+## they were made (and sent), another seat's in the order they arrived. All clients do exactly the same.
 func _flush_lockstep(x: int) -> void:
-	for p in 2:
+	for p in agents.size():
 		if p != int(lockstep.seat):
-			var cmds: Array = lockstep.take(x)
+			var cmds: Array = lockstep.take(x, p)
 			if not cmds.is_empty():
 				_apply_online(p, x, cmds)
 			continue
@@ -679,7 +704,7 @@ func _collect_events() -> void:
 		mx = maxi(mx, et)
 		if str(e.get("type", "")) == "death":
 			var owner := int(e.get("owner", -1))
-			if owner == 0 or owner == 1:
+			if owner >= 0 and owner < _value_lost.size():
 				_value_lost[owner] += int(_values.get(str(e.get("unit_type", "")), 0))
 	_last_event_tick = mx
 
@@ -698,10 +723,10 @@ func finish() -> Dictionary:
 	var w_sim: int = sim.winner()
 	var w: int = w_sim
 	if w == -1:
-		w = 2  # stopped at max_ticks without the sim deciding: draw
+		w = agents.size()  # stopped at max_ticks without the sim deciding: draw
 	var reason: Variant = _end_reason(w_sim)
 	if w_sim == -1 and not forced_end.is_empty():   # online: ended off the board (docs/online.md)
-		w = int(forced_end.get("winner", 2))
+		w = int(forced_end.get("winner", agents.size()))
 		reason = str(forced_end.get("reason", ""))
 	var ticks: int = sim.tick
 	var wall := Time.get_ticks_msec() - _wall0
@@ -728,21 +753,28 @@ func finish() -> Dictionary:
 	var scn_res := scenario_result()
 	if not scn_res.is_empty():
 		end_extra["scenario"] = scn_res
+	var sides := {}
+	if multi:
+		sides = {"winners": range(agents.size()).filter(func(p): return w < agents.size() and sim.team_of(p) == sim.team_of(w)),
+			"places": sim.places(), "teams": teams()}
+		end_extra.merge(sides)
 	trace.write_end(w, ticks, U.normalize(st) if st is Dictionary else {"raw": st}, wall,
-		[_snapshot(0), _snapshot(1)], end_extra)
+		range(agents.size()).map(func(p): return _snapshot(p)), end_extra)
 	trace.close()
 	var rep_extra := {"map_name": map_name}
+	rep_extra.merge(sides)
 	if friction != "off":
 		rep_extra["friction"] = friction
 	replay.finish(config, h, ticks, w, rep_extra)
 	if circuit != null:
-		circuit.close(w, ticks, str(reason) if reason != null else "")
+		circuit.close(sides["winners"] if multi else ([w] if w < agents.size() else []), ticks, str(reason) if reason != null else "")
 	summary = {
 		"winner": w, "ticks": ticks, "wall_ms": wall, "trace": trace_path, "replay": replay_path,
 		"match_id": match_id, "final_hash_hex": U.hex64(h), "returns": trace.returns,
 		"time_mode": time_mode, "players": per_player, "fake_sim": Factory.uses_fake_sim(config),
 		"ruleset": ruleset, "map": map_name,
 	}
+	summary.merge(sides)
 	if mechs:
 		summary["mechs"] = true
 	if reason != null:
@@ -753,6 +785,16 @@ func finish() -> Dictionary:
 		summary["scenario"] = scn_res
 	match_finished.emit(summary)
 	return summary
+
+
+## True once seat p has left the match while others play on (docs/seats.md).
+func is_out(p: int) -> bool:
+	return multi and sim.out_since(p) >= 0
+
+
+## Each seat's team, named by its lowest seat: [0, 0, 2, 2] is seats 0 and 1 against seats 2 and 3.
+func teams() -> Array:
+	return range(agents.size() if not agents.is_empty() else config["players"].size()).map(func(p): return sim.team_of(p))
 
 
 ## The scenario's result for seat 0 ({} for a normal match or a sim without scenarios).

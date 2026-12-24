@@ -51,6 +51,17 @@ const ORDER_MODES := [
 	["Strategy: my plan, fixed", "strategy", "Your strategy is added to every turn's message; it is fixed for the match."],
 	["Coached: plan + live orders", "coached", "Your strategy plus live orders from the thinking panel during the match (unrated). Your view is locked to this side's fog."],
 ]
+## How many play and who with whom (docs/seats.md): [label, seats, teams]. Rush (v1) and online matches have two seats.
+const SIDES := [
+	["2 players", 2, false],
+	["3 players, everyone alone", 3, false],
+	["4 players, everyone alone", 4, false],
+	["4 players, 2 against 2", 4, true],
+]
+var _sides: OptionButton
+var _sides_lbl: Label
+var _cards: Array = []         # the four seat cards; the first seats() of them show
+var _all_slots: Array = []     # their slots; _slots holds the ones that play
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 ## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
 ## {status: loading|ok|failed, models, error}.
@@ -131,12 +142,18 @@ static func _is_v2_map(path: String) -> bool:
 ## Ruleset v2 map choices: [label, config "map" value]. Named maps from rules.map_pool, then
 ## "pool" (the sim picks map_pool[seed % n]). A missing map file is still listed (the sim
 ## lane's error explains it at start); _refresh warns about it.
-static func v2_map_choices() -> Array:
+static func v2_map_choices(seats: int = 2, teams: bool = false) -> Array:
 	var out: Array = []
+	if seats > 2:   # docs/seats.md: the maps with that many starts
+		for m in GameData.v2_seat_maps(seats, teams):
+			out.append([str(m).replace("_", " ").capitalize(), str(m)])
+		if out.size() > 1:
+			out.append(["Pool by seed", "pool"])
+		return out
 	for m in GameData.v2_map_pool():
 		out.append([str(m).replace("_", " ").capitalize(), str(m)])
 	for m in GameData.v2_extra_maps():
-		out.append([str(m).replace("_", " ").capitalize() + " (large)", str(m)])
+		out.append([str(m).replace("_", " ").capitalize() + (" (large)" if str(m) == "frontier" else ""), str(m)])
 	out.append(["Pool by seed", "pool"])
 	return out
 
@@ -175,20 +192,33 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
 	v.add_child(UiTheme.neon_label(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
-	var slots := HBoxContainer.new()
-	slots.add_theme_constant_override("separation", 20)
+	var slots := GridContainer.new()   # two seats side by side, four in two rows
+	slots.columns = 2
+	slots.add_theme_constant_override("h_separation", 20)
+	slots.add_theme_constant_override("v_separation", 12)
 	v.add_child(slots)
 	slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	slots.size_flags_stretch_ratio = 12.0
-	for i in 2:
-		slots.add_child(_slot_card(i))
+	for i in (2 if online != "" else 4):
+		_cards.append(_slot_card(i))
+		slots.add_child(_cards[i])
+	_all_slots = _slots
+	_slots = _all_slots.slice(0, 2)
 	if online != "":
-		slots.get_child(1).visible = false   # the other player's seat is theirs to pick
+		_cards[1].visible = false   # the other player's seat is theirs to pick
 		slots.add_child(_online_card())
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 14)
 	v.add_child(opts)
-	opts.add_child(UiTheme.label("Seed", 14, Art.TEXT_DIM))
+	_sides_lbl = UiTheme.label("Players", 14, Art.TEXT_DIM)
+	opts.add_child(_sides_lbl)
+	_sides = OptionButton.new()
+	for sd in SIDES:
+		_sides.add_item(str(sd[0]))
+	_sides.select(0)
+	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
+	opts.add_child(_sides)
+	opts.add_child(UiTheme.label("   Seed", 14, Art.TEXT_DIM))
 	_seed = SpinBox.new()
 	_seed.max_value = 999999
 	_seed.value = randi() % 10000
@@ -200,7 +230,7 @@ func _ready() -> void:
 	_ruleset.set_item_tooltip(0, "Depth: depots, turrets, lab research and doctrines, siege, drones, sensors, Neon Masts (default)")
 	_ruleset.set_item_tooltip(1, "Rush: the original fast rules, ruleset v1")
 	_ruleset.select(0)
-	_ruleset.item_selected.connect(func(_i): _fill_maps(); _refill_orders(); _refresh())
+	_ruleset.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refill_orders(); _refresh())
 	opts.add_child(_ruleset)
 	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
 	_map = OptionButton.new()
@@ -239,6 +269,7 @@ func _ready() -> void:
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
 	row.add_child(go)
+	_show_seats()
 	_refresh()
 	if not web_build():
 		_detect_backends()
@@ -248,15 +279,45 @@ func _exit_tree() -> void:
 	for dl in _downloads.values():
 		dl.cancel()
 
+## The faction a slot has picked. Rush (v1) has the first two only.
+static func slot_faction(slot: Dictionary) -> String:
+	return str(slot.faction.get_selected_metadata())
+
+## How many seats play: the "Players" choice under Depth, always two under Rush and online.
+func seats() -> int:
+	return int(SIDES[_sides.selected][1]) if _sides != null and online in ["", "create"] and is_v2() else 2
+
+## Two against two.
+func in_teams() -> bool:
+	return seats() == 4 and bool(SIDES[_sides.selected][2])
+
+## Shows the cards of the seats that play and says who is with whom.
+func _show_seats() -> void:
+	_sides.visible = online in ["", "create"] and is_v2()
+	_sides_lbl.visible = _sides.visible
+	if online != "":
+		return
+	var n := seats()
+	for i in _cards.size():
+		var fac: OptionButton = _all_slots[i].faction
+		for k in range(2, fac.item_count):
+			fac.set_item_disabled(k, not is_v2())
+		if not is_v2() and fac.selected > 1:
+			fac.select(i % 2)
+		_cards[i].visible = i < n
+		_cards[i].custom_minimum_size.y = 300 if n == 2 else 270
+		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
+	_slots = _all_slots.slice(0, n)
+
 ## Map dropdown for the selected ruleset (Rush v1: the original maps, district_one first-choice).
 func _fill_maps() -> void:
 	_map.clear()
 	_maps = []
 	if is_v2():
-		for ch in v2_map_choices():
+		for ch in v2_map_choices(seats(), in_teams()):
 			_maps.append(ch[1])
 			_map.add_item(str(ch[0]))
-		_map.select(maxi(0, _maps.find(GameData.v2_default_map())))
+		_map.select(maxi(0, _maps.find(GameData.v2_default_map())))   # not among the maps for three and four: their first
 		return
 	_maps = list_maps()
 	if _maps.is_empty():
@@ -286,7 +347,7 @@ func v2_warning() -> String:
 	if not v2_sim_ready():
 		return "Ruleset v2 needs the v2 sim, which isn't in this build yet: the match would play v1 rules."
 	var sel: String = _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else ""
-	var need: Array = GameData.v2_map_pool() if sel == "pool" else [sel]
+	var need: Array = [sel] if sel != "pool" else (GameData.v2_map_pool() if seats() == 2 else GameData.v2_seat_maps(seats(), in_teams()))
 	for m in need:
 		if not FileAccess.file_exists(SimFactory.map_path(str(m))):
 			return "Map %s is missing (%s)." % [str(m), SimFactory.map_path(str(m))]
@@ -306,14 +367,17 @@ func _slot_card(i: int) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
-	v.add_child(UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col))
+	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col)
+	v.add_child(head)
 	var slot := {}
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
 	var fac := OptionButton.new()
-	fac.add_item("Hackers — cheap, fast, hijack")
-	fac.add_item("Corporate Suits — armour, income")
-	fac.select(i)
+	for f in GameData.faction_ids_v2():
+		var fi := GameData.faction_info(f)
+		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
+		fac.set_item_metadata(fac.item_count - 1, f)
+	fac.select(i % 2)
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
@@ -328,7 +392,7 @@ func _slot_card(i: int) -> Control:
 		ctrl.add_item(c[0], CONTROLLERS.find(c))
 	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectate_preset:
-		ctrl.select(2 if i == 0 else 4 if not _catalog.is_empty() and not web_build() else 3)
+		ctrl.select(2 if i in [0, 2] else 4 if i == 1 and not _catalog.is_empty() and not web_build() else 3)
 	else:
 		ctrl.select(0 if i == 0 else 2)
 	ch.add_child(ctrl)
@@ -450,7 +514,7 @@ func _slot_card(i: int) -> Control:
 	rb.add_child(ks)
 	rb.add_child(UiTheme.label("A pasted key lives only in this game process; configs, traces and replays store just the env var name.", 11, Art.TEXT_DIM))
 	v.add_child(rb)
-	slot = {"faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
+	slot = {"title": head, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
@@ -542,7 +606,7 @@ func _fill_orders(slot: Dictionary) -> void:
 	if not slot.has("order_grid"):
 		return
 	var rs := "v2" if is_v2() else "v1"
-	var fac := "hackers" if slot.faction.selected == 0 else "suits"
+	var fac := slot_faction(slot)
 	var keep := order_fields(slot)
 	var preset: OptionButton = slot.order_preset
 	preset.clear()
@@ -608,7 +672,7 @@ func order_mode(slot: Dictionary) -> String:
 func order_strategy(slot: Dictionary) -> String:
 	if order_mode(slot) == "benchmark":
 		return ""
-	return AiOrders.compile(order_fields(slot), str(slot.order_notes.text), "hackers" if slot.faction.selected == 0 else "suits",
+	return AiOrders.compile(order_fields(slot), str(slot.order_notes.text), slot_faction(slot),
 		"v2" if is_v2() else "v1")
 
 func _refresh_orders(slot: Dictionary, is_llm: bool) -> void:
@@ -819,7 +883,9 @@ func _refresh() -> void:
 		else:
 			w.append("Online: this seat runs on this machine%s; only its orders cross the network. You watch through its fog." % (
 				" with your key, which never leaves it" if mine == "remote_api" else ""))
-	if humans == 2:
+	if humans > 2:
+		w.append("Hotseat: %d players share this screen. F4 passes the seat to the next (the match pauses and the screen is hidden while you swap)." % humans)
+	elif humans == 2:
 		w.append("Hotseat: both players share this screen. F4 passes the seat (the match pauses and the screen is hidden while you swap).")
 	if humans == 0:
 		w.append("No human: spectate mode (free camera, both thinking panels, F2 cycles vision).")
@@ -853,6 +919,8 @@ func _refresh() -> void:
 		w.append("Coached: give your own model live orders from its thinking card during the match.")
 	elif n_coached > 0 and humans > 0:
 		w.append("Coaching works when you spectate (no human player): set both Controllers to AI to coach.")
+	elif n_coached > 2:
+		w.append("%d coached AIs on one screen: F2 switches between their views; no side's fog is private." % n_coached)
 	elif n_coached == 2:
 		w.append("Two coached AIs on one screen: F2 switches between their views; neither side's fog is private.")
 	elif n_coached == 1:
@@ -1110,7 +1178,7 @@ func build_config() -> Dictionary:
 	var c: Array = []
 	for si in _slots.size():
 		var s: Dictionary = _slots[si]
-		f.append("hackers" if s.faction.selected == 0 else "suits")
+		f.append(slot_faction(s))
 		var base: Dictionary = (_seat_kind(s) as Dictionary).duplicate()
 		match str(base.type):
 			"llm":
@@ -1135,6 +1203,11 @@ func build_config() -> Dictionary:
 			base["strategy"] = {"fields": order_fields(s), "notes": AiOrders.clean(s.order_notes.text, AiOrders.NOTES_MAX_CHARS)}
 		c.append(base)
 	var cfg := quick_config(f[0], f[1], c[0], c[1], int(_seed.value))
+	for si in range(2, _slots.size()):
+		cfg["players"].append({"faction": f[si], "controller": c[si]})
+	if in_teams() and online == "":
+		for si in 4:
+			cfg["players"][si]["team"] = "a" if si < 2 else "b"
 	if is_v2():   # v2 only: a v1 config carries no "ruleset" key (spec-v2 §1)
 		cfg = as_v2(cfg, _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else "")
 	else:
@@ -1225,6 +1298,10 @@ func online_rules() -> Dictionary:
 	var r := {"ruleset": "v2" if is_v2() else "v1", "seed": int(_seed.value), "speed": 1.0}
 	if _map.selected >= 0 and _map.selected < _maps.size():
 		r["map"] = str(_maps[_map.selected])
+	if seats() > 2:
+		r["seats"] = seats()
+	if in_teams():
+		r["teams"] = "2v2"
 	return r
 
 # ------------------------------------------------------------------ Get model (#29)
