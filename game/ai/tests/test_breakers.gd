@@ -56,13 +56,13 @@ func run(t) -> bool:
 					built[c.unit] = true
 				elif c.tool == "build":
 					built[c.building] = true
-				elif c.tool == "gather" and r.ok and m.ents[int(c.node)].type == "wreck":
-					salvaged = true
 		if i == 2000:
 			var h: Array = m.observe(0).map.your_start
 			m._leave_wreck("tank", 210, 40, int(float(h[0]) * 1000) + 5000, int(float(h[1]) * 1000) + 5000)
+		if i == 2900:   # sent there, or gone there by themselves when their node was taken
+			salvaged = m._order.all(func(e): return e.type != "wreck" or e.amount < 84)
 		m.step()
 	t.check(built.has("crawler") and built.has("barracks") and built.has("infantry") and not built.has("depot"), "the bot builds Crawlers and no depot: %s" % str(built.keys()))
-	t.check(salvaged, "it sends Pickers to a wreck near its base")
+	t.check(salvaged, "its Pickers cut up a wreck near its base")
 	t.check(refused <= 3, "its commands are accepted (%d refused)" % refused)
 	return true
