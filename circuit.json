@@ -3,7 +3,7 @@
   "game": "neon-brass",
   "name": "Neon Brass",
   "tagline": "Two to four gangs fight for a city of brass and neon, and the battle does not wait while you think.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "roles": [
     {
       "id": "hackers",
@@ -183,6 +183,14 @@
         "2v2"
       ],
       "about": "with four seats: everybody alone, or the first two against the last two (v2 only)"
+    },
+    "airships": {
+      "default": "off",
+      "values": [
+        "off",
+        "on"
+      ],
+      "about": "on: Hackers and Suits can build a slow bomber that burns once it is shot up and falls on whatever is below (v2 only)"
     },
     "friction": {
       "default": "off",

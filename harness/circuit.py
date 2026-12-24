@@ -83,6 +83,7 @@ def load_match(path: Path) -> dict:
     need(lo <= len(seats) <= hi and [s.get("seat") for s in seats] == list(range(len(seats))),
          f"Neon Brass takes {lo} to {hi} seats, numbered from 0")
     need(len(seats) == 2 or rules["ruleset"] == "v2", "Rush (v1) takes two seats")
+    need(rules["airships"] == "off" or rules["ruleset"] == "v2", "Rush (v1) has no airships")
     for s in seats:
         c = s.get("contestant") or {}
         for k in ("id", "version", "name", "player"):
@@ -197,6 +198,8 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
         cfg["map"] = "res://data/maps/district_one.json"
     if r["friction"] != "off":
         cfg["friction"] = r["friction"]
+    if r["airships"] == "on":
+        cfg["airships"] = True
     return cfg
 
 

@@ -123,6 +123,9 @@ class MatchFileTest(Tmp):
         self.assertEqual([(p["faction"], p["controller"]["type"]) for p in c["players"]], [("suits", "scripted"), ("hackers", "human")])
         self.assertTrue(c["circuit"]["hold"], "a person could read the file, so it waits for the end")
         self.assertNotIn("friction", c)
+        self.assertNotIn("airships", c)
+        m["rules"]["airships"] = "on"
+        self.assertIs(circuit.game_config(m, seats, Path("/tmp/x"), window=True)["airships"], True)
         self.assertGreater(int(c["seed"]), 2**53, "all 63 bits, as text")
         m["rules"]["ruleset"] = "v1"
         c = circuit.game_config(m, seats, self.out, window=False)
