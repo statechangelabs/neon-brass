@@ -231,7 +231,7 @@ func test_ruleset_config() -> void:
 	var s := v2(std_map())
 	check(s.v2 and s.ruleset == "v2", "config ruleset v2 -> v2 sim")
 	check(String(s.rules.get("ruleset", "")) == "v2", "v2 rules loaded from data/v2")
-	check(s.tdata.has("weapons") and s.tech_ids.size() == 8, "tech.json loaded (%d techs)" % s.tech_ids.size())
+	check(s.tdata.has("weapons") and s.tech_ids.size() == 10, "tech.json loaded (%d techs)" % s.tech_ids.size())
 	check(int(s.bdata["hq"].get("pop_provided", 0)) == 15 and s.udata.has("siege"), "v2 units/buildings loaded")
 	var v1 := SimScript.new({"seed": 1, "map": "res://data/maps/test_small.json"})
 	check(not v1.v2 and v1.ruleset == "v1" and not v1.rules.has("ruleset"), "no ruleset key -> v1 data")

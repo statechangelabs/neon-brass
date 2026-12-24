@@ -6,13 +6,25 @@ const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
 const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 const SimScript = preload("res://sim/sim.gd")
+const Runner = preload("res://runner/match_runner.gd")
 
 
 func sim(f1: String = "suits") -> SimScript:
 	return SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": "breakers"}, {"faction": f1}]})
 
 
+## The runner's price of a unit type in a match of these two sides.
+func price(factions: Array, type: String) -> int:
+	var r = Runner.new()
+	r.ruleset = "v2"
+	r.config = {"players": factions.map(func(f): return {"faction": f})}
+	r._load_values()
+	return int(r._values.get(type, 0))
+
+
 func run(t) -> bool:
+	t.eq([price(["hackers", "suits"], "infantry"), price(["suits", "suits"], "tank")], [64, 177], "the Breakers' prices stay out of matches they are not in")
+	t.eq([price(["breakers", "suits"], "infantry"), price(["breakers", "suits"], "crawler")], [68, 140], "and count in theirs")
 	var x := ["breakers"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("crawler"), "plain v2 tools do not mention them")
