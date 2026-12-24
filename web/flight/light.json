@@ -3,7 +3,7 @@
 	"lights": {
 		"dusk":  {"sun": "#ffa868", "sun_energy": 3.0, "height": 20, "from": 262, "sky": "#7d7db4", "sky_energy": 0.72, "air": "#5a4a66", "lamps": 0.7, "rain": 0, "haze": 0.35},
 		"night": {"sun": "#a8c2eb", "sun_energy": 0.62, "height": 55, "from": 150, "sky": "#666e74", "sky_energy": 0.46, "air": "#0b1119", "lamps": 1, "rain": 0.15, "haze": 0.3},
-		"rain":  {"sun": "#8fa6c8", "sun_energy": 0.2, "height": 60, "from": 150, "sky": "#5f6f82", "sky_energy": 0.5, "air": "#121b27", "lamps": 1, "rain": 1, "haze": 0.6},
+		"rain":  {"sun": "#9db4d8", "sun_energy": 0.55, "height": 60, "from": 150, "sky": "#73859e", "sky_energy": 0.8, "air": "#1a2533", "lamps": 1, "rain": 1, "haze": 0.6},
 		"grey":  {"sun": "#c3ccd6", "sun_energy": 0.35, "height": 50, "from": 125, "sky": "#8e9cab", "sky_energy": 1.0, "air": "#5b6671", "lamps": 0.85, "rain": 0.55, "haze": 0.8},
 		"dawn":  {"sun": "#ffc9a6", "sun_energy": 3.3, "height": 22, "from": 84, "sky": "#a3b6ea", "sky_energy": 0.95, "air": "#b69aa2", "lamps": 0.3, "rain": 0, "haze": 0.4}
 	}
