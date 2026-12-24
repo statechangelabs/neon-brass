@@ -91,7 +91,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("edge", 0.05)
 			# people are 60 pixels tall and need calm surfaces; machines are larger and keep their rivets
 			m.set_shader_parameter("calm", 1.0 if id.get_slice("_", 0) in ["worker", "infantry", "antiarmor"] and id != "infantry_caravan" else 0.55)
-			if not id.begins_with("rifle"):
+			# gun towers are open where the gun was cut free, and its inside would show black
+			if not id.get_slice("_", 0) in ["rifle", "turret", "bastion", "sensor"]:
 				if _line == null:
 					_line = ShaderMaterial.new()
 					_line.shader = preload("res://render/foundry/outline.gdshader")
