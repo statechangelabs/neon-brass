@@ -5,8 +5,8 @@ light and weak outside it, and they carry the light forward from lamp to lamp. T
 beside the others' in `units.json`, `buildings.json` and `tech.json`; what only a match with them has is in
 `game/data/v2/lamplighters.json`. A match without them is bit for bit what it was.
 
-**Today the rules are in the simulation, and only there.** Still to come: the bot, what a model is told (`tools_v2_lamplighters.json`,
-the rules text), placing lamps on the screen, the light on the ground, models, and the balance. Numbers are a first guess.
+**Today the rules are in the simulation, and models are told of them.** Still to come: the bot, placing lamps on the screen,
+the light on the ground, models of the units, and the balance. Numbers are a first guess.
 
 ## Rules
 
@@ -32,6 +32,9 @@ the rules text), placing lamps on the screen, the light on the ground, models, a
 | `observe()` | for them: `light` (`reach` in tiles, `lamps`, the ids of the `dark` ones), `in_light` on each of their units; for everybody: `lit` on a lamp |
 | `available.build_spots` | `1x1`: places for the next lamp, from the newest link that burns |
 | `view()` | `lit` on a lamp |
+| tools | `lamplighters` in `AiTools.EXTRAS`, exported as `tools_v2_lamplighters.json`: `build` takes `lamp`, `research` the two doctrines |
 | events | `lamp` with `on`, when one goes out or burns again; `flare` with `radius` and `ticks` |
 
-`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Lamplighters".
+`godot --headless --path game -s res://sim/selftest_v2.gd` has a section "Lamplighters". The AI tests have `test_lamplighters.gd`.
+
+The rules a model reads are written from the same file (`AiGameRules.lamplighters_reference`).

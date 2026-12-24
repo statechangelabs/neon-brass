@@ -200,6 +200,9 @@ const EXTRAS := {
 		"enums": {"train.unit": ["crawler"], "research.tech": ["strip_crews", "patchwork"]},
 		"desc": {"gather": " Breakers also gather wrecks: give the wreck's id as node.", "train": " Breakers: crawler at the hq or factory.",
 			"research": " Breakers: strip_crews or patchwork."}},
+	"lamplighters": {   # docs/lamplighters.md
+		"enums": {"build.building": ["lamp"], "research.tech": ["long_chain", "limelight"]},
+		"desc": {"build": " Lamplighters: lamp, 1x1, within reach of your hq, a depot or another lamp.", "research": " Lamplighters: long_chain or limelight."}},
 }
 
 static var _by_name: Dictionary = {}

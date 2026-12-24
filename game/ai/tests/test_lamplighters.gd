@@ -1,0 +1,35 @@
+extends RefCounted
+## The Lamplighters (docs/lamplighters.md) on the AI side: tools, rules text, state text. The bot comes later.
+
+const Tools = preload("res://ai/tools.gd")
+const Prompt = preload("res://ai/prompt.gd")
+const Rules = preload("res://ai/game_rules.gd")
+const SimScript = preload("res://sim/sim.gd")
+
+
+func run(t) -> bool:
+	var x := ["lamplighters"]
+	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
+	t.check(not JSON.stringify(Tools.table("v2")).contains("lamp"), "plain v2 tools do not mention them")
+	for c in [{"tool": "build", "unit": 5, "building": "lamp", "x": 3, "y": 4}, {"tool": "research", "building": 5, "tech": "limelight"}]:
+		t.check(Tools.validate(c, 64, 64, "v2", false, true, x).ok and not Tools.validate(c, 64, 64, "v2").ok, "%s only in a match with Lamplighters" % c.tool)
+	var s := SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": "lamplighters"}, {"faction": "suits"}]})
+	var o: Dictionary = s.observe(0)
+	t.eq([Rules.extras_of(o), Rules.extras_of(s.observe(1))], [x, x], "both seats are told that Lamplighters play")
+	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, Rules.seats_of(o), x)
+	for part in ["LAMPS AND LIGHT", "within 6 tiles of a finished hq", "25% more damage", "25% less", "every lamp beyond it goes dark", "Lampman", "Moth", "long_chain", "limelight", "2 tiles further apart"]:
+		t.check(sys.contains(part), "the rules say: %s" % part)
+	t.check(sys.contains("Enforcer") and not sys.contains("Cutout"), "only the two sides in the match are described")
+	t.check(not Prompt.system_prompt_rules(false, false, 6, true, "v2").contains("amplighter"), "a match of Hackers and Suits is not told of them")
+	s.debug_spawn(0, "infantry", 32.5, 32.5)
+	var far := s.debug_spawn(0, "lamp", 34, 34)
+	for i in 6:
+		s.step()
+	o = s.observe(0)
+	var user: String = Prompt.user_message_rules(o, {}, [], "lamplighters")
+	t.check(user.begins_with("You play the LAMPLIGHTERS."), "the state names the side")
+	t.check(user.contains("Your light: 1 lamps, dark: %d." % far), "it says which lamps are out")
+	t.check(user.contains("Outside your light: 1 units"), "and who stands outside")
+	t.check(user.contains("1x1 ("), "and where the next lamp may go")
+	t.check(not Prompt.user_message_rules(s.observe(1), {}, [], "suits").contains("Your light"), "the other side's state does not")
+	return true
