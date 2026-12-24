@@ -1,11 +1,14 @@
 extends SceneTree
 ## Plays scripted bots against each other on many maps in one process, to see whether a map favours a start
 ## (docs/generated-maps.md). Every seat has the same faction and the same bot, and every match is played once for each way
-## round the table, so what is left is the ground. One JSON line to a match; run again, it goes on where it stopped.
+## round the table, so what is left is the ground and luck. Each match has a seed of its own: with one seed for all, turning
+## the seats only plays the same match again (it did, on 2026-12-23). One JSON line to a match; run again, it goes on where it stopped.
 ##
 ##   godot --headless --path game -s res://sim/dev/map_matches.gd -- --maps=/abs/maps.jsonl --out=/abs/won.jsonl \
-##         [--seeds=2] [--first=0] [--level=hard] [--presets=boom,rush: in turn, map by map] [--factions=hackers,suits] [--part=0/2] [--minutes=20] [--max=28800] [--every=60]
+##         [--seeds=2] [--first=0] [--level=hard] [--presets=boom,rush: in turn, map by map] [--factions=hackers,suits] [--part=0/2] [--minutes=20] [--max=28800] [--every=60] [--stagger=60]
 ##
+## --stagger: each bot makes its first decision at a tick below this, drawn from the match's seed (default 0: both at once).
+## Without it two matches that differ only in their seed run alike until the first hits.
 ## --every: ticks between two decisions of a bot, for all alike (default: the level's own). Their thinking is most of the
 ## cost of a match, so 60 makes one about half as dear.
 ## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
@@ -56,14 +59,14 @@ func _main() -> void:
 				if Time.get_ticks_msec() > stop:
 					quit()
 					return
-				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
+				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), int(o.get("stagger", "0")), facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
 				r.merge({"map": name, "k": k, "turn": turn})
 				f.store_line(JSON.stringify(r))
 				f.flush()
 	quit()
 
 
-func _play(m: Variant, n: int, k: int, turn: int, every: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
+func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var teams := n == 4 and m is Dictionary and bool(m.get("gen", {}).get("teams", false))
 	var pl := []
@@ -77,14 +80,16 @@ func _play(m: Variant, n: int, k: int, turn: int, every: int, fac: String, prese
 		if teams:
 			p["team"] = "ab"[((i + turn) % n) / 2]
 		pl.append(p)
-	var cfg := {"ruleset": "v2", "map": m, "seed": 5000 + k, "players": pl, "max_ticks": most, "time_mode": "fast"}
+	var cfg := {"ruleset": "v2", "map": m, "seed": 5000 + k * n + turn, "players": pl, "max_ticks": most, "time_mode": "fast"}
 	var sim = Sim.new(cfg)
 	var ctl := []
 	var ready := []
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5000 + k * n + turn
 	var last := []
 	for i in n:
 		ctl.append(Factory.make_controller(pl[i].controller, i, cfg).controller)
-		ready.append(0)
+		ready.append(dice.randi_range(0, stagger - 1) if stagger > 0 else 0)
 		last.append([])
 	var made := []
 	var army := []

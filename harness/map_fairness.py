@@ -6,6 +6,8 @@ game/sim/dev/map_matches.gd (one JSON line each: which start won).
 
     python3 harness/map_fairness.py fit   maps.jsonl won.jsonl            # which numbers matter, and how much
     python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure name the winner?
+    python3 harness/map_fairness.py copies won.jsonl                      # first of all: are these different matches?
+    python3 harness/map_fairness.py sweeps won.jsonl fair=a.jsonl uneven=b.jsonl    # on how many maps did one start win every match?
     python3 harness/map_fairness.py groups won.jsonl fair=a.jsonl unfair=b.jsonl    # how lopsided is each group of maps?
 
 `won.jsonl` may be split (won.jsonl.0, won.jsonl.1, ...). Every number is a difference between two sides, good for the
@@ -167,14 +169,13 @@ def check(maps: dict, won: list[dict]) -> None:
         return
     ok = sum(1 for r in rows_ if r[1] * r[2] > 0)
     rich = sum(1 for r in every if r[1] * r[3] > 0)
-    chance = sum(math.comb(n, i) for i in range(ok, n + 1)) / 2 ** n
     by = defaultdict(list)
     for r in every:
         by[r[0]].append(r)
-    both = [v for v in by.values() if len(v) > 1 and len({x[2] for x in v}) == 1 and v[0][2]]
-    print(f"{len(every)} matches on {len(by)} maps, {len(every) - n} of them undecided. Of the {n} decided, the side the measure favours won {ok} ({100 * ok / n:.0f}%); by luck alone that many or more: {100 * chance:.1f}%")
-    print(f"it had gathered more brass after six minutes in {rich} of {len(every)}")
-    print(f"maps where the same start won every match: {len(both)} of {sum(1 for v in by.values() if len(v) > 1)}; the favoured one in {sum(1 for v in both if v[0][1] * v[0][2] > 0)}")
+    print(f"{len(every)} matches on {len(by)} maps, {len(every) - n} of them undecided. Of the {n} decided, the side the measure favours won {ok}; "
+          f"it had gathered more brass after six minutes in {rich} of {len(every)}")
+    tally = [sum(x[2] for x in v) * v[0][1] for v in by.values()]
+    print(f"by map: the favoured start won more on {sum(t > 0 for t in tally)}, the other on {sum(t < 0 for t in tally)}, neither on {sum(t == 0 for t in tally)}")
     for name, v in sorted(by.items(), key=lambda kv: -abs(kv[1][0][1])):
         s = 1 if v[0][1] > 0 else -1
         print(f"  {name:32s} favoured by {abs(v[0][1]):4.1f} tiles: won {sum(1 for x in v if x[2] == s)} of {len(v)}, brass {100 * (math.exp(s * _mean([x[3] for x in v])) - 1):+.0f}%")
@@ -198,6 +199,40 @@ def lopsided(won: list[dict], names: set) -> dict:
             "at most (95%)": round(100 * math.sqrt(max(0, m + 1.96 * sd)), 1), "won by one side only": sum(1 for v in by.values() if len(set(v)) == 1)}
 
 
+def copies(won: list[dict]) -> None:
+    """How long the matches of one map run exactly alike, start by start: brass gathered and army, minute by minute. Two
+    matches that are alike to the end are one match, and statistics that count them as two are wrong."""
+    by = defaultdict(list)
+    for w in won:
+        by[(w["map"], w["faction"], w["preset"])].append(w)
+    pairs = []
+    for (name, fac, preset), v in sorted(by.items()):
+        for i, a in enumerate(v):
+            for b in v[:i]:
+                k, most = 0, min(len(a["made"][0]), len(b["made"][0]))
+                while k < most and all(a[q][s][k] == b[q][s][k] for q in ("made", "army") for s in range(a["starts"])):
+                    k += 1
+                pairs.append(k / max(1, most))
+                print(f"  {name} {fac} {preset or 'plain'}: match {b['k']}.{b['turn']} and {a['k']}.{a['turn']} alike for {k} of {most} minutes, won by {b['won']} and {a['won']}")
+    if pairs:
+        print(f"{len(pairs)} pairs, alike for {100 * _mean(pairs):.0f}% of the match on average; {sum(p >= 1 for p in pairs)} pairs alike to the end")
+
+
+def sweeps(won: list[dict], names: set) -> str:
+    """On how many maps one start won every match, beside what fair maps give by luck."""
+    by = defaultdict(list)
+    for w in won:
+        if w["map"] in names:
+            by[w["map"]].append(w["won"] // 2 if w["teams"] and w["won"] >= 0 else w["won"])
+    full = [v for v in by.values() if min(v) >= 0]
+    n, k = len(full), sum(1 for v in full if len(set(v)) == 1)
+    if not n:
+        return "no map with every match decided"
+    p = _mean([2 * 0.5 ** len(v) for v in full])
+    luck = sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))
+    return f"{k} of {n} maps ({len(by) - n} left out with an undecided match); fair maps: {n * p:.1f}, that many or more by luck {100 * luck:.1f}%"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -206,15 +241,22 @@ def main(argv=None) -> int:
         s.add_argument("maps")
         s.add_argument("won")
         s.add_argument("--ridge", type=float, default=3.0)
-    s = sub.add_parser("groups")
+    for c in ("groups", "sweeps"):
+        s = sub.add_parser(c)
+        s.add_argument("won")
+        s.add_argument("group", nargs="+", help="name=maps.jsonl")
+    s = sub.add_parser("copies")
     s.add_argument("won")
-    s.add_argument("group", nargs="+", help="name=maps.jsonl")
     a = ap.parse_args(argv)
     won = load_lines(a.won)
-    if a.cmd == "groups":
+    if a.cmd == "copies":
+        copies(won)
+        return 0
+    if a.cmd in ("groups", "sweeps"):
         for g in a.group:
             name, path = g.split("=", 1)
-            print(name, json.dumps(lopsided(won, {m["map"]["name"] for m in load_lines(path)})))
+            names = {m["map"]["name"] for m in load_lines(path)}
+            print(name, json.dumps(lopsided(won, names)) if a.cmd == "groups" else sweeps(won, names))
         return 0
     if a.cmd == "check":
         check({m["map"]["name"]: m for m in load_lines(a.maps)}, won)

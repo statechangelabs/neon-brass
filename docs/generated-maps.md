@@ -68,21 +68,11 @@ Every number has to be close **by itself**. Version 1 of the maker added them up
 
 ## Does the measure predict who wins?
 
-**The first one does not.** It added the numbers up, with weights that were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played from both sides: 40 matches of two equal scripted bots, both factions, four ways of playing, up to 15 game minutes.
+**The first one does not.** It added the numbers up, with weights that were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played by two equal scripted bots, both factions, four ways of playing, up to 15 game minutes. On 7 maps the start won that the measure favoured, on 9 the other one, on 4 neither. A coin does as well; a measure that is right three times in four would have managed at least 10 of 16 nearly always.
 
-| | |
-|---|---|
-| Matches decided | 32 of 40 |
-| Won by the side the measure favours | 14 of 32 (44 %; a coin gives 50 %) |
-| Maps with both matches decided on which the same start won both | 14 of 15 (by luck 1 in 2,000) |
-| of those, the favoured start | 6 |
-| Favoured side had more brass after six minutes | 23 of 40 |
+**What this run cannot say, because it was laid out wrongly.** Each map was played twice with the seats exchanged, 40 matches in all, but with the same seed. The seat number changes next to nothing, so the second match was a copy of the first: exactly alike for 2 to 15 minutes. That the same start won both on 14 of 15 maps looks like a strong effect of the ground and is none; it is one match counted twice. There are 20 observations and not 40, and whether these uneven maps are lopsided at all is **not known**. `map_matches.gd` now gives every match a seed of its own.
 
-So the ground decides a great deal, and the measure does not see to whose good. What the same 40 matches still tell:
-
-- **They were decided in fights, not by brass.** After five and six minutes the later winner was ahead in brass gathered in 20 and 18 of 32 matches, hardly more than half; 16 of the 32 were over before minute nine. The measure weighs mostly the walk to brass.
-- **One number stands out, and it is not to be trusted yet**: on 11 of 13 maps the winner had the shorter walk to its *nearest* third (rank correlation 0.60 over 20 maps). It is the best of 25 numbers that were tried, and the best of 25 looks this good by luck in 13 % of cases. It also named the winner in 10 of 10 rush matches, in which nobody ever takes a third, so it must stand for something else.
-- Width and number of gates, room to build, distance of the masts, the land, and the place where the bot gathers its army on the way of the enemy do not tell winners from losers on these maps (0.3 or less).
+**Looking for a better measure in these 20 matches** led nowhere, and that is worth knowing before somebody tries again. 31 numbers were compared with who won, among them the walks to every field, width and number of gates, room to build, masts, land, where the bot gathers its army, and the free ground at the place where the armies meet halfway. The best, the walk to the nearest third, looks as good as that by luck in 13 % of cases, and it also named the winner of rush matches, in which nobody takes a third. The matches were decided in fights: after five and six minutes the later winner was ahead in brass about as often as not.
 
 **The bias.** Homes whose back corner lies at the lower right had 10 % less brass than their opponents by the fifth minute, those at the upper left 5 % more, no matter which seat played there. That is not the ground. `game/sim/dev/turned.gd` plays one map turned and mirrored in all eight ways, which must come out the same each time.
 
@@ -90,11 +80,17 @@ So the ground decides a great deal, and the measure does not see to whose good. 
 
 Until this is settled, a made map is *even by construction* (each side's fields, enemies and masts are about equally far, number by number) and not *shown to be fair*.
 
-**The new measure, and how it can fail** (written down on 2026-12-23, before any further match). A map is called fair when every number in the table above is within its limit; no weights. If that is true, a start that won one match wins the other one on about half of the maps, against 14 of 15 on the uneven ones. The test is 20 maps that the maker lets through, by the first 20 seeds from 4000 on and not picked by hand, played in exactly the same way: 40 matches. If the same start wins both on 12 or more of 15 maps, the new measure has failed too, since luck alone does that in 1 of 57 cases; on 10 or fewer it stands for now; between the two the test says nothing. It waits for the project owner's word. Which numbers matter is a question for later, and needs maps at random and many more matches, about 60 maps and 240 matches.
+**The new measure, and how it can fail** (written down on 2026-12-24, before any further match). A map is called fair when every number in the table above is within its limit; no weights. The test: 20 maps that the maker lets through, by the first 20 seeds from 4000 on and not picked by hand, and beside them 20 uneven ones made with `--loose` from the same seeds; every map four times, with four seeds and the seats taken in turn; 160 matches, about half an hour of one processor. On a fair map all four matches go to the same start in one case of eight, so on 2 or 3 of 20 maps.
 
-**What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, once from each side, so what is left between them is the ground. That makes a small advantage visible: two equal machines repeat it every time, where two people would not. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
+- If one start wins all four on 6 or more of the 20 maps that passed, the measure has failed (luck alone does that in 3 % of cases).
+- If that does not happen, and does happen on the uneven ones, the measure stands for now.
+- If it happens on neither, scripted bots do not feel the ground, and such matches cannot settle the question at all.
 
-**Not tested:** maps for three and four seats and for teams. There the same numbers are compared, with the walks between the homes kept even, but no match has been counted. Nor has it been shown that a map which passes the limits is fair, only whether maps that fail them badly are not.
+It waits for the project owner's word, like every larger run.
+
+**What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, so what is left between them is the ground, and luck: once armies have met, the smallest difference grows. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
+
+**Not tested:** maps for three and four seats and for teams. There the same numbers are compared, with the walks between the homes kept even, but no match has been counted. Nor has it been shown that a map which passes the limits is fairer than one that does not.
 
 ## How a map is made
 
