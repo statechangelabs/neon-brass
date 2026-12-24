@@ -23,7 +23,8 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 ## How the mix works
 
 - **One loudness.** Every file is brought to -16 in its loudest 0.2 seconds (K-weighted, peaks under -1.5 dB). So `gain` in the
-  table is all there is to turn.
+  table is all there is to turn, and `level` for all of them together: 5.5 dB, which brings a fight close to the old set's loudness
+  (measured over the same twelve seconds) without its constant pressing against the limiter.
 - **Never the same twice running.** All takes of a sound play once in random order before any returns, each a little different in
   pitch and level.
 - **A tick is spread.** The game steps 20 times a second and all shots of a step arrive together. They start at random moments

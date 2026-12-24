@@ -74,6 +74,10 @@ func _initialize() -> void:
 	alone.volume_db = 6.0
 	alone.play()
 	var under: Vector2 = await _level("Battle")
+	var lift := Vector2.ONE * AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Battle"))
+	middle -= lift
+	left -= lift
+	under -= lift
 	alone.queue_free()
 	v0.stop()
 	v0.stream = null

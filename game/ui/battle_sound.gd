@@ -78,6 +78,7 @@ func _ready() -> void:
 			loops[id] = d.loops[id]
 			_streams[id] = [s]
 	_make_buses()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Battle"), float(d.get("level", 0.0)))
 	for i in VOICES:
 		_voices.append(_player())
 
