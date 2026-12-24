@@ -48,6 +48,15 @@ panel, an order to a model, the replay. Nothing is modelled or drawn for the pag
 camera takes the pose the picture was taken from, with the game's own lens (`CameraRig`), so the
 picture lies on the city and the city goes on around it.
 
+**The light.** The day passes on the way: dusk at the opening, night and rain in the middle, grey
+before morning, and dawn over the same place at the end. The city is therefore photographed twice
+by the game's renderer: in plain even light with every lamp out, and by its own lamps, signs and
+windows alone. `flight.js` puts sun, sky, shadows and weather between the two. The lights are a
+handful of numbers in one file that the game and the page share: `game/data/light.json` once the
+game has it, until then `web/flight/light.json`. `plan.json` gives every stop one of them, or a mix
+of two, and `scripts/web_light.gd` sets the same light on the game's world when it photographs the
+screen for that stop.
+
 **Take it again from the game as it is now:**
 
 ```sh
@@ -59,7 +68,9 @@ node web/flight/look.mjs /tmp/look       # look at it in Chrome without a window
 `web/flight/plan.json` says which match, which moments, where the camera looks and which part of
 each picture phones get. `web/flight/live.json` is the match with the model and the orders typed
 to it. That match runs in real time and never twice the same, so its pictures are chosen by hand:
-`plan.json` names them under `live`.
+`plan.json` names them under `live`. A scripted bot plays the opening of that match at high speed and
+then hands its side to the model, so that the model decides over two armies and not over an empty street.
+From there on every plan, command and second on the screen is the model's own.
 
 | Piece | What |
 |---|---|
@@ -68,8 +79,9 @@ to it. That match runs in real time and never twice the same, so its pictures ar
 | `web/site/main.js` | the download buttons, the version and date, and starting the flight; back to the calm page if it fails |
 | `web/site/flight.js` | the flight: camera, city, units, shots, lamps, steam and rain, in WebGL 2 without a library |
 | `web/site/flight/` | what the bake wrote (below); `stops.js` holds the poses |
-| `scripts/web_bake.gd` | photographs the map through `WorldView`, from the game's camera angle, in two layers (the street; what stands on it), copies the shape of what stands, photographs every unit from eight sides, and writes down where the units of a match went |
+| `scripts/web_bake.gd` | photographs the map through `WorldView`, from the game's camera angle, in two lights and two layers (the street; what stands on it), copies the shape of what stands, photographs every unit from eight sides, and writes down where the units of a match went |
 | `scripts/web_shots.gd` | photographs the game's screen at the plan's moments, as the person in a seat sees it or as a replay; `--live` plays a match with a coached model and types it orders |
+| `scripts/web_light.gd` | sets one of the shared lights on the game's world from outside, until `WorldView.set_light` does it |
 | `web/flight/pack.mjs` | simplifies the shape, compresses the pictures, writes the stops |
 | `scripts/godot_offscreen.py` | runs Godot with real rendering and no window, for these and for `scripts/make_video.sh` (`GODOT=scripts/godot_offscreen.py`) |
 
