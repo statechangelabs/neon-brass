@@ -1338,7 +1338,7 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"ignite":
 			vfx.burn(p + Vector3(0, 3.0, 0), 1.6, 10.0)
 		"crash":
-			vfx.explosion(p, float(ev.get("radius", 2.5)) * 1.3, col)
+			vfx.explosion(p, 2.2, col)
 			vfx.burn(p, 2.2, 6.0)
 			vfx.burn(p + Vector3(1.2, 0, 0.6), 1.5, 5.0)
 			cam.add_shake(0.5)

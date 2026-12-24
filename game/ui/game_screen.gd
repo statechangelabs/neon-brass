@@ -685,7 +685,7 @@ func _update_resources() -> void:
 			line += " [color=#8c96b8](max %d)[/color]" % int(r.get("pop_max", GameData.rules().get("pop_max", 60)))
 		parts.append(line)
 	if multi() and who.size() > 1:   # four economies do not fit in one line: the seat board has them
-		var how := "Everyone for themselves"
+		var how := "Everyone for themselves" if factions.size() > 2 else " against ".join(PackedStringArray(factions.map(func(f): return str(GameData.faction_info(f).get("name", f)))))
 		if has_allies():
 			var sides := {}
 			for p in factions.size():
