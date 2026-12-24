@@ -96,7 +96,7 @@ func _run() -> void:
 	checks["bot_profile_controller"] = str(MatchSetup.CONTROLLERS[-1][0]) == "Bot profile"
 	# 2. a local profile with a prompt, the same model without one
 	var s0: Dictionary = _ms._slots[0]
-	s0.ctrl.select(4)   # Local LLM, orders form set to coached + notes: a profile slot must ignore it
+	s0.ctrl.select(5)   # Local LLM, orders form set to coached + notes: a profile slot must ignore it
 	s0.ctrl.item_selected.emit(4)
 	s0.order_mode.select(2)
 	s0.order_notes.text = "LEAKED NOTES"
