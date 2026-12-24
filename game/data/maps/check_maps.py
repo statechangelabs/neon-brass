@@ -10,6 +10,9 @@ alternating mirrored pairs of resources, masts and sites) and reachability. Maps
 "ruleset": "v2" also get the layout rules: base content per side, site free space, build and
 turret room, choke widths, natural defensibility, masts and the sim's A* budget.
 
+A map made from a seed (it has "gen", docs/generated-maps.md) is checked by check_made; give a .jsonl file of
+game/sim/dev/make_maps.gd to check many.
+
 A map with "frames" (docs/maps.md, two to four starts) is checked by its own rules, check_seats: every side must be the
 exact image of start 0's under its frame, or, for the maps in EVEN, have even walks. The layout numbers are the same.
 
@@ -35,7 +38,8 @@ HQ_VISION = 9               # hq vision 9000 mt -> explored disc at tick 0
 BASE_RADIUS = 10            # rules.base_radius_tiles: nodes within this of a drop-off belong to it
 ANCHOR_RADIUS = 8           # turret anchor_radius (centre to centre)
 TAKEN_RADIUS = 6            # spec-v2 §7: a site is "taken" by a drop-off within 6 tiles
-SIM_MAX_EXPAND = 5000       # sim.gd _compute_path: pf.find(..., 5000, ...)
+SIM_MAX_EXPAND = 5000       # sim.gd PATH_STEPS: one A* search
+SIM_MAX_EXPAND_TILES = 12544    # sim.gd PATH_STEPS_TILES: larger maps get three fifths of their tiles
 CUT_CAP = 16                # max-flow is capped here (reported as ">=16")
 
 # v2 layout rules (docs/maps.md). Distances are euclidean, HQ centre to node centre or to the
@@ -97,6 +101,8 @@ class Map:
         self.sites = [(s["x"], s["y"], s["kind"]) for s in d.get("sites", [])]
         self.frames = d.get("frames")       # maps of two to four starts
         self.n = len(self.starts)
+        self.made = "gen" in d              # made from a seed by game/sim/mapgen.gd
+        self.max_expand = SIM_MAX_EXPAND if self.W * self.H <= SIM_MAX_EXPAND_TILES else self.W * self.H * 3 // 5
 
     # --- geometry helpers -------------------------------------------------------------------
     def idx(self, x, y):
@@ -129,7 +135,7 @@ class Map:
         for y in range(H):
             row = self.rows[y]
             for x in range(W):
-                if row[x] == "#":
+                if row[x] in "#=":
                     self.terrain[y * W + x] = True
         self.hq_tiles = set()
         for i in range(self.n):
@@ -373,9 +379,9 @@ def check_format(m, rep):
     for y, r in enumerate(m.rows):
         if len(r) != m.W:
             rep.err("row %d has length %d, width is %d" % (y, len(r), m.W))
-        bad = set(r) - set(".#~")
+        bad = set(r) - set(".#~=")
         if bad:
-            rep.err("row %d has characters %s (only . # ~)" % (y, sorted(bad)))
+            rep.err("row %d has characters %s (only . # ~ =)" % (y, sorted(bad)))
     if m.frames is None:
         rep.check(len(m.starts) == 2, "starts must have 2 entries")
     else:
@@ -457,12 +463,12 @@ def check_objects(m, rep):
                 t = m.idx(x, y)
                 if foot or m.v2:
                     what = "footprint" if foot else "ring"
-                    rep.check(m.tile(x, y) != "#", "HQ %d %s on terrain at (%d,%d)" % (i, what, x, y))
+                    rep.check(m.tile(x, y) not in "#=", "HQ %d %s on terrain at (%d,%d)" % (i, what, x, y))
                     rep.check(t not in m.node_tiles, "HQ %d %s on a node at (%d,%d)" % (i, what, x, y))
                     rep.check(t not in m.mast_tiles, "HQ %d %s on a mast at (%d,%d)" % (i, what, x, y))
     for r in m.nodes:
         if m.inside(r["x"], r["y"]):
-            rep.check(m.tile(r["x"], r["y"]) != "#", "node (%d,%d) on terrain" % (r["x"], r["y"]))
+            rep.check(m.tile(r["x"], r["y"]) not in "#=", "node (%d,%d) on terrain" % (r["x"], r["y"]))
     for (x, y) in m.masts:
         if not rep.check(m.inside(x, y), "mast (%d,%d) off the map" % (x, y)):
             continue
@@ -832,7 +838,7 @@ def check_chokes(m, rep, out, enforce):
                 gx, gy = max(0, abs(dx) - 1), max(0, abs(dy) - 1)
                 if gx * gx + gy * gy < n * n:
                     narrow.append(((x, y), (ox, oy), round(math.hypot(gx, gy), 2)))
-    if narrow:
+    if narrow and not m.made:       # a made map answers for (a) and (b): what is open is open for three tiles
         problems.append("%d obstacle pairs closer than %d tiles, e.g. %s" % (len(narrow), n, narrow[:4]))
     out["chokes"] = "ok" if not problems else "narrow"
     for p in problems:
@@ -916,7 +922,7 @@ def check_astar(m, rep, out):
                 continue
             if not sname.startswith("HQ") and not tname.startswith("HQ"):
                 continue    # site sources only path to the HQs
-            ok, exp, _ = sim_astar(m, st % W, st // W, rect, p == 1)
+            ok, exp, _ = sim_astar(m, st % W, st // W, rect, p == 1, m.max_expand)
             if exp > worst[0]:
                 worst = (exp, "%s->%s" % (sname, tname))
             if not ok:
@@ -924,15 +930,16 @@ def check_astar(m, rep, out):
     out["astar"] = worst
     if fails:
         rep.err("A* needs more than %d expansions (the sim would stop short) on %d routes, e.g. %s"
-                % (SIM_MAX_EXPAND, len(fails), fails[:5]))
+                % (m.max_expand, len(fails), fails[:5]))
 
 
-def check_map(path):
+def check_map(path, d=None):
     rep = Report()
     out = {}
     try:
-        with open(path) as f:
-            d = json.load(f)
+        if d is None:
+            with open(path) as f:
+                d = json.load(f)
         m = Map(path, d)
     except (OSError, ValueError, KeyError, TypeError) as e:
         rep.err("cannot load: %s" % e)
@@ -947,7 +954,7 @@ def check_map(path):
             check_reachability(m, rep, out)
             out["hq_dist"] = [m.dijkstra(m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE)) for i in range(m.n)]
             check_chokes(m, rep, out, enforce=True)
-            check_seats(m, rep, out)
+            (check_made if m.made else check_seats)(m, rep, out)
             check_room(m, rep, out)
             check_astar(m, rep, out)
             out["complete"] = True
@@ -1032,6 +1039,52 @@ def check_seats(m, rep, out):
     out["even"] = "every side is the exact image of start 0's"
 
 
+def check_made(m, rep, out):
+    """Maps made from a seed (docs/generated-maps.md): every start has the same kinds of site with the same brass, its own
+    are nearer to it than to any enemy, and home and natural can only be entered by the gates the map names."""
+    n = m.n
+    spec = {"home": HOME_NODES, "natural": NATURAL_NODES, "third": THIRD_NODES, "centre": CENTRE_NODES, "remote": REMOTE_NODES}
+    teams = bool(m.d["gen"].get("teams"))
+    foes = lambda i: [j for j in range(n) if (j // 2 != i // 2 if teams else j != i)]
+    hd = out["hq_dist"]
+    walk = lambda i, x, y, size: rect_path(m, hd[i], x - 1, y - 1, x + size, y + size) / 10.0
+    middle = [m.hq_centre(k % n) if s[2] == "home" else Map.site_centre(s) for k, s in enumerate(m.sites)]     # home brass goes to the HQ
+    first = 0
+    for k, (x, y, kind) in enumerate(m.sites):
+        i = k % n
+        rep.check(kind == m.sites[k - i][2], "site %d is a %s, start 0's is a %s" % (k, kind, m.sites[k - i][2]))
+        # nodes come field by field, and within a field one for every start in turn
+        want = spec[kind]
+        nodes = m.nodes[first + i:first + want[0] * n:n]
+        if i == n - 1:
+            first += want[0] * n
+        c = Map.site_centre(m.sites[k])
+        rep.check(len(nodes) == want[0] and all((r["amount"], r.get("yield_pct", 100)) == want[1:] for r in nodes),
+                  "site %d %s (%d,%d): %d nodes, want %s" % (k, kind, x, y, len(nodes), want))
+        for r in nodes:
+            rep.check(euclid(node_centre(r), middle[k]) <= BASE_RADIUS, "site %d %s: a node further than %d tiles" % (k, kind, BASE_RADIUS))
+            for q in range(len(m.sites)):
+                rep.check(q == k or euclid(node_centre(r), middle[q]) > BASE_RADIUS, "site %d %s: a node counts for site %d %s too" % (k, kind, q, m.sites[q][2]))
+        if kind != "home":
+            rep.check(euclid(c, m.hq_centre(i)) > TAKEN_RADIUS, "site %d %s lies inside the headquarters' ground" % (k, kind))
+            slack = 1.0 if kind == "centre" else -1.0
+            rep.check(all(euclid(c, m.hq_centre(i)) <= euclid(c, m.hq_centre(j)) + slack for j in foes(i)), "site %d %s is not nearest to start %d" % (k, kind, i))
+            for t in m.ring(x, y, DEPOT_SIZE, DEPOT_SIZE):
+                rep.check(not m.blocked[t], "site %d %s: (%d,%d) beside its depot is not free" % (k, kind, t % m.W, t // m.W))
+    out["walks"] = {"starts": [[walk(i, *m.hq_tl(j), HQ_SIZE) if i != j else 0.0 for j in range(n)] for i in range(n)],
+                    "sites": [walk(k % n, x, y, DEPOT_SIZE) for k, (x, y, _) in enumerate(m.sites)],
+                    "masts": [[walk(i, x, y, 1) for i in range(n)] for (x, y) in m.masts]}
+    # the narrowest line round headquarters and natural is not wider than the gates together, and not narrower than they say
+    for i in range(n):
+        nat = next(k for k in range(i, len(m.sites), n) if m.sites[k][2] == "natural")
+        own = m.open_ring(*m.hq_tl(i), HQ_SIZE, HQ_SIZE) + m.open_ring(*m.sites[nat][:2], DEPOT_SIZE, DEPOT_SIZE)
+        foe = m.open_ring(*m.hq_tl(foes(i)[0]), HQ_SIZE, HQ_SIZE)
+        named = sum(g[2] for g in m.d["gates"][i])
+        cut = min_vertex_cut(m, own, foe, cap=named + 2)
+        rep.check(cut <= named, "start %d: home and natural are open over %s tiles, its gates are %d" % (i, cut, named))
+    out["even"] = "gates " + ", ".join("+".join(str(g[2]) for g in gs) for gs in m.d["gates"])
+
+
 def rect_path(m, dist, x0, y0, x1, y1):
     best = float("inf")
     for y in range(y0, y1 + 1):
@@ -1048,7 +1101,7 @@ def print_seats(m, out):
         print("  %-8s %s  walk %s" % (m.sites[k][2], " ".join("(%d,%d)" % s[:2] for s in m.sites[k:k + m.n]), "/".join("%.0f" % v for v in out["walks"]["sites"][k:k + m.n])))
     for (x, y), w in zip(m.masts, out["walks"]["masts"]):
         print("  mast (%d,%d): walk %s" % (x, y, "/".join("%.0f" % v for v in w)))
-    print("  sim A* worst case: %d expansions (%s), budget %d" % (out["astar"][0], out["astar"][1], SIM_MAX_EXPAND))
+    print("  sim A* worst case: %d expansions (%s), budget %d" % (out["astar"][0], out["astar"][1], m.max_expand))
 
 
 def print_table(m, out):
@@ -1120,8 +1173,16 @@ def main():
     args = ap.parse_args()
     files = args.files or sorted(glob.glob(os.path.join(HERE, "*.json")))
     failed = 0
+    jobs = []
     for path in files:
-        m, rep, out = check_map(path)
+        if path.endswith(".jsonl"):         # maps from game/sim/dev/make_maps.gd, one to a line
+            with open(path) as f:
+                rows = [json.loads(x) for x in f if x.strip()]
+            jobs += [(path, r.get("map", r)) for r in rows]
+        else:
+            jobs.append((path, None))
+    for path, d in jobs:
+        m, rep, out = check_map(path, d)
         name = m.name if m else os.path.basename(path)
         status = "OK" if not rep.errors else "FAIL (%d)" % len(rep.errors)
         size = "%dx%d %s" % (m.W, m.H, "v2" if m.v2 else "v1") if m else "?"
@@ -1137,7 +1198,7 @@ def main():
         if rep.errors:
             failed += 1
         print()
-    print("%d of %d maps passed" % (len(files) - failed, len(files)))
+    print("%d of %d maps passed" % (len(jobs) - failed, len(jobs)))
     return 1 if failed else 0
 
 

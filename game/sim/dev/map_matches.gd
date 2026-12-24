@@ -1,0 +1,132 @@
+extends SceneTree
+## Plays scripted bots against each other on many maps in one process, to see whether a map favours a start
+## (docs/generated-maps.md). Every seat has the same faction and the same bot, and every match is played once for each way
+## round the table, so what is left is the ground. One JSON line to a match; run again, it goes on where it stopped.
+##
+##   godot --headless --path game -s res://sim/dev/map_matches.gd -- --maps=/abs/maps.jsonl --out=/abs/won.jsonl \
+##         [--seeds=2] [--first=0] [--level=hard] [--presets=boom,rush: in turn, map by map] [--factions=hackers,suits] [--part=0/2] [--minutes=20] [--max=28800]
+##
+## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
+## A line out: {map, k, turn, faction, preset, won: start or -1, starts, ticks, reason, met: tick of the first shot at an
+## enemy, made: [[brass gathered by the start at minute 1, 2, ..] per start], army: the same for what its army cost}
+
+const Sim := preload("res://sim/sim.gd")
+const Factory := preload("res://runner/factory.gd")
+const U := preload("res://runner/rutil.gd")
+
+
+func _initialize() -> void:
+	_main.call_deferred()
+
+
+func _main() -> void:
+	var o := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		o[kv[0]] = kv[1] if kv.size() > 1 else "true"
+	var part := str(o.get("part", "0/1")).split("/")
+	var path := str(o.out) + ("" if int(part[1]) == 1 else ".%s" % part[0])
+	var done := {}
+	if FileAccess.file_exists(path):
+		for l in FileAccess.get_file_as_string(path).split("\n", false):
+			var d: Variant = JSON.parse_string(l)
+			if d is Dictionary:
+				done["%s/%d/%d" % [d.map, d.k, d.turn]] = true
+	var f := FileAccess.open(path, FileAccess.READ_WRITE if not done.is_empty() else FileAccess.WRITE)
+	f.seek_end()
+	var stop := Time.get_ticks_msec() + int(float(o.get("minutes", "100000")) * 60000)
+	var facs := str(o.get("factions", "hackers,suits")).split(",")
+	var pres := str(o.get("presets", "")).split(",")
+	var maps := []
+	for l in FileAccess.get_file_as_string(str(o.maps)).split("\n", false):
+		var d: Variant = JSON.parse_string(l)
+		maps.append(d.map if d is Dictionary and d.has("map") else (d if d is Dictionary else l.strip_edges()))
+	var job := -1
+	for k in range(int(o.get("first", "0")), int(o.get("first", "0")) + int(o.get("seeds", "2"))):
+		for mi in maps.size():
+			var m = maps[mi]
+			var name: String = m.name if m is Dictionary else str(m)
+			var n: int = m.starts.size() if m is Dictionary else JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/%s.json" % m)).starts.size()
+			for turn in n:
+				job += 1
+				if job % int(part[1]) != int(part[0]) or done.has("%s/%d/%d" % [name, k, turn]):
+					continue
+				if Time.get_ticks_msec() > stop:
+					quit()
+					return
+				var r: Dictionary = await _play(m, n, k, turn, facs[k % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
+				r.merge({"map": name, "k": k, "turn": turn})
+				f.store_line(JSON.stringify(r))
+				f.flush()
+	quit()
+
+
+func _play(m: Variant, n: int, k: int, turn: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
+	var t0 := Time.get_ticks_msec()
+	var teams := n == 4 and m is Dictionary and bool(m.get("gen", {}).get("teams", false))
+	var pl := []
+	for i in n:
+		var c := {"type": "scripted", "level": level}
+		if preset != "":
+			c["preset"] = preset
+		var p := {"faction": fac, "controller": c, "start": (i + turn) % n}
+		if teams:
+			p["team"] = "ab"[((i + turn) % n) / 2]
+		pl.append(p)
+	var cfg := {"ruleset": "v2", "map": m, "seed": 5000 + k, "players": pl, "max_ticks": most, "time_mode": "fast"}
+	var sim = Sim.new(cfg)
+	var ctl := []
+	var ready := []
+	var last := []
+	for i in n:
+		ctl.append(Factory.make_controller(pl[i].controller, i, cfg).controller)
+		ready.append(0)
+		last.append([])
+	var made := []
+	var army := []
+	for i in n:
+		made.append([])
+		army.append([])
+	var met := -1
+	while sim.winner() == -1 and sim.tick < most:
+		var t: int = sim.tick
+		var todo := []
+		for i in n:
+			if ready[i] > t or sim.out_since(i) >= 0:
+				continue
+			var obs: Dictionary = sim.observe(i)
+			obs["last_decision"] = {"cost_ticks": 0, "cost_ms": 0, "thinking_tokens": 0}
+			var res: Dictionary = await ctl[i].decide(obs, {"tick": t, "last_cost": {"ms": 0, "ticks": 0}, "time_mode": "fast", "player": i, "notes": [],
+				"max_think_ms": 60000, "match_id": "", "last_results": last[i], "max_ticks": most})
+			todo.append([i, res.get("commands", [])])
+		for d in todo:
+			var i: int = d[0]
+			var wait := 0
+			last[i] = []
+			for raw in d[1]:
+				var c: Dictionary = U.canon_cmd(raw)
+				var ok := {"ok": true}
+				if str(c.get("tool", "")) == "wait":
+					wait = clampi(int(c.get("ticks", 1)), 1, 200)
+				elif str(c.get("tool", "")) != "note":
+					ok = sim.submit(i, c, -1)
+				last[i].append({"cmd": c, "result": ok})
+			ready[i] = maxi(t + 1 + wait, t + 10)
+		sim.step()
+		if met < 0:
+			for i in n:
+				if sim.players[i].last_alert > 0:
+					met = sim.tick
+		if sim.tick % 1200 == 0:
+			for i in n:
+				var w := 0
+				for e in sim._order:
+					if e.alive and e.owner == i and e.kind == 0 and e.type != "worker":
+						w += e.cost
+				made[pl[i].start].append(sim.players[i].resources_gathered)
+				army[pl[i].start].append(w)
+	var won := -1
+	if sim.winner() >= 0 and sim.winner() < n:
+		won = pl[sim.winner()].start
+	return {"faction": fac, "preset": preset, "won": won, "starts": n, "teams": teams, "ticks": sim.tick, "reason": sim.win_reason(), "met": met, "made": made, "army": army,
+		"ms": Time.get_ticks_msec() - t0}

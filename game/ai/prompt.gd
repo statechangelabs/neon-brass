@@ -415,6 +415,50 @@ static func _ids_list(v: Variant) -> Array:
 	return v if typeof(v) == TYPE_ARRAY else []
 
 
+## The ground of a map made for this match (docs/generated-maps.md): its plan in letters, the way out of the base, the
+## walk to the others, and where nobody has looked. The map's name is left out: it says nothing about the ground, and a
+## model that had seen the same seed before could only recite by it.
+static func _new_ground_text(obs: Dictionary, map: Dictionary, seats: Array) -> PackedStringArray:
+	var L := PackedStringArray()
+	var g: Dictionary = map.new
+	var c := int(g.get("cell", 4))
+	L.append("Map: made for this match, nobody has played on it before. %dx%d tiles." % [int(map.get("w", 64)), int(map.get("h", 64))])
+	var rows: Array = g.get("plan", []).duplicate()
+	var put := func(x: float, y: float, letter: String) -> void:
+		var cy := clampi(int(y) / c, 0, rows.size() - 1)
+		var cx := clampi(int(x) / c, 0, String(rows[cy]).length() - 1)
+		rows[cy] = String(rows[cy]).substr(0, cx) + letter + String(rows[cy]).substr(cx + 1)
+	for m in _ids_list(obs.get("masts", [])):
+		put.call(float(m.x), float(m.y), "M")
+	if seats.is_empty() and typeof(map.get("enemy_start", null)) == TYPE_ARRAY:
+		put.call(float(map.enemy_start[0]), float(map.enemy_start[1]), "E")
+	for s in seats:
+		put.call(float(s.start[0]), float(s.start[1]), {"you": "H", "ally": "A"}.get(String(s.side), "E"))
+	if typeof(map.get("your_start", null)) == TYPE_ARRAY:
+		put.call(float(map.your_start[0]), float(map.your_start[1]), "H")
+	L.append("Ground plan, one letter for %dx%d tiles, the first at tile 0,0 (. open, : houses with ways between, # built over, ~ water; H your hq, E enemy hq%s, M mast):" % [
+		c, c, ", A ally's hq" if seats.any(func(s): return String(s.side) == "ally") else ""])
+	L.append_array(PackedStringArray(rows))
+	var gp := PackedStringArray()
+	for q in g.get("gates", []):
+		gp.append("%s %d wide, facing %s" % [_pt(q[0], q[1]), int(q[2]), String(q[3])])
+	if not gp.is_empty():
+		L.append("Walls stand round your base and the yard beside it. Their gates: " + "; ".join(gp) + ".")
+	var wp := PackedStringArray()
+	for w in g.get("ways", []):
+		var by := PackedStringArray()
+		for q in w.get("by", []):
+			by.append(_pt(q[0], q[1]))
+		wp.append("%s %d tiles, by %s" % ["the enemy hq" if seats.is_empty() else "the hq of seat %d" % int(w.seat), int(w.tiles), " ".join(by)])
+	L.append("On foot from your hq: " + "; ".join(wp) + ".")
+	var up := PackedStringArray()
+	for q in g.get("unseen", []):
+		up.append(_pt(q[0], q[1]))
+	L.append("Brass is not on the plan: a field is listed once something of yours has seen it.%s" % (
+		(" Open ground near your base that nobody has looked at yet: " + ", ".join(up) + ".") if not up.is_empty() else ""))
+	return L
+
+
 ## v2 state for the rules-only user message (spec-v2 §7): resources and pop, tech and doctrine, own hq/buildings (queues,
 ## research, jammed, sweep), bases and saturation, workers (idle, waiting), army by type with ability readiness, enemies
 ## (labs with their doctrine), masts and the mast-victory clocks, expansion sites, brass nodes by base, and what can be
@@ -425,8 +469,11 @@ static func state_text_v2(obs: Dictionary) -> String:
 	var own: Dictionary = obs.get("own", {})
 	var map: Dictionary = obs.get("map", {})
 	var base_r := float(_Rules.rules("v2").get("base_radius_tiles", 10))
-	L.append("Map %s, %dx%d tiles." % [String(map.get("name", "?")), int(map.get("w", 64)), int(map.get("h", 64))])
 	var seats := _Rules.seats_of(obs)
+	if typeof(map.get("new", null)) == TYPE_DICTIONARY:
+		L.append_array(_new_ground_text(obs, map, seats))
+	else:
+		L.append("Map %s, %dx%d tiles." % [String(map.get("name", "?")), int(map.get("w", 64)), int(map.get("h", 64))])
 	if not seats.is_empty():
 		L.append_array(_seats_text(obs, seats))
 	L.append("Brass %d. Pop %d/%d (max %d)." % [int(res.get("brass", 0)), int(res.get("pop", 0)), int(res.get("pop_cap", 0)),

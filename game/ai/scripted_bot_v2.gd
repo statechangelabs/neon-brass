@@ -293,6 +293,11 @@ var _hijack_tries := 0
 var _terrain: Dictionary = {}
 var _map_sites: Array = []
 var _map_nodes: Array = []       # node tiles from the public map data (Vector2i)
+var _new_map := false            # a map made from a seed (docs/generated-maps.md): sites and nodes only once seen
+var _looker := -1                # the worker looking for brass on such a map
+var _look_at := Vector2(-1, -1)
+var _look_until := 0
+var _looked := {}                # points it went to or gave up
 var _site_builder: Dictionary = {} # construction site id -> the worker we sent to build it
 var _site_resumes: Dictionary = {} # construction site id -> resume orders sent for it
 var _crowd_retry: Dictionary = {} # building type -> tick before which the crowded-base search does not run again
@@ -664,6 +669,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_home_guard()
 	_escort()
 	_drones()
+	if _new_map:
+		_look_for_brass()
 	_scout()
 	_army()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
@@ -751,6 +758,8 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	if _exp_worker >= 0:
 		_builders.append(_exp_worker)
 	_mark_explored()
+	if _new_map:
+		_learn_ground()
 	_compute_bases()
 	_compute_staging()
 
@@ -967,6 +976,9 @@ func _load_map() -> void:
 	_terrain = _Rules.map_terrain(_map_name)
 	_map_sites = []
 	var md := _Rules.map_data(_map_name)
+	_new_map = md.has("gen")
+	if _new_map:   # made for this match: its streets are known, its brass has to be found like everybody else's
+		md = {}
 	for s in md.get("sites", []):
 		if typeof(s) == TYPE_DICTIONARY:
 			_map_sites.append({"x": int(s.get("x", 0)), "y": int(s.get("y", 0)), "kind": String(s.get("kind", ""))})
@@ -980,9 +992,74 @@ func _load_map() -> void:
 	_explored.resize(_cw * _ch)
 
 
+# ---------------------------------------------------------------------------
+# A map made for this match (docs/generated-maps.md): streets, water, masts and homes are known to everybody, brass
+# fields only once somebody of the side has seen them.
+# ---------------------------------------------------------------------------
+
+## Sites and nodes come from what has been seen, and stay known.
+func _learn_ground() -> void:
+	for e in _o.get("available", {}).get("expansions", []):
+		if not _map_sites.any(func(s): return int(s.x) == int(e.x) and int(s.y) == int(e.y)):
+			_map_sites.append({"x": int(e.x), "y": int(e.y), "kind": String(e.get("kind", "third"))})
+	for n in _nodes:
+		var t := Vector2i(int(float(n.x)), int(float(n.y)))
+		if not _map_nodes.has(t):
+			_map_nodes.append(t)
+
+
+## How many fields to know of before the looking stops: what the plan wants, and one to choose from.
+func _fields_wanted() -> int:
+	return maxi(1, int(P.max_bases)) if int(P.expand_at) >= 0 else 0
+
+
+## One worker goes round the unseen ground near home, nearest first, until enough fields are known. It starts early
+## enough for the first expansion, and it stays on this side's half of the map.
+func _look_for_brass() -> void:
+	if _looker >= 0 and not _workers.any(func(u): return int(u.id) == _looker):
+		_looker = -1
+	var found := _map_sites.filter(func(s): return String(s.kind) != "home" and not (String(s.kind) == "remote" and int(P.remote_at) < 0) \
+		and Vector2(s.x + 1.5, s.y + 1.5).distance_to(_home) < _enemy_dist(Vector2(s.x + 1.5, s.y + 1.5))).size()
+	if found >= _fields_wanted() or _t < int(P.expand_at) - LOOK_AHEAD or (_looker < 0 and _workers.size() < 6):
+		if _looker >= 0:
+			_add(PR_SCOUT, {"tool": "stop", "units": [_looker]}, "worker %d has found enough brass (%d fields)" % [_looker, found])
+			_looker = -1
+		return
+	if _looker >= 0 and not _is_explored(int(_look_at.x), int(_look_at.y)) and _t < _look_until:
+		_claim(_looker)
+		return
+	_looked[Vector2i(_look_at)] = true
+	var at := _v(_workers.filter(func(u): return int(u.id) == _looker)[0]) if _looker >= 0 else _home
+	var best := Vector2(-1, -1)
+	var bs := INF
+	for y in range(5, _mh - 4, 5):
+		for x in range(5, _mw - 4, 5):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d := p.distance_to(_home)
+			if d > LOOK_R or _is_explored(x, y) or _looked.has(Vector2i(p)) or _Rules.tile_blocked(_terrain, x, y) or d > _enemy_dist(p) - 4.0:
+				continue
+			var sc := d + 0.8 * p.distance_to(at)
+			if sc < bs:
+				bs = sc
+				best = p
+	if best.x < 0.0:
+		_looker = -1
+		return
+	if _looker < 0:
+		_looker = _pick_builder(_free(_workers), best)
+		if _looker < 0:
+			return
+	_look_at = best
+	_look_until = _t + 700
+	_order(PR_SCOUT, "move", [_looker], _sp(best), "worker %d looks for brass at (%d,%d)" % [_looker, best.x, best.y])
+	_claim(_looker)
+
+
 ## Explored memory at CELL-tile resolution: a cell counts as seen when all of it lies within SEEN tiles of an
 ## own unit or building (every vision radius in v2 is at least 6). Used where the observation has no explored grid.
 const SEEN := 5.5
+const LOOK_AHEAD := 1000         # ticks before its first expansion a bot starts to look for brass on a new map
+const LOOK_R := 46.0             # and how far from home it looks
 
 func _mark_explored() -> void:
 	for e in _units:

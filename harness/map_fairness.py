@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Does the fairness measure of generated maps predict who wins? (docs/generated-maps.md)
+
+The maps come from game/sim/dev/make_maps.gd (one JSON line each, with the numbers of game/sim/mapgen.gd), the matches from
+game/sim/dev/map_matches.gd (one JSON line each: which start won).
+
+    python3 harness/map_fairness.py fit   maps.jsonl won.jsonl            # which numbers matter, and how much
+    python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure in WEIGHTS call the winner?
+    python3 harness/map_fairness.py groups won.jsonl fair=a.jsonl unfair=b.jsonl    # how lopsided is each group of maps?
+
+`won.jsonl` may be split (won.jsonl.0, won.jsonl.1, ...). Every number is a difference between two sides, good for the
+first when positive. Stdlib only.
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import math
+import random
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+# What the measure looks at, per side: name -> (value of a seat's numbers, its unit). Larger is better for the seat.
+def _mean(a):
+    return sum(a) / len(a) if a else 0.0
+
+
+TERMS = {
+    "natural": lambda n: -n["natural"] / 10,                       # tiles to walk to the natural
+    "thirds": lambda n: -_mean(n["thirds"]) / 10,
+    "centre": lambda n: -_mean(n["centre"]) / 10,
+    "risk natural": lambda n: n["risk"][0] / 10,                   # tiles the enemy walks to it
+    "risk thirds": lambda n: _mean(n["risk"][1:1 + len(n["thirds"])]) / 10,
+    "gates": lambda n: -float(n["gates"]),                         # tiles to hold
+    "open": lambda n: -_mean(n["open"]) / 10,                      # tenths of the ground round the thirds that are free
+    "land": lambda n: n["land"] / 10,                              # percent of the map reached first
+    "masts": lambda n: _mean([max(-300, min(300, x)) for x in n["mast_lead"]]) / 10,
+}
+
+
+def load_lines(path: str) -> list[dict]:
+    out = []
+    for p in sorted(glob.glob(path) + glob.glob(path + ".[0-9]*")):
+        out += [json.loads(x) for x in Path(p).read_text().splitlines() if x.strip()]
+    return out
+
+
+def sides(m: dict) -> list[dict]:
+    """The numbers of each side of a map: a seat alone, or the mean of two allies."""
+    num = m["report"]["numbers"]
+    t = [{k: f(n) for k, f in TERMS.items()} for n in num]
+    if m["map"]["gen"].get("teams"):
+        return [{k: (t[a][k] + t[a + 1][k]) / 2 for k in TERMS} for a in (0, 2)]
+    return t
+
+
+def rows(maps: dict, won: list[dict], terms: list[str]) -> list[tuple]:
+    """One row to a decided match of two sides: (name, differences, 1 if the first side won)."""
+    out = []
+    for w in won:
+        m = maps.get(w["map"])
+        if m is None or w["won"] < 0:
+            continue
+        s = sides(m)
+        if len(s) == 2:
+            out.append((w["map"], [s[0][k] - s[1][k] for k in terms], 1 if (w["won"] // 2 if w["teams"] else w["won"]) == 0 else 0))
+    return out
+
+
+def solve(a: list[list[float]], b: list[float]) -> list[float]:
+    n = len(b)
+    m = [r[:] + [b[i]] for i, r in enumerate(a)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda r: abs(m[r][i]))
+        m[i], m[p] = m[p], m[i]
+        for r in range(n):
+            if r != i and m[i][i]:
+                f = m[r][i] / m[i][i]
+                m[r] = [x - f * y for x, y in zip(m[r], m[i])]
+    return [m[i][n] / m[i][i] if m[i][i] else 0.0 for i in range(n)]
+
+
+def logit(data: list[tuple], ridge: float = 1.0) -> tuple[list[float], list[float]]:
+    """Weights and their standard errors, no constant: swapping the sides must turn the answer round. The ridge is per
+    standard deviation of each term."""
+    k = len(data[0][1])
+    sd = [math.sqrt(_mean([r[1][j] ** 2 for r in data])) or 1.0 for j in range(k)]
+    w = [0.0] * k
+    h = []
+    for _ in range(30):
+        g = [-ridge * x for x in w]
+        h = [[ridge if i == j else 0.0 for j in range(k)] for i in range(k)]
+        for _n, x, y in data:
+            z = [v / s for v, s in zip(x, sd)]
+            p = 1 / (1 + math.exp(-max(-30, min(30, sum(a * b for a, b in zip(w, z))))))
+            for i in range(k):
+                g[i] += (y - p) * z[i]
+                for j in range(k):
+                    h[i][j] += p * (1 - p) * z[i] * z[j]
+        step = solve(h, g)
+        w = [a + b for a, b in zip(w, step)]
+        if max(map(abs, step)) < 1e-6:
+            break
+    se = [math.sqrt(max(0.0, solve(h, [1.0 if i == j else 0.0 for i in range(k)])[j])) for j in range(k)]
+    return [a / s for a, s in zip(w, sd)], [a / s for a, s in zip(se, sd)]
+
+
+def called(data: list[tuple], w: list[float]) -> tuple[float, float]:
+    """(share of matches whose winner the weights name, mean log loss; a coin has 0.693)"""
+    ok = loss = 0.0
+    for _n, x, y in data:
+        z = max(-30, min(30, sum(a * b for a, b in zip(w, x))))
+        ok += 1.0 if (z > 0) == (y == 1) else 0.0
+        loss += math.log(1 + math.exp(-z if y else z))
+    return ok / len(data), loss / len(data)
+
+
+def fit(maps: dict, won: list[dict], ridge: float) -> None:
+    terms = list(TERMS)
+    data = rows(maps, won, terms)
+    names = sorted({r[0] for r in data})
+    print(f"{len(data)} decided matches of two sides on {len(names)} maps")
+    w, se = logit(data, ridge)
+    print("\n| number (difference between the sides) | typical size | weight on the log odds | +- | a typical difference moves 50% to |\n|---|---|---|---|---|")
+    for j, k in enumerate(terms):
+        sd = math.sqrt(_mean([r[1][j] ** 2 for r in data]))
+        print(f"| {k} | {sd:.1f} | {w[j]:+.3f} | {se[j]:.3f} | {100 / (1 + math.exp(-w[j] * sd)):.0f}% |")
+    # one at a time, and all together on maps the weights have not seen (ten parts, whole maps)
+    print("\nEach number alone, and all together, on maps left out of the fit:")
+    rnd = random.Random(1)
+    rnd.shuffle(names)
+    folds = [set(names[i::10]) for i in range(10)]
+    for label, js in [(k, [j]) for j, k in enumerate(terms)] + [("all", list(range(len(terms))))]:
+        d = [(n, [x[j] for j in js], y) for n, x, y in data]
+        ok = loss = cnt = 0.0
+        for f in folds:
+            tr, te = [r for r in d if r[0] not in f], [r for r in d if r[0] in f]
+            if tr and te:
+                a, b = called(te, logit(tr, ridge)[0])
+                ok, loss, cnt = ok + a * len(te), loss + b * len(te), cnt + len(te)
+        print(f"  {label:14s} calls {100 * ok / cnt:.1f}% of the winners, log loss {loss / cnt:.3f} (a coin: 50%, 0.693)")
+
+
+def lopsided(won: list[dict], names: set) -> dict:
+    """How far the maps of a group are from even: the spread of win rates beyond what chance gives with so few matches."""
+    by = defaultdict(list)
+    for w in won:
+        if w["map"] in names and w["won"] >= 0:
+            by[w["map"]].append(1 if (w["won"] // 2 if w["teams"] else w["won"]) == 0 else 0)
+    est = []
+    for v in by.values():
+        n = len(v)
+        if n >= 2:
+            p = _mean(v)
+            est.append(((p - 0.5) ** 2 - p * (1 - p) / (n - 1)))      # unbiased for (true rate - 1/2)^2
+    m = _mean(est)
+    sd = math.sqrt(_mean([(x - m) ** 2 for x in est]) / max(1, len(est) - 1))
+    return {"maps": len(est), "matches": sum(map(len, by.values())), "typical distance from 50%": round(100 * math.sqrt(max(0, m)), 1),
+            "at most (95%)": round(100 * math.sqrt(max(0, m + 1.96 * sd)), 1), "won by one side only": sum(1 for v in by.values() if len(set(v)) == 1)}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for c in ("fit",):
+        s = sub.add_parser(c)
+        s.add_argument("maps")
+        s.add_argument("won")
+        s.add_argument("--ridge", type=float, default=3.0)
+    s = sub.add_parser("groups")
+    s.add_argument("won")
+    s.add_argument("group", nargs="+", help="name=maps.jsonl")
+    a = ap.parse_args(argv)
+    won = load_lines(a.won)
+    if a.cmd == "groups":
+        for g in a.group:
+            name, path = g.split("=", 1)
+            print(name, json.dumps(lopsided(won, {m["map"]["name"] for m in load_lines(path)})))
+        return 0
+    fit({m["map"]["name"]: m for m in load_lines(a.maps)}, won, a.ridge)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
