@@ -63,6 +63,7 @@ var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
+var _panel: PanelContainer
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 ## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
 ## {status: loading|ok|failed, models, error}.
@@ -183,17 +184,18 @@ func _ready() -> void:
 	_catalog = SimFactory.model_choices()
 	_load_profiles()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.offset_left = -700 if online in ["", "create"] else -560
 	p.offset_right = 700 if online in ["", "create"] else 560
 	p.offset_top = -430   # tall enough for the orders form (docs/orders.md); cards scroll past that
 	p.offset_bottom = 430
 	add_child(p)
+	_panel = p
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
+	v.add_child(BrassPlate.heading(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
 	var slots := GridContainer.new()   # two seats side by side, four in two rows
 	slots.columns = 2
 	slots.add_theme_constant_override("h_separation", 20)
@@ -269,6 +271,7 @@ func _ready() -> void:
 	v.add_child(row)
 	var bk := UiTheme.button("‹ Back", func(): back.emit())
 	bk.custom_minimum_size = Vector2(140, 44)
+	BrassPlate.dress(bk, false)
 	row.add_child(bk)
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -276,6 +279,7 @@ func _ready() -> void:
 	var go := UiTheme.button(ONLINE_START.get(online, "START MATCH ›"), func(): _start())
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
+	BrassPlate.dress(go, true)
 	row.add_child(go)
 	_show_seats()
 	_refresh()
@@ -377,6 +381,9 @@ func _slot_card(i: int) -> Control:
 	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col)
 	v.add_child(head)
 	var slot := {}
+	var banner: FactionBanner = FactionBanner.make() if TitleArt.there() else null   # new look: who leads the side one picks
+	if banner:
+		v.add_child(banner)
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
 	var fac := OptionButton.new()
@@ -521,7 +528,7 @@ func _slot_card(i: int) -> Control:
 	rb.add_child(ks)
 	rb.add_child(UiTheme.label("A pasted key lives only in this game process; configs, traces and replays store just the env var name.", 11, Art.TEXT_DIM))
 	v.add_child(rb)
-	slot = {"title": head, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
+	slot = {"title": head, "banner": banner, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
@@ -847,7 +854,16 @@ func _lbl(t: String) -> Label:
 
 func _refresh() -> void:
 	var humans := 0
+	if _slots[0].banner and online == "":           # two seats without forms need less room than the orders form does
+		var plain := _slots.size() == 2 and _slots.all(func(s: Dictionary) -> bool: return slot_type(s) in ["human", "scripted"])
+		for c: Control in _cards.slice(0, 2):
+			c.custom_minimum_size.y = 452 if plain else (482 if _slots.size() == 2 else 270)
+		_panel.offset_top = -369 if plain else -430
+		_panel.offset_bottom = 369 if plain else 430
 	for s in _slots:
+		if s.banner:
+			# where a model or a profile is set up, the portrait makes room for it
+			(s.banner as FactionBanner).show_side(slot_faction(s), 92.0 if seats() > 2 else (268.0 if slot_type(s) in ["human", "scripted"] else 104.0))
 		var t := slot_type(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)

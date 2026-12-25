@@ -23,7 +23,7 @@ static func on() -> bool:
 ## A new world: materials are made afresh, because each belongs to one world's light.
 ## Has everything the sides of this match may bring onto the field read in the background, so that the first gunship does
 ## not make the picture stand still while its textures come from the disk.
-static func _warm(sides: Array) -> void:
+static func warm(sides: Array) -> void:
 	if not on():
 		return
 	facts("")                      # reads the list
@@ -40,7 +40,7 @@ static func begin(w: WorldView) -> void:
 	canals = water(w._tile, w.W, w.H) if on() else null
 	for m: ShaderMaterial in _pools.values():
 		wet(m)
-	_warm(w.factions)
+	warm(w.factions)
 
 static func facts(id: String) -> Dictionary:
 	if _facts.is_empty():
@@ -97,6 +97,18 @@ static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return m
 
+## The ground that a lamp of the Lamplighters lights, `r` tiles around it.
+static func gaslit(r: float) -> ShaderMaterial:
+	var key := "gaslit%.2f" % r
+	if not _mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://render/foundry/gaslit.gdshader")
+		m.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
+		m.set_shader_parameter("radius", r)
+		wet(m)
+		_mats[key] = m
+	return _mats[key]
+
 static func material(id: String, fade := false) -> ShaderMaterial:
 	var key := id + ("|fade" if fade else "")
 	if not _mats.has(key):
@@ -111,7 +123,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 				m.set_shader_parameter("lift", 1.55)              # what belongs to a side stands out from the dark city
 			var size: Array = facts(id).size
 			m.set_shader_parameter("body", Vector3(float(size[0]), float(size[1]) * float(facts(id).get("eaves", 1.0)), float(size[2])))
-		elif not id in ["lamp", "mast_hackers", "dish_hackers", "brass_node"]:
+		elif not id in ["lamp", "mast", "mast_hackers", "dish_hackers", "brass_node"]:
 			var tower: bool = id.get_slice("_", 0) in ["turret", "bastion", "sensor"]      # buildings: dark against the street like the others
 			m.set_shader_parameter("tower", 1.0 if tower else 0.0)
 			m.set_shader_parameter("lift", 0.85 if id.begins_with("rifle") else (1.3 if tower else 2.15))
@@ -130,7 +142,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			var g: Vector3 = GRADE[side]
 			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
 		if id in HOUSES:
-			m.set_shader_parameter("grade", Vector3(0.52, 0.64, 0.86))      # slate and wet brick: the city is the dark behind the fight
+			m.set_shader_parameter("grade", Vector3(0.38, 0.52, 0.80))      # slate and wet brick: the city is the dark behind the fight
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:
@@ -440,11 +452,18 @@ static func edge(w: int, h: int) -> Node3D:
 	stone.uv1_world_triplanar = true
 	stone.uv1_scale = Vector3.ONE * 0.3
 	stone.roughness = 0.6
-	var brass := Mats.metal(Color(0.62, 0.42, 0.17), 0.3, 0.9)
+	# a railing of iron, its handrail worn to the brass; the posts are one mesh drawn many times
+	var brass := Mats.metal(Color(0.34, 0.24, 0.12), 0.42, 0.85)
+	var iron := Mats.metal(Color(0.085, 0.090, 0.105), 0.55, 0.7)
+	var posts: Array[Transform3D] = []
 	for side in 4:
 		var along := w if side < 2 else h
 		var at := Vector3(w * 0.5, 0, -0.35) if side == 0 else (Vector3(w * 0.5, 0, h + 0.35) if side == 1 else (Vector3(-0.35, 0, h * 0.5) if side == 2 else Vector3(w + 0.35, 0, h * 0.5)))
-		for part in [[stone, 0.7, 9.0, -4.3], [brass, 0.12, 0.06, 0.62]]:
+		for i in int(along / 1.5) + 2:
+			var d := minf(i * 1.5 - 0.35, along + 0.35)
+			var where := Vector3(d, 0.42, at.z) if side < 2 else Vector3(at.x, 0.42, d)
+			posts.append(Transform3D(Basis.from_scale(Vector3(1.7, 1.12, 1.7) if i % 4 == 0 else Vector3.ONE), where))
+		for part in [[stone, 0.7, 9.0, -4.3], [brass, 0.075, 0.05, 0.66], [iron, 0.04, 0.035, 0.44], [iron, 0.04, 0.035, 0.30]]:
 			var box := BoxMesh.new()
 			box.size = Vector3(along + 1.4, part[2], part[1]) if side < 2 else Vector3(part[1], part[2], along + 1.4)
 			var b := MeshInstance3D.new()
@@ -453,6 +472,19 @@ static func edge(w: int, h: int) -> Node3D:
 			b.position = at + Vector3(0, part[3], 0)
 			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(b)
+	var post := BoxMesh.new()
+	post.size = Vector3(0.055, 0.50, 0.055)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = post
+	mm.instance_count = posts.size()
+	for i in posts.size():
+		mm.set_instance_transform(i, posts[i])
+	var row := MultiMeshInstance3D.new()
+	row.multimesh = mm
+	row.material_override = iron
+	row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(row)
 	return n
 
 ## Lightning into a roof: one jagged stem with a few arms, white, gone in a third of a second.

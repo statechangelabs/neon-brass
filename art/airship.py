@@ -24,6 +24,7 @@ shares of the ship's length; t runs from the tail (0) to the nose (1), v from th
         "grow": g                     a turret or a pipe that is drawn too slender is made that much larger about its foot
         "both": true                  the same on the other side     "shift": s    the flank shows it that much further to the bow
         "drop": d    and that much lower     "slide": d    its upper side borrows the plan's pixels from that much further in
+        "lid": [t0, t1, p0, p1]     the plan does not show its upper side, which takes this patch      "open": true    a cage without ends
 
 The model is 1 long, its nose looks toward +Z. Each piece comes twice, Fore and Aft, because a burning ship breaks in two.
 """
@@ -178,7 +179,7 @@ def make(item, check):
         cx, cy = (x1 - x0) * cut, (y1 - y0) * cut
         return [(x1, y0 + cy), (x1, y1 - cy), (x1 - cx, y1), (x0 + cx, y1), (x0, y1 - cy), (x0, y0 + cy), (x0 + cx, y0), (x1 - cx, y0)]
 
-    def tube(name, a, b, r, shift=0.0, pivot=np.zeros(3), sides=6, grow=1.0, fixed=None):
+    def tube(name, a, b, r, shift=0.0, pivot=np.zeros(3), sides=6, grow=1.0, fixed=None, drop=0.0):
         a, b = np.asarray(a, float), np.asarray(b, float)
         d = (b - a) / np.linalg.norm(b - a)
         x = np.cross([0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0], d)
@@ -187,8 +188,8 @@ def make(item, check):
         c = [x * np.cos(k) * r + y * np.sin(k) * r for k in np.linspace(0, 2 * np.pi, sides + 1)[:-1] + np.pi / sides]
         for i in range(sides):
             j = (i + 1) % sides
-            iron(name, [a + c[i], a + c[j], b + c[j], b + c[i]], shift, pivot=pivot, grow=grow, fixed=fixed)
-        iron(name, [b + k for k in c], shift, .3 if fixed is None else 1.0, pivot, grow=grow, fixed=fixed)
+            iron(name, [a + c[i], a + c[j], b + c[j], b + c[i]], shift, pivot=pivot, grow=grow, fixed=fixed, drop=drop)
+        iron(name, [b + k for k in c], shift, .3 if fixed is None else 1.0, pivot, grow=grow, fixed=fixed, drop=drop)
 
     for g in item.get("solids", []):
         s = g.get("shift", 0.0)
@@ -201,12 +202,21 @@ def make(item, check):
                     for i in range(8):
                         j = (i + 1) % 8
                         F = [[*A_[i], ta_ - .5], [*A_[j], ta_ - .5], [*B_[j], tb_ - .5], [*B_[i], tb_ - .5]]
+                        if "lid" in g and i in (1, 2, 3):
+                            l_, n4 = g["lid"], int(np.ceil((tb_ - ta_) / (g["lid"][1] - g["lid"][0])))
+                            for m_ in range(n4):                 # as often as it fits, every other one turned round, so that the seams meet
+                                k0, k1 = m_ / n4, (m_ + 1) / n4
+                                G = [np.add(F[0], np.subtract(F[3], F[0]) * k0), np.add(F[1], np.subtract(F[2], F[1]) * k0), np.add(F[1], np.subtract(F[2], F[1]) * k1), np.add(F[0], np.subtract(F[3], F[0]) * k1)]
+                                q0, q1 = l_[:2] if m_ % 2 == 0 else l_[1::-1]
+                                w_ = lambda x: l_[2] + (l_[3] - l_[2]) * min(max((axis - x - min(g["loft"][0][1], *[h[1] for h in g["loft"]])) / (max(h[2] for h in g["loft"]) - min(h[1] for h in g["loft"])), 0), 1)
+                                out.add(n_, G, np.tile([0, 1, 0], (4, 1)), [T(q0, w_(G[0][0])), T(q0, w_(G[1][0])), T(q1, w_(G[2][0])), T(q1, w_(G[3][0]))], np.tile(white(.8, 0), (4, 1)), [[0, 1, 2], [0, 2, 3]])
+                            continue
                         iron(n_, F, s, drop=g.get("drop", 0.0), slide=g.get("slide", 0.0) * side_)
-                for (te, E), o_ in ((L[0], 1), (L[-1], -1)):
+                for (te, E), o_ in ((L[0], 1), (L[-1], -1)) if not g.get("open") else ():
                     iron("SkinFore" if te >= .5 else "SkinAft", [[*e, te - .5] for e in E][::-o_], s, drop=g.get("drop", 0.0))
             elif "pipe" in g:
                 a_, b_ = [[axis - flip(q[1]), vc - q[2], q[0] - .5] for q in g["pipe"]]
-                tube("SkinFore" if g["pipe"][0][0] >= .5 else "SkinAft", a_, b_, g["r"], s, sides=g.get("sides", 6), fixed=g.get("from"))
+                tube("SkinFore" if g["pipe"][0][0] >= .5 else "SkinAft", a_, b_, g["r"], s, sides=g.get("sides", 6), fixed=g.get("from"), drop=g.get("drop", 0.0))
             elif "teeth" in g:
                 X_ = lambda q: np.array([axis - flip(q[1]), vc - q[2], q[0] - .5])
                 a_, b_ = X_(g["teeth"][0]), X_(g["teeth"][1])
@@ -245,10 +255,10 @@ def make(item, check):
                 hi_ = [o_ + [np.sin(k) * w_ * wt, up_, np.cos(k) * w_ * wt] for k in ang_]
                 for i in range(n8):
                     j = (i + 1) % n8
-                    iron(k_, [lo_[i], lo_[j], hi_[j], hi_[i]], s, pivot=o_, grow=g.get("grow", 1.0))
-                iron(k_, hi_, s, pivot=o_, grow=g.get("grow", 1.0))
+                    iron(k_, [lo_[i], lo_[j], hi_[j], hi_[i]], s, pivot=o_, grow=g.get("grow", 1.0), drop=g.get("drop", 0.0))
+                iron(k_, hi_, s, pivot=o_, grow=g.get("grow", 1.0), drop=g.get("drop", 0.0))
                 for pb, t0_, t1_, vb, rb in g.get("barrels", []):
-                    tube(k_, [axis - flip(pb), vc - vb, t0_ - .5], [axis - flip(pb), vc - vb, t1_ - .5], rb, s, o_, 6, g.get("grow", 1.0))
+                    tube(k_, [axis - flip(pb), vc - vb, t0_ - .5], [axis - flip(pb), vc - vb, t1_ - .5], rb, s, o_, 6, g.get("grow", 1.0), drop=g.get("drop", 0.0))
 
     # the cabin hangs below: two cut-out sides with a dark body between them
     q = item.get("cabin")
@@ -290,7 +300,8 @@ def make(item, check):
     if check:
         side_px = max(tall, WIDE)
         Cq, Mq = np.zeros((side_px, side_px, 3), np.float32), np.zeros((side_px, side_px, 3), np.float32)
-        Cq[:tall, :WIDE], Mq[:tall, :WIDE] = C * (A[..., None] > .5) + .16 * (A[..., None] <= .5), Mk
+        Aq = np.zeros((side_px, side_px), np.float32)
+        Cq[:tall, :WIDE], Mq[:tall, :WIDE], Aq[:tall, :WIDE] = C, Mk, A
         row = []
         for names, views in ((("SkinFore", "SkinAft"), ((62, 90), (62, 35), (35, 60))), (("FrameFore", "FrameAft"), ((50, 60),))):
             names = names + tuple(pivots) if names[0] == "SkinFore" else names
@@ -301,7 +312,7 @@ def make(item, check):
                 z += len(V[k][0])
             t = np.vstack(t)
             for e, turn in views:
-                row.append(M.draw(v, np.vstack([t, t[:, ::-1]]), u * [WIDE / side_px, tall / side_px], nn, Cq + (.4 if names[0][0] == "F" else 0), Mq, M.Camera([e, turn, 5, 760, 360, 360]), 720))
+                row.append(M.draw(v, np.vstack([t, t[:, ::-1]]), u * [WIDE / side_px, tall / side_px], nn, Cq + (.4 if names[0][0] == "F" else 0), Mq, M.Camera([e, turn, 5, 700, 360, 360]), 720, A=Aq if names[0][0] != "F" else None))
         os.makedirs(check, exist_ok=True)
         Image.fromarray((np.clip(np.hstack(row), 0, 1) * 255).astype(np.uint8)).save(os.path.join(check, id + ".jpg"), quality=90)
 

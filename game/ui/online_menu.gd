@@ -53,7 +53,7 @@ func _clear() -> void:
 func _panel(w: float, h: float) -> VBoxContainer:
 	_clear()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.offset_left = -w * 0.5
 	p.offset_right = w * 0.5
@@ -72,7 +72,7 @@ func _panel(w: float, h: float) -> VBoxContainer:
 # ------------------------------------------------------------------ page 1: choose
 func _build_choose() -> void:
 	var v := _panel(760, 560)
-	v.add_child(UiTheme.neon_label("PLAY ONLINE", 34, Art.CYAN))
+	v.add_child(BrassPlate.heading("Play online", 34, Art.CYAN))
 	var intro := UiTheme.label("Play someone on another computer. Each of you picks your own seat on your own machine: play by hand, or field a scripted bot, a local model or a Remote API model with your own key.", UiTheme.FS_BODY, Art.TEXT)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(intro)
@@ -108,6 +108,7 @@ func _build_choose() -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_status)
 	var bk := UiTheme.button("‹ Back", func(): back.emit())
+	BrassPlate.dress(bk, false)
 	bk.custom_minimum_size = Vector2(130, 42)
 	bk.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(bk)

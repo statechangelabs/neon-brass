@@ -13,12 +13,12 @@ set -e
 cd "$(dirname "$0")/.."; W=${ART_WORK:-.graveyard/art}; mkdir -p "$W/pictures" art/sources
 one() { local id=$1 d="$PWD/$W/pictures/$1"; mkdir -p "$d"
   local kind; kind=$(python3 -c 'import json,sys; print([i for i in json.load(open("art/set.json"))["items"] if i["id"]==sys.argv[1]][0]["kind"])' "$id")
-  local bg="with a transparent background"; [ "$kind" = surface ] && bg="filled to its edges"
+  local bg="with a transparent background"; local shape=square; [ "$kind" = surface ] && bg="filled to its edges"; [ "$kind" = page ] && { bg="filled to its edges"; shape="in landscape format, three wide to two high"; }
   local like; like=$(python3 -c 'import json,sys; print([i for i in json.load(open("art/set.json"))["items"] if i["id"]==sys.argv[1]][0].get("like",""))' "$id")
   local ref=() also=""; [ -n "$like" ] && { ref=(-i "$PWD/$like"); also=" and with the attached picture as its reference"; }
-  { echo "Use your built-in image generation tool once, square, at the largest size it offers, $bg$also. Pass on the whole description below word for word. Then copy the result into the current folder as picture.png, keeping its transparency, and answer with its pixel size."; echo
-    [ -z "$like" ] || [ "$kind" = airship ] || { echo "The attached picture shows the side of the game to which this object belongs. The object has the same realism, the same density of detail, the same wear, materials and grit; where the picture has lime green, this object has cyan. Only the object described here is drawn, large, not the scene."; echo; }
-    python3 -c 'import json,sys; s=json.load(open("art/set.json")); print([i for i in s["items"] if i["id"]==sys.argv[1]][0]["prompt"])' "$id"; echo; case "$kind" in surface|nature|airship) ;; *) cat art/style.md ;; esac
+  { echo "Use your built-in image generation tool once, $shape, at the largest size it offers, $bg$also. Pass on the whole description below word for word. Then copy the result into the current folder as picture.png, keeping its transparency, and answer with its pixel size."; echo
+    [ -z "$like" ] || [[ "$kind" =~ ^(airship|page|part)$ ]] || { echo "The attached picture shows the side of the game to which this object belongs. The object has the same realism, the same density of detail, the same wear, materials and grit; where the picture has lime green, this object has cyan. Only the object described here is drawn, large, not the scene."; echo; }
+    python3 -c 'import json,sys; s=json.load(open("art/set.json")); print([i for i in s["items"] if i["id"]==sys.argv[1]][0]["prompt"])' "$id"; echo; case "$kind" in surface|nature|airship|page|part) ;; *) cat art/style.md ;; esac
   } | codex exec -s workspace-write --skip-git-repo-check --ephemeral -C "$d" ${ref[@]+"${ref[@]}"} -o "$d/last.txt" - > "$d/run.log" 2>&1
   cwebp -quiet -q 90 -alpha_q 100 "$d/picture.png" -o "art/sources/$id.webp"; echo "$id: $(cat "$d/last.txt")"; }
 back() { local id=$1 d="$PWD/$W/pictures/$1_back"; mkdir -p "$d"; magick "art/sources/$id.webp" "$d/front.png"
