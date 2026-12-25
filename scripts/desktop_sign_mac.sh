@@ -134,7 +134,8 @@ if (( ask_apple )); then
 	xcrun stapler validate "$app"
 fi
 
-# Repack the way the updater unpacks it (ditto -x -k), keeping the bundle's metadata.
-ditto -c -k --keepParent "$app" "$work/out.zip"
+# Repack the way the updater unpacks it (ditto -x -k). Without the Mac's own file attributes: nothing of the signature or
+# the ticket is in them, and as extra files in the .zip they break the signature for whoever unpacks it with `unzip`.
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$work/out.zip"
 mv "$work/out.zip" "$zip"
 echo "desktop_sign_mac: wrote $(basename "$zip") ($( if (( adhoc )); then echo 'ad-hoc, not notarized'; elif (( ask_apple )); then echo 'Developer ID, notarized, stapled'; else echo 'Developer ID, not notarized'; fi))"
