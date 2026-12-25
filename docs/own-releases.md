@@ -147,7 +147,7 @@ do, waiting for what, or failed where.
 ## Changeover
 
 1. Build it, with `release.yml` and `desktop.yml` untouched. Done.
-2. **Rehearse twice**, whole, to a folder of our own storage that nothing links to. No file there has a name a game asks
+2. **Rehearse twice**, whole (without Apple's check and Windows it passed on December 24, in 28 minutes), to a folder of our own storage that nothing links to. No file there has a name a game asks
    for, and each rehearsal proves that a game pointed at it on purpose refuses it. It ends with the way back, and then
    everything is deleted. No tag, no notes, nothing at the real address.
 3. On the word for it, in one step: make sure that no release is running at GitHub, switch off *Release check* and
@@ -167,4 +167,5 @@ and put it over ours, since an equal number is allowed. `release.py` refuses to 
 - **Windows stays unsigned** for now. It would cost about 10 dollars a month and a check of identity, and change nothing
   against today. The place for it is marked in `release.py`.
 - **GitHub keeps the tag and the notes**, with a link to the download page, and no packages.
-- **A second copy** of the newest ten releases lies in our own storage, for under 10 cents a month.
+- **A second copy** of the newest ten releases lies in our own storage. With the packages of the new look (0.48 GB a
+  release) that is about 10 cents a month.
