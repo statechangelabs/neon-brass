@@ -141,6 +141,8 @@ def main():
         else:
             part("update", "desktop_update_test.py", "--old=" + os.path.abspath(old), "--new=" + os.path.abspath(a.package),
                  "--new-manifest=" + a.manifest)
+            if old != a.old and result["update"].get("ok"):
+                os.remove(old)
     result["ok"] = not result["failures"]
     name = "result.json" if set(parts) == {"start", "update"} else "result-%s.json" % "-".join(parts)
     with open(os.path.join(out, name), "w") as f:

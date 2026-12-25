@@ -110,7 +110,7 @@ It stops at the first step that fails, and players notice nothing until step 7.
 4. **Sign** the Mac version and have Apple check it.
 5. **Start all three** and update the published version to the new one on each.
    - Mac: here, without a window in front of anybody and without sound.
-   - Linux: on a rented DigitalOcean machine for a few cents, with a graphics driver in software. That machine carries a
+   - Linux: on a rented DigitalOcean machine for a few cents, with a graphics driver in software (tried with 0.1.8). That machine carries a
      mark, is deleted at the end of the run also when it fails, and every hourly run deletes any that was left behind. It
      gets the packages and three scripts, and no login of ours.
    - Windows: on our Windows PC.
