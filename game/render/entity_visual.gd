@@ -670,6 +670,9 @@ func _foundry_tick(delta: float) -> void:
 	_foundry_state = now
 	if _foundry_meshes.is_empty():
 		_foundry_meshes = _model_root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.material_override is ShaderMaterial)
+		if _drawn_legs:
+			for l in _legs_on:
+				_foundry_meshes.append_array(l.parts)
 	for m: MeshInstance3D in _foundry_meshes:
 		m.set_instance_shader_parameter("lit", now.x)
 		m.set_instance_shader_parameter("hurt", now.y)
@@ -1384,6 +1387,8 @@ var _gait := 0.0                # how far it is in a step, 0..1
 var _pace := 1.0                # length of a step, tiles
 var _heading := Vector3.RIGHT
 var _walked_from := Vector3.ZERO
+var _walk_alt := WALK_ALT
+var _drawn_legs := false        # new look: its legs are cut from the drawing of the flagship
 var _shade: MeshInstance3D      # its shadow while it walks
 var lift := 0.0                 # how high it is drawn above the street
 var _hull: MeshInstance3D       # airship
@@ -1835,7 +1840,10 @@ func _build_walk() -> void:
 	var f := footprint
 	var pairs := 4 if f > 3.5 else (3 if f > 2.5 else 2)
 	_pace = 0.12 + 0.25 * f
-	for i in pairs:
+	_drawn_legs = _foundry != null and Foundry.has("hq_caravan")
+	if _drawn_legs:
+		_build_drawn_legs(pairs)
+	for i in (0 if _drawn_legs else pairs):
 		for side in [1, -1]:
 			var hip := Vector3(((i + 0.5) / pairs - 0.5) * f * 1.08, 0.25, side * f * 0.42)
 			var rest := Vector3(hip.x, 0.0, hip.z + side * (f * 0.17 + 0.12))
@@ -1883,7 +1891,7 @@ func _walk(delta: float) -> void:
 				l.from = l.foot
 				l.up = true
 			var t := (p - STANCE) / (1.0 - STANCE)
-			l.foot = (l.from as Vector3).lerp(ahead, smoothstep(0.0, 1.0, t)) + Vector3(0, 0.34 * sin(PI * t), 0)
+			l.foot = (l.from as Vector3).lerp(ahead, smoothstep(0.0, 1.0, t)) + Vector3(0, (0.22 if _drawn_legs else 0.34) * sin(PI * t), 0)
 		elif l.up:
 			l.foot = ahead
 			l.up = false
@@ -1893,10 +1901,13 @@ func _walk(delta: float) -> void:
 
 func _pose_legs() -> void:
 	var k := _risen
-	lift = WALK_ALT * k
+	lift = _walk_alt * k
 	_model_root.position.y = lift + 0.05 * k * sin(_gait * TAU * 2.0)
 	_model_root.rotation.x = 0.018 * k * sin(_gait * TAU)
 	_shade.visible = k > 0.03
+	if _drawn_legs and type == "hq":       # the legs in its drawing give way to those that step
+		for m: MeshInstance3D in _foundry.find_children("*", "MeshInstance3D", true, false):
+			m.set_instance_shader_parameter("legs", 0.0 if k > 0.03 else 1.0)
 	for l in _legs_on:
 		for part: Node3D in l.parts:
 			part.visible = k > 0.03
@@ -1906,6 +1917,14 @@ func _pose_legs() -> void:
 
 ## Thigh, shin and foot between the hip and the place where the foot stands; the knee points up and out.
 func _pose_leg(parts: Array, hip: Vector3, foot: Vector3) -> void:
+	if _drawn_legs:
+		foot.y = maxf(foot.y, 0.0)
+		var ankle := foot + Vector3(0, minf(float(parts[0].get_meta("ankle")), hip.y * 0.5), 0)
+		var up := hip - ankle
+		var face := Vector3.RIGHT.cross(up).normalized()
+		parts[0].transform = Transform3D(Basis(up.cross(face).normalized(), up, face), ankle)
+		parts[1].position = foot + Vector3(0, 0, 0.02)
+		return
 	foot.y = maxf(foot.y, 0.0) + 0.05
 	var line := foot - hip
 	var bone := maxf(line.length() * 0.52, 0.95 * _risen)
@@ -1916,6 +1935,55 @@ func _pose_leg(parts: Array, hip: Vector3, foot: Vector3) -> void:
 	_span(parts[0], hip, knee)
 	_span(parts[1], knee, foot)
 	parts[2].position = foot
+
+# The flagship's drawing (art/set.json, hq_caravan) shows its four near legs, on a card of their own just inside the hull.
+# left and right edge of each in the picture; then the heights: hip, ankle, top of the claw, ground
+const DRAWN_LEGS := [[0.070, 0.208], [0.300, 0.432], [0.572, 0.705], [0.799, 0.930]]
+const DRAWN_HIP := 0.795
+const DRAWN_ANKLE := 0.915
+const DRAWN_CLAW := 0.897
+const DRAWN_GROUND := 0.997
+static var _leg_cards := {}
+
+## New look: each leg is cut out of that drawing in two pieces, a beam from the hip to the ankle and a claw. The flagship steps
+## with its own legs; the other buildings, which are drawn without any, get the same.
+func _build_drawn_legs(pairs: int) -> void:
+	var own := type == "hq"
+	var k: float = _foundry.scale.x if own else clampf(footprint * 0.98, 2.4, 3.2)
+	var deep := float(Foundry.facts("%s_%s" % [type, faction]).size[2]) * _foundry.scale.x * 0.5 * 0.88
+	var tall := func(v: float) -> float: return (DRAWN_GROUND - v) * 1.478 * k      # a height in the picture, in tiles
+	_pace *= 0.72
+	_walk_alt = 0.3 if own else float(tall.call(DRAWN_HIP)) + 0.1
+	for i in pairs:
+		var pic: Array = DRAWN_LEGS[i if own else roundi(i * 3.0 / maxf(1.0, pairs - 1.0))]
+		var wide: float = (pic[1] - pic[0]) * 1.25 * k
+		for side in [1, -1]:
+			var x: float = ((pic[0] + pic[1]) * 0.5 - 0.508) * 1.25 * k if own else ((i + 0.5) / pairs - 0.5) * footprint * 1.02
+			var hip := Vector3(x, tall.call(DRAWN_HIP) if own else 0.02, side * deep)
+			var rest := Vector3(x, 0.0, side * (deep + (0.16 if own else 0.28)))
+			var beam := _leg_card(pic, DRAWN_HIP, DRAWN_ANKLE, wide, 1.0)
+			beam.set_meta("ankle", tall.call(DRAWN_ANKLE))
+			_legs_on.append({"hip": hip, "rest": rest, "turn": fposmod(0.5 * (i + (0 if side > 0 else 1)) + 0.09 * i, 1.0),
+				"foot": rest, "from": rest, "up": false, "parts": [beam, _leg_card(pic, DRAWN_CLAW, DRAWN_GROUND, wide, tall.call(DRAWN_CLAW))]})
+
+## A piece of the flagship's drawing between two heights, upright on its lower edge.
+func _leg_card(pic: Array, top: float, bottom: float, wide: float, tall: float) -> MeshInstance3D:
+	var key := [pic[0], top, wide, tall]
+	if not _leg_cards.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for c in [[0, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 0]]:
+			st.set_color(Color.WHITE)
+			st.set_normal(Vector3(0, 0.35, 0.94))
+			st.set_uv(Vector2(lerpf(pic[0], pic[1], c[0]), lerpf(bottom, top, c[1])))
+			st.add_vertex(Vector3((c[0] - 0.5) * wide, c[1] * tall, 0))
+		_leg_cards[key] = st.commit()
+	var m := MeshInstance3D.new()
+	m.mesh = _leg_cards[key]
+	m.material_override = Foundry.material("hq_caravan")
+	m.set_instance_shader_parameter("team", _team)
+	add_child(m)
+	return m
 
 ## Lays a strut that is one tile long between two places.
 func _span(strut: Node3D, a: Vector3, b: Vector3) -> void:
@@ -2227,7 +2295,7 @@ func _build_light(r: float) -> void:
 	m.set_shader_parameter("base", Color(GASLIGHT.r, GASLIGHT.g, GASLIGHT.b, 0.42))
 	m.set_shader_parameter("width", 0.05 / r)
 	m.set_shader_parameter("fill", 0.22)
-	_light = _mesh(self, pm, m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
+	_light = _mesh(self, pm, Foundry.gaslit(r) if Foundry.on() else m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Shared static ground-ring material (ground_ring.gdshader): ring colour + alpha, width.
