@@ -283,7 +283,7 @@ func _begin() -> void:
 		AudioManager.faction = factions[local_player]
 	_refresh_view()
 	_update_selection_hud()
-	AudioManager.music("battle")   # every match path, spectate included, opens with Clockwork Brass (#117)
+	AudioManager.music("battle")   # every match path, spectate included, opens with the dark battle piece (#117)
 	AudioManager.ambience(["city"])   # rain + neon_buzz beds removed (#33): too loud, masked gameplay sfx
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()

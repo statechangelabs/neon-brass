@@ -49,14 +49,16 @@ func _initialize() -> void:
 			row.len_s = lens
 		rows[id] = row
 	# Ray Deck's three tracks (MIT, #109): the menu rotates the two "Neon Brass" versions, a match opens with
-	# "Clockwork Brass" and the dark generated piece (first_fixed 2, in the order of the manifest) and shuffles the three CC-BY tracks behind them, a playlist with no tracks at all is silence (no error), and
+	# the dark generated piece, "Clockwork Brass" follows (first_fixed 2), and the audit wants that order; it shuffles the three CC-BY tracks behind them, a playlist with no tracks at all is silence (no error), and
 	# the credits line says "by Ray Deck" without naming a tool.
 	var M := "res://assets/audio/music/"
 	var RD := M + "ray_deck/"
 	var battle_rest := [M + "oga_alexandr_zhelanov/act_of_war.ogg", M + "oga_joebaxterwebb/airship_battle_theme.ogg", M + "oga_alexandr_zhelanov/heart_of_machine.ogg"]
 	var heads: Array = Art.entry("music.battle").get("playlist", []).slice(0, 2)
-	if not (heads.has(RD + "clockwork_brass.ogg") and heads.has(M + "neon_brass_generated/battle_brass.ogg")):
-		bad.append("the first two of music.battle must be Clockwork Brass and the dark piece: " + str(heads))
+	if heads != [M + "neon_brass_generated/battle_brass.ogg", RD + "clockwork_brass.ogg"]:
+		bad.append("music.battle must open with the dark piece and go on with Clockwork Brass: " + str(heads))
+	if not FileAccess.get_file_as_string(M + "neon_brass_generated/battle_brass.ogg.import").contains("loop=false"):
+		bad.append("battle_brass.ogg.import must keep loop=false, or nothing else is heard in a match")
 	battle_rest.sort()
 	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
 		var imp := FileAccess.get_file_as_string(RD + n + ".ogg.import")
