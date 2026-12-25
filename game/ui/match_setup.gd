@@ -235,7 +235,7 @@ func _ready() -> void:
 	_sides = OptionButton.new()
 	for sd in SIDES:
 		_sides.add_item(str(sd[0]))
-	_sides.select(0)
+	_sides.select(sides_preset)
 	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
 	opts.add_child(_sides)
 	opts.add_child(UiTheme.label("   Rules", 14, Art.TEXT_DIM))
@@ -407,7 +407,7 @@ func _slot_card(i: int) -> Control:
 		if trial:
 			fac.set_item_tooltip(fac.item_count - 1, "An experiment: how strong this side is against the others has not been measured")
 		fac.set_item_metadata(fac.item_count - 1, f)
-	fac.select(i % 2 if i < 2 or not war_preset else i + 1)   # at war every seat has a side of its own
+	fac.select(i if war_preset and i < fac.item_count else i % 2)   # at war every seat has a side of its own, as far as there are sides
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
