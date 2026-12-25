@@ -93,9 +93,9 @@ named in the workflow and does not exist.
 
 **The export from this Mac** was tried with the commit of 0.1.8 and compared with the released Linux package: the same
 engine to the byte and the same 2,878 files. 101 of them differ in their bytes (models and a few textures saved anew,
-and the version stamp). A rehearsal then showed one more difference, which the comparison had missed: the Mac's `tar` adds
-hidden entries, and the game refuses an update with those. The start test on Linux caught it, and `release.py` now builds
-without them.
+and the version stamp). A rehearsal then showed one more difference, which the comparison had missed: the Mac's `tar` packs
+the Mac's file attributes too, and the game refuses an update with those. The start test on Linux caught it, and
+`desktop_bundle.sh` now packs without them.
 
 Three things get better on the way: no player gets a version that was not started first (today Windows is started
 about three minutes after it is out, and the Mac not at all), the update is proved from the version players really have,

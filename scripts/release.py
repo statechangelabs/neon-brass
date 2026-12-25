@@ -258,12 +258,13 @@ class Tools:
             text = f.read()
         with open(presets, "w") as f:
             f.write(re.sub(r"(?m)^(application/(?:short_version|version|file_version|product_version))=.*$", r'\1="%s"' % run.version, text))
-        # COPYFILE_DISABLE: the Mac's tar would else put a hidden twin beside every file, and the updater refuses such a
-        # Linux package. It is set here and not in desktop_bundle.sh because older commits are built too (`back`).
+        # The game is the commit's; how it is packed is ours, also for an older commit (`back`), whose own script may lack
+        # what a Mac needs.
+        shutil.copy(os.path.join(ROOT, "scripts", "desktop_bundle.sh"), os.path.join(src, "scripts"))
         # Both in one go, since heavy work here takes turns with others and each turn is a wait.
         self.must("build", ["bash", "-c", 'scripts/desktop_bundle.sh --version="$0" && '
                             '"$GODOT" --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000', run.version],
-                  log, cwd=src, heavy=True, env={"GODOT": godot, "COPYFILE_DISABLE": "1"})
+                  log, cwd=src, heavy=True, env={"GODOT": godot})
         with open(log, errors="replace") as f:
             lines = [l for l in f if l.startswith("{") and "final_hash_hex" in l]
         if not lines:
