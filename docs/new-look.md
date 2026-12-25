@@ -69,6 +69,16 @@ What throws light on the street asks `Foundry.wet` where the water is and lies o
 never pushed into it; tram rails end before it. A screen full of water costs an M3 Max as much as plain street up to 3840 by 2160,
 and at 7680 by 4320 a few milliseconds more. `game/ui/dev/water_show.gd` photographs the water of any map in any light.
 
+## The light of the Lamplighters and the walk of the Caravan
+
+For the rules a place is lit or it is not, however many lamps reach it, and a team shares its light. So `LitGround` draws the lit
+ground of a team as one sheet: strong at each lamp, thin far out, and with one edge round all lights together, which is the line
+that counts. A shell of the Flare Mortar is white fire in it that spits and burns out. A lamp whose chain is cut is dark, on its
+model and on the stones. At 3,000 places in a staged fight the picture and the sim's own answer were the same everywhere.
+
+The Caravan's houses walk on legs cut out of the drawing of its flagship (`_build_drawn_legs`), and take their light along: the
+light map is laid anew every second tile of the way.
+
 ## Fire and ruin
 
 `game/render/foundry/havoc.gd` draws the violence. It only follows what the simulation's events report and what the health of things says; nothing here is read by the simulation, a replay or a model.
@@ -205,7 +215,7 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 
 ## Still open
 
-- What the rules of the Lamplighters and the Caravan need to show: the edge of the lit ground, buildings that lift off.
+- A new light map costs 6 to 11 milliseconds on a busy Mac (`--look-timing`): a small stutter each time a house of the Caravan has walked two tiles.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
 - Cursors.
