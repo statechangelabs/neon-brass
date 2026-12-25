@@ -850,9 +850,9 @@ func _refresh() -> void:
 	if _slots[0].banner and online == "":           # two seats without forms need less room than the orders form does
 		var plain := _slots.size() == 2 and _slots.all(func(s: Dictionary) -> bool: return slot_type(s) in ["human", "scripted"])
 		for c: Control in _cards.slice(0, 2):
-			c.custom_minimum_size.y = 434 if plain else (482 if _slots.size() == 2 else 270)
-		_panel.offset_top = -360 if plain else -430
-		_panel.offset_bottom = 360 if plain else 430
+			c.custom_minimum_size.y = 452 if plain else (482 if _slots.size() == 2 else 270)
+		_panel.offset_top = -369 if plain else -430
+		_panel.offset_bottom = 369 if plain else 430
 	for s in _slots:
 		if s.banner:
 			# where a model or a profile is set up, the portrait makes room for it

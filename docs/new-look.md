@@ -101,6 +101,9 @@ The town is drawn a second time in front of the ship, cut out by a mask of the s
 roofs. `art/page.py` cuts pictures and masks from `art/sources`. In the first look, and in the browser, which does not load these
 pictures, all pages are as they were.
 
+The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
+(`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
