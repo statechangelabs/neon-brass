@@ -5,6 +5,10 @@ name = "neon-brass"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 
+[vars]
+# Where releases from our own machines lie (docs/own-releases.md). Without it the bucket below is the only place.
+DOWNLOADS_FROM = "https://neon-brass-releases.nyc3.digitaloceanspaces.com/"
+
 # R2 holds files over Pages' 25 MiB per-file limit: the browser build's index.wasm and
 # index.pck (web/game/, deployed only with web_deploy.sh --game) and, from #67, the installers.
 [[r2_buckets]]

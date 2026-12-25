@@ -9,6 +9,10 @@
 //   /download/files/<version>/<file>                     the file itself, streamed from R2, with
 //                                                        byte ranges so a broken download resumes
 //
+// With DOWNLOADS_FROM (web/wrangler.toml) new releases lie in storage of our own, under the same keys, and are passed on
+// from there; the bucket then only holds the releases made before. A game takes an update only from this very address
+// and follows no redirect (game/runner/updater.gd), so the bytes are streamed through and not redirected to.
+//
 // The platform URLs redirect rather than stream so that a resumed download keeps reading the
 // version it started with, even if a new release goes out in between.
 // web/site/_routes.json (and web/game/_routes.json for the browser build) sends /download/* here.
@@ -39,18 +43,39 @@ async function route({ request, env, params }, headOnly) {
 	return notFound("There is no download at this address. The downloads are /download/mac, /download/windows and /download/linux.");
 }
 
+// An object of our own storage as it answers, or null when it has none (the storage says 403 for that, since nobody may
+// list it). Any other answer is an error and is never taken for "not there".
+async function fromOurs(env, key, headOnly = false, asked = null) {
+	if (!env.DOWNLOADS_FROM) return null;
+	const headers = new Headers();
+	for (const name of ["Range", "If-Range"]) {
+		if (asked && asked.has(name)) headers.set(name, asked.get(name));
+	}
+	const r = await fetch(env.DOWNLOADS_FROM + key, { method: headOnly ? "HEAD" : "GET", headers, redirect: "manual" });
+	if (r.status === 403 || r.status === 404) return null;
+	if (![200, 206, 416].includes(r.status)) throw new Error(`storage answered ${r.status} for ${key}`);
+	return r;
+}
+
 async function readManifest(env, channel) {
+	const ours = await fromOurs(env, `desktop/${channel}.json`);
+	if (ours) return ours.json();
 	const obj = await env.BUILDS.get(`desktop/${channel}.json`);
 	return obj === null ? null : obj.json();
 }
 
 async function manifestResponse(env, channel, headOnly) {
-	const obj = await env.BUILDS.get(`desktop/${channel}.json`);
 	const headers = new Headers({
 		"Content-Type": "application/json; charset=utf-8",
 		"Cache-Control": "no-cache",
 		"Access-Control-Allow-Origin": "*",
 	});
+	const ours = await fromOurs(env, `desktop/${channel}.json`, headOnly);
+	if (ours) {
+		if (ours.headers.has("ETag")) headers.set("ETag", ours.headers.get("ETag"));
+		return new Response(headOnly ? null : ours.body, { headers });
+	}
+	const obj = await env.BUILDS.get(`desktop/${channel}.json`);
 	if (obj === null) {
 		const body = JSON.stringify({ error: `No ${channel} desktop build has been published yet.` });
 		return new Response(headOnly ? null : body, { status: 404, headers });
@@ -73,6 +98,15 @@ async function platformRedirect(env, request, channel, platform) {
 }
 
 async function serveFile(env, request, key, name, headOnly) {
+	const ours = await fromOurs(env, key, headOnly, request.headers);
+	if (ours) {
+		const headers = new Headers();
+		for (const h of ["Content-Type", "Content-Length", "Content-Range", "ETag", "Last-Modified"]) {
+			if (ours.headers.has(h)) headers.set(h, ours.headers.get(h));
+		}
+		asFile(headers, name);
+		return new Response(headOnly ? null : ours.body, { status: ours.status, headers });
+	}
 	// Honour Range only when If-Range (sent by a resuming browser) still names this object.
 	let range = request.headers;
 	const ifRange = request.headers.get("If-Range");
@@ -106,12 +140,9 @@ async function serveFile(env, request, key, name, headOnly) {
 	if (!headers.has("Content-Type")) {
 		headers.set("Content-Type", name.endsWith(".tar.gz") ? "application/gzip" : "application/zip");
 	}
-	headers.set("Content-Disposition", `attachment; filename="${name}"`);
 	headers.set("ETag", obj.httpEtag);
 	headers.set("Last-Modified", obj.uploaded.toUTCString());
-	headers.set("Accept-Ranges", "bytes");
-	headers.set("Cache-Control", "public, max-age=0, must-revalidate");
-	headers.set("X-Content-Type-Options", "nosniff");
+	asFile(headers, name);
 	const r = obj.range;
 	if (!headOnly && r && typeof r.offset === "number" && typeof r.length === "number"
 		&& r.length > 0 && r.length < obj.size) {
@@ -121,6 +152,13 @@ async function serveFile(env, request, key, name, headOnly) {
 	}
 	headers.set("Content-Length", String(obj.size));
 	return new Response(headOnly ? null : obj.body, { headers });
+}
+
+function asFile(headers, name) {
+	headers.set("Content-Disposition", `attachment; filename="${name}"`);
+	headers.set("Accept-Ranges", "bytes");
+	headers.set("Cache-Control", "public, max-age=0, must-revalidate");
+	headers.set("X-Content-Type-Options", "nosniff");
 }
 
 function notFound(message) {
