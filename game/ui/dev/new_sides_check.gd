@@ -305,13 +305,29 @@ func _breakers() -> void:
 	await _close()
 
 
+## Does this one light the ground on the screen? In the first look it has a disc of its own; in the new one the sheet of its team
+## has to show and to hold its place and reach.
+func _lights_up(v: EntityVisual) -> bool:
+	if not Foundry.on():
+		return v._light != null and v._light.visible
+	var sheet: Array = g.world.lit_ground._sheets.get(g.world._team(v.owner_id), [])
+	if sheet.is_empty() or not (sheet[0] as MeshInstance3D).visible:
+		return false
+	var m: ShaderMaterial = sheet[1]
+	return (m.get_shader_parameter("lights") as Array).slice(0, int(m.get_shader_parameter("count"))).any(func(q: Vector4) -> bool:
+		return Vector2(q.x, q.y).distance_to(Vector2(v.position.x, v.position.z)) < 0.2 and is_equal_approx(q.z, GameData.light_radius(v.type, v.faction)))
+
+func _lantern_burns(v: EntityVisual) -> bool:
+	return v._foundry_state.x > 0.0 if v._foundry else v._lantern.visible
+
+
 ## The Lamplighters put up two lamps with N, are told when a place is out of reach, and see their chain cut.
 func _lamplighters() -> void:
 	await _open("lamplighters", "suits")
 	var hv: Node3D = g.world.visuals[_mine("hq")[0]]
 	var at := Vector2(hv.position.x, hv.position.z)
 	var side := Vector2(1 if at.x < 32 else -1, 1 if at.y < 32 else -1)
-	_check("the_ground_is_lit", hv._light != null and hv._light.visible)
+	_check("the_ground_is_lit", _lights_up(hv))
 	await _look(at.x + side.x * 5, at.y + side.y * 5)
 	var men := _mine("worker")
 	g.selection = [men[0]]
@@ -327,7 +343,7 @@ func _lamplighters() -> void:
 		return
 	await _ticks(260)
 	var lv: Node3D = g.world.visuals[one]
-	_check("it_burns", [lv.data.get("lit"), lv._light.visible, lv._lantern.visible], [true, true, true])
+	_check("it_burns", [lv.data.get("lit"), _lights_up(lv), _lantern_burns(lv)], [true, true, true])
 	sent.clear()
 	g.selection = [men[0]]
 	await _key(KEY_N)
@@ -340,7 +356,7 @@ func _lamplighters() -> void:
 	g.sim._damage(g.sim.ents[one], 9999, 1, -1)
 	await _ticks(12)
 	var tv: Node3D = g.world.visuals[two]
-	_check("cut_it_goes_dark", [tv.data.get("lit"), tv._light.visible, tv._lantern.visible], [false, false, false])
+	_check("cut_it_goes_dark", [tv.data.get("lit"), _lights_up(tv), _lantern_burns(tv)], [false, false, false])
 	_check("and_one_is_told", g.hud._alerts.get_children().any(func(l): return str(l.get("text")).contains("chain is cut")))
 	await _close()
 
@@ -390,7 +406,7 @@ func _caravan() -> void:
 	_check("sent_off", [sent, g.mode], [["use_ability:ok"], ""])
 	await _ticks(30)
 	await create_timer(1.2).timeout
-	_check("it_walks_on_its_legs", [v.data.get("walking", false), v.lift > 1.0, v._legs_on[0].parts[0].visible], [true, true, true])
+	_check("it_walks_on_its_legs", [v.data.get("walking", false), v.lift > v._walk_alt * 0.9, v._legs_on[0].parts[0].visible], [true, true, true])
 	await _ticks(260)
 	await create_timer(1.2).timeout
 	_check("it_settled_there", [v.data.get("walking", false), v.lift < 0.1, Vector2(v.position.x, v.position.z).distance_to(goal) < 0.6], [false, true, true])
