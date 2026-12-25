@@ -42,7 +42,8 @@ func run(t) -> bool:
 	t.check(d.check_space(1 << 20, "user://").ok, "1 MB fits")
 	var big: Dictionary = d.check_space(HUGE, "user://")
 	t.check(not big.ok and String(big.error).contains("not enough disk space") and String(big.error).contains("safety margin"), "huge download refused: " + String(big.error))
-	t.check(not d.check_space(maxi(free - d.min_free_after + (1 << 20), 0), "user://").ok, "refused when it would leave less than the margin")
+	# a gigabyte too much, not a megabyte: other programs also free space between the two readings (#135)
+	t.check(not d.check_space(maxi(free - d.min_free_after + (1 << 30), 0), "user://").ok, "refused when it would leave less than the margin")
 
 	# --- GGUF: refused up front, stale .part removed, no network touched
 	_cleanup()
