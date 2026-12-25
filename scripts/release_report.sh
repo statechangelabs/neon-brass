@@ -4,6 +4,7 @@
 #                            open one, with the run link and the failing job and step
 #   release_report.sh ok     close that issue with a comment, if one is open
 # Env: GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID, RUN_URL, and for the body REF, CHANNEL, VERSION.
+# A release from our own machines (scripts/release.py) sets FAILED, the step and the reason, instead of a run's number.
 set -euo pipefail
 TITLE="Release check failed"
 LABEL="release-failed"
@@ -12,7 +13,8 @@ open=$(gh issue list --repo "$repo" --label "$LABEL" --state open --search "\"$T
 case "${1:-}" in
 	fail)
 		# The failing job and step, from the run's own job list (a called workflow's jobs included).
-		steps=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
+		steps="${FAILED:-}"
+		[[ -n "$steps" ]] || steps=$(gh api "repos/$repo/actions/runs/$GITHUB_RUN_ID/jobs" --paginate \
 			--jq '.jobs[] | select(.conclusion == "failure" or (.status == "in_progress" and ([.steps[]? | select(.conclusion == "failure")] | length > 0))) | .name as $j | ([.steps[]? | select(.conclusion == "failure") | .name] | join(", ")) as $s | "- " + $j + ": " + $s' || true)
 		body=$(printf 'The release check failed.\n\n- Run: %s\n- Branch: %s (%s channel)\n- Version being released: %s\n\nFailed:\n%s\n\nThe latest channel did not move, and no Release was left behind (docs/downloads.md, "When it fails").\n' \
 			"$RUN_URL" "${REF:-?}" "${CHANNEL:-?}" "${VERSION:-?}" "${steps:-"- (see the run)"}")

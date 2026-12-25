@@ -1,0 +1,15 @@
+{
+  "heavy": [],
+  "godot": "godot",
+  "apple": {"identity": "Developer ID Application: <name> (<team>)", "notary_profile": "<saved with: xcrun notarytool store-credentials>"},
+  "linux": {"size": "s-4vcpu-8gb", "region": "nyc3"},
+  "windows": {"host": "<name for ssh>", "folder": "E:/neon-brass-release", "python": "python"},
+  "players": {
+    "store": {"endpoint": "https://<account>.r2.cloudflarestorage.com", "bucket": "neon-brass-builds", "login": {"keychain": "<name of the item>"}},
+    "copy": {"endpoint": "https://<region>.digitaloceanspaces.com", "region": "us-east-1", "bucket": "<our own>", "public": true, "keep": 10, "login": {"s3cfg": "~/.s3cfg"}}
+  },
+  "rehearsal": {
+    "store": {"endpoint": "https://<region>.digitaloceanspaces.com", "region": "us-east-1", "bucket": "<our own>", "folder": "rehearsal", "public": true, "login": {"s3cfg": "~/.s3cfg"}},
+    "read": "https://<our own>.<region>.digitaloceanspaces.com/rehearsal"
+  }
+}

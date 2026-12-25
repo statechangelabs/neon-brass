@@ -2,6 +2,7 @@
 # Sign, notarize and staple the macOS package (#111), then check it the way Gatekeeper does.
 #   scripts/desktop_sign_mac.sh --zip=export/desktop/neon-brass-<version>-mac.zip
 #   scripts/desktop_sign_mac.sh --zip=<zip> --adhoc     # local test: ad-hoc, no notarization (below)
+#   scripts/desktop_sign_mac.sh --zip=<zip> --no-notary # local test: the real certificate, Apple is not asked
 # Runs on a macOS machine (codesign, notarytool, stapler, spctl are Apple's). The package is
 # rewritten in place; the Godot export it starts from is already ad-hoc signed.
 #
@@ -14,6 +15,11 @@
 #   APPLE_API_KEY (the .p8 text), APPLE_API_KEY_ID, APPLE_API_ISSUER_ID      an App Store Connect API key
 #   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD                                    an Apple ID and an app-specific password
 #
+# On a Mac whose keychain already has both, name them instead (releases from our own machines, docs/own-releases.md):
+#   APPLE_SIGNING_IDENTITY       the certificate's full name, "Developer ID Application: ... (TEAM)"
+#   NOTARY_PROFILE               the login saved with `xcrun notarytool store-credentials <name>`
+# Then nothing is imported, and the keychain is only read.
+#
 # --adhoc signs with identity "-" (hardened runtime, same entitlements) and runs only the
 # `codesign --verify --deep --strict` check: it proves the signing and packaging path on a
 # machine with no certificate. Gatekeeper, notarization and stapling need a real one.
@@ -23,10 +29,12 @@ ROOT="$(pwd)"
 
 zip=""
 adhoc=0
+ask_apple=1
 for a in "$@"; do
 	case "$a" in
 		--zip=*) zip="${a#*=}" ;;
-		--adhoc) adhoc=1 ;;
+		--adhoc) adhoc=1; ask_apple=0 ;;
+		--no-notary) ask_apple=0 ;;
 		*) echo "desktop_sign_mac: unknown option $a" >&2; exit 2 ;;
 	esac
 done
@@ -46,6 +54,12 @@ mode_notary=""
 if (( adhoc )); then
 	identity="-"
 	timestamp=()
+elif [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+	identity="$APPLE_SIGNING_IDENTITY"
+	(( ask_apple )) && : "${NOTARY_PROFILE:?}"
+	mode_notary=profile
+	security find-identity -v -p codesigning | grep -qF "\"$identity\"" || { echo "desktop_sign_mac: the keychain has no valid certificate '$identity'" >&2; exit 1; }
+	timestamp=(--timestamp)
 else
 	: "${MACOS_CERTIFICATE:?}" "${MACOS_CERTIFICATE_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
 	if [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_KEY_ID:-}" && -n "${APPLE_API_ISSUER_ID:-}" ]]; then
@@ -86,7 +100,7 @@ done < <(find "$app/Contents" \( -name '*.dylib' -o -name '*.so' -o -name '*.fra
 codesign --force --options runtime ${timestamp[@]+"${timestamp[@]}"} --entitlements "$ROOT/scripts/macos.entitlements" -s "$identity" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 
-if (( ! adhoc )); then
+if (( ask_apple )); then
 	echo "desktop_sign_mac: notarizing (Apple usually answers in a few minutes)"
 	ditto -c -k --keepParent "$app" "$work/notarize.zip"
 	case "$mode_notary" in
@@ -94,6 +108,8 @@ if (( ! adhoc )); then
 			printf '%s' "$APPLE_API_KEY" > "$work/key.p8"
 			chmod 600 "$work/key.p8"
 			creds=(--key "$work/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID") ;;
+		profile)
+			creds=(--keychain-profile "$NOTARY_PROFILE") ;;
 		appleid)
 			creds=(--apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID") ;;
 	esac
@@ -121,4 +137,4 @@ fi
 # Repack the way the updater unpacks it (ditto -x -k), keeping the bundle's metadata.
 ditto -c -k --keepParent "$app" "$work/out.zip"
 mv "$work/out.zip" "$zip"
-echo "desktop_sign_mac: wrote $(basename "$zip") ($( (( adhoc )) && echo 'ad-hoc, not notarized' || echo 'Developer ID, notarized, stapled'))"
+echo "desktop_sign_mac: wrote $(basename "$zip") ($( if (( adhoc )); then echo 'ad-hoc, not notarized'; elif (( ask_apple )); then echo 'Developer ID, notarized, stapled'; else echo 'Developer ID, not notarized'; fi))"
