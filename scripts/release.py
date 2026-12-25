@@ -258,12 +258,11 @@ class Tools:
             text = f.read()
         with open(presets, "w") as f:
             f.write(re.sub(r"(?m)^(application/(?:short_version|version|file_version|product_version))=.*$", r'\1="%s"' % run.version, text))
-        self.must("build", [godot, "--headless", "--path", "game", "--import"], log, cwd=src, heavy=True)
-        self.must("build", ["scripts/desktop_bundle.sh", "--version=" + run.version], log, cwd=src, heavy=True, env={"GODOT": godot})
-        match = run.log("reference")
-        self.must("build", [godot, "--headless", "--path", "game", "-s", "res://runner/cli_main.gd", "--", "--match=default", "--seed=7", "--max-ticks=3000"],
-                  match, cwd=src, heavy=True)
-        with open(match, errors="replace") as f:
+        # Both in one go, since heavy work here takes turns with others and each turn is a wait.
+        self.must("build", ["bash", "-c", 'scripts/desktop_bundle.sh --version="$0" && '
+                            '"$GODOT" --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000', run.version],
+                  log, cwd=src, heavy=True, env={"GODOT": godot})
+        with open(log, errors="replace") as f:
             lines = [l for l in f if l.startswith("{") and "final_hash_hex" in l]
         if not lines:
             raise Failed("build", "the reference match gave no result")
@@ -321,8 +320,8 @@ class Tools:
                 raise Failed("check", "the version players had is not what its manifest says")
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
-            for args, env in ((["--update-now"], {"NB_UPDATE_URL": address} if address else {}), (["--version"], {})):
-                self.run([exe, "--headless", "--"] + args, log=log, env=env, heavy=True)
+            self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
+                     env={"NB_UPDATE_URL": address} if address else {}, heavy=True)
             with open(log, errors="replace") as f:
                 said = [json.loads(l) for l in f if l.startswith("{")]
             return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
