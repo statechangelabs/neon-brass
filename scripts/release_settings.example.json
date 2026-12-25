@@ -2,7 +2,7 @@
   "heavy": [],
   "godot": "godot",
   "apple": {"identity": "Developer ID Application: <name> (<team>)", "notary_profile": "<saved with: xcrun notarytool store-credentials>"},
-  "linux": {"size": "s-4vcpu-8gb", "region": "nyc3"},
+  "linux": {"size": "s-8vcpu-16gb", "region": "nyc3"},
   "windows": {"host": "<name for ssh>", "folder": "E:/neon-brass-release", "python": "python"},
   "players": {
     "store": {"endpoint": "https://<account>.r2.cloudflarestorage.com", "bucket": "neon-brass-builds", "login": {"keychain": "<name of the item>"}},

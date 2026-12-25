@@ -97,11 +97,13 @@ def run(cmd, timeout, env=None, cwd=None):
     return code, text
 
 
-def run_drawn(exe, args, timeout, env=None, cwd=None):
-    """run(), for a start that draws: silent, and on a Mac in a window behind all others, which macOS would slow
-    down after half a minute without NSAppSleepDisabled."""
-    quiet = ["--audio-driver", "Dummy", "--resolution", "1600x900"]
+def run_drawn(exe, shot, env=None, cwd=None):
+    """run(), for a start that draws the menu into the file `shot`: silent, and on a Mac in a window behind all others,
+    which macOS would slow down after half a minute without NSAppSleepDisabled. Elsewhere the machine may have no
+    graphics card, and a driver in software needs seconds for a frame, so the picture is smaller and taken after fewer."""
+    args, quiet, timeout = ["--screenshot=" + shot, "--shot-after=6"], ["--audio-driver", "Dummy", "--resolution", "1600x900"], 120
     if sys.platform != "darwin":
+        args[1], quiet[-1], timeout = "--shot-after=2", "960x540", 420
         return run([exe] + quiet + ["--"] + args, timeout, env, cwd)
     app = os.path.dirname(os.path.dirname(os.path.dirname(exe)))
     with tempfile.TemporaryDirectory() as d:
@@ -212,7 +214,7 @@ def main():
             shot = os.path.abspath(a.screenshot)
             if os.path.exists(shot):
                 os.remove(shot)
-            code, text = run_drawn(exe, ["--screenshot=" + shot, "--shot-after=6"], 120, env, cwd=work)
+            code, text = run_drawn(exe, shot, env, cwd=work)
             errors = [l for l in text.splitlines() if ERROR_RE.search(l)]
             results["screenshot"] = shot if os.path.isfile(shot) else None
             results["driver"] = next((l.strip() for l in text.splitlines() if "Using Device" in l), "")

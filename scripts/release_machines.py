@@ -83,7 +83,7 @@ class Rented(Remote):
     folder = "/root/nb"
 
     def __init__(self, settings):
-        self.size = settings.get("size", "s-4vcpu-8gb")
+        self.size = settings.get("size", "s-8vcpu-16gb")
         self.region = settings.get("region", "nyc3")
         self.image = settings.get("image", "ubuntu-24-04-x64")
 

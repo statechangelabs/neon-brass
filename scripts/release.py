@@ -7,6 +7,7 @@
   scripts/release.py hourly                     what the schedule starts: bring this checkout up to date, then the line above
   scripts/release.py back                       the version before is offered again at once, and goes out under a new number
   scripts/release.py attention [--peek]         exit 0 and say why, if somebody should look; else exit 1
+  scripts/release.py status                     the last runs, and what is waited for, failed or held
 
 run takes --commit=<sha> (default: the tip of main), --force (no hour of quiet, no change needed) and, for a rehearsal,
 --skip=sign,notary,mac,linux,windows and --fail-at=<step>.
@@ -714,9 +715,24 @@ class Release:
                 w["version"], (now() - w["since"]) // HOUR, "; ".join(w["for"])), now()
         if not d.get("waiting"):
             told.pop("waiting", None)
+        if said:
+            told["text"] = "%s %s" % (stamp(), said)
         if not peek:
             self.state.set(told=told)
         return said
+
+
+    def status(self):
+        d, lines = self.state.d, []
+        if os.path.isfile(self.state.log):
+            with open(self.state.log) as f:
+                lines = ["%(time)s  %(to)s  %(result)s  %(version)s  %(detail)s" % json.loads(l) for l in f][-8:]
+        for name in ("waiting", "failed", "owed", "wanted", "hold"):
+            if d.get(name):
+                lines.append("%s: %s" % (name, json.dumps({k: v for k, v in d[name].items() if k != "before"})))
+        if d.get("told", {}).get("text"):
+            lines.append("last told: " + d["told"]["text"])
+        return lines or ["no run yet"]
 
 
 @contextlib.contextmanager
@@ -743,6 +759,7 @@ def main(argv=None):
     r.add_argument("--fail-at", choices=["build", "sign", "start", "upload", "publish", "check", "back"])
     sub.add_parser("hourly")
     sub.add_parser("back")
+    sub.add_parser("status")
     r = sub.add_parser("attention")
     r.add_argument("--peek", action="store_true")
     a = ap.parse_args(argv)
@@ -761,6 +778,9 @@ def main(argv=None):
         if why:
             print(why)
         return 0 if why else 1
+    if a.cmd == "status":
+        print("\n".join(release.status()))
+        return 0
     if a.cmd == "ready":
         missing = release.t.missing(a.to)
         github = release.t.github_releases() if a.to == "players" else None
