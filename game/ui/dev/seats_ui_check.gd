@@ -71,6 +71,12 @@ func _end_text(g: Node) -> PackedStringArray:
 	return out
 
 
+## Who came where, from the last page: lines of text in the first look ("1.  P3 HACKERS …"), columns in the new one ("1.", "P3  Hackers").
+func _places(txt: PackedStringArray) -> Array:
+	var r := RegEx.create_from_string("([1-4]\\.)\\s+(P[1-4])\\b")
+	return r.search_all("\n".join(txt)).map(func(m: RegExMatch) -> String: return m.get_string(1) + " " + m.get_string(2))
+
+
 func _run() -> void:
 	load("res://ui/audio_manager.gd").install(root)
 	var only := ""
@@ -118,7 +124,7 @@ func _watch() -> void:
 	g._on_game_over(int(g.sim.winner()))
 	var txt := _end_text(g)
 	_check("watch_winner", txt[0], "P3 HACKERS WINS")
-	_check("watch_places", Array(txt.slice(1, 5)).map(func(l): return l.left(6)), ["1.  P3", "2.  P4", "3.  P1", "4.  P2"])
+	_check("watch_places", _places(txt), ["1. P3", "2. P4", "3. P1", "4. P2"])
 	await _close(g)
 
 

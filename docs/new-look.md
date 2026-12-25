@@ -76,6 +76,34 @@ Stones, sparks, tracers, flashes and fires are one `MultiMesh` each: a throw wri
 
 Dev pictures: `fight_show.gd` (a battle under a gunship), `ruin_show.gd` (houses that break and fall), `fight_cost.gd` (what a battle of a hundred costs to draw).
 
+## The mast
+
+A Neon Mast is a glass tube between four iron ribs (`art/mast.py`, `game/render/foundry/tube.gdshader`). It is the one thing on
+the map that belongs to nobody and decides the match, so it says by itself how things stand: a spark at the foot when nobody
+holds it, the whole tube in the owner's color when somebody does, and while it is being taken the taker's light rises from the
+foot as far as they have come. The ring on the street says the same for those who look at the ground.
+
+## Pages
+
+The start page, the match setup and the last page of a match are painted in the new look (`game/ui/foundry/`). Two rules hold
+for all of them: **a picture never carries words** (the drawings are ordered without any, and every word is set as text, so it
+can be changed and translated), and **a page never stands still**.
+
+| What | Where |
+|---|---|
+| Start page: the city by night, in which a burning warship sinks behind the roofs every 80 seconds | `title_art.gd` with `page.gdshader` (clouds, lamps, wet street, lightning), `ship.gdshader`, `downpour.gdshader` |
+| Words in cast brass with neon tubes: the title, VICTORY, DEFEAT, the names of the sides | `brass_title.gd` with `brass.gdshader`, `tubes.gdshader`; the font is Staatliches |
+| Entries of the start page | `brass_entry.gd` |
+| The leader of the side one picks, in the match setup | `faction_banner.gd` |
+| The last page: comes in `END_WAIT` seconds after the last headquarters falls, so that one sees it fall | `Hud.show_end` |
+
+The town is drawn a second time in front of the ship, cut out by a mask of the sky (`*_sky.webp`), so the ship goes behind the
+roofs. `art/page.py` cuts pictures and masks from `art/sources`. In the first look, and in the browser, which does not load these
+pictures, all pages are as they were.
+
+The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
+(`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
@@ -139,7 +167,8 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
 | Suits | all | all |
 | Breakers | all, the Crawler and a heap of wreckage included | all; the Magnet Post was drawn on tracks although it is a building |
-| Lamplighters, Caravan | one soldier and one machine each | headquarters |
+| Lamplighters | one soldier and one machine | headquarters, Guildhall, Retort House, Observatory, Gasholder |
+| Caravan | one soldier and one machine, the Skiff (their airship) | headquarters, Bunk Car, Wheelwright, Chart Room, Hold |
 
 ## Times, for sound
 
@@ -147,8 +176,8 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 
 ## Still open
 
-- The rest of the Lamplighters and the Caravan. Twenty of their types borrow a model until theirs is made (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
+- The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- The title screen, portraits, icons and cursors.
+- Icons, cursors, the panels of a running match.
 - The frame rate has been measured only on a very busy computer.

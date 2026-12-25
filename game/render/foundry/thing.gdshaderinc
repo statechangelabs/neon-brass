@@ -101,8 +101,14 @@ void fragment() {
 		rough = mix(rough, 0.9, soot);
 		glow += vec3(1.0, 0.32, 0.06) * ember * (1.2 + 0.8 * sin(TIME * 3.0 + n * 40.0));
 	}
-	vec3 lamp = team.rgb * lum * mix(0.42, team_energy, smoothstep(0.90, 0.99, lum)) * m.r + c * m.g * warm_energy * vec3(1.12, 0.90, 0.70);
+	// paint shines a little by itself so that a side is told at night; on a house, whose fields are broad, far less: there it is
+	// enamel, which mirrors the street and lets rust and rivets through
+	float house = step(0.001, relief);
+	// firelight has no blue in it: cyan paint turns brown there where magenta stays. So a cold color brings more light of its own
+	float cold = clamp(min(team.g, team.b) - team.r, 0.0, 1.0);
+	vec3 lamp = team.rgb * lum * mix(mix(0.42 + 0.55 * cold, 0.17 + 0.16 * lum, house), team_energy, smoothstep(0.90, 0.99, lum)) * m.r + c * m.g * warm_energy * vec3(1.12, 0.90, 0.70);
 	c = mix(c, team.rgb * 0.80 * lum * mix(lum, 1.0, 0.35), m.r);      // paint: worn places stay dark
+	rough = mix(rough, 0.34, m.r * house);
 	// light pools of the street reach up the walls and onto whatever stands in them
 	vec4 pool = texture(light_tex, (wpos.xz + wnorm.xz * 0.6) / map_size);
 	vec3 bounce = pool.rgb * exp(-wpos.y * 0.75) * (0.55 + 0.45 * clamp(0.6 - wnorm.y, 0.0, 1.0));

@@ -14,6 +14,7 @@ off the picture, cut to its outline, in hundredths of its width (x) and of its h
     "forms": [{"id": "a", "top": [x0, y0, x1, y1], "foot": y2}     a block: back and front edge of its top, foot of its front
               ... "ridge": [x, y]                                  the front end of a ridge that runs from back to front
               ... "narrow": .8                                     its top is that much smaller than its foot
+              {"id": "a", "hip": [x0, x1, y], "top": [x0, y0, x1, y1]}     a steep roof: the lower edge of its front, and its flat top
               {"round": [x, y, rx], "foot": y2}                    a round one: middle and half width of its top
               ... "dome": y  or  "cone": y                         where its peak is seen
               {"card": [x0, y0, x1, y1], "foot": y}                an upright cut-out with the picture's own outline: a flag, a dish
@@ -151,7 +152,14 @@ def make(item, check):
     else:
         floor(-x, x, -z, z)
     level = {}
-    ground = lambda g: level.get(g.get("on"), top) if isinstance(g.get("on", ""), str) else float(g["on"])
+    slope = {}                                  # steep roofs: how high the seen slope is under a point of the picture
+
+    def ground(g):
+        on = g.get("on", "")
+        if on in slope:
+            x_ = g["round"][0] if "round" in g else (g.get("card", g.get("top"))[0] + g.get("card", g.get("top"))[2]) / 2
+            return slope[on](px(x_, g["foot"]))
+        return level.get(on, top) if isinstance(on, str) else float(on)
 
     def rise(p_top, foot):
         """How high a point above a foot is, both on one upright line."""
@@ -201,6 +209,34 @@ def make(item, check):
             beam(Y(1.16), Y(1.38), .0045, g["metal"])
             for q, w2 in ((1.22, .055), (1.29, .035)):
                 beam(Y(q) - [w2, 0, 0], Y(q) + [w2, 0, 0], .004, g["metal"])
+            continue
+        if "hip" in g:
+            x0, y0, x1, y1 = g["top"]
+            F0, F1 = at_height(px(g["hip"][0], g["hip"][2]), lo), at_height(px(g["hip"][1], g["hip"][2]), lo)
+            under, over = lo + .001, lo + 2.0
+            for _ in range(40):                               # as high as puts the flat top over the middle of its foot
+                hi = (under + over) / 2
+                under, over = (hi, over) if at_height(px(x0, y0), hi)[2] + at_height(px(x0, y1), hi)[2] < 0 else (under, hi)
+            L_, R_ = at_height(px(x0, y1), hi), at_height(px(x1, y1), hi)
+            zf, zt = F0[2], L_[2]
+            up = [[L_[0], hi, zt], [R_[0], hi, zt], [R_[0], hi, -zt], [L_[0], hi, -zt]]
+            low = [[F0[0], lo, zf], [F1[0], lo, zf], [F1[0], lo, -zf], [F0[0], lo, -zf]]
+            quad([up[0], low[0], low[1], up[1]])
+            quad([up[1], low[1], low[2], up[2]])
+            quad([up[3], low[3], low[0], up[0]])
+            quad([up[2], low[2], low[3], up[3]], [up[0], low[0], low[1], up[1]], .8)
+            quad([up[3], up[0], up[1], up[2]])
+            level[g["id"]] = hi
+
+            def under_it(p, sides=((up[0], low[0], low[1]), (up[1], low[1], low[2]), (up[3], low[3], low[0]))):
+                best, d = None, ray(p)
+                for A_, B_, C_ in np.asarray(sides, float):
+                    m_ = np.cross(B_ - A_, C_ - A_)
+                    if m_ @ d < 0:                            # of the slopes that are seen, the farthest crossing is the roof
+                        k_ = m_ @ (A_ - C.eye) / (m_ @ d)
+                        best = k_ if best is None else max(best, k_)
+                return (C.eye + d * best)[1]
+            slope[g["id"]] = under_it
             continue
         if "top" in g:
             x0, y0, x1, y1 = g["top"]
@@ -315,8 +351,12 @@ def make(item, check):
         side = max(tall, WIDE)
         Cq, Mq = np.zeros((side, side, 3), np.float32), np.zeros((side, side, 3), np.float32)
         Cq[:tall, :WIDE], Mq[:tall, :WIDE] = rgb, Mk
+        Aq = None
+        if cards:
+            Aq = np.zeros((side, side), np.float32)
+            Aq[:tall, :WIDE] = A
         m = (v.min(0) + v.max(0)) / 2
-        row = [M.draw(v - m, t, u * [WIDE / side, tall / side], nn, Cq, Mq, M.Camera([e, turn, 6, 600 * .62, 300, 300]), 600) for e, turn in ((60, 0), (57, 18), (40, -30))]
+        row = [M.draw(v - m, t, u * [WIDE / side, tall / side], nn, Cq, Mq, M.Camera([e, turn, 6, 600 * .62, 300, 300]), 600, A=Aq) for e, turn in ((60, 0), (57, 18), (40, -30))]
         os.makedirs(check, exist_ok=True)
         Image.fromarray((np.clip(np.hstack(row), 0, 1) * 255).astype(np.uint8)).save(os.path.join(check, id + ".jpg"), quality=90)
 

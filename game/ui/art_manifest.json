@@ -263,6 +263,7 @@
     "ui.icon.resource.brass": {"path": "res://assets/props/kenney_scifi_rts/scifiEnvironment_02.png", "tint_hint": "none"},
     "font.display": {"path": "res://assets/fonts/orbitron/Orbitron-wght.ttf", "variable": true, "default_weight": 700, "note": "Variable font (weight 400-900); use FontVariation with variation_opentype {wght: 700} for titles."},
     "font.display_alt": {"path": "res://assets/fonts/audiowide/Audiowide-Regular.ttf", "note": "Rounder neon-sign look; logo/title alternative."},
+    "font.sign": {"path": "res://assets/fonts/staatliches/Staatliches-Regular.ttf", "note": "New look: the title, the end of a match and the menu entries, cast in brass (game/ui/foundry/brass_title.gd)."},
     "font.body": {"path": "res://assets/fonts/chakrapetch/ChakraPetch-Medium.ttf", "note": "Body text: labels, buttons, HUD, tooltips (#33). Squared techy look with an unambiguous A/Q/0/."},
     "font.body_bold": {"path": "res://assets/fonts/chakrapetch/ChakraPetch-SemiBold.ttf", "note": "Emphasis: hotkeys, resource numbers, small neon labels."},
     "font.mono": {"path": "res://assets/fonts/jetbrainsmono/JetBrainsMono-wght.ttf", "variable": true, "default_weight": 500, "note": "Variable font (wght 100-800). Thinking panel, logs, credits, numbers."},

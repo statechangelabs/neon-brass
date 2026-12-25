@@ -64,7 +64,7 @@ func _index(name: String) -> int:
 
 func _pick(slot: int, name: String) -> void:
 	var s: Dictionary = _ms._slots[slot]
-	var ci := MatchSetup.CONTROLLERS.size() - 1   # Bot profile
+	var ci: int = MatchSetup.CONTROLLERS.map(func(c): return str(c[0])).find("Bot profile")
 	s.ctrl.select(ci)
 	s.ctrl.item_selected.emit(ci)
 	var i := _index(name)
@@ -93,7 +93,7 @@ func _run() -> void:
 	notes["skipped"] = _ms._profile_errors
 	checks["bad_files_skipped"] = bad.size() == 3 and "broken.md" in bad and "typo.md" in bad and "qwen3-rusher.md" in bad
 	checks["menu_lists_every_profile"] = _ms._slots[0].profile.item_count == names.size()
-	checks["bot_profile_controller"] = str(MatchSetup.CONTROLLERS[-1][0]) == "Bot profile"
+	checks["bot_profile_controller"] = MatchSetup.CONTROLLERS.map(func(c): return str(c[0])).find("Bot profile") >= 0
 	# 2. a local profile with a prompt, the same model without one
 	var s0: Dictionary = _ms._slots[0]
 	s0.ctrl.select(4)   # Local LLM, orders form set to coached + notes: a profile slot must ignore it
