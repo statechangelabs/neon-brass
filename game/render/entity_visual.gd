@@ -118,9 +118,11 @@ func update_from(e: Dictionary) -> void:
 		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
-	if _light:
+	if _light or lit_radius > 0.0:
 		var on := bool(e.get("lit", true)) and float(e.get("progress", 1.0)) >= 1.0 and not last_known
-		_light.visible = on
+		lit_on = on
+		if _light:
+			_light.visible = on
 		if _lantern:
 			_lantern.visible = on
 	if _carry:
@@ -629,7 +631,7 @@ func glints(out: Array) -> void:
 	if kind == "resource" and type != "wreck" and Foundry.has(type):
 		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.24, 0.9])
 		return
-	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
+	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known or not bool(data.get("lit", true)):
 		return
 	var n := int(footprint * 2)
 	for i in n:
@@ -657,7 +659,8 @@ func _foundry_tick(delta: float) -> void:
 	var busy: bool = p >= 1.0 and not (data.get("queue", []) as Array).is_empty() if data.get("queue") is Array else false
 	var hp := float(data.get("hp", 1.0)) / maxf(float(data.get("max_hp", data.get("hp", 1.0))), 1.0)
 	_busy = busy
-	var lamps := 0.0 if last_known or p < 1.0 else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
+	var out := type == "lamp" and not bool(data.get("lit", true))       # its chain is cut
+	var lamps := 0.0 if last_known or p < 1.0 or out else (1.15 + 0.25 * sin(_t * 5.0) if busy else 1.0)
 	if _t - _fired < 0.6 and lamps > 0.0:                      # a tower flares up when it strikes: coils, magnet, furnace
 		lamps += 2.2 * (1.0 - (_t - _fired) / 0.6)
 	var soot := clampf((0.72 - hp) / 0.72, 0.0, 1.0) if p >= 1.0 else 0.0
@@ -1380,6 +1383,8 @@ const CHARGE_COL := Color(1.0, 0.4, 0.1)
 var flying := false
 var alt := FLY_ALT              # how high it flies
 var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
+var lit_radius := 0.0           # the same in the new look, where LitGround draws all of it together
+var lit_on := false
 var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
 var _legs_on: Array = []        # Caravan's building (docs/caravan.md), its legs: where hip and foot belong, where the foot stands
 var _risen := 0.0               # 0 = it stands on the ground, 1 = on its legs
@@ -2288,6 +2293,10 @@ func _build_lamp() -> void:
 func _build_light(r: float) -> void:
 	if r <= 0.0:
 		return
+	if Foundry.on():
+		lit_radius = r
+		add_to_group(&"lit_ground")
+		return
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(r * 2.0, r * 2.0)
 	var m := ShaderMaterial.new()
@@ -2295,7 +2304,7 @@ func _build_light(r: float) -> void:
 	m.set_shader_parameter("base", Color(GASLIGHT.r, GASLIGHT.g, GASLIGHT.b, 0.42))
 	m.set_shader_parameter("width", 0.05 / r)
 	m.set_shader_parameter("fill", 0.22)
-	_light = _mesh(self, pm, Foundry.gaslit(r) if Foundry.on() else m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
+	_light = _mesh(self, pm, m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
 	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Shared static ground-ring material (ground_ring.gdshader): ring colour + alpha, width.

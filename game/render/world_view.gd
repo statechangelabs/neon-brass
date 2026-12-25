@@ -32,6 +32,7 @@ var _env: WorldEnvironment
 var _rain: CPUParticles3D
 var weather: Weather          # rain, mist and lightning of the new look
 var havoc: Havoc              # its fire, wrecks and ruins
+var lit_ground: LitGround      # new look: what the Lamplighters light
 var _rng := RandomNumberGenerator.new()
 var _vents: Array = []
 var fog_version := 0
@@ -131,6 +132,9 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 		havoc = Havoc.new()
 		add_child(havoc)
 		havoc.setup(self)
+		lit_ground = LitGround.new()
+		add_child(lit_ground)
+		lit_ground.setup(self)
 	cam = CameraRig.new()
 	cam.bounds = Rect2(0, 0, W, H)
 	add_child(cam)
@@ -223,8 +227,9 @@ func _update_lightmap() -> void:
 		if v.kind == "building" and float(v.data.get("progress", 1.0)) >= 1.0 and not v.last_known:
 			var half := v.footprint * 0.5
 			var c := Art.team_color(v.owner_id)
-			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.75 if v.type == "hq" else 0.55, v.height * 0.8])
-			key.append("b%d" % id)
+			var out := not bool(v.data.get("lit", true))       # a lamp of the Lamplighters whose chain is cut
+			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.0 if out else (0.75 if v.type == "hq" else 0.55), v.height * 0.8])
+			key.append("b%d%s" % [id, "x" if out else ""])
 		elif v.kind == "building":
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
@@ -1630,7 +1635,11 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
 		"flare":   # docs/lamplighters.md
-			vfx.flare(p, float(ev.get("radius", 2.5)), float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25))
+			var burns := float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+			if lit_ground:
+				lit_ground.flare(p, float(ev.get("radius", 2.5)), burns, owner)
+			else:
+				vfx.flare(p, float(ev.get("radius", 2.5)), burns)
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
 			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
 				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
