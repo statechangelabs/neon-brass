@@ -121,7 +121,8 @@ class FakeTools:
     def drop_draft(self, version):
         self.done.append("drop draft")
 
-    def register(self, version):
+    def register(self, version, commit, notes):
+        assert commit and notes
         if self.tag_works:
             self.tags.append("v" + version)
         return self.tag_works
@@ -278,6 +279,33 @@ class Fails(Case):
         self.assertEqual(self.go(), 0)
         self.assertEqual(self.t.tags, ["v0.1.8", "v0.1.9"])
         self.assertNotIn("build 0.1.10", self.t.done)
+
+
+    def test_a_short_silence_of_the_site_is_no_reason_to_go_back(self):
+        published, asked = self.t.published, []
+
+        def stutters():
+            asked.append(1)
+            if self.t.stores["players"].log[-1] == "desktop/latest.json" and len(self.t.stores["players"].log) > 2 and len(asked) < 4:
+                raise release.NotNow("no answer")
+            return published()
+        self.t.published = stutters
+        self.assertEqual((self.go(), published()["version"]), (0, "0.1.9"))
+
+    def test_cut_off_after_publishing_when_not_even_going_back_works(self):
+        self.t.player_refuses = True
+        with mock.patch.object(release.Release, "put_back", side_effect=release.StoreError("no network")):
+            self.assertEqual(self.go(), 1)
+        self.assertEqual((self.offered(), self.t.tags), ("0.1.9", ["v0.1.8"]))
+        self.t.changed = []
+        self.assertEqual(self.go(), 0)
+        self.assertEqual(self.t.tags[-1], "v0.1.9")
+
+    def test_not_the_storage_the_site_reads(self):
+        self.t.published = lambda m=dict(self.t.published(), version="0.1.7"): m
+        self.assertEqual(self.go(), 1)
+        self.assertIn("not the storage the site reads", self.last()["detail"])
+        self.assertNotIn("build 0.1.9", self.t.done)
 
 
 class Waits(Case):

@@ -342,10 +342,12 @@ class Tools:
         if p.returncode:
             raise Failed("notes", "GitHub did not take the notes: %s" % p.stderr.strip()[-300:])
 
-    def register(self, version):
-        """Publish the notes, which makes the tag. True when the tag is there."""
+    def register(self, version, commit, notes):
+        """Publish the draft, which makes the tag; without a draft, both at once. True when the tag is there."""
         for wait in (5, 30, 0):
             p = self.gh("release", "edit", "v" + version, "--repo", REPO, "--draft=false", "--latest")
+            if p.returncode:
+                p = self.gh("release", "create", "v" + version, "--repo", REPO, "--target", commit, "--title", "Neon Brass " + version, "--notes", notes, "--latest")
             if p.returncode == 0 and self.gh("api", "repos/%s/git/ref/tags/v%s" % (REPO, version)).returncode == 0:
                 return True
             time.sleep(wait)
@@ -482,6 +484,8 @@ class Release:
         try:
             if players:
                 before, etag = store.read(pointer)
+                if before and json.loads(before)["version"] != run.published["version"]:
+                    raise Failed("storage", "it says %s and the site %s: not the storage the site reads" % (json.loads(before)["version"], run.published["version"]))
             else:  # as if the version players have now had been published here
                 self.clear(store)  # what a rehearsal that was cut off left
                 before = json.dumps(run.published).encode()
@@ -510,8 +514,8 @@ class Release:
                 self.compare(run, f, address(run.version, f["name"]))
             if players:
                 begin("notes")
-                drafted = True
-                self.t.draft(run, self.notes(run, facts, reason))
+                drafted, notes = True, self.notes(run, facts, reason)
+                self.t.draft(run, notes)
             begin("publish")
             if players and self.t.github_releases():
                 raise Failed("publish", "releases at GitHub were switched on again meanwhile")
@@ -519,7 +523,7 @@ class Release:
                 raise Failed("publish", "players already have %s" % json.loads(before)["version"])
             if players:
                 # Written before the step, so that a run cut off after it is finished by the next one (settle).
-                self.state.set(highest=run.version, owed={"version": run.version, "before": before.decode() if before else ""})
+                self.state.set(highest=run.version, owed={"version": run.version, "commit": run.commit, "notes": notes})
             mine = store.replace(pointer, data, etag)
             try:
                 begin("check")
@@ -531,9 +535,10 @@ class Release:
             published = True
             if players:
                 begin("register")
-                self.register(run.version)
-                self.tidy(copy or store, run.version)
                 self.state.set(failed=None, hold=None if reason != "back" else self.state.d.get("hold"), wanted=None)
+                self.register()
+                begin("tidy")
+                self.tidy(copy or store, run.version)
                 self.t.report("ok")
             else:
                 begin("back")
@@ -586,8 +591,9 @@ class Release:
                 raise Failed("check", "a game pointed at the rehearsal must refuse it and did not: %s" % said)
             return
         for _ in range(12):  # Cloudflare may answer with the old one for a moment
-            if self.t.published()["version"] == run.version:
-                break
+            with contextlib.suppress(NotNow):
+                if self.t.published()["version"] == run.version:
+                    break
             time.sleep(5)
         else:
             raise Failed("check", "the site still names another version")
@@ -607,12 +613,12 @@ class Release:
         else:
             store.delete(pointer)
 
-    def register(self, version):
+    def register(self):
         """Players have the version by now, so a tag GitHub does not take is owed and no reason to take it back."""
-        if self.t.register(version):
-            self.state.set(owed=None)
-        else:
-            raise Failed("register", "%s is out, but GitHub did not take its tag; the next run tries again" % version)
+        owed = self.state.d["owed"]
+        if not self.t.register(owed["version"], owed["commit"], owed["notes"]):
+            raise Failed("register", "%s is out, but GitHub did not take its tag; the next run tries again" % owed["version"])
+        self.state.set(owed=None)
 
     def settle(self):
         """Finish what an earlier run left open after publishing. If players have the version, it lacks its tag. If they do
@@ -622,10 +628,10 @@ class Release:
             return
         if self.t.published()["version"] == owed["version"]:
             self.step = "register"
-            self.register(owed["version"])
+            self.register()
             self.state.set(failed=None, wanted=None)
         else:
-            self.t.drop_draft(owed["version"])
+            self.t.drop_draft(owed["version"])  # from a run that was cut off; there is no tag, so nothing public goes
             self.state.set(owed=None)
 
     def notes(self, run, facts, reason):
@@ -729,7 +735,7 @@ class Release:
                 lines = ["%(time)s  %(to)s  %(result)s  %(version)s  %(detail)s" % json.loads(l) for l in f][-8:]
         for name in ("waiting", "failed", "owed", "wanted", "hold"):
             if d.get(name):
-                lines.append("%s: %s" % (name, json.dumps({k: v for k, v in d[name].items() if k != "before"})))
+                lines.append("%s: %s" % (name, json.dumps({k: v for k, v in d[name].items() if k != "notes"})))
         if d.get("told", {}).get("text"):
             lines.append("last told: " + d["told"]["text"])
         return lines or ["no run yet"]
