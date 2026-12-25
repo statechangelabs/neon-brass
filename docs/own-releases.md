@@ -1,0 +1,132 @@
+# Plan: player releases from our own machines
+
+Ray, December 24, 2026: "Yes player releases should not be on github. We can build them better in other
+environments."
+
+**Status: a plan. Nothing here is built, and releases go on as [downloads.md](downloads.md) describes** until the
+changeover at the end of this page. When it is done, `downloads.md` takes over what stays true and this page goes.
+
+At the end there is one command on Ray's Mac. It takes a commit of `main`, makes the Mac, Windows and Linux versions,
+starts each one, updates the version before to it, and only then publishes. It runs every hour by itself and says when
+it fails.
+
+## Can we publish from here?
+
+**Not today, and one small key changes that.** The downloads lie in the storage bucket `neon-brass-builds` in the
+Cloudflare account behind `rakheja.xyz`, which by every sign is Akshay's (the domain is Akshay's, and the two secrets
+were set up with Akshay's pull request #63; we cannot see into the account). The only key to it is a secret of this
+repository, which GitHub uses and nobody can read back.
+
+**What a player's game asks.** Every version from 0.1.2 on has one address built in,
+`https://neonbrass.rakheja.xyz/download/latest.json`, and takes a package only from that same address. It follows no
+redirect. So that address has to answer for as long as such a game exists, whatever else we do. (0.1.0 and 0.1.1 cannot
+update themselves; their players have to download once.)
+
+Three ways leave no installed game behind:
+
+| | Way | What Akshay does | What changes for players |
+|---|---|---|---|
+| **1, recommended** | A key of our own for this one bucket. We write the same files to the same place as GitHub does now. | Makes the key, about five minutes, once. Can take it back at any time. | Nothing |
+| 2, in reserve | The files lie in our own storage, and `/download/` at the old address passes them on. It is a change to `web/functions/download/` in this repository, which `web.yml` puts online after a merge. | Agrees; it is their address and their account that pass the files on. | Nothing |
+| 3, later if wanted | A future version asks an address of ours. | Keeps the old address answering for older games, so this needs 1 or 2 first. | Nothing they see |
+
+Way 2 was tried on December 24, on one Mac, with nothing published: a stand-in for `/download/` in Cloudflare's own
+runtime (`wrangler pages dev`) fetched every file from another host. The released 0.1.7 for the Mac,
+unpacked as a player has it, found 0.1.8 through it, installed it and still had a valid signature. Parts of a file, for
+a download that resumes, work too. Not tried: 0.1.7 on Windows and Linux, and the change on the real site.
+
+Two things follow for way 1:
+
+- **The key is strong.** Whoever can write `latest.json` decides what every installed game installs. So it is limited to
+  this bucket ("Object Read & Write"), lies in the Mac's keychain and in no file or log, and Akshay can revoke it.
+- **A key like this does not work with `wrangler`,** which `desktop_deploy.sh` uses: Cloudflare accepts it only through
+  the storage's S3 interface. The `aws` command (Apache 2.0) is already on the Mac and speaks it. It also has no limit of
+  315 MB per file, which the packages are growing towards (about 187 MB for the Mac with the new look, #143).
+
+## What happens today, and what replaces it
+
+Read from the two workflows and from the runs of December 24 (0.1.7 and 0.1.8). "None set" means that the secret is
+named in the workflow and does not exist.
+
+| Step today | What it really does | Secret, and whose | From here |
+|---|---|---|---|
+| `decide` | Asks GitHub for the tags, the files changed since the last one and the time of the last commit; `release_check.py` answers. Meant to run every hour; GitHub really started it every 3 to 8 hours this week. | The run's own GitHub token | The same `release_check.py`, really every hour |
+| `build` | Exports all three on one Linux machine, plays a reference match, starts the Linux package without a window | none | `desktop_bundle.sh` on the Mac: tried, all three in 36 seconds (below) |
+| `sign-mac` | **Has never run.** Its secrets are not set, so no Mac version so far carries a publisher | `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER_ID`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`: none set | `desktop_sign_mac.sh` with the Developer ID certificate and the Apple login that Ray's other apps use, from this Mac's keychain. Not tried: the login cannot be read while the Mac is locked |
+| `sign-windows` | **Has never run** either, for the same reason. The Azure tenant in the file is a place to fill in, not an account | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`: none set | Stays unsigned, as it is. Signing can come later without changing anything else (decision 2) |
+| `publish` | Uploads the packages, then `desktop/latest.json`. **From here on players get the new version** | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`: Akshay's | The same places in the same order, as the last step and not the third, with our own key |
+| `check` | Downloads the Linux and Windows packages from the site, starts them without a window, and lets the new package update itself to itself under a pretended number. The Mac package is started nowhere. | none | Before publishing, on all three: start, menu, match, a picture of the menu, and a real update from the version players have. After publishing: download once more and compare |
+| `release` | Makes the tag and a GitHub Release with the three packages | The run's own GitHub token | The tag stays, since the version numbers count on it, with the notes. The packages no longer go to GitHub; a second copy goes to our own storage (decision 3) |
+| `rollback` | If something after the upload fails, puts the previous `latest.json` back | Akshay's, as above | The same, and also by hand at any time |
+| `report` | Opens an issue `release-failed`, closes it after the next good run | The run's own GitHub token | The same issue |
+
+**The export from this Mac** was tried with the commit of 0.1.8 and compared with the released Linux package: the same
+engine to the byte and the same 2,878 files. 101 of them differ in their bytes (models and a few textures saved anew,
+and the version stamp). Whether both play the same match is for step 5 below.
+
+Three things get better on the way: no player gets a version that was not started first (today Windows is started
+about three minutes after it is out, and the Mac not at all), the update is proved from the version players really have,
+and a downloaded Mac version opens without the warning about an unknown developer.
+
+## A run, in order
+
+It stops at the first step that fails, and players notice nothing until step 7.
+
+1. **Is a release due?** A change for players since the last tag, and an hour of quiet on `main`. If not, it ends here.
+2. **Is everything there?** The key, the certificate, Apple's login, the Windows PC, disk space. Before building, so a
+   missing thing costs seconds.
+3. **Build** the commit in a folder of its own, never in somebody's checkout.
+4. **Sign** the Mac version and have Apple check it.
+5. **Start all three** and update the published version to the new one on each.
+   - Mac: here, without a window in front of anybody and without sound.
+   - Linux: in a container on this Mac if that draws well enough, else on a rented DigitalOcean machine for a few cents.
+     That machine carries a mark, is deleted at the end of the run also when it fails, and every hourly run deletes any
+     that was left behind. The container is not tried yet: Docker on this Mac does not answer at the moment.
+   - Windows: on our Windows PC.
+6. **Upload** the packages under their version, read them back and compare.
+7. **Publish**: write `latest.json`, only if nobody else has changed it since step 1 and only to a higher version. Then
+   download as a player would. If that fails, the previous one goes back.
+8. **Tag** the commit and write the notes.
+
+**When the Windows PC is off, or the Mac's keychain is locked, the release waits** and tries again every hour. After six
+hours it says so, then once a day. Players keep the version they have. The reason: without
+that check, players would be the first to start it on Windows, and Windows cannot simply stay behind, because one
+`latest.json` names one version for all three systems.
+
+**The way back** has two halves. New downloads get the previous version again as soon as `latest.json` is put back.
+A game that has already updated never goes down in number, so for those the older commit goes out once more under the
+next higher number. The command does both.
+
+## Schedule and messages
+
+A launchd job on the Mac starts the command every hour, also after sleep. It needs no model and no open app. Each run
+leaves one line: released, nothing to do, waiting for what, or failed where.
+
+- A failure opens or updates the issue `release-failed`, as today.
+- An Orca automation reads that line with a plain check, and wakes somebody only if a run failed, if one has waited six
+  hours, or if no run was heard of for three hours. A job that has died would otherwise look like a quiet week.
+
+## Changeover
+
+1. Build it, with `release.yml` and `desktop.yml` untouched.
+2. **Rehearse twice**, whole, to a bucket of our own that nothing links to. The game can be pointed there for a test
+   (`NB_UPDATE_URL`), so the update is proved from there too. No tag, no notes, nothing at Akshay's.
+3. On the word for it, in one step: make sure that no release is running at GitHub, switch off *Release check* and
+   *Desktop build* there, make the first real release from here.
+4. If that release fails, `latest.json` goes back and both are switched on again. Each is one command, no merge.
+5. After it has held, a pull request removes the two files and brings `downloads.md` up to date.
+
+**Why both have to be off before the first tag from here:** a tag made by GitHub's own run starts nothing, but a tag
+pushed by a person starts `desktop.yml` (it did for 0.1.0 and 0.1.1). It would build the same version again, unsigned,
+and put it over ours, since an equal number is allowed.
+
+`web.yml` and `online.yml` stay as they are.
+
+## To decide
+
+1. **The key.** Recommended: way 1. Without an answer from Akshay, everything up to and including the rehearsal can
+   still be built and tried.
+2. **Windows signing.** Recommended: not now. Windows warns at the first start of a downloaded copy, as it does today.
+   Signing costs about 10 dollars a month at Microsoft and needs a check of identity by whoever owns the account.
+3. **The GitHub Release page.** Recommended: keep the tag and the notes there, with a link to the download page, and no
+   packages. This is how I read "not on github"; the page can also go altogether.
