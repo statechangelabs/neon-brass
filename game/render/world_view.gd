@@ -203,6 +203,10 @@ func _apply_look() -> void:
 var _lm_wait := 0
 var _lm_sum := 0
 
+## Where a house of the Caravan is on its way, coarsely: each new light map costs some milliseconds.
+func _road_tile(v: EntityVisual) -> Vector2i:
+	return Vector2i(v.position.x * 0.5, v.position.z * 0.5)
+
 func _update_lightmap() -> void:
 	if not Look.on("lightmap"):
 		return
@@ -214,6 +218,10 @@ func _update_lightmap() -> void:
 	var sum := 17
 	for id in visuals:
 		var v: EntityVisual = visuals[id]
+		if v._risen > 0.0:
+			sum = sum * 31 + hash(_road_tile(v))
+		elif v.type == "lamp":
+			sum = sum * 31 + (1 if v.lit_on else 2)
 		if v.kind != "unit":
 			sum = (sum * 31 + int(id) * 8 + (v.owner_id + 2) * 100003 + (4 if v.last_known else 0) + (2 if float(v.data.get("progress", 1.0)) >= 1.0 else 0)) & 0x3fffffffffff
 	if sum == _lm_sum:
@@ -229,7 +237,7 @@ func _update_lightmap() -> void:
 			var c := Art.team_color(v.owner_id)
 			var out := not bool(v.data.get("lit", true))       # a lamp of the Lamplighters whose chain is cut
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.0 if out else (0.75 if v.type == "hq" else 0.55), v.height * 0.8])
-			key.append("b%d%s" % [id, "x" if out else ""])
+			key.append("b%d%s%s" % [id, "x" if out else "", _road_tile(v) if v._risen > 0.0 else ""])   # a house of the Caravan takes its light along
 		elif v.kind == "building":
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
