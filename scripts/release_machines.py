@@ -40,11 +40,16 @@ def doctl(*args, timeout=60):
     return json.loads(p.stdout) if p.stdout.strip() else []
 
 
+def ours():
+    """What of ours is at DigitalOcean now: (machines, login keys). Changes nothing."""
+    return ([d for d in doctl("compute", "droplet", "list", "--tag-name", NAME) or [] if d["name"].startswith(NAME)],
+            [k for k in doctl("compute", "ssh-key", "list") or [] if k["name"].startswith(NAME)])
+
+
 def sweep():
     """Delete every machine and login key of ours that is still there. Returns how many. Only one run goes at a time
     (scripts/release.py holds a lock), so whatever is found belongs to a run that has ended."""
-    machines = [d for d in doctl("compute", "droplet", "list", "--tag-name", NAME) or [] if d["name"].startswith(NAME)]
-    keys = [k for k in doctl("compute", "ssh-key", "list") or [] if k["name"].startswith(NAME)]
+    machines, keys = ours()
     for d in machines:
         doctl("compute", "droplet", "delete", str(d["id"]), "--force")
     for k in keys:

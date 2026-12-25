@@ -17,7 +17,7 @@ scripts/release.py run --to=rehearsal      # a whole release to a place nobody r
 scripts/release.py run --to=players        # a release, if one is due
 scripts/release.py back                    # the version before is offered again at once
 scripts/release.py status                  # the last runs, and what is waited for or failed
-scripts/release_schedule.sh on|off|show    # the hourly start
+scripts/release_schedule.py on|off|show    # the hourly run, and who is woken when it needs somebody
 ```
 
 `--force` leaves out the hour of quiet and the need for a change. A rehearsal can leave out parts
@@ -34,7 +34,8 @@ command line tools, `aws`, `doctl` and `gh`.
 | `scripts/release_store.py` | the storage, through `aws`; the pointer is replaced only if nobody else has changed it |
 | `scripts/release_machines.py` | the rented Linux machine and the Windows PC |
 | `scripts/desktop_start_test.py` | what each of the three systems runs; uses `desktop_check.py` and `desktop_update_test.py` |
-| `scripts/release_schedule.sh` | the hourly start |
+| `scripts/release_schedule.py` | puts the hourly run in and takes it out; `--dry-run` shows what it would do |
+| `scripts/release_watch.md` | what an agent reads that is woken because a run needs somebody |
 | `harness/tests/test_release.py` | the rules, with stand-ins for everything outside |
 
 ## Can we publish from here?
@@ -144,15 +145,47 @@ do, waiting for what, or failed where.
 - An Orca automation runs `release.py attention` as its check and wakes somebody only if a run failed, if one has waited
   six hours, or if no run was heard of for three hours. A job that has died would otherwise look like a quiet week.
 
+## Releases while the Mac is locked
+
+Signing works while the screen is locked, Apple's check does not: `notarytool` keeps its login by default in a keychain
+that closes with the screen. The login keychain stays open. So a login stored there should let releases go out at night
+(not tried yet; `release.py ready` with the screen locked is the test).
+
+1. In App Store Connect open *Users and Access › Integrations › App Store Connect API › Team Keys* and press *Generate API
+   Key* or *+*. This needs an Admin account. An individual key does not work for this.
+2. Name it, for example "Notarizing on the Mac", choose *Developer* under *Access*, and generate it. (Apple does not say
+   which role is needed; developers report that this one is enough.)
+3. Download the key. That is possible only once. Note the *Key ID* beside it and the *Issuer ID* above the list.
+4. Store it in the login keychain, in a terminal on this Mac, and then delete the downloaded file:
+
+   ```sh
+   xcrun notarytool store-credentials <name> --key ~/Downloads/AuthKey_<Key ID>.p8 --key-id <Key ID> --issuer <Issuer ID> \
+     --keychain ~/Library/Keychains/login.keychain-db
+   ```
+5. Put the name as `notary_profile` and `"notary_keychain": "~/Library/Keychains/login.keychain-db"` into the settings.
+
+An Apple ID with an app-specific password can be stored the same way (`--apple-id`, `--team-id`, it asks for the password).
+That is quicker, but it ends when the Apple ID's password is changed. Any other release script on this Mac gets the same
+by adding `--keychain` with that path to its `notarytool` commands.
+
 ## Changeover
 
 1. Build it, with `release.yml` and `desktop.yml` untouched. Done.
-2. **Rehearse twice**, whole (without Apple's check and Windows it passed on December 24, in 28 minutes), to a folder of our own storage that nothing links to. No file there has a name a game asks
+2. **Rehearse twice**, whole, to a folder of our own storage that nothing links to. No file there has a name a game asks
    for, and each rehearsal proves that a game pointed at it on purpose refuses it. It ends with the way back, and then
-   everything is deleted. No tag, no notes, nothing at the real address.
-3. On the word for it, in one step: make sure that no release is running at GitHub, switch off *Release check* and
-   *Desktop build* there, make the first real release from here.
-4. If that release fails, `latest.json` goes back and both are switched on again. Each is one command, no merge.
+   everything is deleted. No tag, no notes, nothing at the real address. (On December 24 it passed in 28 minutes, still
+   without Apple's check and Windows.)
+3. On the word for it, in one step:
+
+   ```sh
+   scripts/release_schedule.py checkout --checkout=<folder>    # a checkout of main for releases alone
+   gh run list --workflow release.yml --limit 3                # none may be running
+   gh workflow disable release.yml && gh workflow disable desktop.yml
+   <folder>/scripts/release.py ready && <folder>/scripts/release.py run --to=players
+   <folder>/scripts/release_schedule.py on --checkout=<folder> # after the release was seen to be good
+   ```
+4. If that release fails, `latest.json` goes back by itself. `gh workflow enable` for both puts everything as it was;
+   `release_schedule.py off` takes the hourly run out. None of it needs a merge.
 5. After it has held, a pull request removes the two files and brings `downloads.md` up to date.
 
 **Why both have to be off before the first tag from here:** a tag made by GitHub's own run starts nothing, but a tag

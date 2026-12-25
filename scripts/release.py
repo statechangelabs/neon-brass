@@ -79,6 +79,13 @@ def after(*versions):
     return "%d.%d.%d" % (a, b, c + 1)
 
 
+def notary_login(apple):
+    """How notarytool is told which stored login to use. With `notary_keychain` it is read from that keychain file; the
+    login keychain stays open while the screen is locked, the place notarytool uses by itself does not."""
+    where = apple.get("notary_keychain")
+    return ["--keychain-profile", apple["notary_profile"]] + (["--keychain", os.path.expanduser(where)] if where else [])
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -215,7 +222,7 @@ class Tools:
             ids = self.run(["security", "find-identity", "-v", "-p", "codesigning"], timeout=30).stdout
             if '"%s"' % s["apple"]["identity"] not in ids:
                 out.append("the certificate for the Mac version cannot be used")
-            if "notary" not in skip and self.run(["xcrun", "notarytool", "history", "--keychain-profile", s["apple"]["notary_profile"]], timeout=60).returncode:
+            if "notary" not in skip and self.run(["xcrun", "notarytool", "history", *notary_login(s["apple"])], timeout=60).returncode:
                 out.append("the login for Apple's check cannot be read (is the Mac locked?)")
         for name in ["store", "copy"]:
             if s.get(target, {}).get(name):
@@ -227,7 +234,7 @@ class Tools:
             out.append("the settings do not say where a release for %s goes" % target)
         if "linux" not in skip:
             try:
-                machines.sweep()
+                machines.ours()
             except machines.MachineError as e:
                 out.append("DigitalOcean cannot be used: %s" % e)
         if "windows" not in skip:
@@ -276,7 +283,8 @@ class Tools:
     def sign(self, run, notary=True):
         apple, manifest = self.settings["apple"], run.manifest()
         self.must("sign", ["scripts/desktop_sign_mac.sh", "--zip=" + os.path.join(run.packages, manifest["files"]["mac"]["name"])] + ([] if notary else ["--no-notary"]),
-                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "NOTARY_PROFILE": apple["notary_profile"]})
+                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "NOTARY_PROFILE": apple["notary_profile"],
+                                                "NOTARY_KEYCHAIN": os.path.expanduser(apple.get("notary_keychain", ""))})
         # Windows: the place for a signature is here (scripts/desktop_repack_windows.py unpacks and packs around it).
         # Ray, December 24, 2026: not now.
         self.must("sign", [sys.executable, "scripts/desktop_manifest_refresh.py", run.packages, "--signed=mac"], run.log("sign"))
@@ -435,8 +443,8 @@ class Release:
         players = target == "players"
         self.step, version = "facts", ""
         try:
+            self.t.sweep()
             if players:
-                self.t.sweep()
                 why = self.t.github_releases()
                 if why:
                     self.state.note(target, "refused", why)

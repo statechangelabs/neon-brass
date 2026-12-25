@@ -18,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import desktop_start_test as start_test  # noqa: E402
 import release  # noqa: E402
+import release_schedule as schedule  # noqa: E402
 from release_store import Changed  # noqa: E402
 
 T0 = 1_800_000_000.0
@@ -215,6 +216,10 @@ class Due(Case):
         self.t.github = "still switched on at GitHub: Release check"
         self.assertEqual(self.go(), 2)
         self.assertEqual((self.offered(), self.last()["result"]), ("0.1.8", "refused"))
+
+    def test_the_login_for_apple_can_lie_in_a_keychain_of_its_own(self):
+        self.assertEqual(release.notary_login({"notary_profile": "p"}), ["--keychain-profile", "p"])
+        self.assertEqual(release.notary_login({"notary_profile": "p", "notary_keychain": "/k"}), ["--keychain-profile", "p", "--keychain", "/k"])
 
     def test_players_get_nothing_that_was_skipped(self):
         self.assertEqual(self.go(skip=("windows",)), 2)
@@ -423,6 +428,25 @@ class Tidy(Case):
         have = len(self.t.stores["players"].o)
         self.release().tidy(self.t.stores["players"], "0.1.9")
         self.assertEqual(len(self.t.stores["players"].o), have)
+
+
+class Schedule(unittest.TestCase):
+    """What would be put in; nothing is."""
+
+    def test_the_job_finds_the_tools_and_brings_its_checkout_up_to_date(self):
+        job = schedule.job("/r", "/p/python3")
+        self.assertEqual(job["ProgramArguments"], ["/p/python3", "/r/scripts/release.py", "hourly"])
+        self.assertIn("/opt/homebrew/bin", job["EnvironmentVariables"]["PATH"])
+
+    def test_the_automation_asks_the_plain_check_first_and_names_the_checkout(self):
+        root = str(SCRIPTS.parent)
+        args = schedule.automation(root, "/p/python3", {"bot": "b", "runs_in": "chat:1", "item": 7})
+        self.assertTrue(args[args.index("--precheck") + 1].endswith("/scripts/release.py' attention"))
+        text = args[args.index("--prompt") + 1]
+        self.assertIn(root + "/scripts/release.py status", text)
+        self.assertNotIn("{", text)
+        self.assertNotIn("<!--", text)
+        self.assertEqual(args[args.index("--item") + 1], "7")
 
 
 class Picture(unittest.TestCase):

@@ -18,6 +18,8 @@
 # On a Mac whose keychain already has both, name them instead (releases from our own machines, docs/own-releases.md):
 #   APPLE_SIGNING_IDENTITY       the certificate's full name, "Developer ID Application: ... (TEAM)"
 #   NOTARY_PROFILE               the login saved with `xcrun notarytool store-credentials <name>`
+#   NOTARY_KEYCHAIN              optional: the keychain file it was saved in (--keychain), such as the login keychain,
+#                                which stays open while the screen is locked
 # Then nothing is imported, and the keychain is only read.
 #
 # --adhoc signs with identity "-" (hardened runtime, same entitlements) and runs only the
@@ -109,7 +111,8 @@ if (( ask_apple )); then
 			chmod 600 "$work/key.p8"
 			creds=(--key "$work/key.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID") ;;
 		profile)
-			creds=(--keychain-profile "$NOTARY_PROFILE") ;;
+			creds=(--keychain-profile "$NOTARY_PROFILE")
+			[[ -z "${NOTARY_KEYCHAIN:-}" ]] || creds+=(--keychain "$NOTARY_KEYCHAIN") ;;
 		appleid)
 			creds=(--apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID") ;;
 	esac
