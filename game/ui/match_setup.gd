@@ -402,7 +402,10 @@ func _slot_card(i: int) -> Control:
 	var fac := OptionButton.new()
 	for f in GameData.faction_ids_v2():
 		var fi := GameData.faction_info(f)
-		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
+		var trial := bool(fi.get("experiment", false))
+		fac.add_item("%s%s — %s" % [str(fi.get("name", f)), " (experiment)" if trial else "", str(fi.get("blurb", ""))])
+		if trial:
+			fac.set_item_tooltip(fac.item_count - 1, "An experiment: how strong this side is against the others has not been measured")
 		fac.set_item_metadata(fac.item_count - 1, f)
 	fac.select(i % 2 if i < 2 or not war_preset else i + 1)   # at war every seat has a side of its own
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
