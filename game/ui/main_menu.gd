@@ -220,11 +220,18 @@ func _open_settings() -> void:
 	rain.button_pressed = Settings.get_value("render", "rain", true)
 	rain.toggled.connect(func(on): Settings.save_value("render", "rain", on); (_backdrop as WorldView).set_rain(on))
 	v.add_child(rain)
-	if Mats.rd:
+	if Mats.rd:                          # a graphics card that cannot do it is not offered it
+		var modern := CheckBox.new()
+		modern.name = "NewGraphics"
+		modern.text = "New graphics: the city at night, wrecks and ruins (off = the first look; from the next match on)"
+		modern.button_pressed = Look.wants_new()
+		v.add_child(modern)
 		var look := CheckBox.new()
-		look.text = "Illustrated night look: ink outlines, light pools, battle marks (applies from the next match)"
+		look.text = "First look only: ink outlines, light pools, battle marks (from the next match on)"
+		look.disabled = modern.button_pressed
+		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.from_next_world(); look.disabled = on)
 		look.button_pressed = Settings.get_value("render", "lookdev", true)
-		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
+		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.from_next_world())
 		v.add_child(look)
 	v.add_child(Settings.render_scale_row())
 	if Updater.available() or Updater.override_url() != "":

@@ -41,6 +41,14 @@ Zhelanov are the original Ogg files, renamed. Nothing was trimmed or remixed.
 The Particle Pack's filter templates are by Indigo Ray, Craig Nisbet, Zoltan Erdokovy, Heliagon,
 ThreeDee, Killst4r and Tim2501, as its own license file records.
 
+## The new look
+
+The soldiers, machines, buildings and airships of the new look are our own designs, drawn with AI image models
+(OpenAI's GPT image model, Google's Nano Banana) from descriptions in `art/set.json`, and made into 3D models by our
+own tools in `art/`. The bodies of people and vehicles come from [TRELLIS](https://github.com/microsoft/TRELLIS)
+(Microsoft, MIT), which sees through [DINOv2](https://github.com/facebookresearch/dinov2) (Meta, Apache 2.0). Neither
+program is part of the game.
+
 ## App icon
 
 The Neon Brass app icon (`game/icon.png`, `game/icons/`) is our own artwork, drawn from the game's palette

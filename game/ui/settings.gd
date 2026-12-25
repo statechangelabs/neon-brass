@@ -14,6 +14,9 @@ static func _c() -> ConfigFile:
 static func get_value(section: String, key: String, default: Variant) -> Variant:
 	return _c().get_value(section, key, default)
 
+static func has_value(section: String, key: String) -> bool:
+	return _c().has_section_key(section, key)
+
 static func save_value(section: String, key: String, value: Variant) -> void:
 	_c().set_value(section, key, value)
 	_c().save(PATH)
