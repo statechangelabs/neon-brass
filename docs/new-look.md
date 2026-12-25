@@ -101,6 +101,17 @@ The town is drawn a second time in front of the ship, cut out by a mask of the s
 roofs. `art/page.py` cuts pictures and masks from `art/sources`. In the first look, and in the browser, which does not load these
 pictures, all pages are as they were.
 
+## Panels
+
+The panels of a running match (`game/ui/foundry/match_panels.gd`) are iron and brass, no larger than what they hold, so that the
+rest of the screen shows the street. Every unit, building and command has its drawing: `art/icons.py` cuts it from the very
+picture its model was made from, so an icon shows exactly what stands on the ground. Cyan in the drawings becomes the owner's
+color (`icon.gdshader`), and what cannot be had now is grey, with the reason in red under its name.
+
+`Hud` asks `MatchPanels.there()` at each place where the first look builds a plain box. The commands, their keys, their tooltips
+and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
+else in smaller letters.
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
@@ -176,5 +187,5 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- Icons, cursors, the panels of a running match.
+- Cursors, and the panels that show what an AI thinks.
 - The frame rate has been measured only on a very busy computer.

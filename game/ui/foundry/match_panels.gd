@@ -88,9 +88,13 @@ static func clock(l: Label) -> Control:
 	p.add_child(l)
 	return p
 
-## The signs of brass and people in a line of text become their drawings.
+## The signs of brass and people in a line of text become their drawings, which say the word by themselves. Two sides have to fit
+## beside the clock: there the most people a side may ever have is left out.
 static func signs(bb: String) -> String:
-	return bb.replace("◆", "[img=25x25]%ssign_brass.webp[/img]" % ICONS).replace("●", "[img=25x25]%ssign_people.webp[/img]" % ICONS)
+	var t := bb.replace("[/color] brass", "[/color]")
+	if t.count("●") > 1:
+		t = RegEx.create_from_string(" ?\\[color=#[0-9a-f]+\\]\\(max \\d+\\)\\[/color\\]").sub(t, "", true)
+	return t.replace("◆", "[img=25x25]%ssign_brass.webp[/img]" % ICONS).replace("●", "[img=25x25]%ssign_people.webp[/img]" % ICONS)
 
 static func dress(b: Button) -> void:
 	b.add_theme_stylebox_override("normal", slot(Color(0.36, 0.27, 0.15)))
