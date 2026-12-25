@@ -251,7 +251,9 @@ func _begin() -> void:
 	hud.thinking.order.connect(func(p: int, text: String) -> void: _send_order(p, text))
 	if not coached.is_empty():
 		_setup_voice()
-	if hud.thinking.cards.is_empty():
+	# Warlords have little to say and much to show: the picture gets the room, Tab brings their reasons back
+	if hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
+			and players.all(func(pl): return str(pl.get("controller", {}).get("type", "")) == "scripted")):
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
 		_set_vision(coached[0])
@@ -394,6 +396,7 @@ func _process(delta: float) -> void:
 	hud.overlay.mode_hint = _mode_hint()
 	hud.set_clock(int(sim.tick), driver.speed, driver.paused)
 	if auto_cam and director:
+		director.free_center = Vector2(590, 350) if hud.thinking_visible() else Vector2(800, 430)
 		director.update(delta, int(sim.tick))
 	var ph := Perf.t0()
 	_hud_t += delta
@@ -1767,7 +1770,7 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}
 		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name(GameData.supply_type(fac), fac),
 			int(GameData.stat(GameData.supply_type(fac), fac, "pop_provided", 10)), pmax]}
-	var most := int(GameData.stat(ut, fac, "max_count", 0))
+	var most: int = int(GameData.stat(ut, fac, "max_count", 0)) if ut != "crawler" else int(load("res://sim/breakers.gd").most(pmax))
 	if most > 0 and world.visuals.values().filter(func(v): return v.owner_id == local_player and v.type == ut).size() >= most:
 		return {"short": "max %d" % most, "long": "At most %d at a time" % most}
 	var c := GameData.mech_cost(ut, fac, _mech_design)

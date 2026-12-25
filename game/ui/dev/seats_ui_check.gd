@@ -180,6 +180,10 @@ func _setup() -> void:
 	root.add_child(ms)
 	await _frames(2)
 	_check("setup_airships", ms.build_config().get("airships"), true)
+	_check("setup_calm", ms.build_config().has("rules"), false)
+	ms._war.button_pressed = true
+	_check("setup_at_war", ms.build_config().get("rules", {}).get("start_brass", 0), 4000)
+	ms._war.button_pressed = false
 	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
 	ms._card.seed_box.value = 5531
 	ms._card.maps.select(ms._card.maps.item_count - 1)
