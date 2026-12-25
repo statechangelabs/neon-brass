@@ -1,0 +1,16 @@
+{
+ "_doc": "What sim/mapgen.gd makes of a few recipes (md5 of the map as JSON). Written by sim/selftest_maps.gd --record; a change needs a new MapGen.VERSION.",
+ "maps": {
+  "gen4-2-large-railway-77": "39c8f3dd5a5b83cecf431e161e8674dd",
+  "gen4-2-medium-canals-5531": "ab5fe4878c26af66fbbc265b1fe9ff25",
+  "gen4-2-medium-common-999999999": "a7aebd45f4738d3e629f9b8eb17b1ce1",
+  "gen4-2-medium-harbour-6": "9518f138b521449f12130ba92654ce26",
+  "gen4-2-small-basin-2": "6cb658dbb1efd62360f5a3b0e9e4678b",
+  "gen4-2-small-oldtown-1": "8cd6b2708ff049b3d405490991a0eb36",
+  "gen4-2v2-medium-river-0": "98c6f8d239e5b898ff57c12411c27515",
+  "gen4-3-medium-square-3": "614a4674171c71166fdbaa37ef87c611",
+  "gen4-4-medium-avenue-4": "e02c9695ad321cfd2158f57e0abe90f5",
+  "gen4-4-medium-canals-8": "4a909036a6d09d217ff7cd6dac636cd5"
+ },
+ "version": 4
+}

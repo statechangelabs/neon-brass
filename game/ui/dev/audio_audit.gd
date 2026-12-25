@@ -48,19 +48,22 @@ func _initialize() -> void:
 				lens.append(snappedf((s as AudioStream).get_length(), 0.01))
 			row.len_s = lens
 		rows[id] = row
-	# Ray Deck's three tracks (MIT, #109): the menu rotates the two "Neon Brass" versions, a match opens with "Clockwork Brass"
-	# (first_fixed) and shuffles the three CC-BY tracks behind it, a playlist with no tracks at all is silence (no error), and
+	# Ray Deck's three tracks (MIT, #109): the menu rotates the two "Neon Brass" versions, a match opens with
+	# "Clockwork Brass" and the dark generated piece (first_fixed 2, in the order of the manifest) and shuffles the three CC-BY tracks behind them, a playlist with no tracks at all is silence (no error), and
 	# the credits line says "by Ray Deck" without naming a tool.
 	var M := "res://assets/audio/music/"
 	var RD := M + "ray_deck/"
 	var battle_rest := [M + "oga_alexandr_zhelanov/act_of_war.ogg", M + "oga_joebaxterwebb/airship_battle_theme.ogg", M + "oga_alexandr_zhelanov/heart_of_machine.ogg"]
+	var heads: Array = Art.entry("music.battle").get("playlist", []).slice(0, 2)
+	if not (heads.has(RD + "clockwork_brass.ogg") and heads.has(M + "neon_brass_generated/battle_brass.ogg")):
+		bad.append("the first two of music.battle must be Clockwork Brass and the dark piece: " + str(heads))
 	battle_rest.sort()
 	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
 		var imp := FileAccess.get_file_as_string(RD + n + ".ogg.import")
 		if not imp.contains("loop=false"):
 			bad.append(n + ".ogg.import must keep loop=false")
-	if not bool(Art.entry("music.battle").get("first_fixed", false)):
-		bad.append("music.battle must keep first_fixed")
+	if int(Art.entry("music.battle").get("first_fixed", 0)) != 2:
+		bad.append("music.battle must keep first_fixed 2")
 	AudioManager.install(root)
 	await process_frame
 	await process_frame
@@ -76,17 +79,17 @@ func _initialize() -> void:
 			AudioManager.music("battle")
 			var pl: Array = inst._playlist.duplicate()
 			var shared: Array = pl.filter(func(p): return not str(p).begins_with(M + "local/"))
-			if shared.size() != 4 or shared[0] != RD + "clockwork_brass.ogg" or not inst._music_a.playing:
-				bad.append("music.battle must open with Clockwork Brass then the CC-BY tracks: " + str(pl))
+			if shared.size() != 5 or shared.slice(0, 2) != heads or not inst._music_a.playing:
+				bad.append("music.battle must open with the two fixed tracks in the order of the manifest, then the three CC-BY tracks: " + str(pl))
 				break
-			var tail: Array = shared.slice(1)
+			var tail: Array = shared.slice(2)
 			seen_tail[str(tail)] = true
 			tail.sort()
 			if tail != battle_rest:
 				bad.append("music.battle tail is not the three CC-BY tracks: " + str(pl))
 				break
-			if not has_local_battle and inst._music_a.stream.resource_path != RD + "clockwork_brass.ogg":
-				bad.append("Clockwork Brass is not the stream playing at the start of a match")
+			if not has_local_battle and inst._music_a.stream.resource_path != heads[0]:
+				bad.append("the first track of the manifest is not the stream playing at the start of a match")
 				break
 			AudioManager.music("menu")
 			var mp: Array = inst._playlist.filter(func(p): return not str(p).begins_with(M + "local/"))
