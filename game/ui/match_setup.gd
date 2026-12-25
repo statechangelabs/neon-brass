@@ -249,7 +249,7 @@ func _ready() -> void:
 	opts.add_child(_ruleset)
 	_air = CheckBox.new()
 	_air.text = "Airships"
-	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.tooltip_text = "Hackers, Suits and the Caravan can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
 	_air.button_pressed = true
 	opts.add_child(_air)
 	_war = CheckBox.new()
@@ -411,6 +411,12 @@ func _slot_card(i: int) -> Control:
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
+	var how := UiTheme.label("", 13, Art.TEXT_DIM)   # how that side plays
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(how)
+	var tell := func(k: int) -> void: how.text = str(GameData.faction_info(str(fac.get_item_metadata(k))).get("how", ""))
+	fac.item_selected.connect(tell)
+	tell.call(fac.selected)
 	var ch := HBoxContainer.new()
 	ch.add_child(_lbl("Controller"))
 	var ctrl := OptionButton.new()

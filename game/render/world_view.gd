@@ -1629,6 +1629,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"flare":   # docs/lamplighters.md
+			vfx.flare(p, float(ev.get("radius", 2.5)), float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25))
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
 			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
 				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
@@ -1648,6 +1650,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"rise", "settle":   # docs/caravan.md
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
+			cam.add_shake(0.12)
 		"death" when str(ev.get("unit_type", "")) == "airship":
 			if not _falling.has(int(ev.get("to", -1))):
 				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
@@ -1747,7 +1752,7 @@ func entity_at_screen(sp: Vector2) -> int:
 		var v: EntityVisual = visuals[id]
 		if v.last_known or cam.camera.is_position_behind(v.global_position):
 			continue
-		var gp := v.global_position
+		var gp := v.global_position + Vector3(0, v.lift, 0)
 		var score := 1e9
 		if v.kind == "building":
 			var h := maxf(v.height, 0.5)

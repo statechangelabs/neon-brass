@@ -11,7 +11,7 @@ const WINDOW_TICKS := 600
 ## The columns after the name: [key, heading, width].
 const COLS := [["brass", "brass", 48], ["income", "per min", 52], ["army", "army", 46], ["masts", "masts", 42], ["note", "", 96]]
 const NAME_W := 176
-const FACTION_W := 70
+const FACTION_W := 86   # "Lamplighters"
 const GAP := 8
 
 var _sig := ""

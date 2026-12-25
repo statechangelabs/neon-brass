@@ -96,6 +96,8 @@ chain, each within reach of the next, from the Gasworks outward. Inside the ligh
 and mend; outside it they are weak. They win by moving the light to your door, and lose when one lamp in the middle falls
 and everything beyond it goes dark. Very clear to watch: the light is the front line.
 
+As built: [lamplighters.md](lamplighters.md). Models of their own and the balance follow.
+
 | Id | Name | Radius or tiles | What it is |
 |---|---|---|---|
 | `worker` | Wick | 0.30, walks | carries a ladder on its back, digs brass and puts up lamps |
@@ -117,6 +119,9 @@ and everything beyond it goes dark. Very clear to watch: the light is the front 
 People without a home. **Only they can do this: move the whole base.** Every building hangs under gas bags and can lift
 off, drift and set down again; in the air it does nothing, and it burns like every airship. They strip a brass field and
 leave before the enemy arrives. They win by never being where the blow lands, and lose when they are caught in the air.
+
+As built, their base **walks** through the streets on legs instead of flying, by the wish of the project's owner:
+[caravan.md](caravan.md). Models of their own and the balance follow. The rest of this section is the older plan.
 
 | Id | Name | Radius or tiles | What it is |
 |---|---|---|---|

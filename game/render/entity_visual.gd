@@ -92,6 +92,9 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 		# shadow pass (about 450 draws in the stress replay)
 		for gi in find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_build_light(GameData.light_radius(type, faction))
+	if kind == "building" and str(GameData.stat(type, faction, "ability", "")) == "walk":
+		_build_walk()
 	_build_ring()
 	if _ring:
 		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -115,6 +118,11 @@ func update_from(e: Dictionary) -> void:
 		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
+	if _light:
+		var on := bool(e.get("lit", true)) and float(e.get("progress", 1.0)) >= 1.0 and not last_known
+		_light.visible = on
+		if _lantern:
+			_lantern.visible = on
 	if _carry:
 		var c := int(e.get("carrying", 0))
 		_carry.visible = c > 0
@@ -224,6 +232,8 @@ func interpolate(alpha: float, delta: float, target_pos: Variant) -> void:
 		_burn_tick()
 	if kind == "building" and (jammed or _jam_shown):
 		_jam_flicker()
+	if _shade:
+		_walk(delta)
 	if _cap_mat:
 		_mast_pulse()
 	if _ping:
@@ -1355,7 +1365,7 @@ func set_ring_color(c: Color) -> void:
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
 const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider", "airship", "crawler"]
-const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery"]
+const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery", "lamp"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
 const FLY_ALT := 1.7
@@ -1366,6 +1376,16 @@ const CHARGE_COL := Color(1.0, 0.4, 0.1)
 
 var flying := false
 var alt := FLY_ALT              # how high it flies
+var _light: MeshInstance3D      # Lamplighters: the ground it lights (docs/lamplighters.md)
+var _lantern: Node3D            # a lamp's flame, out when the chain behind it is cut
+var _legs_on: Array = []        # Caravan's building (docs/caravan.md), its legs: where hip and foot belong, where the foot stands
+var _risen := 0.0               # 0 = it stands on the ground, 1 = on its legs
+var _gait := 0.0                # how far it is in a step, 0..1
+var _pace := 1.0                # length of a step, tiles
+var _heading := Vector3.RIGHT
+var _walked_from := Vector3.ZERO
+var _shade: MeshInstance3D      # its shadow while it walks
+var lift := 0.0                 # how high it is drawn above the street
 var _hull: MeshInstance3D       # airship
 var _hull_size := Vector2.ZERO  # its length and width
 var _hull_col := Color.BLACK
@@ -1807,6 +1827,103 @@ func _build_airship_plain() -> void:
 	footprint = 1.8
 	_team_base(footprint)
 
+const WALK_ALT := 1.25
+const STANCE := 0.62            # share of a step in which a foot stands on the street
+
+## Legs in pairs, folded under the building while it stands.
+func _build_walk() -> void:
+	var f := footprint
+	var pairs := 4 if f > 3.5 else (3 if f > 2.5 else 2)
+	_pace = 0.12 + 0.25 * f
+	for i in pairs:
+		for side in [1, -1]:
+			var hip := Vector3(((i + 0.5) / pairs - 0.5) * f * 1.08, 0.25, side * f * 0.42)
+			var rest := Vector3(hip.x, 0.0, hip.z + side * (f * 0.17 + 0.12))
+			# neighbours and opposites take turns, and each pair is a little later than the one before it
+			_legs_on.append({"hip": hip, "rest": rest, "turn": fposmod(0.5 * (i + (0 if side > 0 else 1)) + 0.09 * i, 1.0),
+				"foot": rest, "from": rest, "up": false, "parts": _leg_parts()})
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * f * 1.2
+	_shade = _mesh(self, pm, Mats.unit_base(Color.BLACK, 0.0, 0.75), Vector3(0, 0.03, 0), Vector3.ZERO, true)
+	_pose_legs()
+
+func _leg_parts() -> Array:
+	var iron := Mats.metal(Color(0.2, 0.2, 0.24), 0.5, 0.7)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	return [_strut(self, Vector3.ZERO, Vector3.UP, 0.075, brass), _strut(self, Vector3.ZERO, Vector3.UP, 0.06, iron),
+		_box(self, Vector3(0.26, 0.09, 0.26), iron, Vector3.ZERO)]
+
+## It gets up, walks and sits down. A foot stands still on the street while the building passes over it, then it is lifted
+## and set down ahead; how fast the legs go follows from the way it really makes.
+func _walk(delta: float) -> void:
+	var going := bool(data.get("walking", false))
+	var way := position - _walked_from
+	_walked_from = position
+	if not going and _risen == 0.0:
+		return
+	_risen = move_toward(_risen, 1.0 if going else 0.0, delta * 1.4)
+	way.y = 0.0
+	var made := way.length()
+	if made > 0.0001:
+		_heading = way / made
+	var steps := going and _risen >= 0.5
+	if steps:
+		_gait = fposmod(_gait + minf(made * STANCE / _pace, 0.3), 1.0)
+	for l in _legs_on:
+		var rest: Vector3 = position + Vector3(l.hip.x, 0, l.hip.z).lerp(l.rest, _risen)      # standing, a foot is under its hip
+		var ahead := rest + _heading * _pace * 0.5
+		var p := fposmod(_gait + float(l.turn), 1.0)
+		if not going:
+			l.foot = rest if _risen == 0.0 else (l.foot as Vector3).lerp(rest, minf(1.0, delta * 6.0))
+			l.up = false
+		elif not steps:
+			l.foot = rest
+		elif p >= STANCE:
+			if not l.up:
+				l.from = l.foot
+				l.up = true
+			var t := (p - STANCE) / (1.0 - STANCE)
+			l.foot = (l.from as Vector3).lerp(ahead, smoothstep(0.0, 1.0, t)) + Vector3(0, 0.34 * sin(PI * t), 0)
+		elif l.up:
+			l.foot = ahead
+			l.up = false
+		elif (l.foot as Vector3).distance_to(rest) > _pace * 1.6:
+			l.foot = rest             # it was not watched for a while
+	_pose_legs()
+
+func _pose_legs() -> void:
+	var k := _risen
+	lift = WALK_ALT * k
+	_model_root.position.y = lift + 0.05 * k * sin(_gait * TAU * 2.0)
+	_model_root.rotation.x = 0.018 * k * sin(_gait * TAU)
+	_shade.visible = k > 0.03
+	for l in _legs_on:
+		for part: Node3D in l.parts:
+			part.visible = k > 0.03
+		if k > 0.03:
+			var hip: Vector3 = l.hip + Vector3(0, _model_root.position.y, 0)
+			_pose_leg(l.parts, hip, hip.lerp((l.foot as Vector3) - position, smoothstep(0.0, 0.5, k)) if k < 0.5 else (l.foot as Vector3) - position)
+
+## Thigh, shin and foot between the hip and the place where the foot stands; the knee points up and out.
+func _pose_leg(parts: Array, hip: Vector3, foot: Vector3) -> void:
+	foot.y = maxf(foot.y, 0.0) + 0.05
+	var line := foot - hip
+	var bone := maxf(line.length() * 0.52, 0.95 * _risen)
+	var out := Vector3(0, 0.6, signf(hip.z))
+	var along := line.normalized()
+	out = (out - along * out.dot(along)).normalized()
+	var knee := (hip + foot) * 0.5 + out * sqrt(maxf(0.0, bone * bone - line.length_squared() * 0.25))
+	_span(parts[0], hip, knee)
+	_span(parts[1], knee, foot)
+	parts[2].position = foot
+
+## Lays a strut that is one tile long between two places.
+func _span(strut: Node3D, a: Vector3, b: Vector3) -> void:
+	var d := b - a
+	var y := d.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+	strut.transform = Transform3D(Basis(x, d, x.cross(y)), (a + b) * 0.5)
+
 ## Fire on an airship; k = 0 when it catches, 1 when it is lost. The skin chars and glows around the fires, the ribs show
 ## through, two big fires and small ones between them grow, embers rise and smoke stays behind in the air.
 func burning(k: float) -> void:
@@ -1876,7 +1993,7 @@ func _build_v2_building() -> void:
 	_body = _model_root
 	var s := footprint
 	var discs := Look.on("discs")
-	if type != "sensor":
+	if not type in ["sensor", "lamp"]:
 		_box(_model_root, Vector3(s * 0.98, 0.16, s * 0.98), Mats.matte(Color(0.3, 0.29, 0.32), 0.85), Vector3(0, 0.08, 0))
 		_trim(0.17, s * 0.98, s * 0.98, Mats.glow(_team, 1.5 if discs else 2.6), 0.045 if discs else 0.06)
 	match type:
@@ -1892,6 +2009,8 @@ func _build_v2_building() -> void:
 			_build_lab(s)
 		"sensor":
 			_build_sensor(s)
+		"lamp":
+			_build_lamp()
 	# shadow budget: small parts don't cast
 	var biggest := 0.0
 	var vols := {}
@@ -2081,6 +2200,35 @@ func _build_sensor(s: float) -> void:
 	pm.size = Vector2(1.6, 1.6)
 	_ping = _mesh(_model_root, pm, ring_material(Art.LIME, 0.5, 0.05), Vector3(0, 0.035, 0), Vector3.ZERO, true)
 	height = 1.05
+
+const GASLIGHT := Color(1.0, 0.82, 0.5)
+
+## Lamp (docs/lamplighters.md), a stand-in until its model comes: a tall gas lamp with a glass head and an arm for the ladder.
+func _build_lamp() -> void:
+	var iron := Mats.metal(Color(0.16, 0.17, 0.2), 0.5, 0.7)
+	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
+	_cyl(_model_root, 0.2, 0.3, 0.22, iron, Vector3(0, 0.11, 0), Vector3.ZERO, 8)
+	_cyl(_model_root, 0.045, 0.07, 1.9, iron, Vector3(0, 1.1, 0), Vector3.ZERO, 8)
+	_box(_model_root, Vector3(0.5, 0.05, 0.05), brass, Vector3(0, 1.75, 0))
+	_torus(_model_root, 0.09, 0.13, Mats.glow(_team, 2.4), Vector3(0, 0.62, 0))
+	_cyl(_model_root, 0.2, 0.13, 0.4, Mats.metal(Color(0.3, 0.32, 0.36), 0.2, 0.4), Vector3(0, 2.2, 0), Vector3.ZERO, 6)
+	_cyl(_model_root, 0.02, 0.24, 0.16, brass, Vector3(0, 2.48, 0), Vector3.ZERO, 6)
+	_lantern = _sphere(_model_root, 0.19, Mats.glow(GASLIGHT, 3.2), Vector3(0, 2.2, 0), true)
+	height = 2.5
+
+## The ground one of the Lamplighters' things lights: warm inside, with an edge both sides can read.
+func _build_light(r: float) -> void:
+	if r <= 0.0:
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(r * 2.0, r * 2.0)
+	var m := ShaderMaterial.new()
+	m.shader = GROUND_RING
+	m.set_shader_parameter("base", Color(GASLIGHT.r, GASLIGHT.g, GASLIGHT.b, 0.42))
+	m.set_shader_parameter("width", 0.05 / r)
+	m.set_shader_parameter("fill", 0.22)
+	_light = _mesh(self, pm, m, Vector3(0, 0.045, 0), Vector3.ZERO, true)
+	_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Shared static ground-ring material (ground_ring.gdshader): ring colour + alpha, width.
 static func ring_material(c: Color, a: float, width: float) -> ShaderMaterial:
