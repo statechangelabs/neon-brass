@@ -27,9 +27,8 @@ static func warm(sides: Array) -> void:
 	if not on():
 		return
 	facts("")                      # reads the list
-	var borrowed := STAND_IN.keys().filter(func(k: String) -> bool: return sides.has(k.get_slice("_", 1))).map(func(k: String) -> String: return real(k))
 	for id: String in _facts:
-		if sides.has(id.get_slice("_", id.get_slice_count("_") - 1)) or id == "wreck" or borrowed.has(id):
+		if sides.has(id.get_slice("_", id.get_slice_count("_") - 1)) or id == "wreck":
 			for end in [".glb", "_color.webp", "_mask.webp", "_relief.webp"]:
 				if ResourceLoader.exists(DIR + id + end) and not ResourceLoader.has_cached(DIR + id + end):
 					ResourceLoader.load_threaded_request(DIR + id + end)
@@ -45,39 +44,27 @@ static func begin(w: WorldView) -> void:
 static func facts(id: String) -> Dictionary:
 	if _facts.is_empty():
 		_facts = JSON.parse_string(FileAccess.get_file_as_string(DIR + "models.json")) if FileAccess.file_exists(DIR + "models.json") else {}
-	return _facts.get(id, _facts.get(STAND_IN.get(id, ""), {}))
-
-# Two sides are not drawn in full yet. Until they are, a type without a model borrows one that comes close, in its own side's
-# colors and material, so that nothing old stands between the new. A model of its own takes the place by itself.
-const STAND_IN := {
-	"worker_lamplighters": "infantry_lamplighters", "antiarmor_lamplighters": "infantry_lamplighters", "raider_lamplighters": "infantry_lamplighters",
-	"siege_lamplighters": "tank_lamplighters", "barracks_lamplighters": "barracks_suits", "factory_lamplighters": "factory_suits",
-	"lab_lamplighters": "lab_suits", "depot_lamplighters": "refinery_suits", "turret_lamplighters": "turret_suits", "bastion_lamplighters": "bastion_suits",
-	"worker_caravan": "infantry_caravan", "antiarmor_caravan": "infantry_caravan", "raider_caravan": "infantry_caravan", "siege_caravan": "tank_caravan",
-	"barracks_caravan": "barracks_hackers", "factory_caravan": "factory_hackers", "lab_caravan": "lab_hackers", "depot_caravan": "depot_hackers",
-	"turret_caravan": "turret_hackers", "airship_caravan": "airship_hackers"}
-
-## The name of the model that is drawn for `id`.
-static func real(id: String) -> String:
-	facts("")
-	return id if _facts.has(id) or not STAND_IN.has(id) else str(STAND_IN[id])
+	return _facts.get(id, {})
 
 static func has(id: String) -> bool:
-	return on() and not facts(id).is_empty() and ResourceLoader.exists(DIR + real(id) + ".glb")
+	return on() and not facts(id).is_empty() and ResourceLoader.exists(DIR + id + ".glb")
 
 # each side's own material over the same drawings: see "grade" in thing.gdshaderinc
 const GRADE := {"suits": Vector3(0.62, 0.66, 0.78), "hackers": Vector3(1.0, 0.96, 0.90), "breakers": Vector3(1.10, 0.86, 0.70),
 	"lamplighters": Vector3(0.66, 0.66, 0.74), "caravan": Vector3(1.30, 1.14, 0.88)}
 # what throws light on the street before it: how far ahead, how wide, how strong; tiles
-const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplighters": Vector3(0.25, 1.9, 0.6), "tank_caravan": Vector3(1.9, 2.4, 0.5),
+const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplighters": Vector3(0.25, 2.3, 0.62), "worker_lamplighters": Vector3(0.20, 2.2, 0.62),
+	"antiarmor_lamplighters": Vector3(0.55, 2.6, 0.62), "raider_lamplighters": Vector3(0.10, 2.4, 0.66), "siege_lamplighters": Vector3(1.2, 3.0, 0.7),
+	"turret_lamplighters": Vector3(3.4, 5.2, 1.15), "bastion_lamplighters": Vector3(1.9, 2.6, 0.55),
+	"tank_caravan": Vector3(1.9, 2.4, 0.5),
 	"infantry_caravan": Vector3(1.35, 1.9, 0.55), "raider_suits": Vector3(1.35, 1.9, 0.55), "raider_hackers": Vector3(0.2, 2.2, 0.5), "tank_suits": Vector3(1.7, 2.0, 0.35),
-	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8), "bastion_hackers": Vector3(1.0, 2.6, 0.5), "bastion_suits": Vector3(0.9, 2.0, 0.3)}
+	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8)}
+const GASLIGHT := Color(1.0, 0.74, 0.42)              # the Lamplighters burn gas: paler than a furnace
 static var _pools := {}
 static var _line: ShaderMaterial
 
 ## The light a machine or a lantern throws on the wet street; `front` is the way the thing looks (+X for units).
 static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
-	id = real(id)
 	if not POOLS.has(id):
 		return null
 	var v: Vector3 = POOLS[id]
@@ -90,6 +77,8 @@ static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
 		s.shader = preload("res://render/foundry/pool.gdshader")
 		s.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
 		s.set_shader_parameter("power", v.z)
+		if id.ends_with("lamplighters"):
+			s.set_shader_parameter("tint", GASLIGHT)
 		wet(s)
 		_pools[id] = s
 	m.material_override = _pools[id]
@@ -114,10 +103,10 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = THING_FADE if fade else (THING_CUT if bool(facts(id).get("cut", false)) else THING)
-		m.set_shader_parameter("color_tex", load(DIR + real(id) + "_color.webp"))
-		m.set_shader_parameter("mask_tex", load(DIR + real(id) + "_mask.webp"))
+		m.set_shader_parameter("color_tex", load(DIR + id + "_color.webp"))
+		m.set_shader_parameter("mask_tex", load(DIR + id + "_mask.webp"))
 		if bool(facts(id).get("relief", false)):
-			m.set_shader_parameter("relief_tex", load(DIR + real(id) + "_relief.webp"))
+			m.set_shader_parameter("relief_tex", load(DIR + id + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
 			if not id in HOUSES:
 				m.set_shader_parameter("lift", 1.55)              # what belongs to a side stands out from the dark city
@@ -137,6 +126,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 					_line.shader = preload("res://render/foundry/outline.gdshader")
 				m.next_pass = _line
 		var side := id.get_slice("_", id.get_slice_count("_") - 1)
+		if side == "lamplighters":                    # their lanterns and lenses are what one sees of them first
+			m.set_shader_parameter("warm_energy", 3.4)
 		if GRADE.has(side) and not id.begins_with("rifle"):
 			m.set_shader_parameter("owned", 1.0)
 			var g: Vector3 = GRADE[side]
@@ -153,7 +144,7 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 ## The model, scaled so that its longest side on the ground (`wide`) or its height (`tall`) fits,
 ## in the owner's color. Its front looks toward +Z (the camera); `yaw` turns it.
 static func thing(id: String, team: Color, wide := 0.0, tall := 0.0, yaw := 0.0) -> Node3D:
-	var n := (load(DIR + real(id) + ".glb") as PackedScene).instantiate() as Node3D
+	var n := (load(DIR + id + ".glb") as PackedScene).instantiate() as Node3D
 	var size: Array = facts(id).size
 	var s := tall / float(size[1]) if tall > 0.0 else wide / maxf(float(size[0]), float(size[2]))
 	n.scale = Vector3.ONE * s

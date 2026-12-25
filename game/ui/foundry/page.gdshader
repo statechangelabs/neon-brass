@@ -45,6 +45,7 @@ void fragment() {
 	c += vec3(0.55, 0.72, 1.0) * strike * (sky * near * (0.25 + 3.0 * l) + (1.0 - sky) * 0.9 * l * (0.35 + near));
 	// what burns behind the houses lights the haze from below
 	float d = length((uv - fire_at.xy) * vec2(1.0, 1.7));
-	c += fire.rgb * fire_at.z * exp(-d * 7.0) * (sky * 0.75 + (1.0 - sky) * l * 1.2);
+	float leap = 0.85 + 0.30 * vnoise(vec2(TIME * 6.0, 3.0));                       // fire never burns evenly
+	c += fire.rgb * fire_at.z * leap * (exp(-d * 7.0) * (sky * 0.55 + (1.0 - sky) * l * 1.6) + exp(-d * 24.0) * sky * 0.6);
 	COLOR = vec4(c * dim, town_only > 0.5 ? 1.0 - sky : 1.0);
 }

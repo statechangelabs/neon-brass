@@ -116,6 +116,20 @@ pictures, all pages are as they were.
 The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
 (`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
 
+## Panels
+
+The panels of a running match (`game/ui/foundry/match_panels.gd`) are iron and brass, no larger than what they hold, so that the
+rest of the screen shows the street. Every unit, building and command has its drawing: `art/icons.py` cuts it from the very
+picture its model was made from, so an icon shows exactly what stands on the ground. Cyan in the drawings becomes the owner's
+color (`icon.gdshader`), and what cannot be had now is grey, with the reason in red under its name.
+
+`Hud` asks `MatchPanels.there()` at each place where the first look builds a plain box. The commands, their keys, their tooltips
+and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
+else in smaller letters.
+
+The minimap shows the city engraved in iron, four dots to a tile (`Minimap._engraved`). The card of a scripted bot starts folded,
+because it does not think aloud; the cards of models are open as before.
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
@@ -170,6 +184,9 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **Whoever rides must sit up.** The first rider of the Caravan lay over the handlebar under a scarf, and from above looked like an animal. Upright, with a helmet, two round shoulder plates and a rifle beyond the front wheel, it is a person at once.
 - **The sun may color the street, not the sides.** At dusk `Hours` takes about half of the sun's color back from people and buildings (`own`), so that each side keeps its own.
 - **A clip can lie.** The scripts for clips asked the simulation for its events one tick too late, so no fight showed a single shot until December 24. The engine's own words now go to a file beside every clip, and a number (71 shots or 0) settled what looking at frames had missed.
+- **Who carries light must be seen by it.** The Lamplighters are the darkest metal of all five sides and were lost on the wet street. Now each throws a small pool of gaslight on the stones (`POOLS` in `foundry.gd`), a tower's goes where its head looks, and a crowd of them does not add up to daylight.
+- **Turn it before you believe it.** All eight gun towers looked right for a day, because every check sheet showed them pointing forward. Turned, the head swung round a point beside it and left pieces hanging in the air. The axis is the middle of the neck, measured from the side (`axis` and `low` in `art/set.json`), and not the place where a picture point meets the head.
+- **A tool that invents an answer hides the question.** The skeleton looked for elbow and wrist at the same place of every drawing. Where that lay beside the arm, a stopgap put the joint somewhere in the middle, and sleeves tore into webs. Now it stops and says which joint lies beside the figure (`joints` in `art/set.json`).
 - **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
 
 ## What is there
@@ -179,8 +196,8 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 | Hackers | all of Depth (v2) | all, gun towers and the Wiretap included |
 | Suits | all | all |
 | Breakers | all, the Crawler and a heap of wreckage included | all; the Magnet Post was drawn on tracks although it is a building |
-| Lamplighters | one soldier and one machine | headquarters, Guildhall, Retort House, Observatory, Gasholder |
-| Caravan | one soldier and one machine, the Skiff (their airship) | headquarters, Bunk Car, Wheelwright, Chart Room, Hold |
+| Lamplighters | all | all, the Searchlight, the Arc Tower and the street lamp included: headquarters, Guildhall, Retort House, Observatory, Gasholder |
+| Caravan | all, the Skiff (their airship) included | all, the Deck Gun included: headquarters, Bunk Car, Wheelwright, Chart Room, Hold |
 
 ## Times, for sound
 
@@ -188,8 +205,8 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 
 ## Still open
 
-- The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
+- What the rules of the Lamplighters and the Caravan need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- Icons, cursors, the panels of a running match.
+- Cursors.
 - The frame rate has been measured only on a very busy computer.

@@ -163,10 +163,16 @@ func _process(delta: float) -> void:
 	(_rain.material as ShaderMaterial).set_shader_parameter("amount", _dim_now)
 
 func _fly(delta: float, crop: Vector4) -> void:
+	var before := _fall
 	_fall += delta / FALL
 	var k := clampf(_fall, 0.0, 1.0)
+	if before <= 1.0 and _fall > 1.0:              # it hits: a flash behind the roofs, and then its fire
+		_strike = 0.8
+		_strike_x = TO.x
+		_next = maxf(_next, 6.0)
+		_fire = 2.6
 	if _fall > 1.0:                                # it is down: a glow behind the roofs that dies away, then the next one comes
-		_fire = maxf(0.0, minf(1.0, _fire + delta * 3.0) if _fall < 1.012 else _fire - delta * 0.11)
+		_fire = maxf(0.0, _fire - delta * (0.9 if _fire > 1.3 else 0.13))
 		if _fall > 1.16:
 			_fall = 0.0
 	else:
