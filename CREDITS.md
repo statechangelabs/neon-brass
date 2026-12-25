@@ -115,6 +115,7 @@ see the rows in [ASSETS.md](ASSETS.md).
 |---|---|---|---|
 | Orbitron | Matt McInerney and The Orbitron Project Authors | <https://github.com/theleagueof/orbitron> | SIL OFL 1.1 |
 | Audiowide | Brian J. Bonislawsky DBA Astigmatic | <https://github.com/google/fonts/tree/main/ofl/audiowide> | SIL OFL 1.1 |
+| Staatliches | Brian LaRossa, Erica Carras and The Staatliches Authors | <https://github.com/google/fonts/tree/main/ofl/staatliches> | SIL OFL 1.1 |
 | Chakra Petch | Cadson Demak and The Chakra Petch Project Authors | <https://github.com/m4rc1e/Chakra-Petch> | SIL OFL 1.1 |
 | JetBrains Mono | JetBrains and The JetBrains Mono Project Authors | <https://github.com/JetBrains/JetBrainsMono> | SIL OFL 1.1 |
 | Share Tech Mono | Carrois Type Design, Ralph du Carrois | <https://github.com/google/fonts/tree/main/ofl/sharetechmono> | SIL OFL 1.1 |
@@ -151,8 +152,10 @@ portraits made from it, and the Blender models (first two bullets below) are rel
   (portraits).
 - Models built by Blender scripts in `game/assets/models/neon_brass/` (the scripts are in
   `game/assets/tools/blender/`).
-- New battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
-  `game/assets/tools/sound/PROMPTS.md`. They are on trial: the game plays them only while "New battle sounds" is on in the settings.
+- The battle track `game/assets/audio/music/neon_brass_generated/battle_brass.ogg`, generated with OpenAI's sound model. Nobody performed it.
+- The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
+  `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
+  sounds" is off in the settings.
 - **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.
