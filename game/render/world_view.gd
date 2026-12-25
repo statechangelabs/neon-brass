@@ -30,6 +30,8 @@ var _fog_mats: Array[ShaderMaterial] = []
 var _visible := PackedByteArray()
 var _env: WorldEnvironment
 var _rain: CPUParticles3D
+var weather: Weather          # rain, mist and lightning of the new look
+var havoc: Havoc              # its fire, wrecks and ruins
 var _rng := RandomNumberGenerator.new()
 var _vents: Array = []
 var fog_version := 0
@@ -56,6 +58,13 @@ var _lm_key := ""
 var _ink_mat: ShaderMaterial
 var _ink_fx: LookInkEffect
 var marks: BattleMarks
+var _street_mat: ShaderMaterial
+var hours: Hours              # the light of the match as it moves (new look); null = held still
+var rain_on := true
+var _seconds := 0.0           # since the start of the match, by the sim's tick
+var _after := 0.0             # and since its end, by the clock
+var crowd: Crowd              # a place of its own for each in a crowd (new look)
+var _falling := {}            # entity id -> Airship that has been shot down and waits for its "death" event
 var _moon: DirectionalLight3D
 
 ## Each seat's team (docs/seats.md), named by its lowest seat. GameScreen sets it before anything is drawn.
@@ -80,6 +89,7 @@ func team_shape(owner: int) -> int:
 	return [0, 4, 3][mini(order.find(_team(owner)), 2)]
 
 func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> void:
+	Look.new_world()
 	map = p_map
 	W = int(map.get("width", 64))
 	H = int(map.get("height", 64))
@@ -88,6 +98,7 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	fog_enabled = p_fog and p_local >= 0
 	_rng.seed = hash(str(map.get("name", "map")))
 	Mats.clear()
+	Foundry.begin(self)
 	_fog_img = Image.create(W, H, false, Image.FORMAT_L8)
 	_fog_img.fill(Color(1, 1, 1) if not fog_enabled else Color(0, 0, 0))
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
@@ -103,7 +114,12 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	_build_city()
 	_build_props()
 	_apply_look()
-	_build_rain()
+	if Foundry.on():
+		weather = Weather.new()
+		add_child(weather)
+		weather.setup(self)
+	else:
+		_build_rain()
 	set_rain(bool(Settings.get_value("render", "rain", true)))   # Settings > Rain (#33)
 	vfx = Vfx.new()
 	add_child(vfx)
@@ -111,6 +127,10 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 		marks = BattleMarks.new()
 		add_child(marks)
 		vfx.ground_scorch = not Look.on("marks")   # the decals replace the fading sprite
+	if Foundry.on():
+		havoc = Havoc.new()
+		add_child(havoc)
+		havoc.setup(self)
 	cam = CameraRig.new()
 	cam.bounds = Rect2(0, 0, W, H)
 	add_child(cam)
@@ -138,6 +158,11 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 	OcclusionMarkers.attach(self)
 	for m in Mats.fog_materials:
 		_register_fog(m)
+	if Foundry.on():
+		hours = Hours.new()
+		hours.seed = hash(str(map.get("name", "")) + str(map.get("seed", "")))
+		hours.hold = Hours.setting()
+		hours.light(self, 0.0)
 	if not OS.get_cmdline_user_args().has("--no-prewarm"):
 		_warm_step = 0
 
@@ -162,15 +187,34 @@ func _apply_look() -> void:
 		var img := Image.create(1, 1, false, Image.FORMAT_RGBAH)
 		img.set_pixel(0, 0, Color(0, 0, 0, 1))
 		lightmap.texture = ImageTexture.create_from_image(img)
+	if Foundry.on():
+		lightmap.compose_glints([])
+		_street_mat.set_shader_parameter("glint_tex", lightmap.glints)
 	for m in _look_mats:
 		m.set_shader_parameter("light_tex", lightmap.texture)
 		m.set_shader_parameter("look", Look.k("value"))
 		m.set_shader_parameter("look_detail", Look.k("detail"))
 
 ## Buildings and brass nodes change during a match: restamp them when that set changes.
+var _lm_wait := 0
+var _lm_sum := 0
+
 func _update_lightmap() -> void:
 	if not Look.on("lightmap"):
 		return
+	# has a building, an ore field or a mast come, gone or changed hands? Asked five times a second, by numbers alone
+	_lm_wait -= 1
+	if _lm_wait > 0 and _lm_key != "":
+		return
+	_lm_wait = 4
+	var sum := 17
+	for id in visuals:
+		var v: EntityVisual = visuals[id]
+		if v.kind != "unit":
+			sum = (sum * 31 + int(id) * 8 + (v.owner_id + 2) * 100003 + (4 if v.last_known else 0) + (2 if float(v.data.get("progress", 1.0)) >= 1.0 else 0)) & 0x3fffffffffff
+	if sum == _lm_sum:
+		return
+	_lm_sum = sum
 	var rects: Array = []
 	var points: Array = []
 	var key := PackedStringArray()
@@ -186,7 +230,7 @@ func _update_lightmap() -> void:
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
 		elif v.kind == "resource":
-			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9])
+			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.0, 1.3])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
 			points.append([Vector2(v.position.x, v.position.z), v.mast_color(), 2.6, 1.1])
@@ -198,12 +242,19 @@ func _update_lightmap() -> void:
 	var pt := Perf.t0()
 	var t_us := Time.get_ticks_usec()
 	lightmap.compose(rects, points)
+	if Foundry.on():
+		var cores: Array = []
+		for id in visuals:
+			(visuals[id] as EntityVisual).glints(cores)
+		lightmap.compose_glints(cores)
 	Perf.add("lightmap", pt)
 	if OS.get_cmdline_user_args().has("--look-timing"):
 		print("lightmap compose us: ", Time.get_ticks_usec() - t_us, " rects ", rects.size(), " points ", points.size())
 
 func _register_fog(m: ShaderMaterial) -> void:
 	_look_mats.append(m)
+	if lightmap and lightmap.texture:            # made after the light map: _apply_look has passed by
+		m.set_shader_parameter("light_tex", lightmap.texture)
 	m.set_shader_parameter("fog_tex", _fog_tex)
 	m.set_shader_parameter("map_size", Vector2(W, H))
 	m.set_shader_parameter("fog_enabled", 1.0 if fog_enabled else 0.0)
@@ -292,6 +343,8 @@ func _build_environment() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(moon)
 	_moon = moon
+	if Foundry.on():
+		Foundry.environment(env, moon)
 
 ## Renderer look match (#25). The game's look was tuned on gl_compatibility, whose 3D output
 ## measures as the mobile/forward renderers' output with an sRGB -> linear curve applied
@@ -336,7 +389,7 @@ func _prewarm() -> void:
 
 func _prewarm_spawn() -> void:
 	var f := cam.focus_tile()
-	var at := Vector3(f.x, WARM_DEPTH, f.y)
+	var at := Vector3(f.x, WARM_DEPTH if not Foundry.on() else -34.0, f.y)      # the new blasts are so large that they would show
 	var shake := cam._shake
 	var before := {}
 	for c in vfx.get_children():
@@ -362,6 +415,8 @@ func _prewarm_spawn() -> void:
 			vfx.mast_flash(p, c)
 			_end_sweep(vfx.sweep(p, 3.0, c))
 	vfx.explosion(at, 4.0, Art.team_color(0))
+	if havoc:
+		_warm_nodes.append_array(havoc.warm(at))
 	vfx.steam_burst(at, 4)
 	vfx.steam_puff(at)
 	vfx.scorch(at, 1.0)
@@ -434,7 +489,11 @@ func _build_ground() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = GROUND_SHADER
 	mat.set_shader_parameter("map_tex", mtex)
-	Mats.ground_textures(mat)
+	if Foundry.on():
+		mat = Foundry.street(mtex, _tile, W, H)
+		_street_mat = mat
+	else:
+		Mats.ground_textures(mat)
 	_register_fog(mat)
 	# chunked so each chunk gets its own nearby lights (gl_compatibility per-object light limit)
 	var pm := PlaneMesh.new()
@@ -447,8 +506,13 @@ func _build_ground() -> void:
 			mi.mesh = pm
 			mi.material_override = mat
 			mi.position = Vector3(cx + CHUNK * 0.5, 0, cy + CHUNK * 0.5)
+			if Foundry.on():
+				mi.layers = Vfx.STREET_LAYER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+	if Foundry.on():
+		add_child(Foundry.edge(W, H))
+		return
 	# outer apron so the map edge isn't a void
 	var apron := MeshInstance3D.new()
 	var ap := PlaneMesh.new()
@@ -558,7 +622,11 @@ func _build_city() -> void:
 		var rect_full: bool = comp.size() == (mx.x - mn.x + 1) * (mx.y - mn.y + 1)
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
-		if not kit.is_empty():
+		if Foundry.houses():
+			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			for hm in Foundry.HOUSES.filter(Foundry.has):
+				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
+		elif not kit.is_empty():
 			# kit buildings: own seeded RNG, so the shared _rng sequence (signs, lights, skyline)
 			# and the block layout stay exactly as before
 			var top := _kit_block(kit, blk, comp, mn, mx, rect_full, h)
@@ -571,10 +639,13 @@ func _build_city() -> void:
 		else:
 			for p in comp:
 				blk.meshes.append(_tower(box, mat, Vector3(p.x, 0, p.y), Vector3(1, h, 1)))
-		for p in comp:
-			_tower_at[p] = _blocks.size()
-		_blocks.append(blk)
-		_max_tower_h = maxf(_max_tower_h, h)
+		if not Foundry.houses():
+			for p in comp:
+				_tower_at[p] = _blocks.size()
+			_blocks.append(blk)
+			_max_tower_h = maxf(_max_tower_h, h)
+		if Foundry.houses():
+			continue                                       # its houses carry their own signs
 		# neon sign on the street-facing side + brass roof tank / pipes
 		var cx := (mn.x + mx.x + 1) * 0.5
 		var cz := (mn.y + mx.y + 1) * 0.5
@@ -666,6 +737,8 @@ func _build_city() -> void:
 			tank.position = Vector3(cx, h + 0.35, cz)
 			add_child(tank)
 			blk.tank = tank
+	if Foundry.on():
+		return
 	# skyline ring outside the playable map (no fog, dimmer)
 	var sky_mat := _tower_mat(9.0, false)
 	sky_mat.set_shader_parameter("window_density", 0.22)
@@ -888,6 +961,28 @@ func _update_tower_fade(dt: float) -> void:
 				break
 
 # ------------------------------------------------------------------ props
+## A lamp of the new look: a little off the grid, each as bright as its glass is clean, and one in eight is out.
+func _street_lamp(x: int, y: int, taken: Dictionary) -> void:
+	var r := RandomNumberGenerator.new()                  # its own: _rng also decides what comes after it
+	r.seed = hash(Vector2i(x, y)) ^ int(_rng.seed)
+	var at := Vector2(x, y)
+	for i in 6:
+		var to := Vector2i(x + r.randi_range(-1, 1), y + r.randi_range(-1, 1))
+		if _tile(to.x, to.y) == "." and not taken.has(to):
+			at = Vector2(to)
+			break
+	at += Vector2(r.randf_range(0.1, 0.4), r.randf_range(0.1, 0.4))
+	var lamp := Foundry.thing("lamp", Color.BLACK, 0.0, 2.3 * r.randf_range(0.93, 1.05), r.randf() * 360.0)
+	lamp.position = Vector3(at.x, 0, at.y)
+	add_child(lamp)
+	var bright := 0.0 if r.randf() < 0.125 else r.randf_range(0.6, 1.1)
+	for m in lamp.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).set_instance_shader_parameter("lit", bright)
+	if bright > 0.0:
+		var c := Color(1.0, 0.66, 0.34).lerp(Color(1.0, 0.78, 0.52), r.randf())
+		lightmap.add_light(at + Vector2(0, 0.2), c, 3.2, 1.55 * bright)
+		lightmap.add_core(at + Vector2(0, 0.25), Color(1.0, 0.62, 0.28), 0.24, 2.6 * bright)
+
 func _build_props() -> void:
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	var dark := Mats.metal(Art.IRON, 0.6, 0.5)
@@ -897,6 +992,10 @@ func _build_props() -> void:
 				continue
 			# steam vent: brass pipe stack + continuous steam
 			var base := Vector3(x + 0.5, 0, y + 0.5)
+			if Foundry.on():
+				add_child(Foundry.steam(base))
+				lightmap.add_light(Vector2(base.x, base.z), Color(1.0, 0.42, 0.14), 1.2, 0.8)
+				continue
 			var pipe := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.12
@@ -968,6 +1067,9 @@ func _build_props() -> void:
 			if not near_block and _rng.randf() > 0.25:
 				continue
 			count += 1
+			if Foundry.has("lamp"):
+				_street_lamp(x, y, mast_tiles)
+				continue
 			var pole := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
 			cm.top_radius = 0.04
@@ -1022,7 +1124,20 @@ func _build_rain() -> void:
 	_rain.local_coords = false
 	add_child(_rain)
 
+## Holds one light: a set of numbers as in data/light.json (the website's pictures).
+func set_light(numbers: Dictionary) -> void:
+	hours = null
+	Hours.lay(self, numbers)
+
+## Somebody has won: the sun comes up (new look).
+func match_won() -> void:
+	if hours:
+		hours.won(_seconds)
+
 func set_rain(on: bool) -> void:
+	rain_on = on
+	if weather:
+		weather.on = on
 	if _rain:
 		_rain.emitting = on
 		_rain.visible = on
@@ -1033,6 +1148,9 @@ func _process(delta: float) -> void:
 	_process_inner(delta)
 	Perf.add("world_interp", pt)
 
+const EVERYWHERE := Rect2(-1e6, -1e6, 2e6, 2e6)
+var near := EVERYWHERE        # what the camera shows and some tiles around it: only there anything moves (new look)
+
 func _process_inner(delta: float) -> void:
 	if _warm_step >= 0:
 		_prewarm()
@@ -1040,6 +1158,10 @@ func _process_inner(delta: float) -> void:
 		_rain.global_position = cam.global_position + Vector3(0, 12, 2)
 	if cam:
 		vfx.focus = cam.global_position
+	if hours:
+		if hours._won_at >= 0.0:
+			_after += delta
+		hours.light(self, _seconds + _after)
 	_fade_t += delta
 	if _fade_t >= FADE_EVERY:
 		var ft := Perf.t0()
@@ -1054,14 +1176,23 @@ func _process_inner(delta: float) -> void:
 		_jam_sparks(delta)
 	# Units grow a little as the camera pulls back so armies stay readable when zoomed out.
 	var us := clampf(cam.dist / 26.0, 1.0, 1.45) if cam else 1.0
+	near = _view_rect(4.0) if Foundry.on() and cam and _warm_step < 0 else EVERYWHERE
 	for id in visuals:
 		var v: EntityVisual = visuals[id]
+		if not v.airship and not near.has_point(Vector2(v._cur.x, v._cur.z)):
+			if not v.resting:
+				v.rest()
+			continue
+		if v.resting:
+			v.wake()
 		if v.kind == "unit":
 			v.scale = Vector3(us, 1.0, us)
 		var tp: Variant = null
 		var tid := int(v.data.get("target", -1))
 		if tid >= 0 and visuals.has(tid):
 			tp = visuals[tid].global_position
+		if crowd and v.kind == "unit":
+			crowd.glide(v, id, delta)
 		v.interpolate(alpha, delta, tp)
 
 var _puff_t := 0.0
@@ -1085,6 +1216,7 @@ func _puff_steam() -> void:
 ## enemy building; visible/explored are W*H byte arrays (1 = yes).
 func sync(view: Dictionary) -> void:
 	var seen := {}
+	_seconds = float(view.get("tick", 0)) / Sim.TICKS_PER_SEC
 	_visible = view.get("visible", PackedByteArray())
 	for e in view.get("entities", []):
 		var id := int(e.id)
@@ -1111,8 +1243,23 @@ func sync(view: Dictionary) -> void:
 			v.set_cloak(local_player < 0 or not hostile(v.owner_id))
 	for id in visuals.keys():
 		if not seen.has(id):
-			visuals[id].queue_free()
+			var gone: EntityVisual = visuals[id]
+			if gone.airship:                    # it falls for some seconds yet, see the "death" event
+				gone.airship.reparent(self)
+				_falling[id] = gone.airship
+			if crowd:
+				crowd.leave(id, gone.drift)
+			if havoc:                           # dead or only out of sight: its "death" comes with the same tick
+				havoc.keep(id, gone)
+			else:
+				gone.queue_free()
 			visuals.erase(id)
+	if Foundry.on():
+		if crowd == null:
+			crowd = Crowd.new(self)
+		var ct := Perf.t0()
+		crowd.solve()
+		Perf.add("crowd", ct)
 	_sync_v2(int(view.get("tick", 0)))
 	_update_lightmap()
 	if fog_enabled:
@@ -1295,6 +1442,8 @@ func play_events(events: Array, sim_speed: float = 1.0) -> void:
 		if not view.has_point(Vector2(p.x, p.z)) and et != "hq_destroyed" and not et in UNCULLED_EVENTS:
 			var tgt: EntityVisual = visuals.get(int(ev.get("to", -1))) if str(ev.type) == "shot" else null
 			if tgt == null or not view.has_point(Vector2(tgt.position.x, tgt.position.z)):
+				if havoc and et == "death":       # not in the picture, but whoever looks there later finds the wreck
+					havoc.died(int(ev.get("to", -1)), str(ev.get("unit_type", "")), p, Art.team_color(int(ev.get("owner", -1))), false)
 				continue
 		var owner := int(ev.get("owner", -1))
 		var col := Art.team_color(owner)
@@ -1305,9 +1454,18 @@ func play_events(events: Array, sim_speed: float = 1.0) -> void:
 			Perf.add("vfx." + str(ev.type), pe)
 
 func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
+	if crowd and str(ev.type) in ["death", "hit"]:
+		p += crowd.drift_of(int(ev.get("to", -1)))      # it falls where it was drawn
 	match str(ev.type):
 		"shot":
 			var src: EntityVisual = visuals.get(int(ev.get("from", -1)))
+			if str(ev.get("weapon", "")) == "bomb" and src and src.airship:      # its bomb falls where the sim says
+				var under := src.airship.global_position - Vector3(0, 0.8, 0)
+				var way := float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+				var hit: EntityVisual = visuals.get(int(ev.get("to", -1)))
+				var to := Vector3(float(ev.tx), 0, float(ev.ty)) if ev.has("tx") else (hit.global_position if hit else under)
+				Airship.bomb(vfx, marks, under, Vector3(to.x, 0, to.z), way)
+				return
 			var dst: EntityVisual = visuals.get(int(ev.get("to", -1)))
 			var a := src.muzzle_world() if src else p + Vector3(0, 0.5, 0)
 			var b := dst.aim_world() if dst else a + Vector3(1, 0, 0)
@@ -1315,6 +1473,15 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
+			if havoc and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
+				match ut:
+					"tank": havoc.cannon(a, b, col, 1.0)
+					"bastion": havoc.cannon(a, b, col, 1.25)
+					"antiarmor": havoc.cannon(a, b, col, 0.85, true)
+					"turret": havoc.rifle(a, b, col, 7)
+					"raider": havoc.rifle(a, b, col, 6)
+					_: havoc.rifle(a, b, col, 4)
+				return
 			match ut:
 				"tank":
 					if fac == "hackers":
@@ -1331,7 +1498,13 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
 					var shell := Color(1.0, 0.78, 0.4) if fac == "hackers" else Art.AMBER
-					vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
+					if havoc:
+						Foundry.lob(vfx, a, dst.global_position if dst else b, col, fl)
+						havoc.flash(a, Havoc.HOT * 2.0, 1.5, 0.12)
+						havoc.spray(a, Havoc.HOT, 12, 6.0, Vector3(0, 0.8, 0))
+						havoc._dust(Vector3(a.x, 0, a.z), 1.2, 5, 1.2)
+					else:
+						vfx.mortar(a, dst.global_position if dst else b, shell, col, fl)
 					vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.0)
 					vfx.steam_burst(a, 5)
 					cam.add_shake(0.04)
@@ -1361,6 +1534,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				_:
 					vfx.bolt(a, b, col, "laser")
 					vfx.muzzle(a, col, 0.45)
+		"hit" when havoc:
+			havoc.hit(visuals.get(int(ev.get("to", -1))), p)
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
@@ -1372,6 +1547,13 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				size = 1.4
 			elif ut in ["hq", "barracks", "factory", "depot", "lab", "refinery"]:
 				size = 2.6
+			if ut == "airship" and _falling.has(int(ev.get("to", -1))):
+				var ship: Airship = _falling[int(ev.get("to", -1))]
+				_falling.erase(int(ev.get("to", -1)))
+				ship.fall(Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z))), float(ev.get("fall_ticks", 70)) / Sim.TICKS_PER_SEC)
+				return
+			if havoc and havoc.died(int(ev.get("to", -1)), ut, p, col):
+				return
 			vfx.death(p, ut, col)
 			if marks:
 				# what the fight leaves behind (#49): scorch (cracked paving under big blasts)
@@ -1407,6 +1589,8 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			var src2: EntityVisual = visuals.get(int(ev.get("from", -1)))
 			var a2 := src2.global_position + Vector3(0, 0.5, 0) if src2 else p + Vector3(-1, 0.5, 0)
 			vfx.arc(a2, p + Vector3(0, 0.4, 0), Art.LIME)
+		"hq_destroyed" when havoc:             # its "death" has drawn the fall
+			pass
 		"hq_destroyed":
 			vfx.explosion(p, 4.0, col)
 			cam.add_shake(1.0)

@@ -40,6 +40,9 @@ func setup(p_world: WorldView) -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
+const REDRAW := 0.08            # seconds: with four armies a drawing costs as much as a third of a frame, and its dots move a pixel
+var _wait := 0.0
+
 func ping(tile: Vector2, color: Color) -> void:
 	_pings.append({"pos": tile, "color": color, "t": 0.0})
 
@@ -47,7 +50,10 @@ func _process(delta: float) -> void:
 	for p in _pings:
 		p.t += delta
 	_pings = _pings.filter(func(p): return p.t < 2.5)
-	queue_redraw()
+	_wait -= delta
+	if _wait <= 0.0 or _dragging:
+		_wait = REDRAW
+		queue_redraw()
 
 func _scale() -> Vector2:
 	return size / Vector2(map_w, map_h)

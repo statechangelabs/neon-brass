@@ -1,6 +1,7 @@
 class_name MainMenu
 extends Control
-## Title screen over a slowly drifting night-city backdrop.
+## Title screen: in the new look over a painted city in which a warship burns (TitleArt), in the first look over a slowly
+## drifting night-city backdrop.
 ## Emits start(config) for Quick Battle / Spectate; opens MatchSetup, Credits, Settings.
 
 signal start(config: Dictionary)
@@ -8,6 +9,8 @@ signal start_online(client: OnlineClient, me: Dictionary)   # Play Online (docs/
 signal quit
 
 var _backdrop: Node3D
+var _art: TitleArt                # the painted page of the new look; then there is no _backdrop
+var _shade: ColorRect
 var _pages: Control
 var _main: VBoxContainer
 var _t := 0.0
@@ -19,12 +22,20 @@ var _update_cancel := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.get_theme()
-	_build_backdrop()
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.0, 0.0, 0.03, 0.35)
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
+	Look.new_world()                  # a look chosen on the settings page holds from here on
+	if TitleArt.there():
+		_art = TitleArt.make("title_street", true)
+		_art.rain = bool(Settings.get_value("render", "rain", true))
+		add_child(_art)
+		Foundry.warm(["hackers", "suits"])     # what the first match needs is read while the player looks at this page
+	else:
+		_build_backdrop()
+	_shade = ColorRect.new()
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shade.color = Color(0.0, 0.0, 0.03, 0.35)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shade.visible = _art == null
+	add_child(_shade)
 	_pages = Control.new()
 	_pages.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -66,6 +77,8 @@ func _process(delta: float) -> void:
 		w.cam.position = Vector3(32 + sin(_t * 0.05) * 18.0, 0, 34 + cos(_t * 0.04) * 12.0)
 
 func _clear_page() -> void:
+	if _art:
+		_art.dim = 0.42                # other pages lie over it; _build_main lights it again
 	for c in _pages.get_children():
 		c.queue_free()
 	if _notice != null and not _update_busy:
@@ -73,6 +86,10 @@ func _clear_page() -> void:
 
 func _build_main() -> void:
 	_clear_page()
+	if _art:
+		_art.dim = 1.0
+		_build_sign()
+		return
 	var grad := Gradient.new()
 	# dark behind the title, tagline and buttons; fades out past them (tagline contrast, #33)
 	grad.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
@@ -104,7 +121,17 @@ func _build_main() -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 24)
 	v.add_child(spacer)
-	for item in [
+	for item in _entries():
+		var b := UiTheme.button(item[0], item[1], item[2])
+		b.custom_minimum_size = Vector2(340, 52)
+		b.add_theme_font_size_override("font_size", UiTheme.FS_MENU_BUTTON)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		v.add_child(b)
+	_show_version()
+
+## What the start page offers: text, what it does, hint.
+func _entries() -> Array:
+	var all := [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
 		["Quick Battle", func(): start.emit(MatchSetup.default_quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
@@ -112,14 +139,44 @@ func _build_main() -> void:
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
 		["Credits", func(): _open_credits(), "Third-party assets and licences"],
 		["Quit", func(): quit.emit(), ""],
-	]:
-		if item[0] == "Quit" and MatchSetup.web_build():
-			continue
-		var b := UiTheme.button(item[0], item[1], item[2])
-		b.custom_minimum_size = Vector2(340, 52)
-		b.add_theme_font_size_override("font_size", UiTheme.FS_MENU_BUTTON)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		v.add_child(b)
+	]
+	return all.filter(func(e: Array) -> bool: return e[0] != "Quit" or not MatchSetup.web_build())
+
+## The start page of the new look: the name as a sign of brass and neon, the entries as plates on a pipe of light.
+func _build_sign() -> void:
+	var dark := GradientTexture2D.new()          # the drawing is quiet on the left; this keeps the words clear at every hour
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.0, 0.004, 0.012, 0.72), Color(0.0, 0.004, 0.012, 0.42), Color(0.0, 0.004, 0.012, 0.0)])
+	dark.gradient = g
+	var tr := TextureRect.new()
+	tr.texture = dark
+	tr.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	tr.offset_right = 760
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pages.add_child(tr)
+	var title := BrassTitle.make("NEON\nBRASS", 158)
+	title.position = Vector2(66, 26)
+	_pages.add_child(title)
+	var tag := UiTheme.label("A real-time strategy war of steam and neon. People and AIs give the same orders.", UiTheme.FS_TAGLINE, Color(0.80, 0.80, 0.78))
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tag.position = Vector2(104, title.position.y + title.size.y - 6.0)
+	tag.size = Vector2(430, 0)
+	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	tag.add_theme_constant_override("outline_size", 4)
+	_pages.add_child(tag)
+	var v := VBoxContainer.new()
+	v.position = Vector2(100, tag.position.y + 66.0)
+	v.add_theme_constant_override("separation", 2)
+	_pages.add_child(v)
+	var i := 0
+	for item: Array in _entries():
+		v.add_child(BrassEntry.make(item[0], item[1], item[2], Art.CYAN if i % 2 == 0 else Art.MAGENTA))
+		i += 1
+	_show_version()
+
+func _show_version() -> void:
 	var ver := UiTheme.label("%s · Godot %s" % [Updater.version_label(), Engine.get_version_info().string], UiTheme.FS_SMALL, Art.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.offset_left = -360
@@ -133,6 +190,7 @@ func _build_main() -> void:
 func _back_button() -> Button:
 	var b := UiTheme.button("‹ Back", func(): _build_main())
 	b.custom_minimum_size = Vector2(130, 42)
+	BrassPlate.dress(b, false)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	return b
 
@@ -155,7 +213,7 @@ func _open_online(first: String) -> void:
 func _open_credits() -> void:
 	_clear_page()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	p.offset_left = 140
 	p.offset_right = -140
@@ -164,7 +222,7 @@ func _open_credits() -> void:
 	_pages.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label("CREDITS", 34, Art.CYAN))
+	v.add_child(BrassPlate.heading("Credits", 34, Art.CYAN))
 	var txt := RichTextLabel.new()
 	txt.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	txt.add_theme_font_size_override("normal_font_size", UiTheme.FS_MONO)
@@ -176,10 +234,16 @@ func _open_credits() -> void:
 	v.add_child(txt)
 	v.add_child(_back_button())
 
+func _set_rain(on: bool) -> void:
+	if _art:
+		_art.rain = on
+	else:
+		(_backdrop as WorldView).set_rain(on)
+
 func _open_settings() -> void:
 	_clear_page()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	# sized by its content (grows both ways from the centre)
 	p.custom_minimum_size = Vector2(580, 0)
 	p.set_anchors_preset(Control.PRESET_CENTER)
@@ -189,7 +253,7 @@ func _open_settings() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label("SETTINGS", 30, Art.CYAN))
+	v.add_child(BrassPlate.heading("Settings", 30, Art.CYAN))
 	for bus in ["Master", "Music", "SFX", "Ambience"]:
 		var h := HBoxContainer.new()
 		var l := UiTheme.label(bus, UiTheme.FS_BODY)
@@ -205,6 +269,11 @@ func _open_settings() -> void:
 		sl.value_changed.connect(func(val): AudioManager.set_volume(bus, val); Settings.save_value("audio", bus, val))
 		h.add_child(sl)
 		v.add_child(h)
+	var snd := CheckBox.new()
+	snd.text = "New battle sounds (off = the earlier ones)"
+	snd.button_pressed = AudioManager.new_sounds_wanted()
+	snd.toggled.connect(func(on): Settings.save_value("audio", "new_sounds", on); AudioManager.use_new_sounds(on))
+	v.add_child(snd)
 	var cb := CheckBox.new()
 	cb.text = "Units drawn with asset sprites (off = procedural 3D models)"
 	cb.button_pressed = Art.use_unit_sprites
@@ -213,13 +282,20 @@ func _open_settings() -> void:
 	var rain := CheckBox.new()
 	rain.text = "Rain"
 	rain.button_pressed = Settings.get_value("render", "rain", true)
-	rain.toggled.connect(func(on): Settings.save_value("render", "rain", on); (_backdrop as WorldView).set_rain(on))
+	rain.toggled.connect(func(on): Settings.save_value("render", "rain", on); _set_rain(on))
 	v.add_child(rain)
-	if Mats.rd:
+	if Mats.rd:                          # a graphics card that cannot do it is not offered it
+		var modern := CheckBox.new()
+		modern.name = "NewGraphics"
+		modern.text = "New graphics: the city at night, wrecks and ruins (off = the first look; from the next match on)"
+		modern.button_pressed = Look.wants_new()
+		v.add_child(modern)
 		var look := CheckBox.new()
-		look.text = "Illustrated night look: ink outlines, light pools, battle marks (applies from the next match)"
+		look.text = "First look only: ink outlines, light pools, battle marks (from the next match on)"
+		look.disabled = modern.button_pressed
+		modern.toggled.connect(func(on): Settings.save_value("render", "foundry", on); Look.from_next_world(); look.disabled = on)
 		look.button_pressed = Settings.get_value("render", "lookdev", true)
-		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.reload())
+		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.from_next_world())
 		v.add_child(look)
 	v.add_child(Settings.render_scale_row())
 	if Updater.available() or Updater.override_url() != "":
@@ -254,7 +330,7 @@ func _notice_box() -> VBoxContainer:
 	if _notice == null:
 		_notice = PanelContainer.new()
 		_notice.name = "UpdateNotice"
-		_notice.add_theme_stylebox_override("panel", UiTheme.panel(Art.MAGENTA.darkened(0.2)))
+		_notice.add_theme_stylebox_override("panel", BrassPlate.panel(Art.MAGENTA.darkened(0.2)))
 		_notice.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		_notice.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_notice.offset_left = -440
@@ -285,10 +361,12 @@ func _show_notice() -> void:
 	var yes := UiTheme.button("Update", func(): _start_update(), "Download v%s, check it, install it and restart" % str(_update.version))
 	yes.name = "UpdateButton"
 	yes.custom_minimum_size = Vector2(130, 40)
+	BrassPlate.dress(yes, false)
 	h.add_child(yes)
 	var later := UiTheme.button("Later", func(): _hide_notice(), "Ask again next time the game starts")
 	later.name = "LaterButton"
 	later.custom_minimum_size = Vector2(110, 40)
+	BrassPlate.dress(later, false)
 	h.add_child(later)
 	v.add_child(h)
 
