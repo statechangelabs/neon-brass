@@ -112,6 +112,9 @@ color (`icon.gdshader`), and what cannot be had now is grey, with the reason in 
 and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
 else in smaller letters.
 
+The minimap shows the city engraved in iron, four dots to a tile (`Minimap._engraved`). The card of a scripted bot starts folded,
+because it does not think aloud; the cards of models are open as before.
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
@@ -187,5 +190,5 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- Cursors, and the panels that show what an AI thinks.
+- Cursors.
 - The frame rate has been measured only on a very busy computer.

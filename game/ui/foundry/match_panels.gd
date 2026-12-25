@@ -72,6 +72,17 @@ static func strip() -> StyleBoxFlat:
 	s.content_margin_right = 10.0
 	return s
 
+## The panel in which one reads what an AI thinks, with its side's color along the left.
+static func card(side: Color) -> StyleBoxFlat:
+	var s := slot(side.lerp(Color(0.30, 0.23, 0.13), 0.55), Color(0.014, 0.018, 0.026, 0.88))
+	s.border_width_left = 4
+	s.border_color = side.lerp(Color(0.30, 0.23, 0.13), 0.35)
+	s.content_margin_left = 12.0
+	s.content_margin_right = 10.0
+	s.content_margin_top = 7.0
+	s.content_margin_bottom = 7.0
+	return s
+
 ## The clock on its plate, in the middle of the upper edge.
 static func clock(l: Label) -> Control:
 	var p := PanelContainer.new()
