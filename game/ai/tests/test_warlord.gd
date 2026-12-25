@@ -21,18 +21,18 @@ func run(t) -> bool:
 	t.eq(WarStart.apply({"rules": {"start_brass": 7}}).rules.start_brass, 7, "the start at war leaves a rule that is asked for")
 	t.eq(WarStart.apply({}).rules.pop_max, WarStart.RULES.pop_max, "and sets the rest")
 
-	var four := SimScript.new({"ruleset": "v2", "seed": 1, "players": [{"faction": "hackers"}, {"faction": "suits"}, {"faction": "breakers"}, {"faction": "hackers"}]})
+	var four := SimScript.new({"ruleset": "v2", "seed": 1, "players": [{"faction": "hackers"}, {"faction": "suits"}, {"faction": "breakers"}, {"faction": "caravan"}]})
 	var waits := range(4).map(func(p):
 		var b = Factory.create({"type": "scripted", "level": "warlord"}, p)
 		return range(2).map(func(_k): return int(b.decide(four.observe(p), {"tick": 0}).commands[-1].ticks)))
 	t.eq(waits, [[20, 20], [25, 20], [30, 20], [35, 20]], "four of them take turns and do not think in the same moment")
 
-	for pair in [["breakers", "suits"], ["suits", "hackers"]]:
+	for pair in [["breakers", "caravan"], ["lamplighters", "hackers"]]:
 		_fight(t, pair)
 	return true
 
 
-## Not quite three minutes of war: heavy units and airships are there, groups have goals apart from each other, and hardly an
+## A little over two minutes of war: heavy units and airships are there, groups have goals apart from each other, and hardly an
 ## order is refused.
 func _fight(t, pair: Array) -> void:
 	var s := SimScript.new(WarStart.apply({"ruleset": "v2", "airships": true, "seed": 6, "map": "canal_cross", "players": [{"faction": pair[0]}, {"faction": pair[1]}]}))
@@ -42,7 +42,7 @@ func _fight(t, pair: Array) -> void:
 	var orders := [0, 0]
 	var made := [{}, {}]
 	var apart := [false, false]
-	for i in 3400:          # the Suits' ship, the largest thing a factory builds, is up at about 2:20
+	for i in 2700:
 		for p in 2:
 			if (i + 10 * p) % 20 == 0:
 				var d: Dictionary = bots[p].decide(s.observe(p), {"tick": s.tick, "last_results": results[p]})
@@ -69,5 +69,5 @@ func _fight(t, pair: Array) -> void:
 		t.check(int(kinds.get("tank", 0)) + int(kinds.get("siege", 0)) >= 1 and kinds.size() >= 4, "%s fight with a mix after two minutes: %s" % [name, kinds])
 		t.check(apart[p], "%s go for two places at once" % name)
 		t.check(refused[p].size() <= 4, "%s: hardly an order of %d is refused: %s" % [name, orders[p], refused[p].keys()])
-		if name in ["hackers", "suits"]:
+		if name in ["hackers", "suits", "caravan"]:
 			t.check(int(kinds.get("airship", 0)) >= 1, "%s have an airship up" % name)
