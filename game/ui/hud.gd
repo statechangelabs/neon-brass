@@ -281,7 +281,13 @@ func set_debug(t: String) -> void:
 	_debug.text = t
 
 ## Selection panel contents. info: {title, subtitle, hp, max_hp, lines:[String], queue:[{label, frac}], groups:[{label,count,color}]}
+var _shown_sel := ""           # new look: what the panel shows now, so that it is not built anew for nothing
 func set_selection(info: Dictionary) -> void:
+	if MatchPanels.there():
+		var now := "%s %s %s" % [watching, cinematic, info]
+		if now == _shown_sel:
+			return
+		_shown_sel = now
 	for c in _sel_box.get_children():
 		c.queue_free()
 	if not cinematic:

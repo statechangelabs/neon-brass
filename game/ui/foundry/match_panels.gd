@@ -31,12 +31,20 @@ static func picture(name: String, team: Color, px: float, on := true) -> Texture
 	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	t.custom_minimum_size = Vector2(px, px)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://ui/foundry/icon.gdshader")
-	m.set_shader_parameter("team", team)
-	m.set_shader_parameter("on", 1.0 if on else 0.0)
-	t.material = m
+	t.material = _paint(team, on)
 	return t
+
+static var _paints := {}
+## One material for each color, since the panels are built anew several times a second.
+static func _paint(team: Color, on: bool) -> ShaderMaterial:
+	var key := "%s%s" % [team.to_html(), on]
+	if not _paints.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://ui/foundry/icon.gdshader")
+		m.set_shader_parameter("team", team)
+		m.set_shader_parameter("on", 1.0 if on else 0.0)
+		_paints[key] = m
+	return _paints[key]
 
 ## A flat recess in the iron, rimmed with brass: buttons and frames of pictures.
 static func slot(rim: Color, fill := Color(0.030, 0.036, 0.048, 0.96), width := 1) -> StyleBoxFlat:
