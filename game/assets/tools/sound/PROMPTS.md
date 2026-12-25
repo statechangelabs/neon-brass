@@ -92,3 +92,10 @@ A listener who hears one take alone must say at once what it is. The takes of on
 - attack_alarm.wav, 9 seconds: three separate short bursts of a hand-cranked air-raid siren, one every 3 seconds, each about one and a half seconds: only the low growl as it winds up and falls away again, hoarse and mechanical, far away over roofs. It never reaches a high clean howl.
 
 - airship_engine_suits_b.wav, 10 seconds, a loop: heavy propeller engines of a huge old bomber airship passing slowly overhead, a deep beating drone, two engines slightly out of step so that the throb swells and falls. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. No turbine, no jet.
+
+## Rain
+
+`game/assets/audio/ambience/neon_brass_generated/rain_soft.ogg`, 12 seconds asked for as a loop. It did not close (it began quieter than it ended), so
+`make_loop.py <raw> <out> --lufs=-22` lays its end over its beginning and evens it out; 8.8 seconds are left.
+
+- Seamless game ambience loop. Steady night rain patters on nearby slate roofs over the low, continuous rumble and soft steam hiss of a distant foundry. Fixed rooftop perspective. Already raining at full level on the first sample. Match the final instant to the opening in level, texture and space so the loop wraps invisibly. No fades, thunder, music or voices.

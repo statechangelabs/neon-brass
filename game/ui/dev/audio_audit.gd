@@ -11,7 +11,7 @@ const EVENTS := ["shot", "hit", "death", "build_start", "build_done", "train_don
 const UNIT_TYPES := ["worker", "infantry", "tank", "hq", "barracks", "factory",
 	"antiarmor", "siege", "drone", "depot", "turret", "lab", "sensor"]   # last row: ruleset v2
 const PLAYLISTS := ["menu", "battle", "victory", "defeat"]
-const AMBIENCE := ["city"]   # game_screen + main_menu (rain / neon_buzz beds removed, #33)
+const AMBIENCE := ["city", "rain"]   # game_screen + main_menu; rain while it falls in a match (neon_buzz removed, #33)
 
 func _initialize() -> void:
 	var ids := {}

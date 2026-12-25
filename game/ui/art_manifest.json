@@ -201,7 +201,7 @@
     "music.battle_industrial": {"path": "res://assets/audio/music/oga_alexandr_zhelanov/heart_of_machine.ogg", "loop": true},
     "music.victory": {"path": "res://assets/audio/music/kenney_music_jingles/jingles_STEEL00.ogg", "loop": false, "note": "Short stinger; play once on the result screen."},
     "music.defeat": {"path": "res://assets/audio/music/kenney_music_jingles/jingles_STEEL04.ogg", "loop": false},
-    "ambience.rain": {"path": "res://assets/audio/ambience/oga_ylmir_rain/rain_1.ogg", "loop": true, "variants": ["res://assets/audio/ambience/oga_ylmir_rain/rain_1.ogg", "res://assets/audio/ambience/oga_ylmir_rain/rain_2.ogg", "res://assets/audio/ambience/oga_ylmir_rain/rain_3.ogg", "res://assets/audio/ambience/oga_ylmir_rain/rain_4.ogg"], "note": "Loopable rain beds (CC0); set loop in the import or with AudioStreamOggVorbis.loop = true."},
+    "ambience.rain": {"path": "res://assets/audio/ambience/neon_brass_generated/rain_soft.ogg", "loop": true, "note": "Soft rain, heard while it rains in a match (AudioManager.rain, docs/sound.md). Levelled to -22 LUFS over its length: with the usual volume of Ambience that is -36. The beds of oga_ylmir_rain (CC0), which played until #33, are still there."},
     "ambience.rain_gutter": {"path": "res://assets/audio/sfx/oga_rubberduck_loops/water_boiling.ogg", "loop": true, "note": "Short bubbling loop; layer quietly near pipes/vents."},
     "ambience.city": {"path": "res://assets/audio/ambience/oga_tinyworlds_city/busy_cyberworld.ogg", "loop": true, "note": "Sci-fi city bed (CC0), 29 s loop."},
     "ambience.industrial": {"path": "res://assets/audio/ambience/oga_yd_factory/factory_ambiance.ogg", "loop": true, "note": "Factory/industrial complex bed (CC0), 2 min."},
