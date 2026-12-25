@@ -50,9 +50,13 @@ static func has(id: String) -> bool:
 const GRADE := {"suits": Vector3(0.62, 0.66, 0.78), "hackers": Vector3(1.0, 0.96, 0.90), "breakers": Vector3(1.10, 0.86, 0.70),
 	"lamplighters": Vector3(0.66, 0.66, 0.74), "caravan": Vector3(1.30, 1.14, 0.88)}
 # what throws light on the street before it: how far ahead, how wide, how strong; tiles
-const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplighters": Vector3(0.25, 1.9, 0.6), "tank_caravan": Vector3(1.9, 2.4, 0.5),
+const POOLS := {"tank_lamplighters": Vector3(2.0, 4.6, 1.0), "infantry_lamplighters": Vector3(0.25, 2.3, 0.62), "worker_lamplighters": Vector3(0.20, 2.2, 0.62),
+	"antiarmor_lamplighters": Vector3(0.55, 2.6, 0.62), "raider_lamplighters": Vector3(0.10, 2.4, 0.66), "siege_lamplighters": Vector3(1.2, 3.0, 0.7),
+	"turret_lamplighters": Vector3(3.4, 5.2, 1.15), "bastion_lamplighters": Vector3(1.9, 2.6, 0.55),
+	"tank_caravan": Vector3(1.9, 2.4, 0.5),
 	"infantry_caravan": Vector3(1.35, 1.9, 0.55), "raider_suits": Vector3(1.35, 1.9, 0.55), "raider_hackers": Vector3(0.2, 2.2, 0.5), "tank_suits": Vector3(1.7, 2.0, 0.35),
-	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8), "bastion_hackers": Vector3(1.0, 2.6, 0.5), "bastion_suits": Vector3(0.9, 2.0, 0.3)}
+	"tank_breakers": Vector3(-0.3, 2.4, 0.35), "crawler_breakers": Vector3(1.6, 3.4, 0.8)}
+const GASLIGHT := Color(1.0, 0.74, 0.42)              # the Lamplighters burn gas: paler than a furnace
 static var _pools := {}
 static var _line: ShaderMaterial
 
@@ -70,6 +74,8 @@ static func pool(id: String, front := Vector3.RIGHT) -> MeshInstance3D:
 		s.shader = preload("res://render/foundry/pool.gdshader")
 		s.set_shader_parameter("relief_tex", load(GROUND + "street_relief.webp"))
 		s.set_shader_parameter("power", v.z)
+		if id.ends_with("lamplighters"):
+			s.set_shader_parameter("tint", GASLIGHT)
 		_pools[id] = s
 	m.material_override = _pools[id]
 	m.position = front * v.x + Vector3(0, 0.05, 0)
@@ -115,6 +121,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 					_line.shader = preload("res://render/foundry/outline.gdshader")
 				m.next_pass = _line
 		var side := id.get_slice("_", id.get_slice_count("_") - 1)
+		if side == "lamplighters":                    # their lanterns and lenses are what one sees of them first
+			m.set_shader_parameter("warm_energy", 3.4)
 		if GRADE.has(side) and not id.begins_with("rifle"):
 			m.set_shader_parameter("owned", 1.0)
 			var g: Vector3 = GRADE[side]

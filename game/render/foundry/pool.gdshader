@@ -9,7 +9,7 @@ varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 1.7);
+	float k = pow(1.0 - clamp(length(p), 0.0, 1.0), 2.4) * 1.35;      // no rim: light has none
 	float stone = texture(relief_tex, wpos.xz / 2.1).b;
 	ALBEDO = tint.rgb * k * power * mix(0.35, 1.0, lamps) * (0.45 + 1.1 * smoothstep(0.35, 0.80, stone));
 }

@@ -605,6 +605,11 @@ func _free_turret() -> void:
 		_turret.rotation.y = -PI / 2.0         # it begins as it was drawn, looking at the camera
 	var b: AABB = tn.transform * (tn as MeshInstance3D).get_aabb()
 	_muzzle = Vector3(b.end.x, b.get_center().y, 0)
+	if kind == "building":                     # a tower's light goes where its head looks
+		var light := Foundry.pool(model_id)
+		if light:
+			light.position.y -= _turret.position.y
+			_turret.add_child(light)
 
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:
