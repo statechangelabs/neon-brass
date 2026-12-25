@@ -288,6 +288,7 @@ func _begin() -> void:
 	AudioManager.ambience(["city"])   # rain + neon_buzz beds removed (#33): too loud, masked gameplay sfx
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
+		card.add_to_group("objective_card")
 		hud.root.add_child(card)
 		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "")
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
@@ -604,6 +605,7 @@ func _on_game_over(w: int) -> void:
 	if _ended:
 		return
 	_ended = true
+	get_tree().call_group("objective_card", "close")       # a match given up at once ends under its first page of advice
 	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
 	if not sr.is_empty():
 		_scenario_over(sr)
@@ -614,12 +616,16 @@ func _on_game_over(w: int) -> void:
 	var by_place := range(factions.size())
 	if not places.is_empty():
 		by_place.sort_custom(func(a, b): return places[a] < places[b] or (places[a] == places[b] and a < b))
+	var table: Array = []          # the same for a page with columns: place, name, color, four numbers
 	for p in by_place:
 		var s: Dictionary = stats.get(str(p), stats.get(p, {}))
+		table.append([str(places[p]) + "." if not places.is_empty() else "", "P%d  %s" % [p + 1, seat_name(p) if not places.is_empty() else factions[p].capitalize()], Art.team_color(p),
+			[int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))]])
 		if not places.is_empty():
 			lines.append("%d.  P%d %s (%s) — gathered %d · built %d · lost %d · kills %d" % [places[p], p + 1, seat_name(p), factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
 			continue
 		lines.append("P%d %s — gathered %d · built %d · lost %d · kills %d" % [p + 1, factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
+	var seat_lines := lines.size()
 	lines.append("Match length %s (%d ticks)" % [_clock(int(sim.tick)), int(sim.tick)])
 	if GameData.is_v2() and sim.has_method("win_reason"):
 		var why := {"hq": "HQ destroyed", "elimination": "Elimination", "mast": "Mast victory: held most Neon Masts for %s" % _clock(int(GameData.mast_rules().get("victory_ticks", 3600))),
@@ -627,6 +633,7 @@ func _on_game_over(w: int) -> void:
 		var wr := str(sim.win_reason())
 		if why.has(wr):
 			lines.append(why[wr])
+	var rest := lines.slice(seat_lines)
 	var title := "DRAW"
 	var col := Art.AMBER
 	var seat := me     # the player of this screen, -1 when nobody plays here
@@ -636,6 +643,7 @@ func _on_game_over(w: int) -> void:
 		seat = int(driver.online.seat)
 		if bool(res.get("off_board", false)):
 			lines = [str(res.get("message", ""))] + lines
+			rest = [str(res.get("message", ""))] + rest
 			if not decided:
 				title = "NO RESULT"
 	var won := decided and seat >= 0 and team_of(w) == team_of(seat)
@@ -652,7 +660,10 @@ func _on_game_over(w: int) -> void:
 	AudioManager.duck(10.0, 3.0)
 	if seat >= 0 and not hotseat:
 		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
-	hud.show_end(title, col, lines)
+	if TitleArt.there():
+		hud.show_end(title, col, rest, table)
+	else:
+		hud.show_end(title, col, lines)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
 func _scenario_over(sr: Dictionary) -> void:

@@ -601,14 +601,21 @@ def note(id, facts):
         f.write("{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(all[k])}" for k in sorted(all)) + "\n}\n")
 
 
-def draw(v, t, uv, n, C, M, cam, size, light=(-.4, .8, .5), team=(1, .22, .62)):
-    """A plain picture of a finished model, on the processor."""
+def draw(v, t, uv, n, C, M, cam, size, light=(-.4, .8, .5), team=(1, .22, .62), A=None):
+    """A plain picture of a finished model, on the processor. A: the outline of the picture, where the model is cut out by it."""
     ray = RayMeshIntersector(trimesh.Trimesh(v, t, process=False))
     k = 2
     o, d = cam.rays(size * k, size * k, 1 / k)
     tri, r, x = ray.intersects_id(o, d, multiple_hits=False, return_locations=True)
+    at = lambda tri, x: (uv[t[tri]] * trimesh.triangles.points_to_barycentric(v[t[tri]], x)[..., None]).sum(1) * C.shape[0]
+    for _ in range(6 if A is not None else 0):      # through what is cut away, to what stands behind it
+        gone = look(A[..., None], at(tri, x))[:, 0] < .5
+        if not gone.any():
+            break
+        tri2, r2, x2 = ray.intersects_id(x[gone] + d[r[gone]] * 1e-4, d[r[gone]], multiple_hits=False, return_locations=True)
+        tri, r, x = np.r_[tri[~gone], tri2], np.r_[r[~gone], r[gone][r2]], np.r_[x[~gone], x2]
     b = trimesh.triangles.points_to_barycentric(v[t[tri]], x)
-    u = (uv[t[tri]] * b[..., None]).sum(1) * C.shape[0]
+    u = at(tri, x)
     N = (n[t[tri]] * b[..., None]).sum(1)
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     col, mk = look(C, u), look(M, u)

@@ -1376,6 +1376,7 @@ var _glow_nodes: Array = []    # a building's glow meshes, cached on its first j
 var _rotors: Array = []
 var _tip: Node3D               # weapon tip marker: launcher, mortar, turret head
 var _cap_mat: ShaderMaterial   # mast capture ring
+var _glass: ShaderMaterial     # new look: what burns in a mast's tube
 var _orb: MeshInstance3D       # mast crown / sensor light
 var _ping: MeshInstance3D      # sensor listening ring
 
@@ -2094,6 +2095,11 @@ func _build_mast() -> void:
 	height = 3.4
 	footprint = 1.0
 	var col := mast_color()
+	if Foundry.has("mast"):
+		height = 2.7
+		_build_glass_mast(col)
+		_mast_ring(col)
+		return
 	var iron := Mats.metal(Color(0.2, 0.21, 0.25), 0.5, 0.7)
 	var brass := Mats.metal(Art.BRASS, 0.35, 0.9)
 	var neon := Mats.glow(col, 2.6)
@@ -2125,14 +2131,38 @@ func _build_mast() -> void:
 	_no_shadows(_model_root)
 	for leg in legs:
 		(leg as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_mast_ring(col)
+
+## New look: a glass tube between iron ribs. What burns in it says who holds the mast, and how far somebody is with taking it.
+func _build_glass_mast(col: Color) -> void:
+	var iron := Foundry.thing("mast", col, 0.0, float(Foundry.facts("mast").size[1]))
+	_model_root.add_child(iron)
+	var t: Array = Foundry.facts("mast").tube            # radius, foot, head
+	var glass := CylinderMesh.new()
+	glass.top_radius = float(t[0])
+	glass.bottom_radius = float(t[0])
+	glass.height = float(t[2]) - float(t[1])
+	glass.radial_segments = 20
+	glass.rings = 1
+	glass.cap_top = false
+	glass.cap_bottom = false
+	_glass = ShaderMaterial.new()
+	_glass.shader = preload("res://render/foundry/tube.gdshader")
+	_glass.set_shader_parameter("held", Vector3(col.r, col.g, col.b))
+	_glass.set_shader_parameter("owned", 1.0 if owner_id >= 0 else 0.0)
+	_glass.set_shader_parameter("high", glass.height)
+	_mesh(_model_root, glass, _glass, Vector3(0, (float(t[1]) + float(t[2])) * 0.5, 0), Vector3.ZERO, true)
+
+## The ring on the street at the capture radius; its arc fills in the capturer's color.
+func _mast_ring(col: Color) -> void:
 	var r := float(GameData.mast_rules().get("capture_radius", 3000)) / 1000.0
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(r * 2.0, r * 2.0)
 	_cap_mat = ShaderMaterial.new()
 	_cap_mat.shader = GROUND_RING
 	_cap_mat.set_shader_parameter("base", Color(col.r, col.g, col.b, 0.4))
-	_cap_mat.set_shader_parameter("width", 0.035)
-	_cap_mat.set_shader_parameter("fill", 0.08)
+	_cap_mat.set_shader_parameter("width", 0.035 if not Foundry.on() else 0.02)
+	_cap_mat.set_shader_parameter("fill", 0.08 if not Foundry.on() else 0.012)     # by night a filled disc looks like a sticker
 	_cap_mat.set_shader_parameter("dashes", 32.0 if owner_id < 0 else 0.0)
 	_mesh(_model_root, pm, _cap_mat, Vector3(0, 0.04, 0), Vector3.ZERO, true)
 
@@ -2171,6 +2201,9 @@ func _update_mast() -> void:
 	var c := Art.team_color(who) if who >= 0 else Color(1, 1, 1)
 	_cap_mat.set_shader_parameter("progress", mast_progress())
 	_cap_mat.set_shader_parameter("arc", Color(c.r, c.g, c.b, 0.95))
+	if _glass:
+		_glass.set_shader_parameter("taken", mast_progress())
+		_glass.set_shader_parameter("taker", Vector3(c.r, c.g, c.b))
 
 func _mast_pulse() -> void:
 	if _orb:

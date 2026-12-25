@@ -13,6 +13,7 @@ Graphics
 Fonts
   Orbitron — Matt McInerney & The Orbitron Project Authors — SIL Open Font License 1.1
   Audiowide — Brian J. Bonislawsky (Astigmatic) — SIL Open Font License 1.1
+  Staatliches — Brian LaRossa, Erica Carras & The Staatliches Authors — SIL Open Font License 1.1
   Chakra Petch — Cadson Demak & The Chakra Petch Project Authors — SIL Open Font License 1.1
   JetBrains Mono — JetBrains & The JetBrains Mono Project Authors — SIL Open Font License 1.1
   Share Tech Mono — Carrois Type Design, Ralph du Carrois — SIL Open Font License 1.1
@@ -36,6 +37,7 @@ Sound effects
   thimras — Cannon fire, Cannon hit, Battle at sea — CC0 1.0
   Bart Kelsey — Steam release sounds, Steam whistle, Steam boiler loop — CC0 1.0
   Spring Spring — Steamboat Engine Sound — CC0 1.0
+  Battle sounds — generated with OpenAI's sound model; the packs above are the earlier set
 
 Ambience
   ylmir — Rain (loopable) — CC0 1.0

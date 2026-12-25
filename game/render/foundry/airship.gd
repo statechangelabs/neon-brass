@@ -139,9 +139,8 @@ func _build() -> void:
 	add_child(sh)
 	# in flight its lamps light the street below in its owner's color: that way one sees where it is, and whose
 	_lamp = OmniLight3D.new()
-	_lamp.light_cull_mask = Vfx.NOT_THE_STREET
-	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.25)
-	_lamp.light_energy = 2.4
+	_lamp.light_color = team.lerp(Color(1.0, 0.75, 0.45), 0.45)
+	_lamp.light_energy = 0.9        # a hint on the roofs: more would paint the houses of one side in the color of another
 	_lamp.omni_range = 4.6
 	_lamp.omni_attenuation = 0.8
 	_lamp.shadow_enabled = false
@@ -150,12 +149,12 @@ func _build() -> void:
 	add_child(_lamp)
 	# a searchlight under the bow sweeps the street ahead of it
 	_search = SpotLight3D.new()
-	_search.light_color = Color(1.0, 0.93, 0.80)
-	_search.light_energy = 26.0
+	_search.light_color = Color(1.0, 0.88, 0.70)
+	_search.light_energy = 11.0
 	_search.spot_range = 9.0
-	_search.spot_angle = 13.0
+	_search.spot_angle = 15.0
 	_search.spot_attenuation = 0.6
-	_search.spot_angle_attenuation = 0.5
+	_search.spot_angle_attenuation = 2.2
 	_search.shadow_enabled = false
 	_search.position = Vector3(long * 0.30, -0.35, 0)
 	add_child(_search)
@@ -235,7 +234,7 @@ func ignite(at: Variant = null) -> void:
 	_kindle()
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.55, 0.25)
-	_light.omni_range = 5.0 + long
+	_light.omni_range = 3.5 + 0.8 * long
 	_light.shadow_enabled = false
 	add_child(_light)
 	_light.light_cull_mask = Vfx.NOT_THE_STREET
@@ -440,7 +439,7 @@ func _strike(p: Vector3, size: float, first: bool) -> void:
 		Foundry.fire(fx, p, size * 1.25, 11.0)
 	if first:
 		_shock(p)
-		var l := fx._flash_light(self, Color(1.0, 0.7, 0.45), 9.0, 13.0)
+		var l := fx._flash_light(self, Color(1.0, 0.62, 0.35), 5.5, 9.0)
 		if l:
 			l.position = Vector3(0, 1.2, 0)
 			create_tween().tween_property(l, "light_energy", 0.0, 1.4)
@@ -470,7 +469,7 @@ func _burn(delta: float) -> void:
 	var fierce := 1.0 if _fall.is_empty() else 2.2
 	if _light:
 		var dying: float = clampf(1.0 - (float(_fall.t) - 1.0) * float(_fall.life) / 7.0, 0.0, 1.0) if grounded else 1.0
-		_light.light_energy = (2.2 + 2.6 * clampf(front, 0.0, 1.0)) * fierce * dying * (0.85 + 0.15 * sin(_t * 21.0) * sin(_t * 8.3))
+		_light.light_energy = (1.5 + 1.8 * clampf(front, 0.0, 1.0)) * fierce * dying * (0.85 + 0.15 * sin(_t * 21.0) * sin(_t * 8.3))
 		_light.position = Vector3(0, 0.6, 0) + (_ship.transform * (wound * (1.0 - clampf(front, 0.0, 1.0)))) * 0.6
 		_light.light_color = Color(1.0, 0.55, 0.25).lerp(team, 0.22)
 	for f: MeshInstance3D in _flames:
