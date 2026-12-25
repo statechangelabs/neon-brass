@@ -443,6 +443,7 @@ func _refresh_view() -> void:
 	var vw: Dictionary = sim.view(who)
 	Perf.add("sim_view", pv)
 	world.sync(vw)
+	AudioManager.on_view(vw.get("entities", []), world.cam.focus_tile(), world.cam.dist, factions)
 	# drop dead / no-longer-visible ids from selection
 	var keep: Array = []
 	for id in selection:

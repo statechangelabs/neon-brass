@@ -18,7 +18,7 @@ func _initialize() -> void:
 	for id in set_.sounds:
 		var e: Dictionary = set_.sounds[id]
 		ok(set_.groups.has(e.get("group", "")), id + ": unknown group")
-		ok(not Art.entry(id).is_empty(), id + ": not a sound the game asks for")
+		ok(not Art.entry(id).is_empty() or Battle.OWN.any(func(o): return o[3] == id), id + ": not a sound the game asks for")
 		for f in e.files:
 			var p: String = str(set_.folder) + str(f)
 			var s = load(p) if ResourceLoader.exists(p) else null
@@ -96,6 +96,35 @@ func _initialize() -> void:
 			before = k
 			seen[k] = true
 		ok(seen.size() == b._streams[id].size(), id + ": a take never plays")
+
+	# what only the new set has a sound for
+	for c in [[{"type": "hit", "unit_type": "airship"}, "suits", "sfx.bomb_hit"], [{"type": "crash", "unit_type": "airship"}, "hackers", "sfx.airship_crash"],
+			[{"type": "death", "unit_type": "airship", "fall_ticks": 70}, "suits", "sfx.airship_fall"], [{"type": "death", "unit_type": "tank"}, "suits", ""],
+			[{"type": "death", "unit_type": "barracks", "fall_ticks": 70}, "caravan", "sfx.airship_fall"], [{"type": "crash", "unit_type": "barracks"}, "caravan", "sfx.airship_crash"],
+			[{"type": "shot", "unit_type": "tank"}, "breakers", "sfx.crusher"], [{"type": "shot", "unit_type": "tank"}, "suits", ""], [{"type": "seat_out"}, "", "sfx.seat_out"]]:
+		ok(b.own_id(c[0], c[1]) == c[2], "%s of %s gives %s" % [c[0], c[1], b.own_id(c[0], c[1])])
+
+	# engines, fire and saw run while their unit is seen, no more than allowed, and stop with the picture
+	ok(b.loops.size() == set_.loops.size(), "every loop must load")
+	var facs := ["suits", "hackers", "breakers"]
+	var here := Vector2(30, 30)
+	var ents: Array = [{"id": 90, "type": "wreck", "owner": -1, "x": 31.0, "y": 30.0},
+		{"id": 1, "type": "worker", "owner": 2, "x": 31.0, "y": 30.0, "state": "gathering", "target": 90},
+		{"id": 2, "type": "worker", "owner": 2, "x": 31.0, "y": 30.0, "state": "gathering", "target": 7},
+		{"id": 3, "type": "airship", "owner": 1, "x": 90.0, "y": 90.0, "burning": true},
+		{"id": 4, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0, "walking": true}, {"id": 5, "type": "barracks", "owner": 2, "x": 32.0, "y": 31.0}]
+	for i in 5:
+		ents.append({"id": 10 + i, "type": "airship", "owner": 0, "x": 28.0 + i, "y": 30.0, "burning": i == 0})
+	for i in 20:
+		b.on_view(ents, here, 22.0, facs)
+		await process_frame
+	var beds: Array = b._beds.keys()
+	beds.sort()
+	ok(beds.size() == 5 and beds.has("loop.building_walks:4") and beds.has("loop.saw:1") and beds.has("loop.airship_fire:10"), "loops running: " + str(beds))
+	var t_end := Time.get_ticks_msec() + 6000
+	while not b._beds.is_empty() and Time.get_ticks_msec() < t_end:
+		await process_frame
+	ok(b._beds.is_empty(), "with no new picture the loops must fall silent: " + str(b._beds.keys()))
 
 	# each rifleman keeps a voice of their own, a troop does not come from one spot, and the arc gun has its room
 	var voices := {}

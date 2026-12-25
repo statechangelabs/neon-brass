@@ -221,6 +221,10 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 		return
 	for ev in events:
 		var id := event_sfx(ev, factions)
+		if _inst._battle:
+			var owner := int(ev.get("owner", -1))
+			var own := _inst._battle.own_id(ev, str(factions[owner]) if owner >= 0 and owner < factions.size() else "")
+			id = own if own != "" else id
 		if id == "":
 			continue
 		var t := str(ev.get("type", ""))
@@ -247,6 +251,11 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 		if ends or (id == "sfx.explosion_big" and d < hear_radius * 0.5):
 			duck(9.0 if ends else 5.0, 2.5 if ends else 0.8)
 
+## Engines and fires of the new sounds follow what is on the picture.
+static func on_view(entities: Array, focus: Vector2, cam_dist: float, factions: Array) -> void:
+	if is_live() and _inst._battle:
+		_inst._battle.on_view(entities, focus, cam_dist, factions)
+
 ## Ruleset v2 events heard at any distance (mast state is public, spec-v2 §6).
 const MAP_WIDE_V2 := ["mast_capture", "mast_victory"]
 
@@ -257,6 +266,8 @@ static func event_sfx(ev: Dictionary, factions: Array) -> String:
 	var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "suits"
 	match t:
 		"shot":
+			if ev.has("weapon") and str(ev.weapon) == "bomb":
+				return ""      # a bomb falls without a sound; it is heard where it hits
 			match ut:
 				"tank": return "sfx.emp" if fac == "hackers" else "sfx.cannon"
 				"worker": return ""

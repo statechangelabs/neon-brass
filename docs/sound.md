@@ -40,7 +40,17 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 - **Room for what would drown** (`front`). The Hackers' arc gun runs on a bus of its own; the rest of the battle steps back by up to
   4.5 dB while it fires.
 - **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
+- **Loops.** `loops` in the table are engines, fires and saws that run as long as a unit of that kind is on the picture, only the
+  nearest one or two of a kind. They fall silent when the match is paused or over.
 - Everything still runs through the SFX volume slider.
+
+What flies has these sounds whoever owns it: an engine, the fire, the fall, the crash. The Caravan's buildings are heard when they get up,
+walk and sit down. The
+Lamplighters' flare has one. Their other weapons are rifles, charges, cannons and mortars, and sound like everybody's.
+
+Airships and the Breakers have sounds only in the new set (`OWN` in `battle_sound.gd`): bombs, a ship catching fire, its fall and
+crash, torch, shears, jaws, scrap thrower, the Magpie's grab, and a side that is out. With the switch off those keep what the old set
+gives them, or nothing.
 
 ## Making or changing a sound
 
