@@ -124,6 +124,8 @@ portraits made from it, and the Blender models (first two bullets below) are rel
   (portraits).
 - Models built by Blender scripts in `game/assets/models/neon_brass/` (the scripts are in
   `game/assets/tools/blender/`).
+- The battle track `game/assets/audio/music/neon_brass_generated/battle_brass.ogg`, generated with OpenAI's sound model. Nobody performed it.
+- The soft rain `game/assets/audio/ambience/neon_brass_generated/rain_soft.ogg`, generated with OpenAI's sound model. Nobody recorded it.
 - The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
   `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
   sounds" is off in the settings.

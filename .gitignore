@@ -7,6 +7,7 @@ models/
 .godot/
 export/
 traces/
+.graveyard/
 recordings/
 .DS_Store
 __pycache__/

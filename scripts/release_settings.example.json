@@ -1,0 +1,15 @@
+{
+  "heavy": [],
+  "godot": "godot",
+  "apple": {"identity": "Developer ID Application: <name> (<team>)", "notary_login": ["--keychain-profile", "<name>"]},
+  "linux": {"size": "<size>", "region": "<region>"},
+  "windows": {"host": "<name for ssh>", "folder": "<folder for this alone>", "python": "python"},
+  "players": {
+    "store": {"endpoint": "https://<storage behind the site>", "bucket": "<bucket>", "login": ["<command that prints the key's ID and its secret>"]},
+    "copy": {"endpoint": "https://<another storage>", "region": "<region>", "bucket": "<bucket>", "public": true, "keep": 10, "login": ["<command>"]}
+  },
+  "rehearsal": {
+    "store": {"endpoint": "https://<another storage>", "region": "<region>", "bucket": "<bucket>", "folder": "<folder for this alone>", "public": true, "login": ["<command>"]},
+    "read": "https://<where that folder is read from>"
+  }
+}

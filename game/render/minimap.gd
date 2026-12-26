@@ -38,6 +38,8 @@ func setup(p_world: WorldView) -> void:
 						col = Color(0.4, 0.26, 0.5)
 			elif c == "~":
 				col = Color(0.45, 0.32, 0.12)
+			elif c == "=":
+				col = Color(0.03, 0.3, 0.38)
 			img.set_pixel(x, y, col)
 	_terrain = ImageTexture.create_from_image(img)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

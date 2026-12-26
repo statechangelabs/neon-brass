@@ -57,6 +57,18 @@ The home of this look is the night, in rain, under clouds, with neon and lamps o
 
 **When you change the light,** put a picture of the first look beside yours (`fight_show.gd` with `--look=first` shows the same fight). Every version of this look drifted toward brown and daylight until it was held against the dark blue street it came from.
 
+## Canals and basins
+
+Maps made from a seed have water ("="), where nobody can walk, and it has to look like it at a glance, by night, in rain and from
+far away. The street's own shader draws it (`street.gdshader`), so it costs no mesh and a map without water pays nothing: a kerb of
+granite at the rim, the quay wall on the far side, and 0.46 tiles below the street black water with small waves, in which lamps
+stand as they do in the wet stones. The line of sight is followed down from the street until it meets the wall or the water. The
+map is read softly, one texel per tile, so stairs of tiles become a bank with round corners.
+
+What throws light on the street asks `Foundry.wet` where the water is and lies on it as ripples and not as stones; the crowd is
+never pushed into it; tram rails end before it. A screen full of water costs an M3 Max as much as plain street up to 3840 by 2160,
+and at 7680 by 4320 a few milliseconds more. `game/ui/dev/water_show.gd` photographs the water of any map in any light.
+
 ## Fire and ruin
 
 `game/render/foundry/havoc.gd` draws the violence. It only follows what the simulation's events report and what the health of things says; nothing here is read by the simulation, a replay or a model.
@@ -172,6 +184,8 @@ Paint and lamps of the owner are one pure cyan in every picture. The tools turn 
 - **Whoever rides must sit up.** The first rider of the Caravan lay over the handlebar under a scarf, and from above looked like an animal. Upright, with a helmet, two round shoulder plates and a rifle beyond the front wheel, it is a person at once.
 - **The sun may color the street, not the sides.** At dusk `Hours` takes about half of the sun's color back from people and buildings (`own`), so that each side keeps its own.
 - **A clip can lie.** The scripts for clips asked the simulation for its events one tick too late, so no fight showed a single shot until December 24. The engine's own words now go to a file beside every clip, and a number (71 shots or 0) settled what looking at frames had missed.
+- **Turn it before you believe it.** All eight gun towers looked right for a day, because every check sheet showed them pointing forward. Turned, the head swung round a point beside it and left pieces hanging in the air. The axis is the middle of the neck, measured from the side (`axis` and `low` in `art/set.json`), and not the place where a picture point meets the head.
+- **A tool that invents an answer hides the question.** The skeleton looked for elbow and wrist at the same place of every drawing. Where that lay beside the arm, a stopgap put the joint somewhere in the middle, and sleeves tore into webs. Now it stops and says which joint lies beside the figure (`joints` in `art/set.json`).
 - **Four seats:** cyan, magenta, sulfur yellow and violet stay furthest apart from each other, from brass and from lamp light, also for color-blind eyes. Lime and amber do not.
 
 ## What is there

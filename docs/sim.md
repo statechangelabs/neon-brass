@@ -274,6 +274,7 @@ Gather, deposit and build walk to the one-tile ring around the node or building 
   - one-tile rings (gather, deposit, build): a ring tile centre is at most 0.71 tiles from the footprint;
   - attack and jam rings around a building: the slack is `_ring_slack(range)`, the largest `k` with `(k + 0.5) * sqrt(2) <= range` in tiles. v1 uses `range - 1`, whose corner tiles can be out of range: for infantry (range 5) a corner tile centre is 6.4 tiles away, and an attacker that arrives there stands still.
 - **No step found.** When an A* search from outside the goal finds no step (the goal is unreachable and the unit already stands on the closest tile), the unit has arrived as far as it can, and it does not search again for `NOPATH_WAIT` = 20 ticks (`Ent.nopath_until`; a new order clears it). v1 walks straight at a point goal instead, clips the wall and searches again every tick.
+- **Made maps** ([generated-maps.md](generated-maps.md)) are up to five times as large, so there a search may take several ticks (`_search_on`): all searches of a tick open at most `PATH_TILES` = 8,000 tiles, in equal parts for the seats, and each seat has one search under way at a time. In pieces a search finds the way it finds at once. If a goal cannot be reached (all its tiles built over, or a yard of fewer than `POCKET` tiles with no way out), the way leads to the nearest tile that can. Hand-made maps keep the search described above.
 
 ### Counters (§4)
 

@@ -49,6 +49,16 @@ const NEW_SOUNDS_DEFAULT := true
 ## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
 var _battle: BattleSound = null
 var _sfx_log := false
+## Rain is heard while it falls in the picture (docs/sound.md, "Rain"). The file is levelled so that with nothing turned up
+## or down it comes out at -36 LUFS, about 18 dB under the music. Two layers a little apart in pitch, because one alone
+## comes round every nine seconds.
+const RAIN_LAYERS := [1.0, 0.93]
+const RAIN_EACH_DB := -3.0
+var _rain: Array[AudioStreamPlayer] = []
+var _rain_on := true
+var _rain_want := 0.0           # how hard it rains in the picture, 0..1
+var _rain_heard := 0.0          # follows it, so that rain comes and goes softly
+var _rain_told := 0.0           # seconds since a match last said so
 
 static func install(root: Node) -> void:
 	if _inst and is_instance_valid(_inst):
@@ -88,6 +98,23 @@ static func use_new_sounds(on: bool) -> void:
 		_inst._battle.queue_free()
 		_inst._battle = null
 
+## The switch for the sound of rain: the settings page, or --rain-sound=on|off for one run.
+static func rain_wanted() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if "--rain-sound=on" in args or "--rain-sound=off" in args:
+		return "--rain-sound=on" in args
+	return bool(Settings.get_value("audio", "rain", true))
+
+static func use_rain(on: bool) -> void:
+	if is_live():
+		_inst._rain_on = on
+
+## A match says every frame how hard it rains in the picture (0..1). When it stops saying so, it is over and the rain too.
+static func rain(amount: float) -> void:
+	if is_live():
+		_inst._rain_want = clampf(amount, 0.0, 1.0)
+		_inst._rain_told = 0.0
+
 ## Briefly lower the music under a big moment (HQ alarm, big explosion).
 static func duck(amount_db: float = 8.0, secs: float = 1.2) -> void:
 	if is_live():
@@ -101,6 +128,7 @@ var _last_ack := -100000
 var _new_this_frame := 0
 
 func _process(delta: float) -> void:
+	_rain_step(delta)
 	if _duck > 0.0:
 		_duck = maxf(0.0, _duck - delta)
 	var mi := AudioServer.get_bus_index("Music")
@@ -153,6 +181,7 @@ func _ready() -> void:
 	if "--no-music" in OS.get_cmdline_user_args():            # films that compare sound effects
 		set_volume("Music", 0.0)
 	use_new_sounds(new_sounds_wanted())
+	_rain_on = rain_wanted()
 	if _pending_music != "":
 		_play_list(_pending_music)
 	if not _pending_amb.is_empty():
@@ -295,14 +324,11 @@ func _play_list(name: String) -> void:
 		# Your own tracks (gitignored, Art.local_music) open the playlist in file-name order; the shared tracks follow.
 		var local: Array = Art.local_music(name)
 		var rest: Array = _playlist.filter(func(p): return not local.has(p))
-		# "first_fixed": the manifest's first track opens the shared part of the playlist (Clockwork Brass, #88); the rest shuffle.
-		if bool(Art.entry("music." + name).get("first_fixed", false)) and rest.size() > 1:
-			var head = rest[0]
-			var tail := rest.slice(1)
-			tail.shuffle()
-			rest = [head] + tail
-		else:
-			rest.shuffle()
+		# "first_fixed": so many tracks of the manifest keep their places at the head of the shared part (the dark piece, then Clockwork Brass); the rest shuffle.
+		var kept := int(Art.entry("music." + name).get("first_fixed", 0))
+		var tail := rest.slice(kept)
+		tail.shuffle()
+		rest = rest.slice(0, kept) + tail
 		_playlist = local + rest
 	if _playlist.is_empty():
 		_music_a.stop()   # no tracks at all (none shipped, none local): silence, not an error
@@ -379,6 +405,32 @@ func _play_sfx(id: String, volume_db: float, pitch_var: float) -> void:
 	if _sfx_log:
 		print("[sfx] %.3f %s %.1f dB" % [now / 1000.0, id, volume_db])
 	stats.played[id] = int(stats.played.get(id, 0)) + 1
+
+func _rain_step(delta: float) -> void:
+	_rain_told += delta
+	var want := _rain_want if _rain_on and _rain_told < 0.5 else 0.0
+	_rain_heard = move_toward(_rain_heard, want, delta * (0.5 if _rain_on else 4.0))     # two seconds to come and go; the switch works at once
+	if _rain_heard <= 0.0:
+		for p in _rain:
+			p.queue_free()
+		_rain.clear()
+		return
+	if _rain.is_empty():
+		var paths := Art.paths("ambience.rain")
+		var s := _load_stream(paths[0]) if not paths.is_empty() else null
+		if s == null:
+			_rain_on = false
+			stats.missing["ambience.rain"] = 1
+			return
+		for k in RAIN_LAYERS.size():
+			var p := _player("Ambience")
+			p.stream = s
+			p.pitch_scale = RAIN_LAYERS[k]
+			p.play(s.get_length() * k / RAIN_LAYERS.size())
+			_rain.append(p)
+		stats.played["ambience.rain"] = int(stats.played.get("ambience.rain", 0)) + 1
+	for p in _rain:
+		p.volume_db = RAIN_EACH_DB + 10.0 * log(_rain_heard) / log(10.0)       # a drizzle of a third is 5 dB quieter
 
 func _set_ambience(ids: Array) -> void:
 	for k in _amb.keys():

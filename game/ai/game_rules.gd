@@ -18,6 +18,7 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
+const _MapGen = preload("res://sim/mapgen.gd")
 
 static var _cache: Dictionary = {}
 
@@ -214,11 +215,8 @@ static func footprint(id: String, faction: String = "hackers", ruleset: String =
 
 ## Map terrain (public knowledge). Returns {"w","h","tiles":PackedStringArray} or {}.
 static func map_terrain(map_name: String) -> Dictionary:
-	if map_name == "":
-		return {}
-	var path := map_name if map_name.begins_with("res://") else "res://data/maps/%s.json" % map_name
-	var m: Variant = _load_json(path)
-	if typeof(m) != TYPE_DICTIONARY or not m.has("tiles"):
+	var m := map_data(map_name)
+	if not m.has("tiles"):
 		return {}
 	return {"w": int(m.get("width", 64)), "h": int(m.get("height", 64)),
 		"tiles": PackedStringArray(m.tiles), "starts": m.get("starts", [])}
@@ -228,6 +226,8 @@ static func map_terrain(map_name: String) -> Dictionary:
 static func map_data(map_name: String) -> Dictionary:
 	if map_name == "":
 		return {}
+	if _MapGen.known.has(map_name):   # made from a seed: it has no file
+		return _MapGen.known[map_name]
 	var path := map_name if map_name.begins_with("res://") else "res://data/maps/%s.json" % map_name
 	var m: Variant = _load_json(path)
 	return m if typeof(m) == TYPE_DICTIONARY else {}
@@ -241,7 +241,7 @@ static func tile_blocked(terrain: Dictionary, x: int, y: int) -> bool:
 	var rows: PackedStringArray = terrain.tiles
 	if y >= rows.size() or x >= rows[y].length():
 		return true
-	return rows[y][x] == "#"
+	return rows[y][x] == "#" or rows[y][x] == "="
 
 
 ## Short rules text for LLM prompts.

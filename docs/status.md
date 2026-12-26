@@ -40,6 +40,7 @@ Taken from the lane docs; each names its own proof command.
   (`web/online/`) and deterministic lockstep ([online.md](online.md)). Checked end to end with two headless games
   through a local copy of the server and through the deployed one (`online.neonbrass.rakheja.xyz`), and through
   the real menus. Two people on two real computers have not played each other yet.
+- Maps made from a seed (#127): `"map": "new"`, New map in match setup, two to four seats ([generated-maps.md](generated-maps.md)).
 
 ## Unfinished or known wrong
 
@@ -59,6 +60,7 @@ Taken from the lane docs; each names its own proof command.
 | The website (neonbrass.rakheja.xyz) is a landing page; its Download buttons lead to the desktop downloads (#67), and `/get-started` is built from [get-started.md](get-started.md). Since #84 it has a section on playing online, and its model seat names the four API providers. The browser build of the game is off the site since #66; its export and deploy code stay (`scripts/web_deploy.sh --game`). | [web.md](web.md), #66, #67, #84 |
 | `README.md` said the repo is public; it is private. It is written to go public for the Halo submission, so the no-secrets rule stands. | |
 | Desktop downloads (macOS universal, Windows and Linux x86_64) are built and published by an hourly release check (once main has game changes and an hour of quiet; it also registers a GitHub Release) or by a tag or by hand, and served at `/download/*`. The desktop game checks for a newer version once per launch and updates itself when the player clicks Update (#104). They are not signed: the first launch warns about an unknown publisher until the project has an Apple Developer ID (and notarization) and a Windows code-signing certificate. The macOS build was checked by hand on one Mac; Windows and Linux are checked headless in CI, never on a desktop with a display. | [downloads.md](downloads.md), #67, #104 |
+| Maps made from a seed are an experiment: 160 matches did not show them to be fair, and between equal scripted bots of one faction the same start won both matches of a pair 42 times in 55. Three seats, four seats and teams were never counted. A few kinds of ground are not offered on small maps for three and four, and two not on huge ones for four alone. The frame rate on large maps was not measured. | #127, [generated-maps.md](generated-maps.md) |
 
 ## Found while setting up
 
