@@ -39,10 +39,30 @@ fetch("/download/latest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json
 	if (m.signed && m.signed.mac && m.signed.windows) document.getElementById("unsigned").hidden = true;
 }).catch(() => { /* the buttons work all the same */ });
 
+// --- The trailer ----------------------------------------------------------------------------------
+// Its links lead to YouTube. Where the browser has <dialog>, it plays over the page instead, and only then is YouTube asked.
+let flight = null; // the flight, once it runs (below)
+const film = document.querySelector(".film");
+if (film.showModal) {
+	const frame = film.querySelector(".film-frame");
+	for (const a of document.querySelectorAll("[data-trailer]")) a.addEventListener("click", (e) => {
+		if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; // a tab of its own, as asked
+		e.preventDefault();
+		const v = document.createElement("iframe");
+		v.title = "The trailer of Neon Brass"; v.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; v.allowFullscreen = true;
+		v.src = "https://www.youtube-nocookie.com/embed/" + new URL(a.href).pathname.slice(1) + "?autoplay=1&rel=0&playsinline=1";
+		frame.replaceChildren(v);
+		film.showModal();
+		if (flight) flight.hold(true); // one film at a time
+	});
+	film.querySelector("button").addEventListener("click", () => film.close());
+	film.addEventListener("click", (e) => { if (e.target === film) film.close(); }); // beside the picture
+	film.addEventListener("close", () => { frame.replaceChildren(); if (flight) flight.hold(false); });
+}
+
 // --- The flight -----------------------------------------------------------------------------------
 const root = document.documentElement, canvas = document.getElementById("flight");
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-let flight = null;
 function still() { // back to the calm page, wherever the visitor is on it
 	if (!root.dataset.flight) return;
 	const here = [...document.querySelectorAll(".hero, .stop, .landed")].reduce((a, el) => (el.getBoundingClientRect().top < innerHeight / 2 ? el : a), null);

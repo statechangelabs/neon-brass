@@ -370,10 +370,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	fetchFilm(first);
 	await Promise.all([bitmap("city.png").then((img) => { cityT = texture(img, { near: true }); img.close(); }), fetchPlate(first), first.asked]);
 	const pointer = (e) => { if (e.pointerType === "mouse") { tx = e.clientX / innerWidth * 2 - 1; ty = 1 - e.clientY / innerHeight * 2; } };
+	let held = false;
 	const sight = () => {
 		cancelAnimationFrame(raf);
 		if (dead) return;
-		if (document.hidden) for (const q of places) run(q, false); else { last = performance.now(); raf = requestAnimationFrame(frame); }
+		if (document.hidden || held) for (const q of places) run(q, false); else { last = performance.now(); raf = requestAnimationFrame(frame); }
 	};
 	const lost = (e) => { e.preventDefault(); end(); onFail(); };
 	const sizes = new ResizeObserver(measure);
@@ -387,6 +388,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	sight();
 	requestAnimationFrame(() => requestAnimationFrame(() => { shownAt = performance.now(); onReady(); }));
 	return {
+		hold(on) { held = on; sight(); }, // it stands still while the trailer plays over it
 		end() { end(); const x = gl.getExtension("WEBGL_lose_context"); x && x.loseContext(); },
 		// For checks (web/flight/look.mjs): the scroll that leads to a place on the way, and how it runs.
 		scrollFor(q) {
