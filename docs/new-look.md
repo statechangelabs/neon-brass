@@ -221,4 +221,4 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks and walls of generated maps. Their water is there.
 - Cursors.
-- The frame rate has been measured only on a very busy computer.
+- The frame rate on a computer that does nothing else. On a busy Mac, 1600 by 900, four sides and about 143 units, the new look ran at 77 and 69 frames a second and the first look at 60. Side by side in the same match, under the same heavy load, three times, both took the same processor time for a frame (new 80, 73 and 66 ms, first 85, 70 and 75). What the graphics card needs is not in these last numbers.
