@@ -1,0 +1,219 @@
+# Maps made from a seed
+
+Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another. The sides are meant to be equally good, but **that is not shown, and there are signs against it** ([what came out](#what-came-out-160-matches-2026-12-24)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
+
+Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `map_picture.gd` (match setup), `harness/map_fairness.py` (the test of the measure), `game/data/maps/check_maps.py` (checks a map by its own reading of the rules). The map format is in [maps.md](maps.md). Depth (v2) only.
+
+## Ask for one
+
+| In a match config or `--map=` | What you get |
+|---|---|
+| `new` | a map of its own for every match, made from the match's seed |
+| `new-large`, `new-canals`, `new-small-basin` | the same, of this size or kind |
+| `new-canals-5531` | this map seed, whatever the match's seed |
+| `gen4-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
+
+```sh
+scripts/play.sh --play --map=new-basin
+godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 --map=new --seed=7
+python3 harness/profiles.py match qwen3-rusher scripted:hard --ruleset v2 --map new --seeds 5    # both factions, both sides
+godot --headless --path game -s res://sim/dev/make_maps.gd -- --seeds=1..12 --pictures=/tmp/maps.png
+```
+
+In match setup "New map (experiment)" is the last in the list. It comes with its picture, a size, a kind of ground, a seed, and "Another".
+
+**Kinds.** Each map has one large thing that decides how it is played.
+
+| Kind | What it is |
+|---|---|
+| `square` | a great open square with a landmark in the middle, narrow streets round it |
+| `railway` | a rail yard right across the map: long lanes between trains, and few crossings that do not lie opposite each other |
+| `harbour` | one side is water, with piers that hold rich brass and have one way out |
+| `avenue` | wide avenues at a slant across the grid, meeting in a round place |
+| `basin` | round water in the middle: everybody goes round it, or bridges lead to an island (two or three; for three or four alone a bridge from every side) |
+| `river` | a winding river between the sides, with two or three bridges (five with more than two players) |
+| `canals` | a net of canals with many bridges |
+| `oldtown` | small blocks, three-wide streets, some of them dead ends |
+| `common` | open ground with ponds and few houses |
+
+Homes come in four kinds, the same for all sides of one map: walled with gates (`walled`), walled with home and natural in one yard (`court`), behind water with bridges (`moat`), or with nothing round them (`open`).
+
+## What everybody knows
+
+Streets, houses, water, walls, masts and where the others start are known from the first second, to people, bots and models alike, as on a city plan. **Brass has to be found**: a field is shown, listed and told once somebody of the side has seen it. The scripted bot follows this rule too: on the hand-made maps it knows every field from the map file, here it sends a worker to look.
+
+## What "fair" is taken to mean
+
+A map is fair when two equal players win equally often from either side of it. That cannot be read off a map, so the maker reads numbers that should decide it, compares them between the sides, and throws a map away when they are too far apart. On a mirrored map these numbers are equal by themselves; here each side has its own, and what one lacks in one place it may have in another, within limits.
+
+All walks are real ones, on foot, round houses and over bridges, measured the way the simulation's units walk. (`game/sim/selftest_maps.gd` sends infantry and tanks: they took at most 4 tiles longer or shorter than the number says, on walks of 12 to 35 tiles.)
+
+| Number, per seat | What it says | Two sides may differ by |
+|---|---|---|
+| `natural` | the walk from the headquarters to the natural | 1.5 tiles |
+| `thirds` | the walks to its thirds: the nearest one, and all on average | 1 and 2 tiles |
+| `centre` | the walk to its rich field near the middle | 4 tiles |
+| `risk` | the nearest enemy's walk to the natural, and to the thirds on average: how exposed they are | 12 and 4 tiles |
+| `gates` | how wide home and natural are open together: the sum of their gates, or without walls the free tiles on the narrowest line round both. More than 24 counts as 24, since nobody holds such a line | 2 tiles |
+| `land` | the share of the open ground it reaches before any other seat | 14 % |
+| `mast_lead` | for every mast the nearest enemy's walk less its own, on average | 3 tiles |
+| `foes`, `ally` | the walks to the other headquarters | 12 % |
+| `remotes`, `open` | the walk to far fields; how much of the ground round each third is free | not compared |
+
+Allies count as their mean. Between three or four sides alone the best and the worst are compared, and the limits are half as wide again. A map that breaks one limit is thrown away.
+
+The mining itself needs no number: every home is one of eight turns of the same plan, and every other field one of two plans with the same walk, so workers earn the same everywhere (the self-test lets every seat of three maps gather for two minutes: within 4 %).
+
+Every number has to be close **by itself**. Version 1 of the maker added them up with weights, so that a wide gate could make up for a near field. Those weights failed their test (next section), and nobody has better ones yet. Until then nothing is traded for anything.
+
+## Does the measure predict who wins?
+
+**The first one does not.** It added the numbers up, with weights that were a guess, written down before the first match (`GUESS` in `harness/map_fairness.py`, 2026-12-23). To test it, 90 small maps were made without any regard for fairness, and the 20 that the measure called most uneven, by 6 to 15 tiles, were played by two equal scripted bots, both factions, four ways of playing, up to 15 game minutes. On 7 maps the start won that the measure favoured, on 9 the other one, on 4 neither. A coin does as well; a measure that is right three times in four would have managed at least 10 of 16 nine times in ten.
+
+**What this run cannot say, because it was laid out wrongly.** Each map was played twice with the seats exchanged, 40 matches in all, but with the same seed. The seat number changes next to nothing, so the second match was a copy of the first: exactly alike for 2 to 15 minutes. That the same start won both on 14 of 15 maps looks like a strong effect of the ground and is none; it is one match counted twice. There are 20 observations and not 40, and whether these uneven maps are lopsided at all is **not known**. `map_matches.gd` now gives every match a seed of its own.
+
+| Two matches on one map, same bots, same plan | exactly alike for |
+|---|---|
+| one seed, seats exchanged (20 maps) | 71 % of the match on average, 5 of 20 to the end |
+| different seeds (one map, 4 matches) | 2 to 5 of 15 minutes, the opening; all results different |
+| different seeds, and each bot starts to decide at a tick drawn from the seed (`--stagger=60`; one map, 3 matches) | not one minute |
+
+`python3 harness/map_fairness.py copies won.jsonl` shows this for any batch. Look there first.
+
+**Looking for a better measure in these 20 matches** led nowhere, and that is worth knowing before somebody tries again. 31 numbers were compared with who won, among them the walks to every field, width and number of gates, room to build, masts, land, where the bot gathers its army, and the free ground at the place where the armies meet halfway. The best, the walk to the nearest third, looks as good as that by luck in 13 % of cases, and it also named the winner of rush matches, in which nobody takes a third. The matches were decided in fights: after five and six minutes the later winner was ahead in brass about as often as not.
+
+**A bias that was not the ground, found and removed.** In the same matches homes whose back corner lies at the lower right had 10 % less brass than their opponents by the fifth minute, those at the upper left 5 % more. The bot looked for places to build, for unseen ground and for a spot for its sensor in an order that starts at the map's upper left corner, or took player 2 to sit half turned from player 1. On made maps it now sees everything from its own home's corner. `game/sim/dev/turned.gd` plays one map turned and mirrored in up to eight ways: before the last of these fixes the matches parted when the first sensor was set, now every start gathers the same brass to the unit in every way (two maps, five and six ways, five minutes, two plans). `test_new_maps.gd` keeps it so. The 20 matches above were played with the bias in them.
+
+So what differs between two starts now is the ground, and it is not nothing: on the two maps, both let through by the maker, one start had 5 and 11 % more brass after five minutes than the other.
+
+Until the measure has passed a test, a made map is *even by construction* (each side's fields, enemies and masts are about equally far, number by number) and not *shown to be fair*.
+
+**The new measure, and how it can fail** (written down on 2026-12-24, before any further match). A map is called fair when every number in the table above is within its limit; no weights. The test: 20 maps that the maker lets through, by the first 20 seeds from 4000 on and not picked by hand, and beside them 20 uneven ones made with `--loose` from the same seeds; every map four times, with four seeds, staggered bots and the seats taken in turn; 160 matches, about half an hour of one processor. On a fair map all four matches go to the same start in one case of eight, so on 2 or 3 of 20 maps.
+
+- If one start wins all four on 6 or more of the 20 maps that passed, the measure has failed (luck alone does that in 3 % of cases).
+- If that does not happen, and does happen on the uneven ones, the measure stands for now.
+- If it happens on neither, scripted bots do not feel the ground, and such matches cannot settle the question at all.
+
+The project owner gave the word on 2026-12-24. Written down that morning, before the first match was played:
+
+- **Which maps.** The normal size, two players, each kind in turn; both bots with the same faction and the same plan, 15 minutes at most. The maps and the game are those of commit 2a38680. The maker makes the same maps for two since. The path search was changed after that commit (goals nobody can reach, "Sizes" below), and that changes single matches: of two played in both states, one took another course. The change treats both starts alike, so the test speaks for the ground, but it is not a test of the released game to the letter.
+- **What four matches on a map can see.** If the better start won 75 % of the matches on every map, the limit of 6 would be reached in 2 of 3 such tests, at 80 % in 9 of 10, at 65 % in only 1 of 5. So a pass means "not grossly lopsided", and not "exactly even".
+- **The figure beside it** is how far the win rates of the maps lie from 50 %, beyond what luck does with four matches each, with the most it can be at 95 % (`map_fairness.py groups`). That is the figure to quote.
+- A match that nobody has won after 15 minutes counts for neither start, and its map cannot be won by one start alone.
+
+**What such a match can show, and what not.** Both sides are played by the same scripted bot, with the same faction and the same plan, so what is left between them is the ground, and luck: once armies have met, the smallest difference grows. But the bot has fixed habits. It attacks along the shortest way, seldom uses a gate to hold a larger army, never sets an ambush on a bridge, and takes brass in a fixed order. A number that only matters to a player who does these things (how open a third is, how wide a gate) may look worthless here and still decide between people or models. So the matches can show that the measure is wrong; they cannot show that it is complete.
+
+### What came out (160 matches, 2026-12-24)
+
+**The maps are not shown to be fair, and there are signs that they are not.**
+
+| | 20 maps the maker let through | 20 made without looking at fairness |
+|---|---|---|
+| One start won all four matches (limit: 6 maps) | 3 | 4 |
+| Matches without a winner after 15 minutes | 17 of 80 | 19 of 80 |
+| Win rates of the maps lie from 50 % by | 26 points, at most 38 | 31 points, at most 41 |
+| Same faction twice on a map: the same start won both | 21 of 28 | 21 of 27 |
+| One match with each faction: the same start won both | 25 of 53 | 30 of 49 |
+
+- **By the rule written down beforehand the test settles nothing.** Neither group reached the limit, and that was the case in which "such matches cannot settle the question". So many matches without a winner made it blunter than planned.
+- **Looked at in pairs, the ground does tip the match.** That was not planned but noticed in the results, so it counts as a strong hint and not as a test passed. With the same faction both matches went to the same start 42 times in 55, where luck gives half (about one chance in 10,000 for that many). The seeds are not the reason: with the maps shuffled among the same seeds this many pairs come up in less than 1 % of cases.
+- **Which start is the better one depends on the faction.** With the other faction on the same map it was 55 of 102, which is luck. So no map has a good and a bad side as such, and one list of numbers for both factions cannot find it.
+- **The maker's limits do not help against it.** The maps it let through are no better in this than the others.
+
+**What tips them.** A small lead in brass, early, that comes from how the opening of a faction fits the ground at its start. At minute 3 the same start leads in 62 of 66 pairs with the same faction, and in 55 of 129 with the other. The lead is small, 4 % in the middle of all matches at minute 5, but whoever leads in brass at minute 5 wins 66 % of the decided matches, and with the larger army at that minute 74 %. No single number of the map explains it. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three.
+
+**How far this goes.** Two equal scripted bots open the same way every time, so a small difference in the ground always falls the same way. People and models vary more, and for them nothing was counted. Three seats, four seats and teams were not counted either.
+
+**What gives both sides the same chance anyway:**
+
+- **Play in pairs.** The same map twice with changed starts, and count the two together: what one start is worth, both get once. With two different factions the map may still suit one of them better, so a comparison that has to be clean takes four matches, both factions from both starts (`harness/profiles.py` plays them so). It costs only matches, and it is the way for anything that counts.
+- **Draw the starts by lot.** On a map nobody knows this is nearly the case already: the maker sets the homes down at random, and of the maps it let through start 1 won 35 matches and start 2 won 28. On the 20 others it was 20 and 41, which luck gives in 1 % of cases, so the lot is worth having where a new map is played only once. It makes the chance equal before the match, not the match itself.
+
+So a new map is an **experiment** in the game: last in the list of match setup, never chosen by itself, never in "Pool by seed", not in quick matches, and called an experiment under its picture and beside its name during the match.
+
+`python3 harness/map_fairness.py pairs won.jsonl` counts the pairs, `sweeps` and `groups` the first and third row.
+
+## How a map is made
+
+`MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers, no clock and no files:
+
+1. **Homes.** Places on a ring, evenly spread and then pushed, drawn again until everybody is about as far from the others. Each home gets its yard, the natural beside it, and gates. On large maps the ring lies further in, with land behind the homes.
+2. **The large thing** of the map's kind.
+3. **Streets and houses.** The ground is cut in two by a street, the halves again, until plots are left; a plot is built up or stays a square, more or less often by the kind of district.
+4. **Brass fields**, picked together for all seats: of all places where one fits, a set that is about as far from each home and from each home's enemies. Then the masts the same way, one of them nobody's.
+5. **Narrow gaps are closed**, and it is checked that a square of three by three tiles, the room an army needs, can go from everywhere to everywhere.
+6. **The numbers** are taken from the finished ground, and the map is kept or thrown away.
+
+A thrown-away map costs only time: the next attempt goes on from the same seed. `make_maps.gd` prints how many attempts a map took and why the others went.
+
+**How often a try is good enough, and what that rules out.** For two players between one try in ten and three in four pass, whatever the kind and size, and a map takes 0.1 to 3 seconds of processor time. With more players more has to be even at once. In the first version for four alone at the normal size canals passed in none of 60 tries and a rail yard in one of 68; a match on such a wish would have waited up to a minute and then had no map. Three things were behind that, and since version 4 the maker does them otherwise when there are more than two homes:
+
+- **Gates.** Behind walls or water each home has its gates on other sides, so the ways out are not equally long: of tries with walled homes 2 of 11 were even, with open ones 20 of 24. Open homes are now among the kinds of home of every map for more than two.
+- **Crossings.** A canal, a rail yard or a river had so few that a detour hit one home and not the other. Now they have about twice as many, and a city of canals two levels of them, not three.
+- **Naturals.** The side of its home on which each natural lies was drawn home by home, so one looked to the middle and one lay behind its home. Now the sides are drawn together, from the sets in which all naturals are about as far from the nearest enemy.
+
+At the normal size every kind now works for any number of players: for four alone between one try in six and one in two pass. A kind is offered only where at least one try in 40 passes and a map takes no more than about nine seconds of processor time (`MapGen.UNEVEN` lists the others). A seed never draws one of those, match setup shows them greyed out, and asking for one is refused at once with the kinds there are. In the game itself a map for four alone takes 0.8 seconds on average at the normal size, 1.9 at large and 3.5 at huge (four maps each, processor time).
+
+| Players | small | medium | large | huge |
+|---|---|---|---|---|
+| two | all | all | all | all |
+| three | not basin, harbour | all | all | all |
+| two against two | not basin, harbour, river, canals | all | all | all |
+| four alone | not basin, harbour, canals | all | all | not basin, oldtown |
+
+What is left out is mostly small: there three or four homes with their naturals leave no room for a great basin or a harbour.
+
+`check_maps.py` reads finished maps with code of its own (format, brass, reach, gates against the narrowest cut, room to build, the pathfinder's steps). `game/sim/made_maps_lock.json` holds digests of ten maps; a change to what the maker makes needs a new `MapGen.VERSION`, because a map's name stands for one map for ever.
+
+## Sizes
+
+| Size | Two seats | Three and four | Nearest enemy on foot |
+|---|---|---|---|
+| `small` | 80 × 80 | 100 × 100 | 35 s |
+| `medium` | 104 × 104 | 128 × 128 | 35 to 55 s |
+| `large` | 144 × 144 | 172 × 172 | 55 to 70 s |
+| `huge` | 208 × 208 | 248 × 248 | 60 to 70 s |
+
+Sides vary by up to a tenth, the area stays. Today's largest hand-made map, `frontier`, is 112 × 112, so `huge` has 3.4 times its area for two and 4.9 times for four. **The end is 256 × 256** (65,536 tiles): the pathfinder and the group orders number a tile in 16 bits. Going further means widening both, in a way that keeps the hashes of the hand-made maps.
+
+**Pace.** On `large` and `huge` the homes do not stand at the edges but further in, with land and rich brass behind them. The nearest enemy is then about a minute away on foot whatever the size; with homes at the edges of a huge map it would be nearly two. In matches of two hard bots (one per size, the same seed) the first shots at each other fell after 1.9 minutes on `frontier`, 1.6 on medium, 2.6 on large and 2.7 on huge, and the first depot outside the home stood after 2.3 to 2.7 minutes on all of them.
+
+**What size costs**, same matches, four game minutes, scripted bots, on a very busy machine (the times compare the sizes, they are not what a free machine needs):
+
+| | frontier | medium | large | huge |
+|---|---|---|---|---|
+| Tiles | 12,544 | 10,716 | 20,736 | 43,008 |
+| One simulation tick, on average (it may take 50 ms) | 2.4 ms | 3.1 ms | 2.4 ms | 2.9 ms |
+| Tiles the pathfinder opens in one tick: average, 99 of 100 below, most | 2, 33, 815 | 3, 33, 975 | 5, 79, 2,400 | 8, 24, 4,000 |
+| State text for a model, at minute four | 650 tokens | 900 | 960 | 990 |
+| Making the map, processor time | – | 0.5 s | 1.7 s | 3.4 s |
+
+So neither the simulation nor what a model reads stands in the way of size. Long path searches did: on a huge map one of them opened 25,805 tiles, a sixth of a second or more, and the game stood still for a moment. Two things were behind that, and both are changed on made maps (the hand-made ones keep their search, tick for tick):
+
+- **The longest searches were for goals nobody could reach.** A worker was sent to a tile that had been built over meanwhile, three steps away, and the search opened three fifths of the map to walk four steps. Now it is seen first whether a goal can be reached, and the way leads to the nearest tile there is a way to.
+- **A long search takes several ticks.** On canals a real way across the map can open 12,000 tiles. All searches of one tick together open at most 8,000 tiles, shared out evenly among the seats; a search that needs more goes on in the next tick, and finds the same way as if it had run at once. The unit stands and waits meanwhile, a few twentieths of a second. An army of 24 sent right across a huge map of canals was on its way after 7 ticks.
+
+The most tiles in one tick, before and after, on the same matches: `huge` 25,805 and 4,000, `huge` with canals 11,730 and 4,451.
+
+Frame rate has not been measured: the machine was too busy for a figure that means anything.
+
+
+## What a match records
+
+**The wish is short, the record is whole.** A config, an online match or a match file of The Circuit asks for a map by a few words or a seed. When the simulation has made it, it puts the map itself into the config, so the trace's first line and the replay hold every tile (10 to 60 KB).
+
+Why not the seed and the maker's version alone? Then every replay ever saved would need every version of the maker to stay in the game, unchanged, and a mistake in one could never be put right. With the map inside, a replay plays without the maker. Why not the whole map in the wish as well? Because then nobody could write it down, say it, or type it in to play it again. A full name (`gen2-...`) is refused by a game with another version of the maker, with a message, and never answered with a different map.
+
+Online, both machines make the map from the same name; the first exchange compares the state of the match at tick 0, so a difference shows before anybody moves.
+
+## Models
+
+A model that plays a made map is told, each turn, in its state text: the size; a plan in letters, at most 26 across, with water, headquarters and masts; the ways into its base and how wide they are; the length of the walk to every other headquarters with points on the way; and open ground near its base that nobody has looked at yet. It is not told the map's name or seed: they say nothing about the ground, and a model that had met the same seed in training could only recite by them.
+
+**What still knows the hand-made maps by name:** the scripted bot, which reads their fields, streets and sites from the map file (`game_rules.gd` `map_data`), and any model trained on `district_two`, `canal_cross`, `long_haul` or `district_one`, whose state text begins with that name. On made maps neither helps.
+
+**Maps kept for testing.** Map seeds 900000 to 909999 are never used in training: `run_batch.py` skips them unless a batch says `"purpose": "eval"`, whatever the match's own seed is, and `halo_export.py` drops matches played on them. The game does not offer them by itself. `python3 harness/map_sets.py list` shows the sets, `new` opens the next one. A set is spent once results on it have steered a choice; from then on a claim about new ground needs a new set.
+
+```sh
+python3 harness/profiles.py match qwen3-rusher scripted:hard --ruleset v2 --held-out --seeds 10    # 10 unseen maps, both factions, both sides
+```

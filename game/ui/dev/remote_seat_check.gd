@@ -335,7 +335,7 @@ func _run() -> void:
 	for i in _ms._profiles.size():
 		if str(_ms._profiles[i].name) == "sonnet-plain":
 			pi = i
-	var pc: int = MatchSetup.CONTROLLERS.size() - 1
+	var pc: int = MatchSetup.CONTROLLERS.map(func(c): return str(c[0])).find("Bot profile")
 	s.ctrl.select(pc)
 	s.ctrl.item_selected.emit(pc)
 	s.profile.select(pi)

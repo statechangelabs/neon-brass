@@ -7,6 +7,7 @@ extends Node
 ## AudioManager.install(root) once, then use the static helpers anywhere.
 
 const BUSES := ["Music", "SFX", "Ambience"]
+const BattleSound := preload("res://ui/battle_sound.gd")
 const POOL := 16
 ## Short aliases -> manifest ids ("%s" = faction of the local player)
 const ALIAS := {
@@ -43,6 +44,21 @@ var _rng := RandomNumberGenerator.new()
 var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frames_audible": {}}
 var meter := false
 var _duck := 0.0
+## Whether the new battle sounds play for someone who never touched the switch. false = back to the old ones for everybody.
+const NEW_SOUNDS_DEFAULT := true
+## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
+var _battle: BattleSound = null
+var _sfx_log := false
+## Rain is heard while it falls in the picture (docs/sound.md, "Rain"). The file is levelled so that with nothing turned up
+## or down it comes out at -36 LUFS, about 18 dB under the music. Two layers a little apart in pitch, because one alone
+## comes round every nine seconds.
+const RAIN_LAYERS := [1.0, 0.93]
+const RAIN_EACH_DB := -3.0
+var _rain: Array[AudioStreamPlayer] = []
+var _rain_on := true
+var _rain_want := 0.0           # how hard it rains in the picture, 0..1
+var _rain_heard := 0.0          # follows it, so that rain comes and goes softly
+var _rain_told := 0.0           # seconds since a match last said so
 
 static func install(root: Node) -> void:
 	if _inst and is_instance_valid(_inst):
@@ -63,6 +79,42 @@ static func start_meter() -> void:
 static func report() -> Dictionary:
 	return _inst.stats.duplicate(true) if is_live() else {}
 
+## The switch for the new battle sounds: the settings page, or --sounds=new|old for one run.
+static func new_sounds_wanted() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if "--sounds=new" in args or "--sounds=old" in args:
+		return "--sounds=new" in args
+	return bool(Settings.get_value("audio", "new_sounds", NEW_SOUNDS_DEFAULT))
+
+static func use_new_sounds(on: bool) -> void:
+	if not is_live() or on == (_inst._battle != null):
+		return
+	if on:
+		_inst._battle = BattleSound.new()
+		_inst._battle.stats = _inst.stats
+		_inst._battle.log_on = _inst._sfx_log
+		_inst.add_child(_inst._battle)
+	else:
+		_inst._battle.queue_free()
+		_inst._battle = null
+
+## The switch for the sound of rain: the settings page, or --rain-sound=on|off for one run.
+static func rain_wanted() -> bool:
+	var args := OS.get_cmdline_user_args()
+	if "--rain-sound=on" in args or "--rain-sound=off" in args:
+		return "--rain-sound=on" in args
+	return bool(Settings.get_value("audio", "rain", true))
+
+static func use_rain(on: bool) -> void:
+	if is_live():
+		_inst._rain_on = on
+
+## A match says every frame how hard it rains in the picture (0..1). When it stops saying so, it is over and the rain too.
+static func rain(amount: float) -> void:
+	if is_live():
+		_inst._rain_want = clampf(amount, 0.0, 1.0)
+		_inst._rain_told = 0.0
+
 ## Briefly lower the music under a big moment (HQ alarm, big explosion).
 static func duck(amount_db: float = 8.0, secs: float = 1.2) -> void:
 	if is_live():
@@ -76,6 +128,7 @@ var _last_ack := -100000
 var _new_this_frame := 0
 
 func _process(delta: float) -> void:
+	_rain_step(delta)
 	if _duck > 0.0:
 		_duck = maxf(0.0, _duck - delta)
 	var mi := AudioServer.get_bus_index("Music")
@@ -124,6 +177,11 @@ func _ready() -> void:
 		AudioServer.add_bus_effect(mi, lim)
 	# saved volumes: Settings.apply() at startup ran before these buses existed
 	Settings.apply()
+	_sfx_log = "--sfx-log" in OS.get_cmdline_user_args()      # one line per world sound started, to compare old and new
+	if "--no-music" in OS.get_cmdline_user_args():            # films that compare sound effects
+		set_volume("Music", 0.0)
+	use_new_sounds(new_sounds_wanted())
+	_rain_on = rain_wanted()
 	if _pending_music != "":
 		_play_list(_pending_music)
 	if not _pending_amb.is_empty():
@@ -186,7 +244,8 @@ static func get_volume(bus: String) -> float:
 
 ## Map §4 sim events to sounds; quieter with distance from the camera focus.
 ## factions: per-player faction names (for faction-flavoured weapons).
-static func on_events(events: Array, listener: Vector2, factions: Array = [], hear_radius: float = 26.0) -> void:
+## cam_dist: the camera's zoom, which the new sounds need to know what is on the screen.
+static func on_events(events: Array, listener: Vector2, factions: Array = [], hear_radius: float = 26.0, cam_dist: float = 22.0) -> void:
 	if not is_live():
 		return
 	for ev in events:
@@ -194,7 +253,13 @@ static func on_events(events: Array, listener: Vector2, factions: Array = [], he
 		if id == "":
 			continue
 		var t := str(ev.get("type", ""))
-		var d := listener.distance_to(Vector2(float(ev.get("x", 0)), float(ev.get("y", 0))))
+		var at := Vector2(float(ev.get("x", 0)), float(ev.get("y", 0)))
+		if _inst._battle and _inst._battle.has(id):
+			_inst._battle.play(id, at, listener, cam_dist, int(ev.get("from", -1)))
+			if id == "sfx.explosion_big" and listener.distance_to(at) < hear_radius * 0.5:
+				duck(3.0, 0.6)
+			continue
+		var d := listener.distance_to(at)
 		if d > hear_radius and t != "hq_destroyed" and t != "alert" and not t in MAP_WIDE_V2:
 			continue
 		if (t == "gather" or t == "deposit") and d > hear_radius * 0.4:
@@ -259,14 +324,11 @@ func _play_list(name: String) -> void:
 		# Your own tracks (gitignored, Art.local_music) open the playlist in file-name order; the shared tracks follow.
 		var local: Array = Art.local_music(name)
 		var rest: Array = _playlist.filter(func(p): return not local.has(p))
-		# "first_fixed": the manifest's first track opens the shared part of the playlist (Clockwork Brass, #88); the rest shuffle.
-		if bool(Art.entry("music." + name).get("first_fixed", false)) and rest.size() > 1:
-			var head = rest[0]
-			var tail := rest.slice(1)
-			tail.shuffle()
-			rest = [head] + tail
-		else:
-			rest.shuffle()
+		# "first_fixed": so many tracks of the manifest keep their places at the head of the shared part (the dark piece, then Clockwork Brass); the rest shuffle.
+		var kept := int(Art.entry("music." + name).get("first_fixed", 0))
+		var tail := rest.slice(kept)
+		tail.shuffle()
+		rest = rest.slice(0, kept) + tail
 		_playlist = local + rest
 	if _playlist.is_empty():
 		_music_a.stop()   # no tracks at all (none shipped, none local): silence, not an error
@@ -335,11 +397,40 @@ func _play_sfx(id: String, volume_db: float, pitch_var: float) -> void:
 	if best == null:
 		best = _pool[_rng.randi() % _pool.size()]
 	best.stream = s
+	best.bus = "Signals" if _battle and BattleSound.is_signal(id) else "SFX"
 	best.set_meta("id", id)
-	best.volume_db = volume_db
+	best.volume_db = volume_db + (float(_battle.trims.get(id, 0.0)) if _battle else 0.0)
 	best.pitch_scale = 1.0 + _rng.randf_range(-pitch_var, pitch_var)
 	best.play()
+	if _sfx_log:
+		print("[sfx] %.3f %s %.1f dB" % [now / 1000.0, id, volume_db])
 	stats.played[id] = int(stats.played.get(id, 0)) + 1
+
+func _rain_step(delta: float) -> void:
+	_rain_told += delta
+	var want := _rain_want if _rain_on and _rain_told < 0.5 else 0.0
+	_rain_heard = move_toward(_rain_heard, want, delta * (0.5 if _rain_on else 4.0))     # two seconds to come and go; the switch works at once
+	if _rain_heard <= 0.0:
+		for p in _rain:
+			p.queue_free()
+		_rain.clear()
+		return
+	if _rain.is_empty():
+		var paths := Art.paths("ambience.rain")
+		var s := _load_stream(paths[0]) if not paths.is_empty() else null
+		if s == null:
+			_rain_on = false
+			stats.missing["ambience.rain"] = 1
+			return
+		for k in RAIN_LAYERS.size():
+			var p := _player("Ambience")
+			p.stream = s
+			p.pitch_scale = RAIN_LAYERS[k]
+			p.play(s.get_length() * k / RAIN_LAYERS.size())
+			_rain.append(p)
+		stats.played["ambience.rain"] = int(stats.played.get("ambience.rain", 0)) + 1
+	for p in _rain:
+		p.volume_db = RAIN_EACH_DB + 10.0 * log(_rain_heard) / log(10.0)       # a drizzle of a third is 5 dB quieter
 
 func _set_ambience(ids: Array) -> void:
 	for k in _amb.keys():

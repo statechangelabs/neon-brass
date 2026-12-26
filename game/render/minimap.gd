@@ -32,11 +32,16 @@ func setup(p_world: WorldView) -> void:
 						col = Color(0.4, 0.26, 0.5)
 			elif c == "~":
 				col = Color(0.45, 0.32, 0.12)
+			elif c == "=":
+				col = Color(0.03, 0.3, 0.38)
 			img.set_pixel(x, y, col)
 	_terrain = ImageTexture.create_from_image(img)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+const REDRAW := 0.08            # seconds: with four armies a drawing costs as much as a third of a frame, and its dots move a pixel
+var _wait := 0.0
 
 func ping(tile: Vector2, color: Color) -> void:
 	_pings.append({"pos": tile, "color": color, "t": 0.0})
@@ -45,7 +50,10 @@ func _process(delta: float) -> void:
 	for p in _pings:
 		p.t += delta
 	_pings = _pings.filter(func(p): return p.t < 2.5)
-	queue_redraw()
+	_wait -= delta
+	if _wait <= 0.0 or _dragging:
+		_wait = REDRAW
+		queue_redraw()
 
 func _scale() -> Vector2:
 	return size / Vector2(map_w, map_h)

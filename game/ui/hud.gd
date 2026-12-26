@@ -165,9 +165,22 @@ func _build_bottom(world: WorldView) -> void:
 	mm_panel.add_theme_stylebox_override("panel", UiTheme.panel())
 	bottom.add_child(mm_panel)
 	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(212, 212)
+	minimap.custom_minimum_size = Vector2(world.W, world.H) * (212.0 / maxi(world.W, world.H))   # as long and as wide as the map is
+	minimap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	minimap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mm_panel.custom_minimum_size = Vector2(228, 0)
 	mm_panel.add_child(minimap)
 	minimap.setup(world)
+	if world.map.has("gen"):      # a map made for this match: its name and seed, to play it again (docs/generated-maps.md)
+		var l := UiTheme.label(SimFactory.map_title(world.map), 14, Art.TEXT)
+		l.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+		l.offset_left = 16
+		l.offset_top = -278
+		l.offset_bottom = -256
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		l.add_theme_constant_override("outline_size", 5)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(l)
 	_sel_panel = PanelContainer.new()
 	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel())
 	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -220,6 +233,9 @@ func set_cinematic(on: bool) -> void:
 
 func hide_end() -> void:
 	_end_panel.visible = false
+	if _end_art:
+		_end_art.queue_free()
+		_end_art = null
 
 func set_engine_note(t: String) -> void:
 	_engine_note.text = t
@@ -445,7 +461,7 @@ func _build_overlays() -> void:
 	hv.add_theme_constant_override("separation", 8)
 	_help.add_child(hv)
 	var hh := HBoxContainer.new()
-	hh.add_child(UiTheme.neon_label("CONTROLS", UiTheme.FS_HEADING, Art.CYAN))
+	hh.add_child(BrassPlate.heading("Controls", UiTheme.FS_HEADING, Art.CYAN))
 	var hint := UiTheme.label("   F1 / Esc to close", UiTheme.FS_SMALL, Art.TEXT_DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hh.add_child(hint)
@@ -476,7 +492,7 @@ func _build_overlays() -> void:
 	var mv := VBoxContainer.new()
 	mv.add_theme_constant_override("separation", 10)
 	_menu.add_child(mv)
-	mv.add_child(UiTheme.neon_label("MENU", UiTheme.FS_HEADING, Art.MAGENTA))
+	mv.add_child(BrassPlate.heading("Menu", UiTheme.FS_HEADING, Art.MAGENTA))
 	mv.add_child(UiTheme.button("Resume", func(): toggle_menu()))
 	mv.add_child(UiTheme.button("Controls", func(): _menu.visible = false; toggle_help()))
 	_surrender_btn = UiTheme.button("Surrender and keep watching", func(): _menu.visible = false; action.emit("surrender", null))
@@ -488,7 +504,7 @@ func _build_overlays() -> void:
 
 func _center_panel(w: float, h: float) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.offset_left = -w * 0.5
 	p.offset_right = w * 0.5
@@ -520,31 +536,114 @@ func close_modals() -> bool:
 		return true
 	return false
 
-func show_end(title: String, color: Color, lines: Array) -> void:
+## `table` is for the page of the new look: one row for each seat, [place, name, color, [gathered, built, lost, kills]].
+func show_end(title: String, color: Color, lines: Array, table: Array = []) -> void:
 	for c in _end_panel.get_children():
 		c.queue_free()
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	_end_panel.add_child(v)
-	var t := UiTheme.neon_label(title, 52, color)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
+	var painted := TitleArt.there()
+	if painted:
+		_paint_end(v, title, color)
+	else:
+		var t := UiTheme.neon_label(title, 52, color)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(t)
+	var under: Container = _end_plate(v) if painted else v
+	if painted and not table.is_empty():
+		_end_table(under, table)
 	for l in lines:
 		var ll := UiTheme.label(str(l), UiTheme.FS_END_LINE, Art.TEXT)
 		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(ll)
+		under.add_child(ll)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
-	hb.add_child(UiTheme.button("Keep watching", func(): _end_panel.visible = false))
-	if allow_rematch:
-		hb.add_child(UiTheme.button("Rematch", func(): action.emit("rematch", null)))
-	hb.add_child(UiTheme.button("Main menu", func(): action.emit("quit_to_menu", null)))
+	var again := UiTheme.button("Rematch", func(): action.emit("rematch", null)) if allow_rematch else null
+	if again:                              # what most want next is the largest, and stands first on the painted page
+		if painted:
+			BrassPlate.dress(again, true)
+			hb.add_child(again)
+	for q in [["Keep watching", hide_end], ["Rematch", Callable()], ["Main menu", func(): action.emit("quit_to_menu", null)]]:
+		if q[0] == "Rematch":
+			if again and not painted:
+				hb.add_child(again)
+			continue
+		var b := UiTheme.button(q[0], q[1])
+		if painted:
+			BrassPlate.dress(b, false)
+		hb.add_child(b)
 	v.add_child(hb)
 	_end_panel.visible = true
 	_end_panel.modulate.a = 0.0
-	_end_panel.create_tween().tween_property(_end_panel, "modulate:a", 1.0, 0.8)
+	var tw := _end_panel.create_tween()
+	if painted:                            # first one sees the last headquarters come down
+		tw.tween_interval(END_WAIT)
+	tw.tween_property(_end_panel, "modulate:a", 1.0, 0.8)
+
+const END_WAIT := 2.2
+var _end_art: TitleArt
+
+## The last page of the new look (docs/new-look.md, "Pages"): the square after the battle, and the word in brass over it.
+func _paint_end(v: VBoxContainer, title: String, color: Color) -> void:
+	if _end_art:
+		_end_art.queue_free()
+	_end_art = TitleArt.make("end_street", false)
+	_end_art.rain = bool(Settings.get_value("render", "rain", true))
+	_end_art.mouse_filter = Control.MOUSE_FILTER_STOP       # what lies under the page gets no clicks
+	root.add_child(_end_art)
+	root.move_child(_end_art, _end_panel.get_index())
+	_end_art.modulate.a = 0.0
+	var tw := _end_art.create_tween()
+	tw.tween_interval(END_WAIT)
+	tw.tween_property(_end_art, "modulate:a", 1.0, 1.4)
+	_end_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	v.add_theme_constant_override("separation", 18)
+	if color == Art.LIME:                                   # won: the two colors of the city; anything else keeps its own
+		color = Art.CYAN
+	elif color.r > 0.9 and color.g < 0.3 and color.b < 0.4:     # lost: red that stays red where a tube burns white
+		color = Color(1.0, 0.05, 0.04)
+	var other := Art.MAGENTA if color == Art.CYAN else color
+	var sign := BrassTitle.make(title, 150 if title.length() < 11 else 92, color, other, true)
+	sign.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(sign)
+
+## What every seat did, in columns.
+func _end_table(under: Container, table: Array) -> void:
+	var g := GridContainer.new()
+	var placed := str(table[0][0]) != ""
+	g.columns = 6 if placed else 5
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 6)
+	under.add_child(g)
+	for h: String in (["", ""] if placed else [""]) + ["GATHERED", "BUILT", "LOST", "KILLS"]:
+		var l := UiTheme.label(h, 13, Art.TEXT_DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		g.add_child(l)
+	for row: Array in table:
+		if placed:
+			g.add_child(UiTheme.label(str(row[0]), 22, Art.AMBER))
+		var who := UiTheme.label(str(row[1]), 22, (row[2] as Color).lightened(0.15))
+		who.custom_minimum_size.x = 210
+		g.add_child(who)
+		for n: int in row[3]:
+			var l := UiTheme.label(str(n), 22, Art.TEXT)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			l.custom_minimum_size.x = 84
+			g.add_child(l)
+
+## The framed plate on which the numbers of the match stand.
+func _end_plate(v: VBoxContainer) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(p)
+	var inner := VBoxContainer.new()
+	inner.add_theme_constant_override("separation", 8)
+	p.add_child(inner)
+	return inner
 
 static func _fmt_speed(s: float) -> String:
 	return ("%dx" % int(s)) if is_equal_approx(s, roundf(s)) else ("%.2fx" % s).replace("0x", "x").replace(".50x", ".5x")

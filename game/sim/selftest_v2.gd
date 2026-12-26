@@ -4,6 +4,7 @@ extends SceneTree
 ## Exit code 0 = all checks passed. Uses inline map dictionaries only (no dependency on map files).
 
 const SimScript := preload("res://sim/sim.gd")
+const Yardstick := preload("res://sim/yardstick.gd")
 
 var fails := 0
 var checks := 0
@@ -2089,21 +2090,18 @@ func test_perf() -> void:
 	for e in s._order:
 		if e.alive:
 			n_ent += 1
-	var n := 2000
-	var t0 := Time.get_ticks_usec()
-	for i in n:
+	var r := Yardstick.measure(2000, func() -> bool:
 		if s.winner() != -1:
-			break
+			return false
 		s.step()
-	var us := Time.get_ticks_usec() - t0
-	var tps := n * 1000000.0 / maxf(1.0, us)
+		return true)
 	var t1 := Time.get_ticks_usec()
 	for i in 50:
 		s.observe(0)
 	var obs_us := (Time.get_ticks_usec() - t1) / 50.0
-	print("  %d entities + %d masts, %d ticks in %.1f ms -> %.0f ticks/s (headless, sim only); observe %.2f ms" % [n_ent, s.masts.size(), n, us / 1000.0, tps, obs_us / 1000.0])
+	print("  %d entities + %d masts, %d ticks in %.1f ms -> %.0f ticks/s (headless, sim only), %.0f with the machine to itself; observe %.2f ms" % [n_ent, s.masts.size(), r.steps, r.ms, r.tps, r.alone, obs_us / 1000.0])
 	check(n_ent >= 100, "bench has ~120 entities (%d)" % n_ent)
-	check(tps >= 2000.0, "v2 headless sim >= 2000 ticks/s (got %.0f)" % tps)
+	check(r.alone >= 2000.0, "v2 headless sim >= 2000 ticks/s with the machine to itself (got %.0f; %.0f right now)" % [r.alone, r.tps])
 
 
 # ------------------------------------------------------------------ mechs (docs/mechs.md, #60)

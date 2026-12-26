@@ -21,11 +21,17 @@ extends RefCounted
 ## Content switch (not part of the pass: on with every renderer and with the pass off):
 ##   models    bespoke Blender models (assets/models/neon_brass/) for faction buildings, the
 ##             brass node and tanks; off = the Kenney kit stand-ins (`legacy` manifest entries)
+## The new graphics (docs/new-look.md): Settings "render" / "foundry", or for one run `-- --look=foundry` / `-- --look=first`.
+## A player who has not chosen gets NEW_BY_DEFAULT. Where the graphics card cannot do it (Mats.rd) the first look stays:
+##   foundry   real materials, a new street, sky, houses and models; replaces ink, mist and grade
 const FEATURES := ["value", "lightmap", "ink", "inkfx", "mist", "grade", "vignette", "grain", "discs", "detail", "marks", "debris", "signs"]
 const CONTENT := ["models"]
+const NEW_BY_DEFAULT := true           # players get the new graphics, and may switch back in the settings
+const REPLACED := ["ink", "inkfx", "mist", "grade"]   # what the new look does without
 
 static var _state := {}
 static var _ready := false
+static var _next := false
 
 static func _init_state() -> void:
 	_ready = true
@@ -34,6 +40,11 @@ static func _init_state() -> void:
 		_state[f] = master
 	for f in CONTENT:
 		_state[f] = true
+	var args := OS.get_cmdline_user_args()
+	_state["foundry"] = Mats.rd and not args.has("--look=first") and (wants_new() or args.has("--look=foundry"))
+	if _state["foundry"]:                      # it stands on the light map, the marks and the signs, whatever the first look was set to
+		for f in FEATURES:
+			_state[f] = not f in REPLACED
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--look-off="):
 			for f in a.trim_prefix("--look-off=").split(","):
@@ -42,6 +53,21 @@ static func _init_state() -> void:
 						_state[k] = false
 				else:
 					_state[f] = false
+
+## What the player has chosen on the settings page; without a choice what the graphics card can do (SlowCard), then the default.
+static func wants_new() -> bool:
+	return choose(Settings.get_value("render", "foundry", true) if Settings.has_value("render", "foundry") else null, bool(Settings.get_value("render", "slow_card", false)), NEW_BY_DEFAULT)
+
+static func choose(chosen: Variant, slow_card: bool, default: bool) -> bool:
+	return bool(chosen) if chosen != null else default and not slow_card
+
+## A changed look belongs to the next world that is drawn (WorldView.setup): the present one keeps the look it was built in.
+static func from_next_world() -> void:
+	_next = true
+
+static func new_world() -> void:
+	if _next:
+		reload()
 
 static func on(feature: String) -> bool:
 	if not _ready:
@@ -54,4 +80,5 @@ static func k(feature: String) -> float:
 
 ## Re-read settings and flags (Settings toggle, tests).
 static func reload() -> void:
+	_next = false
 	_ready = false

@@ -63,6 +63,7 @@ var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
+var _panel: PanelContainer
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 ## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
 ## {status: loading|ok|failed, models, error}.
@@ -73,8 +74,7 @@ var list_base_override := {}
 var _alive := {"on": true}
 var _catalog: Array = []
 var _seed: SpinBox
-var _map: OptionButton
-var _maps: Array = []          # config "map" values of the _map items (v1: paths, v2: names / "pool")
+var _card: MapCard             # which map, its seed, its picture (ui/map_card.gd)
 var _ruleset: OptionButton     # 0 = Depth (v2, the default), 1 = Rush (v1)
 var _speed: OptionButton
 var _warn: Label
@@ -140,22 +140,24 @@ static func _is_v2_map(path: String) -> bool:
 	var d = JSON.parse_string(fa.get_as_text())
 	return d is Dictionary and str(d.get("ruleset", "")) == "v2"
 
-## Ruleset v2 map choices: [label, config "map" value]. Named maps from rules.map_pool, then
-## "pool" (the sim picks map_pool[seed % n]). A missing map file is still listed (the sim
-## lane's error explains it at start); _refresh warns about it.
+## Ruleset v2 map choices: [label, config "map" value]. Named maps from rules.map_pool, then "pool" (the sim picks
+## map_pool[seed % n]), and last a new map: an experiment that nobody gets without choosing it (docs/generated-maps.md).
+## A missing map file is still listed (the sim lane's error explains it at start); _refresh warns about it.
 static func v2_map_choices(seats: int = 2, teams: bool = false) -> Array:
 	var out: Array = []
 	if seats > 2:   # docs/seats.md: the maps with that many starts
 		for m in GameData.v2_seat_maps(seats, teams):
 			out.append([str(m).replace("_", " ").capitalize(), str(m)])
-		if out.size() > 1:
+		if not out.is_empty():
 			out.append(["Pool by seed", "pool"])
+		out.append([MapCard.NEW_LABEL, MapCard.NEW])
 		return out
 	for m in GameData.v2_map_pool():
 		out.append([str(m).replace("_", " ").capitalize(), str(m)])
 	for m in GameData.v2_extra_maps():
 		out.append([str(m).replace("_", " ").capitalize() + (" (large)" if str(m) == "frontier" else ""), str(m)])
 	out.append(["Pool by seed", "pool"])
+	out.append([MapCard.NEW_LABEL, MapCard.NEW])
 	return out
 
 ## A v1 quick config switched to ruleset v2 (main.gd --ruleset=v2, match setup).
@@ -182,24 +184,35 @@ func _ready() -> void:
 	_catalog = SimFactory.model_choices()
 	_load_profiles()
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.4)))
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
 	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.offset_left = -560
-	p.offset_right = 560
+	p.offset_left = -700 if online in ["", "create"] else -560
+	p.offset_right = 700 if online in ["", "create"] else 560
 	p.offset_top = -430   # tall enough for the orders form (docs/orders.md); cards scroll past that
 	p.offset_bottom = 430
 	add_child(p)
+	_panel = p
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(UiTheme.neon_label(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
+	v.add_child(BrassPlate.heading(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
 	var slots := GridContainer.new()   # two seats side by side, four in two rows
 	slots.columns = 2
 	slots.add_theme_constant_override("h_separation", 20)
 	slots.add_theme_constant_override("v_separation", 12)
-	v.add_child(slots)
+	var body := HBoxContainer.new()   # the seats, and beside them the map
+	body.add_theme_constant_override("separation", 20)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_stretch_ratio = 12.0
+	v.add_child(body)
+	body.add_child(slots)
 	slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	slots.size_flags_stretch_ratio = 12.0
+	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card = MapCard.new()
+	_seed = _card.seed_box
+	_card.visible = online in ["", "create"]      # joining and quick match: the other player's map, or the default one
+	_card.changed.connect(func(): _refresh())
+	body.add_child(_card)
 	for i in (2 if online != "" else 4):
 		_cards.append(_slot_card(i))
 		slots.add_child(_cards[i])
@@ -219,11 +232,6 @@ func _ready() -> void:
 	_sides.select(0)
 	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
 	opts.add_child(_sides)
-	opts.add_child(UiTheme.label("   Seed", 14, Art.TEXT_DIM))
-	_seed = SpinBox.new()
-	_seed.max_value = 999999
-	_seed.value = randi() % 10000
-	opts.add_child(_seed)
 	opts.add_child(UiTheme.label("   Rules", 14, Art.TEXT_DIM))
 	_ruleset = OptionButton.new()
 	_ruleset.add_item("Depth (v2)")
@@ -235,14 +243,10 @@ func _ready() -> void:
 	opts.add_child(_ruleset)
 	_air = CheckBox.new()
 	_air.text = "Airships"
-	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns. New: how strong they are has not been measured yet"
 	_air.button_pressed = true
 	opts.add_child(_air)
-	opts.add_child(UiTheme.label("   Map", 14, Art.TEXT_DIM))
-	_map = OptionButton.new()
-	_map.item_selected.connect(func(_i): _refresh())
 	_fill_maps()
-	opts.add_child(_map)
 	var speed_lbl := UiTheme.label("   Speed", 14, Art.TEXT_DIM)
 	opts.add_child(speed_lbl)
 	_speed = OptionButton.new()
@@ -267,6 +271,7 @@ func _ready() -> void:
 	v.add_child(row)
 	var bk := UiTheme.button("‹ Back", func(): back.emit())
 	bk.custom_minimum_size = Vector2(140, 44)
+	BrassPlate.dress(bk, false)
 	row.add_child(bk)
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,6 +279,7 @@ func _ready() -> void:
 	var go := UiTheme.button(ONLINE_START.get(online, "START MATCH ›"), func(): _start())
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
+	BrassPlate.dress(go, true)
 	row.add_child(go)
 	_show_seats()
 	_refresh()
@@ -316,22 +322,16 @@ func _show_seats() -> void:
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
 	_slots = _all_slots.slice(0, n)
 
-## Map dropdown for the selected ruleset (Rush v1: the original maps, district_one first-choice).
+## The maps to choose from under the selected ruleset (Rush v1: the original maps, district_one first-choice).
 func _fill_maps() -> void:
-	_map.clear()
-	_maps = []
 	if is_v2():
-		for ch in v2_map_choices(seats(), in_teams()):
-			_maps.append(ch[1])
-			_map.add_item(str(ch[0]))
-		_map.select(maxi(0, _maps.find(GameData.v2_default_map())))   # not among the maps for three and four: their first
+		var made: bool = str(_card.picked()) == MapCard.NEW      # chosen once, it stays chosen for another number of seats
+		_card.offer(v2_map_choices(seats(), in_teams()), MapCard.NEW if made else GameData.v2_default_map(), seats(), in_teams(), true)
 		return
-	_maps = list_maps()
-	if _maps.is_empty():
-		_maps = [default_map()]
-	for m in _maps:
-		_map.add_item(str(m).get_file().get_basename().replace("_", " ").capitalize())
-	_map.select(maxi(0, _maps.find(default_map())))
+	var maps := list_maps()
+	if maps.is_empty():
+		maps = [default_map()]
+	_card.offer(maps.map(func(m): return [str(m).get_file().get_basename().replace("_", " ").capitalize(), m]), default_map(), 2, false, false)
 
 func is_v2() -> bool:
 	return _ruleset != null and _ruleset.selected == 0
@@ -353,7 +353,9 @@ func v2_warning() -> String:
 		return ""
 	if not v2_sim_ready():
 		return "Ruleset v2 needs the v2 sim, which isn't in this build yet: the match would play v1 rules."
-	var sel: String = _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else ""
+	var sel := str(_card.picked())
+	if sel == MapCard.NEW:
+		return ""
 	var need: Array = [sel] if sel != "pool" else (GameData.v2_map_pool() if seats() == 2 else GameData.v2_seat_maps(seats(), in_teams()))
 	for m in need:
 		if not FileAccess.file_exists(SimFactory.map_path(str(m))):
@@ -377,6 +379,9 @@ func _slot_card(i: int) -> Control:
 	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col)
 	v.add_child(head)
 	var slot := {}
+	var banner: FactionBanner = FactionBanner.make() if TitleArt.there() else null   # new look: who leads the side one picks
+	if banner:
+		v.add_child(banner)
 	var fh := HBoxContainer.new()
 	fh.add_child(_lbl("Faction"))
 	var fac := OptionButton.new()
@@ -521,7 +526,7 @@ func _slot_card(i: int) -> Control:
 	rb.add_child(ks)
 	rb.add_child(UiTheme.label("A pasted key lives only in this game process; configs, traces and replays store just the env var name.", 11, Art.TEXT_DIM))
 	v.add_child(rb)
-	slot = {"title": head, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
+	slot = {"title": head, "banner": banner, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
@@ -847,7 +852,16 @@ func _lbl(t: String) -> Label:
 
 func _refresh() -> void:
 	var humans := 0
+	if _slots[0].banner and online == "":           # two seats without forms need less room than the orders form does
+		var plain := _slots.size() == 2 and _slots.all(func(s: Dictionary) -> bool: return slot_type(s) in ["human", "scripted"])
+		for c: Control in _cards.slice(0, 2):
+			c.custom_minimum_size.y = 452 if plain else (482 if _slots.size() == 2 else 270)
+		_panel.offset_top = -369 if plain else -430
+		_panel.offset_bottom = 369 if plain else 430
 	for s in _slots:
+		if s.banner:
+			# where a model or a profile is set up, the portrait makes room for it
+			(s.banner as FactionBanner).show_side(slot_faction(s), 92.0 if seats() > 2 else (268.0 if slot_type(s) in ["human", "scripted"] else 104.0))
 		var t := slot_type(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)
@@ -1216,11 +1230,11 @@ func build_config() -> Dictionary:
 		for si in 4:
 			cfg["players"][si]["team"] = "a" if si < 2 else "b"
 	if is_v2():   # v2 only: a v1 config carries no "ruleset" key (spec-v2 §1)
-		cfg = as_v2(cfg, _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else "")
+		cfg = as_v2(cfg, str(_card.value()))
 		if _air.visible and _air.button_pressed:
 			cfg["airships"] = true
 	else:
-		cfg["map"] = _maps[_map.selected] if _map.selected >= 0 and _map.selected < _maps.size() else default_map()
+		cfg["map"] = _card.value()
 	cfg["speed"] = [0.5, 1.0, 2.0, 4.0, 8.0][_speed.selected]
 	return cfg
 
@@ -1305,8 +1319,7 @@ func online_code() -> String:
 ## The rules a created match is played under (the server clamps them; quick match uses its defaults).
 func online_rules() -> Dictionary:
 	var r := {"ruleset": "v2" if is_v2() else "v1", "seed": int(_seed.value), "speed": 1.0}
-	if _map.selected >= 0 and _map.selected < _maps.size():
-		r["map"] = str(_maps[_map.selected])
+	r["map"] = str(_card.value())
 	if seats() > 2:
 		r["seats"] = seats()
 	if in_teams():

@@ -40,7 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halo_adapter  # noqa: E402
-from common import (GAME_DIR, has_omniscient_seat, is_eval_seed, iter_trace_files, read_jsonl,  # noqa: E402
+from common import (GAME_DIR, has_omniscient_seat, is_eval_seed, is_held_out_map, iter_trace_files, read_jsonl,  # noqa: E402
                     trace_ruleset, write_jsonl)
 from tool_schema import load_tools  # noqa: E402
 
@@ -225,7 +225,8 @@ def export(paths, args) -> dict:
         if m is None:
             skipped += 1
             continue
-        if is_eval_seed(int(m["start"].get("seed", 0))) and not getattr(args, "include_eval_seeds", False):
+        match_seed = int(m["start"].get("seed", 0))
+        if (is_eval_seed(match_seed) or is_held_out_map((m["start"].get("config") or {}).get("map"), match_seed)) and not getattr(args, "include_eval_seeds", False):
             held_out += 1   # reserved for evaluation (harness/eval_split.json): never a training row
             continue
         rs = trace_ruleset(m["start"])

@@ -177,6 +177,7 @@ func _begin() -> void:
 	hud.seats = factions.size()
 	hud.allies = has_allies()
 	hud.build(world, spectate)
+	SlowCard.watch(self, driver, func(text: String) -> void: hud.alert(text, Art.AMBER, 14.0))
 	hud.offer_surrender(multi() and not spectate and not hotseat)
 	hud.action.connect(_on_hud_action)
 	intent = IntentOverlay.new()
@@ -283,10 +284,11 @@ func _begin() -> void:
 		AudioManager.faction = factions[local_player]
 	_refresh_view()
 	_update_selection_hud()
-	AudioManager.music("battle")   # every match path, spectate included, opens with Clockwork Brass (#117)
-	AudioManager.ambience(["city"])   # rain + neon_buzz beds removed (#33): too loud, masked gameplay sfx
+	AudioManager.music("battle")   # every match path, spectate included, opens with the dark battle piece (#117)
+	AudioManager.ambience(["city"])   # the rain and neon_buzz beds of #33 were too loud; rain is back, soft and with a switch (AudioManager.rain)
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
+		card.add_to_group("objective_card")
 		hud.root.add_child(card)
 		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "")
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
@@ -386,6 +388,7 @@ func _process(delta: float) -> void:
 		_refresh_view()
 		Perf.add("view_sync", pt)
 	world.alpha = driver.alpha if not driver.paused else 1.0
+	AudioManager.rain(world.raining())
 	hud.overlay.selection = selection
 	hud.overlay.show_all_bars = Input.is_key_pressed(KEY_ALT)
 	hud.overlay.mode_hint = _mode_hint()
@@ -452,7 +455,7 @@ func _on_events(evs: Array) -> void:
 	world.play_events(evs, driver.speed)
 	Perf.add("events_vfx", pt)
 	pt = Perf.t0()
-	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions)
+	AudioManager.on_events(_audible(evs) if GameData.is_v2() else evs, world.cam.focus_tile(), factions, 26.0, world.cam.dist)
 	Perf.add("events_audio", pt)
 	# Spectating one agent's seat: announce only that side's events (the others would tell it what its fog hides).
 	var told := evs if agent_lock < 0 else evs.filter(func(e): return int(e.get("owner", -1)) == agent_lock)
@@ -599,9 +602,11 @@ func scenario_obs() -> Dictionary:
 	return sc if sc is Dictionary else {}
 
 func _on_game_over(w: int) -> void:
+	world.match_won()
 	if _ended:
 		return
 	_ended = true
+	get_tree().call_group("objective_card", "close")       # a match given up at once ends under its first page of advice
 	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
 	if not sr.is_empty():
 		_scenario_over(sr)
@@ -612,12 +617,16 @@ func _on_game_over(w: int) -> void:
 	var by_place := range(factions.size())
 	if not places.is_empty():
 		by_place.sort_custom(func(a, b): return places[a] < places[b] or (places[a] == places[b] and a < b))
+	var table: Array = []          # the same for a page with columns: place, name, color, four numbers
 	for p in by_place:
 		var s: Dictionary = stats.get(str(p), stats.get(p, {}))
+		table.append([str(places[p]) + "." if not places.is_empty() else "", "P%d  %s" % [p + 1, seat_name(p) if not places.is_empty() else factions[p].capitalize()], Art.team_color(p),
+			[int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))]])
 		if not places.is_empty():
 			lines.append("%d.  P%d %s (%s) — gathered %d · built %d · lost %d · kills %d" % [places[p], p + 1, seat_name(p), factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
 			continue
 		lines.append("P%d %s — gathered %d · built %d · lost %d · kills %d" % [p + 1, factions[p].capitalize(), int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))])
+	var seat_lines := lines.size()
 	lines.append("Match length %s (%d ticks)" % [_clock(int(sim.tick)), int(sim.tick)])
 	if GameData.is_v2() and sim.has_method("win_reason"):
 		var why := {"hq": "HQ destroyed", "elimination": "Elimination", "mast": "Mast victory: held most Neon Masts for %s" % _clock(int(GameData.mast_rules().get("victory_ticks", 3600))),
@@ -625,6 +634,7 @@ func _on_game_over(w: int) -> void:
 		var wr := str(sim.win_reason())
 		if why.has(wr):
 			lines.append(why[wr])
+	var rest := lines.slice(seat_lines)
 	var title := "DRAW"
 	var col := Art.AMBER
 	var seat := me     # the player of this screen, -1 when nobody plays here
@@ -634,6 +644,7 @@ func _on_game_over(w: int) -> void:
 		seat = int(driver.online.seat)
 		if bool(res.get("off_board", false)):
 			lines = [str(res.get("message", ""))] + lines
+			rest = [str(res.get("message", ""))] + rest
 			if not decided:
 				title = "NO RESULT"
 	var won := decided and seat >= 0 and team_of(w) == team_of(seat)
@@ -650,7 +661,10 @@ func _on_game_over(w: int) -> void:
 	AudioManager.duck(10.0, 3.0)
 	if seat >= 0 and not hotseat:
 		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
-	hud.show_end(title, col, lines)
+	if TitleArt.there():
+		hud.show_end(title, col, rest, table)
+	else:
+		hud.show_end(title, col, lines)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
 func _scenario_over(sr: Dictionary) -> void:
@@ -691,7 +705,7 @@ func _update_resources() -> void:
 			for p in factions.size():
 				sides[team_of(p)] = (sides.get(team_of(p), []) as Array) + ["P%d" % (p + 1)]
 			how = " against ".join(PackedStringArray(sides.values().map(func(x): return " + ".join(PackedStringArray(x)))))
-		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [str(world.map.get("name", "")).replace("_", " ").capitalize(), how]])
+		parts = PackedStringArray(["[color=#ffc25a]%s[/color]   %s" % [SimFactory.map_title(world.map), how]])
 	hud.set_resources_text("      ".join(parts))
 	goal_strip.refresh(self)
 	if seat_board:
@@ -1154,9 +1168,18 @@ func _placement_ok(tile: Vector2i) -> bool:
 			return false
 	return true
 
+const HOVER_EVERY := 100        # ms between two looks at what is under a mouse that rests: it takes the outline of every house
+var _hover_at := Vector2.INF
+var _hover_ms := 0
+
 func _update_hover() -> void:
 	var mp := get_viewport().get_mouse_position()
-	world.hovered_id = world.entity_at_screen(mp) if mode != "build" else -1
+	if mode == "build":
+		world.hovered_id = -1
+	elif mp != _hover_at or Time.get_ticks_msec() - _hover_ms >= HOVER_EVERY or (world.hovered_id >= 0 and not world.visuals.has(world.hovered_id)):
+		_hover_at = mp
+		_hover_ms = Time.get_ticks_msec()
+		world.hovered_id = world.entity_at_screen(mp)
 	var cur := "ui.cursor.default"
 	match mode:
 		"attack_move": cur = "ui.cursor.attack"
