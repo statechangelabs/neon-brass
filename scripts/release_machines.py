@@ -3,10 +3,13 @@
   Rented    a Linux machine for the minutes of one run, through `doctl`. Everything made for it (the machine, the key to
             log in to it) carries a name that starts with NAME and is deleted when the run ends, also when it fails;
             `sweep` deletes what a run that was cut off left behind.
-  Windows   a Windows machine over SSH, in the folder the settings name.
+  Windows   a Windows machine that is there already. How it is reached differs from place to place, so the settings name a
+            command for it: `<command> there` ends with 0 when the machine can do it now, else it says why not;
+            `<command> test <out> <file> ... -- <args>` carries the files over, runs desktop_start_test.py there
+            with these arguments and puts its result.json, and what else is worth reading, into the folder <out>.
 
-Both offer `test(args, files, out)`, which carries the files over, runs scripts/desktop_start_test.py there and brings
-back what it found. They get the packages and three scripts, never a login.
+Both offer `test(args, files, out)`, which does this and returns the result. The machines get the packages and three
+scripts, never a login.
 """
 import json
 import os
@@ -17,7 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "neon-brass-start-test"
-SCRIPTS = ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py"]
+SCRIPTS = [os.path.join(HERE, s) for s in ("desktop_start_test.py", "desktop_check.py", "desktop_update_test.py")]
 
 
 class MachineError(Exception):
@@ -57,34 +60,7 @@ def sweep():
     return len(machines) + len(keys)
 
 
-class Remote:
-    """What both have in common: ssh, scp and the start test itself."""
-    platform = ""
-
-    def ssh(self, command, timeout):
-        return call(["ssh", *self.options, self.host, command], timeout)
-
-    def copy(self, sources, target, timeout=900):
-        p = call(["scp", "-q", "-r", *self.options, *sources, target], timeout)
-        if p.returncode:
-            raise MachineError("copying to or from the %s machine: %s" % (self.platform, p.stderr.strip()[-300:]))
-
-    def test(self, args, files, out):
-        """args: for desktop_start_test.py, with bare file names; files: carried over; out: a folder here."""
-        self.copy([os.path.join(HERE, s) for s in SCRIPTS] + files, "%s:%s/" % (self.host, self.folder))
-        p = self.ssh(self.command(args), 1500)
-        os.makedirs(out, exist_ok=True)
-        with open(os.path.join(out, "output.log"), "w") as f:
-            f.write(p.stdout + p.stderr)
-        there = "%s:%s/out/" % (self.host, self.folder)
-        self.copy([there + "result.json"], out, 120)
-        call(["scp", "-q", *self.options, *[there + n for n in ("start.log", "update.log", "start.json", "update.json", "menu.png")], out], 120)  # to read, if there
-        with open(os.path.join(out, "result.json")) as f:
-            return json.load(f)
-
-
-class Rented(Remote):
-    platform = "linux"
+class Rented:
     folder = "/root/nb"
 
     def __init__(self, settings):
@@ -140,40 +116,43 @@ class Rented(Remote):
         finally:
             self._dir.cleanup()
 
-    def command(self, args):
-        return "cd %s && xvfb-run -a -s '-screen 0 1600x900x24' python3 desktop_start_test.py --platform=linux --out=out %s" % (
-            self.folder, " ".join(shlex.quote(a) for a in args))
+    def ssh(self, command, timeout):
+        return call(["ssh", *self.options, self.host, command], timeout)
+
+    def copy(self, sources, target, timeout=900):
+        p = call(["scp", "-q", "-r", *self.options, *sources, target], timeout)
+        if p.returncode:
+            raise MachineError("copying to or from the rented machine: %s" % p.stderr.strip()[-300:])
+
+    def test(self, args, files, out):
+        """args: for desktop_start_test.py, with bare file names; files: carried over; out: a folder here."""
+        self.copy(SCRIPTS + files, "%s:%s/" % (self.host, self.folder))
+        p = self.ssh("cd %s && xvfb-run -a -s '-screen 0 1600x900x24' python3 desktop_start_test.py --platform=linux --out=out %s" % (
+            self.folder, " ".join(shlex.quote(a) for a in args)), 1500)
+        os.makedirs(out, exist_ok=True)
+        with open(os.path.join(out, "output.log"), "w") as f:
+            f.write(p.stdout + p.stderr)
+        there = "%s:%s/out/" % (self.host, self.folder)
+        self.copy([there + "result.json"], out, 120)
+        call(["scp", "-q", *self.options, *[there + n for n in ("start.log", "update.log", "start.json", "update.json", "menu.png")], out], 120)  # to read, if there
+        with open(os.path.join(out, "result.json")) as f:
+            return json.load(f)
 
 
-class Windows(Remote):
-    platform = "windows"
-    options = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
-
-    def __init__(self, settings):
-        self.host = settings["host"]
-        self.root = settings["folder"].replace("\\", "/").rstrip("/")
-        self.python = settings.get("python", "python")
-        self.folder = self.root + "/run"
-        self.draws = settings.get("picture", True)
+class Windows:
+    def __init__(self, settings, home="."):
+        """A command given as a path is one beside the settings."""
+        first, *rest = settings["command"]
+        self.command = [os.path.join(home, first) if "/" in first else first] + rest
 
     def there(self):
         """None when it can be used now, else why not."""
-        p = self.ssh('%s -c "import os;os.makedirs(r\'%s\',exist_ok=True);print(\'ready\')"' % (self.python, self.root), 25)
-        if p.returncode == 0 and "ready" in p.stdout:
-            return None
-        return "the Windows machine does not answer" if p.returncode in (124, 255) else "the Windows machine lacks Python or its folder"
+        p = call(self.command + ["there"], 240)
+        return None if p.returncode == 0 else (p.stdout.strip() or "the Windows machine cannot be used now")[-300:]
 
-    def __enter__(self):
-        # The folder of the run before is emptied; it holds nothing but such runs.
-        p = self.ssh('%s -c "import os,shutil;p=r\'%s\';shutil.rmtree(p,ignore_errors=True);os.makedirs(p)"' % (self.python, self.folder), 120)
+    def test(self, args, files, out):
+        p = call(self.command + ["test", out] + SCRIPTS + files + ["--"] + args, 2400)
         if p.returncode:
-            raise MachineError("the folder on the Windows machine could not be made: " + p.stderr.strip()[-300:])
-        return self
-
-    def __exit__(self, *_):
-        self.ssh('%s -c "import shutil;shutil.rmtree(r\'%s\',ignore_errors=True)"' % (self.python, self.folder), 120)
-
-    def command(self, args):
-        extra = [] if self.draws else ["--no-picture"]
-        return 'cmd /c "cd /d %s && %s desktop_start_test.py --platform=windows --out=out %s"' % (
-            self.folder.replace("/", "\\"), self.python, " ".join(args + extra))
+            raise MachineError((p.stdout.strip() or p.stderr.strip() or "the test on the Windows machine did not end well")[-300:])
+        with open(os.path.join(out, "result.json")) as f:
+            return json.load(f)

@@ -104,6 +104,8 @@ def run_drawn(exe, shot, env=None, cwd=None):
     args, quiet, timeout = ["--screenshot=" + shot, "--shot-after=6"], ["--audio-driver", "Dummy", "--resolution", "1600x900"], 120
     if sys.platform != "darwin":
         args[1], quiet[-1], timeout = "--shot-after=2", "960x540", 420
+        if sys.platform == "win32":  # beside the screen: somebody may sit at it
+            quiet += ["--position", "-4000,-4000"]
         return run([exe] + quiet + ["--"] + args, timeout, env, cwd)
     app = os.path.dirname(os.path.dirname(os.path.dirname(exe)))
     with tempfile.TemporaryDirectory() as d:

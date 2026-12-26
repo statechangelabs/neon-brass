@@ -231,7 +231,7 @@ class Tools:
             except machines.MachineError as e:
                 out.append("no Linux machine can be rented now: %s" % e)
         if "windows" not in skip:
-            why = machines.Windows(s["windows"]).there()
+            why = machines.Windows(s["windows"], self.home).there()
             if why:
                 out.append(why)
         return out
@@ -292,8 +292,7 @@ class Tools:
                 with machines.Rented(self.settings.get("linux", {})) as m:
                     return m.test(there, files, out)["failures"]
             if platform == "windows":
-                with machines.Windows(self.settings["windows"]) as m:
-                    return m.test(there, files, out)["failures"]
+                return machines.Windows(self.settings["windows"], self.home).test(there, files, out)["failures"]
             failures = []
             for part in ("start", "update"):  # two goes, since each may have a limit
                 p = self.run([sys.executable, "scripts/desktop_start_test.py", "--platform=mac", "--package=" + package, "--out=" + out, "--parts=" + part,

@@ -16,8 +16,9 @@ scripts/release.py status                  # the last runs, and what is waited f
 (`--skip=sign,notary,mac,linux,windows`) or fail on purpose (`--fail-at=check`); a release for players cannot.
 
 It needs Godot 4.7.2 with its export templates, Xcode's command line tools, `aws`, `doctl` and `gh`, a Windows machine
-with Python that answers over SSH, and settings of the form of `scripts/release_settings.example.json` in
-`export/releases/settings.json` (or `$NB_RELEASE_HOME`). Each run leaves its logs and pictures beside them, in `runs/`.
+with Python, and settings of the form of `scripts/release_settings.example.json` in `export/releases/settings.json` (or
+`$NB_RELEASE_HOME`). How the Windows machine is reached is a command the settings name (`scripts/release_machines.py` says
+what it is asked). Each run leaves its logs and pictures beside them, in `runs/`.
 
 ## A run, in order
 
