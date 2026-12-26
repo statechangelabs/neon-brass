@@ -159,7 +159,7 @@ func muzzle(pos: Vector3, color: Color, size: float = 0.5) -> void:
 	var b := _billboard(f, color.lerp(Color.WHITE, 0.2), size * 1.3)
 	var tex := Mats.tex(Art.texture("vfx.muzzle_flash_soft"))
 	var sp: Sprite3D = null
-	if tex:
+	if tex and not Foundry.on():               # the drawing points up, whichever way the gun does; the new look has jets of its own (Havoc.cannon)
 		sp = Sprite3D.new()
 		sp.texture = tex
 		sp.billboard = BaseMaterial3D.BILLBOARD_ENABLED
