@@ -203,6 +203,8 @@ p { margin: 0 0 1em; }
 .seat { padding: 22px 22px 8px; border-top: 2px solid var(--brass); background: rgba(255, 255, 255, 0.025); }
 .seat:nth-child(1) { border-top-color: var(--cyan); }
 .seat:nth-child(3) { border-top-color: var(--magenta); }
+@media (min-width: 761px) { .ground { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ground-title { margin-top: clamp(50px, 6vw, 84px); }
 .seat h3 { font: 400 21px/1.2 var(--display); margin-bottom: 10px; }
 .seat p { color: #cbd3e8; }
 
