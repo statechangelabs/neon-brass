@@ -296,6 +296,8 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 	.home .nav-links { width: 100%; justify-content: space-between; gap: 10px; font-size: 14px; }
 	.doc-page .nav-links a:not(.nav-dl) { display: none; }
 	.cta .btn { flex: 1 1 100%; padding-inline: 10px; font-size: 14.5px; letter-spacing: 0.02em; text-align: center; }
+	.cta { gap: 4px 18px; margin-top: 22px; } /* both links in one row: the label below stays in the first view of a phone */
+	.fly { font-size: 16px; }
 	.part { padding: 22px 18px 18px; }
 	.part pre { font-size: 12.5px; padding: 12px 12px; }
 	.dl-grid { grid-template-columns: 1fr; max-width: 360px; margin: 0 auto; gap: 18px; }
