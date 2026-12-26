@@ -4,3 +4,4 @@ Licence: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
 Attribution: Music by Alexandr Zhelanov, https://soundcloud.com/alexandr-zhelanov (CC-BY 3.0)
 Retrieved: 2026-12-06 (licence verified on the page above)
 Files in this folder may be renamed/re-encoded to Ogg Vorbis; audio content otherwise unmodified unless noted in ASSETS.md.
+Change: act_of_war.ogg was encoded again from the original (492 kbit/s) with sox -C 7 (226 kbit/s) on 2026-12-25, so that the download is smaller.
