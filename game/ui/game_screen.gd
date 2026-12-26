@@ -287,8 +287,8 @@ func _begin() -> void:
 		AudioManager.faction = factions[local_player]
 	_refresh_view()
 	_update_selection_hud()
-	AudioManager.music("battle")   # every match path, spectate included, opens with Clockwork Brass (#117)
-	AudioManager.ambience(["city"])   # rain + neon_buzz beds removed (#33): too loud, masked gameplay sfx
+	AudioManager.music("battle")   # every match path, spectate included, opens with the dark battle piece (#117)
+	AudioManager.ambience(["city"])   # the rain and neon_buzz beds of #33 were too loud; rain is back, soft and with a switch (AudioManager.rain)
 	if not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		card.add_to_group("objective_card")
@@ -391,6 +391,7 @@ func _process(delta: float) -> void:
 		_refresh_view()
 		Perf.add("view_sync", pt)
 	world.alpha = driver.alpha if not driver.paused else 1.0
+	AudioManager.rain(world.raining())
 	hud.overlay.selection = selection
 	hud.overlay.show_all_bars = Input.is_key_pressed(KEY_ALT)
 	hud.overlay.mode_hint = _mode_hint()

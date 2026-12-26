@@ -42,6 +42,22 @@ A sound id that is not in `sound_set.json`, or whose files are missing, keeps it
 - **Voices and warnings come first.** They run on a bus of their own (`Signals`), and the battle steps back under them.
 - Everything still runs through the SFX volume slider.
 
+## Rain
+
+While it rains in the picture of a match, soft rain is heard (`AudioManager.rain`, called by the match screen with how hard it rains now). It comes and goes within
+two seconds with the weather, a drizzle is quieter than a downpour, and without a match there is none.
+
+- **Off:** Settings, "Sound of rain"; it works at once. With "Rain" off nothing falls, so nothing is heard either. `--rain-sound=off` (or `on`) for one run.
+- **Why it is back.** The first beds of rain and neon buzz were taken out on 2026-12-07 (#33): too loud, they covered the sounds one plays by. This one is another
+  recording and far quieter: about -36 LUFS with the usual volume of Ambience, some 18 dB under the music and as much under a fight. The volume of Ambience moves it too.
+- **How it was chosen.** Small test on 2026-12-24: a model that hears got the same seconds with and without rain, in a fight and in quiet work, two beds at three
+  levels. Of 24 comparisons 7 were answered; 6 preferred the rain, in the seventh none was heard. No bed was compared with another, and there was no music. The
+  quietest level of the new bed was the only one preferred in both scenes. Then a second test with that bed as it is here, recorded from the running game under the
+  dark battle piece: two scenes of work and two of a fight, each heard first and second. The rain was heard and preferred 8 of 8, hid nothing and did not muddle
+  the music. The question said that it rains on the screen, which speaks for rain. It is one listener asked many times, and no person had listened when it went in.
+- **It does not come round.** The file is 8.8 seconds. Two layers of it play a little apart in pitch, so together they do not repeat for about two minutes.
+- The earlier beds (`audio/ambience/oga_ylmir_rain/`, CC0) are still in the repository.
+
 ## Making or changing a sound
 
 1. Write what is wanted into `PROMPTS.md`, several takes to a file with silence between them, and generate it with the Sound plugin of

@@ -292,6 +292,14 @@ func _open_settings() -> void:
 	rain.button_pressed = Settings.get_value("render", "rain", true)
 	rain.toggled.connect(func(on): Settings.save_value("render", "rain", on); _set_rain(on))
 	v.add_child(rain)
+	var patter := CheckBox.new()
+	patter.name = "RainSound"
+	patter.text = "Sound of rain, softly, while it rains in a match"
+	patter.button_pressed = AudioManager.rain_wanted()
+	patter.disabled = not rain.button_pressed
+	patter.toggled.connect(func(on): Settings.save_value("audio", "rain", on); AudioManager.use_rain(on))
+	rain.toggled.connect(func(on): patter.disabled = not on)
+	v.add_child(patter)
 	if Mats.rd:                          # a graphics card that cannot do it is not offered it
 		var modern := CheckBox.new()
 		modern.name = "NewGraphics"

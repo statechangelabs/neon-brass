@@ -158,6 +158,8 @@ because it does not think aloud; the cards of models are open as before.
 
 Paint and lamps of the owner are one pure cyan in every picture. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
 
+**Stored small.** `art/imports.py` says how Godot stores each picture and form, and is run again whenever new ones appear; `--check` names what is not right. Three things take 12 MB less than Godot's own choices without anybody seeing it, compared in the same six views near and far: forms without tangents and shadow copies, which no shader here reads; paint masks with half the points; icons as WebP. Smaller pictures on houses were picked out at the closest zoom in a blind comparison, so they keep their size.
+
 ## Where things are
 
 | What | Where |
