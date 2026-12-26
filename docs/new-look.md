@@ -57,6 +57,18 @@ The home of this look is the night, in rain, under clouds, with neon and lamps o
 
 **When you change the light,** put a picture of the first look beside yours (`fight_show.gd` with `--look=first` shows the same fight). Every version of this look drifted toward brown and daylight until it was held against the dark blue street it came from.
 
+## Canals and basins
+
+Maps made from a seed have water ("="), where nobody can walk, and it has to look like it at a glance, by night, in rain and from
+far away. The street's own shader draws it (`street.gdshader`), so it costs no mesh and a map without water pays nothing: a kerb of
+granite at the rim, the quay wall on the far side, and 0.46 tiles below the street black water with small waves, in which lamps
+stand as they do in the wet stones. The line of sight is followed down from the street until it meets the wall or the water. The
+map is read softly, one texel per tile, so stairs of tiles become a bank with round corners.
+
+What throws light on the street asks `Foundry.wet` where the water is and lies on it as ripples and not as stones; the crowd is
+never pushed into it; tram rails end before it. A screen full of water costs an M3 Max as much as plain street up to 3840 by 2160,
+and at 7680 by 4320 a few milliseconds more. `game/ui/dev/water_show.gd` photographs the water of any map in any light.
+
 ## Fire and ruin
 
 `game/render/foundry/havoc.gd` draws the violence. It only follows what the simulation's events report and what the health of things says; nothing here is read by the simulation, a replay or a model.

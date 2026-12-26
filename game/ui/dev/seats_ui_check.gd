@@ -3,6 +3,8 @@ extends SceneTree
 ## setup. No window needed; prints one JSON line {"ok", "checks"} and exits 0 when all pass.
 ##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd [-- --only=watch|ally|alone|setup]
 
+const MapGen := preload("res://sim/mapgen.gd")
+
 var checks := {}
 
 
@@ -177,15 +179,41 @@ func _setup() -> void:
 	var ms: Node = load("res://ui/match_setup.gd").new()
 	root.add_child(ms)
 	await _frames(2)
-	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "district_two"])
+	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
+	ms._card.seed_box.value = 5531
+	ms._card.maps.select(ms._card.maps.item_count - 1)
+	ms._card.maps.item_selected.emit(ms._card.maps.item_count - 1)
+	var canals: int = MapCard.GROUND_NAMES.keys().find("canals")
+	ms._card._ground.select(canals)
+	ms._card._ground.item_selected.emit(canals)
+	_check("setup_two", [ms.seats(), ms.build_config().players.size(), ms.build_config().map], [2, 2, "gen%d-2-medium-canals-5531" % MapGen.VERSION])
+	for i in 3000:
+		if ms._card._facts.text.contains("on foot"):
+			break
+		await _frames(1)
+	_check("setup_new_map_picture", [ms._card._pic.texture != null, ms._card._facts.text.contains("on foot"), ms._card._made_row.visible], [true, true, true])
+	_check("setup_says_experiment", [ms._card._facts.text.contains("not shown to be fair"), SimFactory.map_title({"gen": {"seed": 7}}).contains("experiment")], [true, true])
+	ms._card.another()
+	_check("setup_another_map", ms.build_config().map != "gen%d-2-medium-canals-5531" % MapGen.VERSION and int(ms.build_config().seed) == int(ms._card.seed_box.value))
+	ms._card.maps.select(0)
+	ms._card.maps.item_selected.emit(0)
+	_check("setup_hand_made_map", [ms.build_config().map, ms._card._pic.texture != null, ms._card._made_row.visible], ["district_two", true, false])
+	ms._card.seed_box.value = 5531
+	ms._card.maps.select(ms._card.maps.item_count - 1)
+	ms._card.maps.item_selected.emit(ms._card.maps.item_count - 1)
 	ms._sides.select(3)
 	ms._sides.item_selected.emit(3)
 	var c: Dictionary = ms.build_config()
-	_check("setup_2v2", [c.players.map(func(p): return p.get("team", "")), c.map, ms._cards.map(func(x): return x.visible)], [["a", "a", "b", "b"], "both_banks", [true, true, true, true]])
+	_check("setup_2v2", [c.players.map(func(p): return p.get("team", "")), c.map, ms._cards.map(func(x): return x.visible)], [["a", "a", "b", "b"], "gen%d-2v2-medium-canals-5531" % MapGen.VERSION, [true, true, true, true]])
 	ms._sides.select(1)
 	ms._sides.item_selected.emit(1)
 	c = ms.build_config()
-	_check("setup_three", [c.players.size(), c.map, c.players.any(func(p): return p.has("team")), ms._cards[3].visible], [3, "tripod", false, false])
+	_check("setup_three", [c.players.size(), c.map, c.players.any(func(p): return p.has("team")), ms._cards[3].visible], [3, "gen%d-3-medium-canals-5531" % MapGen.VERSION, false, false])
+	var basin: int = MapCard.GROUND_NAMES.keys().find("basin")
+	ms._card._ground.select(basin)
+	ms._card._size.select(0)
+	ms._card._size.item_selected.emit(0)
+	_check("setup_no_small_basin_for_three", [ms._card._ground.is_item_disabled(basin), ms._card._ground.selected], [true, 0])
 	ms._ruleset.select(1)
 	ms._ruleset.item_selected.emit(1)
 	c = ms.build_config()

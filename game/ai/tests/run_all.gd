@@ -1,6 +1,6 @@
 extends SceneTree
 ## AI lane test runner.
-##   godot --headless --path game -s res://ai/tests/run_all.gd
+##   godot --headless --path game -s res://ai/tests/run_all.gd [-- --only=new_maps,seats]
 ## Exit code 0 = all pass.
 
 const SUITES := [
@@ -23,6 +23,7 @@ const SUITES := [
 	"res://ai/tests/test_profiles.gd",
 	"res://ai/tests/test_mechs.gd",
 	"res://ai/tests/test_seats.gd",
+	"res://ai/tests/test_new_maps.gd",
 	"res://ai/tests/test_scenario.gd",
 	"res://ai/tests/test_webmcp.gd",
 	"res://ai/tests/test_updater.gd",
@@ -52,7 +53,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var t := T.new()
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=").split(",")
 	for path in SUITES:
+		if not only.is_empty() and not path.get_file().get_basename().trim_prefix("test_") in only:
+			continue
 		var s: Variant = load(path)
 		if s == null or not (s as GDScript).can_instantiate():
 			t.failed += 1

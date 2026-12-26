@@ -50,6 +50,7 @@ func setup(w: WorldView) -> void:
 	_flashes = _pool(FLASHES, _card(), _material(preload("res://render/foundry/flash.gdshader")))
 	var glow := _material(preload("res://render/foundry/fireglow.gdshader"))
 	glow.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
+	Foundry.wet(glow)
 	_fires = _pool(FIRES, QuadMesh.new(), glow)
 	_washes = _pool(WASHES, QuadMesh.new(), glow)
 	_smoke = _material(preload("res://render/foundry/smoke.gdshader"))
