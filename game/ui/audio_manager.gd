@@ -295,7 +295,7 @@ func _play_list(name: String) -> void:
 		# Your own tracks (gitignored, Art.local_music) open the playlist in file-name order; the shared tracks follow.
 		var local: Array = Art.local_music(name)
 		var rest: Array = _playlist.filter(func(p): return not local.has(p))
-		# "first_fixed": so many tracks of the manifest keep their places at the head of the shared part (Clockwork Brass, #88); the rest shuffle.
+		# "first_fixed": so many tracks of the manifest keep their places at the head of the shared part (the dark piece, then Clockwork Brass); the rest shuffle.
 		var kept := int(Art.entry("music." + name).get("first_fixed", 0))
 		var tail := rest.slice(kept)
 		tail.shuffle()
