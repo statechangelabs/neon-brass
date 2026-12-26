@@ -101,7 +101,8 @@ func _initialize() -> void:
 	for p in am._rain:
 		p.seek(p.stream.get_length() - 0.3)
 	var round_again: Vector2 = await _rains(1.0, 1.5)
-	ok(absf(round_again.x - pouring.x) < 4.0, "past its end the rain must go on as loud as before: %s, %s" % [round_again, pouring])
+	# The loudest drop of 1.5 seconds differs by up to 4.3 dB from place to place in the recording; rain that stops falls by far more.
+	ok(absf(round_again.x - pouring.x) < 8.0, "past its end the rain must go on as loud as before: %s, %s" % [round_again, pouring])
 	var drizzle: Vector2 = await _rains(0.1, 3.0)
 	ok(drizzle.x < pouring.x - 4.0, "a drizzle must be quieter than a downpour: %s, %s" % [drizzle, pouring])
 	AudioManager.use_rain(false)
