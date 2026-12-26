@@ -87,6 +87,19 @@ def sha256(path):
     return h.hexdigest()
 
 
+def one_thread(project):
+    """Let Godot import on one thread in this copy of the project. On several, 4.7.2 crashed in 3 of 7 clean imports on a Mac,
+    each time at a font it handles on a side thread; on one thread it did not (godotengine/godot#114121 names the same way
+    round it). It costs some ten seconds. The result differs no more than two imports on several threads do from each
+    other. To be taken out when Godot has mended it."""
+    with open(project) as f:
+        text = f.read()
+    line = "import/use_multiple_threads=false\n"
+    text, found = re.subn(r"(?m)^\[editor\]\n+", lambda m: "[editor]\n\n" + line, text, count=1)
+    with open(project, "w") as f:
+        f.write(text if found else text.rstrip("\n") + "\n\n[editor]\n\n" + line)
+
+
 def get(url, path=None, timeout=60):
     """What a player's download gets: the bytes, or with a path the file. Returns (final address, bytes or None)."""
     req = urllib.request.Request(url, headers={"User-Agent": "neon-brass-desktop-check", "Cache-Control": "no-cache"})
@@ -259,6 +272,7 @@ class Tools:
             text = f.read()
         with open(presets, "w") as f:
             f.write(re.sub(r"(?m)^(application/(?:short_version|version|file_version|product_version))=.*$", r'\1="%s"' % run.version, text))
+        one_thread(os.path.join(src, "game", "project.godot"))
         # Packed by this checkout's script, also for an older commit (`back`), whose own may lack what a Mac needs.
         shutil.copy(os.path.join(ROOT, "scripts", "desktop_bundle.sh"), os.path.join(src, "scripts"))
         # Both in one go: where heavy work takes turns (settings, "heavy"), each turn is a wait.
