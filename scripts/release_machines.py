@@ -144,6 +144,7 @@ class Windows:
         """A command given as a path is one beside the settings."""
         first, *rest = settings["command"]
         self.command = [os.path.join(home, first) if "/" in first else first] + rest
+        self.minutes = settings.get("minutes", 40)  # more where the machine may be busy with something else first
 
     def there(self):
         """None when it can be used now, else why not."""
@@ -151,7 +152,7 @@ class Windows:
         return None if p.returncode == 0 else (p.stdout.strip() or "the Windows machine cannot be used now")[-300:]
 
     def test(self, args, files, out):
-        p = call(self.command + ["test", out] + SCRIPTS + files + ["--"] + args, 2400)
+        p = call(self.command + ["test", out] + SCRIPTS + files + ["--"] + args, self.minutes * 60)
         if p.returncode:
             raise MachineError((p.stdout.strip() or p.stderr.strip() or "the test on the Windows machine did not end well")[-300:])
         with open(os.path.join(out, "result.json")) as f:

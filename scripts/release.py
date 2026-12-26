@@ -142,8 +142,9 @@ class Tools:
         self.home, self.settings = home, settings
 
     def run(self, args, log=None, env=None, cwd=ROOT, timeout=3600, heavy=False):
-        if heavy:
-            args = list(self.settings.get("heavy", [])) + list(args)
+        if heavy:  # the build is the one long piece of work, so where turns have a limit it can have another kind of turn
+            turn = self.settings.get("heavy", [])
+            args = list(self.settings.get("heavy_build", turn) if heavy == "build" else turn) + list(args)
         env = dict(os.environ, **(env or {}))
         if log is None:
             return subprocess.run(args, capture_output=True, text=True, env=env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
@@ -263,7 +264,7 @@ class Tools:
         # Both in one go: where heavy work takes turns (settings, "heavy"), each turn is a wait.
         self.must("build", ["bash", "-c", 'scripts/desktop_bundle.sh --version="$0" && '
                             '"$GODOT" --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000', run.version],
-                  log, cwd=src, heavy=True, env={"GODOT": godot})
+                  log, cwd=src, heavy="build", env={"GODOT": godot}, timeout=3 * 3600)  # the wait for a turn counts too
         with open(log, errors="replace") as f:
             lines = [l for l in f if l.startswith("{") and "final_hash_hex" in l]
         if not lines:

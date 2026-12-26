@@ -474,6 +474,20 @@ class WindowsMachine(unittest.TestCase):
                 self.machine(home, "print('no room'); sys.exit(1)").test([], [], os.path.join(home, "out"))
 
 
+class Turns(unittest.TestCase):
+    """Where heavy work takes turns, the settings name the command a turn is asked with."""
+
+    def test_the_build_may_have_a_kind_of_turn_of_its_own(self):
+        def ran(how, **settings):
+            with mock.patch.object(release.subprocess, "run") as run:
+                release.Tools("/nowhere", settings).run(["work"], heavy=how)
+            return run.call_args.args[0]
+        self.assertEqual(ran(False, heavy=["turn"]), ["work"])
+        self.assertEqual(ran("build", heavy=["turn"]), ["turn", "work"])
+        self.assertEqual(ran("build", heavy=["turn"], heavy_build=["long"]), ["long", "work"])
+        self.assertEqual(ran(True, heavy=["turn"], heavy_build=["long"]), ["turn", "work"])
+
+
 class Tidy(Case):
     def test_the_newest_ten_stay(self):
         copy = self.t.stores["copy"]
