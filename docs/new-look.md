@@ -219,6 +219,6 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 
 - A new light map costs 6 to 11 milliseconds on a busy Mac (`--look-timing`): a small stutter each time a house of the Caravan has walked two tiles.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
-- Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
+- Districts, landmarks and walls of generated maps. Their water is there.
 - Cursors.
 - The frame rate has been measured only on a very busy computer.
