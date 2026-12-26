@@ -154,7 +154,8 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
     ruleset = trace_ruleset(first) if first.get("type") == "match_start" else "v1"
     lean = first.get("type") == "match_start" and bool((first.get("config") or {}).get("trace_lean"))
     mechs = first.get("type") == "match_start" and bool(first.get("mechs"))
-    extras = ("airships",) if first.get("type") == "match_start" and first.get("airships") else ()
+    extras = (("airships",) if first.get("type") == "match_start" and first.get("airships") else ()) + (
+        ("breakers",) if "breakers" in (first.get("factions") or []) else ())
     if ruleset not in RULESETS:
         errs.append(f"{path}:{rows[0][0]}: unknown ruleset {ruleset!r}")
     mid = None

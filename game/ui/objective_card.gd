@@ -15,8 +15,13 @@ var _closing := false
 ## [icon id, text] rows; spectate swaps the controls row for a viewer's legend.
 static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "") -> Array:
 	var r := _rules_rows(spectate, seats, allies)
+	if faction == "breakers":   # docs/breakers.md
+		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max 60)."]
+		r.insert(1, ["ui.icon.resource.brass", "Whatever dies leaves a WRECK for a minute. Right-click it with workers and they cut it up for brass."])
 	if GameData.airships:   # docs/airships.md
-		r.insert(r.size() - 1, ["ui.icon.attack", "AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."])
+		r.insert(r.size() - 1, ["ui.icon.attack",
+			"The others may send AIRSHIPS. They wreck guns and buildings under them. A touch of your Cutters' torch sets them on fire, and they crash on whatever is below." if faction == "breakers" else
+			"AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."])
 	return r
 
 static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:

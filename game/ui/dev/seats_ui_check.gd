@@ -180,6 +180,9 @@ func _setup() -> void:
 	root.add_child(ms)
 	await _frames(2)
 	_check("setup_airships", ms.build_config().get("airships"), true)
+	var side_list: OptionButton = ms._slots[0].faction
+	var marked := range(side_list.item_count).filter(func(k): return side_list.get_item_text(k).contains("(experiment)")).map(func(k): return str(side_list.get_item_metadata(k)))
+	_check("setup_sides_marked_experiment", marked, ["breakers"])
 	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
 	ms._card.seed_box.value = 5531
 	ms._card.maps.select(ms._card.maps.item_count - 1)
@@ -220,4 +223,11 @@ func _setup() -> void:
 	c = ms.build_config()
 	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible, c.has("airships")], [2, false, false, false])
 	ms.queue_free()
+	var om: Node = load("res://ui/match_setup.gd").new()
+	om.online = "create"
+	root.add_child(om)
+	await _frames(2)
+	var sides: OptionButton = om._slots[0].faction
+	_check("online_has_the_first_two_sides", range(sides.item_count).map(func(k): return sides.is_item_disabled(k)), range(sides.item_count).map(func(k): return k > 1))
+	om.queue_free()
 	await _frames(1)

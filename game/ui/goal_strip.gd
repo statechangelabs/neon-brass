@@ -150,8 +150,9 @@ static func line(p: int, o: Dictionary, fac: String, rate: int, spectate: bool) 
 		var res: Dictionary = o.get("resources", {})
 		var cap := int(res.get("pop_cap", 0))
 		if cap > 0 and int(res.get("pop", 0)) >= cap and cap < int(res.get("pop_max", 60)) and not _has(blds, "depot", false, true):
-			goal = "Population capped: build a [color=#9dff5a]%s[/color] (+%d pop)%s" % [GameData.display_name("depot", fac),
-				int(GameData.stat("depot", fac, "pop_provided", 10)), "" if spectate else " — select a worker, press E"]
+			var sup := GameData.supply_type(fac)
+			goal = "Population capped: build a [color=#9dff5a]%s[/color] (+%d pop)%s" % [GameData.display_name(sup, fac),
+				int(GameData.stat(sup, fac, "pop_provided", 10)), "" if spectate else (" — select a worker, press E" if sup == "depot" else " — at your HQ or factory")]
 	parts.append(_icon("ui.icon.build", Art.LIME) + goal)
 	# v2 armies have more types (anti-armour, siege, drones): count every non-worker type
 	var extra := {}

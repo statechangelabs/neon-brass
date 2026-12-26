@@ -18,7 +18,7 @@ before the next begins: rules, bots that can play it, what a model is told, the 
 **Balance** is a table of every side against every other, measured by many matches of the same bots with the sides
 exchanged. The aim is 40 to 60 percent for every pairing, and 45 to 55 for a side over all of them. When a pairing may
 stop early is fixed before its first match and counted into the uncertainty. The table says how these bots play the
-sides, not how people or models would.
+sides, not how people or models would. `harness/faction_table.py` writes the plan, plays it and prints the table.
 
 ## Airships
 
@@ -92,14 +92,44 @@ numbers that hold this back, and the batches have to show it.
 ![The Lamplighters: a chain of street lamps carries their light to the front](concept/seats/lamplighters.jpg)
 
 The old guild that lit the city before neon. **Only they can do this: hold ground by lighting it.** Lamps stand in a
-chain from their gasworks. Inside the light their people see, heal and hit harder; outside it they are weak. They win by
-moving the light to your door, and lose when one lamp in the middle falls and everything beyond it goes dark. Very
-clear to watch: the light is the front line.
+chain, each within reach of the next, from the Gasworks outward. Inside the light their people see everything, hit harder
+and mend; outside it they are weak. They win by moving the light to your door, and lose when one lamp in the middle falls
+and everything beyond it goes dark. Very clear to watch: the light is the front line.
+
+| Id | Name | Radius or tiles | What it is |
+|---|---|---|---|
+| `worker` | Wick | 0.30, walks | carries a ladder on its back, digs brass and puts up lamps |
+| `infantry` | Lampman | 0.32, walks | rifle and a lantern at the belt; good in the light, poor outside |
+| `antiarmor` | Limelighter | 0.34, walks | a burning-lens on a tripod: a narrow white beam against tanks and walls |
+| `raider` | Moth | 0.32, runs | carries a light of its own, three tiles wide: the only one who can hunt in the dark |
+| `tank` | Floodlight | 0.55, wheels, turning lamp | a lamp on an armoured wagon; lights five tiles around itself wherever it goes |
+| `siege` | Flare Mortar | 0.50, wheels, stands to fire | throws flares that light the ground for ten seconds and burn what stands there |
+| `hq` | Gasworks | 4x4 | headquarters, first link of every chain; a round tank and a tall flame |
+| `barracks`, `factory`, `lab` | Guildhall, Retort House, Observatory | 3x3 each | soldiers; wagons; research, with a glass dome |
+| `depot` | Gasholder | 3x3 | takes in brass, and is a second start for a chain |
+| `turret`, `bastion` | Searchlight, Arc Tower | 2x2 each, turn | the first finds airships and hidden things from twelve tiles away; the second stops tanks |
+| `lamp` (new) | Lamp | 1x1 | a tall street lamp, cheap and quick; lit while the chain behind it stands, dark when it is cut |
 
 ## The Caravan
 
 ![The Caravan: the whole base on wheels, leaving an empty ore field](concept/seats/caravan.jpg)
 
-People without a home. **Only they can do this: move the whole base.** They strip a brass field and leave before the
-enemy arrives, and their base travels under airships, with the weakness every airship has. They win by never being where
-the blow lands, and lose when they are caught on the road.
+People without a home. **Only they can do this: move the whole base.** Every building hangs under gas bags and can lift
+off, drift and set down again; in the air it does nothing, and it burns like every airship. They strip a brass field and
+leave before the enemy arrives. They win by never being where the blow lands, and lose when they are caught in the air.
+
+| Id | Name | Radius or tiles | What it is |
+|---|---|---|---|
+| `worker` | Drover | 0.32, a small cart | digs fast, carries much, builds nothing: buildings are bought at the Flagship |
+| `infantry` | Outrider | 0.34, a motorcycle | rifle, fires while it drives |
+| `antiarmor` | Harpooner | 0.40, a three-wheeler | a harpoon with a line: slows what it hits |
+| `raider` | Swallow | 0.30, a light glider on wheels | the fastest thing on the ground |
+| `tank` | Land Barge | 0.65, six wheels, turning gun | long and heavy, two men on deck |
+| `siege` | Trebuchet Wagon | 0.55, wheels, stands to fire | throws burning bales |
+| `airship` | Skiff | hit radius 0.9, drawn 3 tiles long | a small bomber, the cheapest of the three |
+| `hq` | Flagship | 4x4, flies | headquarters: a hull on struts, gas bags folded on top |
+| `barracks`, `factory`, `lab`, `depot` | Bunk Car, Wheelwright, Chart Room, Hold | 3x3 each, fly | the same as with the others, but they can leave |
+| `turret` | Deck Gun | 2x2, turns, flies | needs no neighbour; it goes where the base goes |
+
+Ids, sizes and movement stay as they are here; numbers are settled when each side is built. They have no refinery and no
+sensor; the Caravan has no bastion.

@@ -196,6 +196,10 @@ const EXTRAS := {
 		"enums": {"train.unit": ["airship"], "use_ability.ability": ["crash"]},
 		"desc": {"train": " Also at the factory, once you have a lab: airship (Hackers, Suits).",
 			"use_ability": " Also crash (Hackers airship): it falls on what is right below it.", "use_ability.ability": " Or crash."}},
+	"breakers": {   # docs/breakers.md
+		"enums": {"train.unit": ["crawler"], "research.tech": ["strip_crews", "patchwork"]},
+		"desc": {"gather": " Breakers also gather wrecks: give the wreck's id as node.", "train": " Breakers: crawler at the hq or factory.",
+			"research": " Breakers: strip_crews or patchwork."}},
 }
 
 static var _by_name: Dictionary = {}

@@ -40,6 +40,22 @@
    "ability_cooldown": 900,
    "sweep_radius": 10000,
    "sweep_ticks": 160
+  },
+  "breakers": {
+   "name": "Breaking Yard",
+   "hp": 2300,
+   "armor": 3,
+   "vision": 9000,
+   "cost": 0,
+   "build_ticks": 0,
+   "dmg": 12,
+   "range": 5500,
+   "cooldown": 20,
+   "weapon": "bolt",
+   "trains": [
+    "worker",
+    "crawler"
+   ]
   }
  },
  "barracks": {
@@ -69,6 +85,14 @@
    "vision": 6000,
    "cost": 160,
    "build_ticks": 500
+  },
+  "breakers": {
+   "name": "Cutting Shed",
+   "hp": 550,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 150,
+   "build_ticks": 470
   }
  },
  "factory": {
@@ -97,6 +121,19 @@
    "vision": 6000,
    "cost": 250,
    "build_ticks": 680
+  },
+  "breakers": {
+   "name": "Crane Bay",
+   "hp": 750,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 240,
+   "build_ticks": 640,
+   "trains": [
+    "tank",
+    "siege",
+    "crawler"
+   ]
   }
  },
  "depot": {
@@ -164,6 +201,23 @@
    "cooldown": 20,
    "projectile_ticks": 0,
    "weapon": "bolt"
+  },
+  "breakers": {
+   "name": "Magnet Post",
+   "hp": 520,
+   "armor": 2,
+   "vision": 7500,
+   "cost": 115,
+   "build_ticks": 320,
+   "dmg": 15,
+   "range": 5500,
+   "cooldown": 20,
+   "projectile_ticks": 0,
+   "weapon": "bolt",
+   "anchor_types": [
+    "hq",
+    "crawler"
+   ]
   }
  },
  "lab": {
@@ -210,7 +264,24 @@
    ]
   },
   "trains": [],
-  "_trains_doc": "faction entries override trains/researches"
+  "_trains_doc": "faction entries override trains/researches",
+  "breakers": {
+   "name": "Pattern Room",
+   "hp": 600,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 165,
+   "build_ticks": 530,
+   "trains": [],
+   "researches": [
+    "weapons",
+    "armor",
+    "logistics",
+    "mobility",
+    "strip_crews",
+    "patchwork"
+   ]
+  }
  },
  "sensor": {
   "role": "hidden listening post (Hackers): vision; enemies see it only from within 1.5 tiles; max 4",
@@ -270,6 +341,23 @@
    "cooldown": 50,
    "projectile_ticks": 0,
    "weapon": "charge"
+  },
+  "breakers": {
+   "name": "Ram Post",
+   "hp": 660,
+   "armor": 2,
+   "vision": 7500,
+   "cost": 105,
+   "build_ticks": 400,
+   "dmg": 40,
+   "range": 5500,
+   "cooldown": 48,
+   "projectile_ticks": 0,
+   "weapon": "charge",
+   "anchor_types": [
+    "hq",
+    "crawler"
+   ]
   }
  },
  "refinery": {

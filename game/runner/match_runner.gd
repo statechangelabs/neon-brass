@@ -70,6 +70,8 @@ const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
 const Airships := preload("res://sim/airships.gd")
+const Breakers := preload("res://sim/breakers.gd")
+const SimScript := preload("res://sim/sim.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 const CircuitEventsScript := preload("res://runner/circuit_events.gd")
 
@@ -232,19 +234,25 @@ func _make_agent(p: int, ccfg: Dictionary, ctl: Variant) -> Dictionary:
 
 func _load_values() -> void:
 	_values = DEFAULT_VALUES.duplicate()
+	# A type is worth its average price over the two old sides and any newer one that plays here: what a side costs that
+	# is not in the match must not change the match's record.
+	var sides: Array = SimScript.CLASSIC.duplicate()
+	for p in config.get("players", []):
+		if not sides.has(str(p.get("faction", ""))):
+			sides.append(str(p.get("faction", "")))
 	var dir := "res://data/" if ruleset == "v1" else "res://data/%s/" % ruleset   # spec-v2 §1 data paths
 	for path in [dir + "units.json", dir + "buildings.json"]:
 		var d: Variant = U.read_json(path)
 		if d is Dictionary:
 			var entries: Dictionary = d.get("units", d.get("buildings", d))
 			for k in entries:
-				var c := _extract_cost(entries[k])
+				var c := _extract_cost(entries[k], sides)
 				if c > 0:
 					_values[k] = c
 		elif d is Array:
 			for e in d:
 				if e is Dictionary and e.has("id"):
-					var c2 := _extract_cost(e)
+					var c2 := _extract_cost(e, sides)
 					if c2 > 0:
 						_values[str(e["id"])] = c2
 	if mechs:
@@ -252,10 +260,12 @@ func _load_values() -> void:
 		for cid in Mechs.chassis_ids():
 			_values[cid] = Mechs.min_cost(cid, "hackers")
 	if airships:   # its numbers are in a file of their own
-		_values[Airships.TYPE] = _extract_cost(Airships.unit())
+		_values[Airships.TYPE] = _extract_cost(Airships.unit(), sides)
+	if sides.has(Breakers.FACTION):
+		_values[Breakers.CRAWLER] = _extract_cost(Breakers.crawler(), sides)
 
 
-static func _extract_cost(e: Variant) -> int:
+static func _extract_cost(e: Variant, sides: Array) -> int:
 	if not (e is Dictionary):
 		return 0
 	if not e.has("cost"):
@@ -263,7 +273,7 @@ static func _extract_cost(e: Variant) -> int:
 		var tot2 := 0
 		var n2 := 0
 		for k in e:
-			if e[k] is Dictionary and (e[k].get("cost") is int or e[k].get("cost") is float):
+			if sides.has(k) and e[k] is Dictionary and (e[k].get("cost") is int or e[k].get("cost") is float):
 				tot2 += int(e[k]["cost"])
 				n2 += 1
 		return tot2 / n2 if n2 > 0 else 0

@@ -85,7 +85,9 @@ func _draw_inner() -> void:
 		var v: EntityVisual = world.visuals[id]
 		var p := _to_mini(Vector2(v.position.x, v.position.z))
 		var col := Art.team_color(v.owner_id)
-		if v.kind == "resource":
+		if v.type == "wreck":
+			draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(0.75, 0.45, 0.25, 0.8))
+		elif v.kind == "resource":
 			draw_rect(Rect2(p - s * 0.6, s * 1.2), Art.AMBER * 0.9)
 		elif v.kind == "mast":
 			_draw_mast(v, p, s)
