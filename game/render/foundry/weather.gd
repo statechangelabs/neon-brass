@@ -7,6 +7,7 @@ extends Node3D
 const DROPS := 2600
 const SPLASHES := 700
 var on := true                         # Settings > Rain
+var falling := 0.0                     # how hard it rains now, 0..1
 var world: WorldView
 var _mats: Array = []
 var _rain: MultiMeshInstance3D
@@ -68,6 +69,7 @@ func _material(shader: Shader) -> ShaderMaterial:
 ## The numbers of the hour (Hours.lay).
 func lay(l: Dictionary, air: Color, sky: Color) -> void:
 	var rain := float(l.rain) if on else 0.0
+	falling = rain
 	var flash := float(l.get("flash", 0.0))
 	var haze := float(l.get("haze", 0.3))
 	var bright := float(l.sky_energy)

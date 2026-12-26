@@ -1134,6 +1134,12 @@ func match_won() -> void:
 	if hours:
 		hours.won(_seconds)
 
+## How hard it rains in the picture now, 0..1: what is heard follows it (AudioManager.rain).
+func raining() -> float:
+	if not rain_on:
+		return 0.0
+	return weather.falling if weather else (1.0 if _rain else 0.0)
+
 func set_rain(on: bool) -> void:
 	rain_on = on
 	if weather:

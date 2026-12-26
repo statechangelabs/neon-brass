@@ -346,7 +346,9 @@ def hit(ray, cam, at):
 def cut(p, t, c, ray, cam, parts):
     """Cuts what moves out of the raw form. A part is a round piece around a picture point `at`, `r` picture points wide,
     from `low` (share of the height) upward; `reach` = [length, half width] adds what sticks out to the front, such as guns.
-    `lid`: "outline" gives the cut a floor with the outline of the piece below it, for towers cut right through."""
+    `lid`: "outline" gives the cut a floor with the outline of the piece below it, for towers cut right through. Such a tower
+    is better marked with `axis` = [x, z], the middle of its neck: everything above `low` turns around that line, and what hangs
+    lower further than `hangs[0]` before it, down to `hangs[1]`. All in shares of the height, x and z from the middle of the form."""
     lo, hi = p.min(0), p.max(0)
     left, out = np.ones(len(t), bool), []
     mid = p[t].mean(1)
@@ -365,14 +367,20 @@ def cut(p, t, c, ray, cam, parts):
             root = mid[inside & (mid[:, 2] < z0 + .05 * (hi[2] - lo[2]))]
             out.append(dict(q, pivot=np.array([root[:, 0].mean(), root[:, 1].mean(), z0]), tris=t[inside]))
             continue
-        o = hit(ray, cam, q["at"])
+        if "axis" in q:
+            H = hi[1] - lo[1]
+            o = np.array([(lo[0] + hi[0]) / 2 + q["axis"][0] * H, lo[1] + q["low"] * H, (lo[2] + hi[2]) / 2 + q["axis"][1] * H])
+        else:
+            o = hit(ray, cam, q["at"])
         z = -((o - cam.eye) @ cam.back)
-        r = q["r"] * z / (cam.s * cam.d)
+        r = q["r"] * z / (cam.s * cam.d) if "r" in q else np.inf
         y0 = lo[1] + q["low"] * (hi[1] - lo[1]) if "low" in q else o[1] - q.get("depth", .02)
         flat = np.hypot(mid[:, 0] - o[0], mid[:, 2] - o[2])
         inside = (flat < r) & (mid[:, 1] > y0)
         if "reach" in q:
             inside |= (mid[:, 2] > o[2]) & (mid[:, 2] < o[2] + q["reach"][0]) & (np.abs(mid[:, 0] - o[0]) < q["reach"][1]) & (mid[:, 1] > y0)
+        if "hangs" in q:
+            inside |= (mid[:, 2] - o[2] > q["hangs"][0] * H) & (mid[:, 1] > lo[1] + q["hangs"][1] * H)
         inside &= left
         left &= ~inside
         if q.get("lid") == "outline":               # the cut goes through everything: its floor has the outline of what is left below

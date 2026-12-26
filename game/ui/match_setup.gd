@@ -249,7 +249,7 @@ func _ready() -> void:
 	opts.add_child(_ruleset)
 	_air = CheckBox.new()
 	_air.text = "Airships"
-	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns"
+	_air.tooltip_text = "Hackers and Suits can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns. New: how strong they are has not been measured yet"
 	_air.button_pressed = true
 	opts.add_child(_air)
 	_war = CheckBox.new()

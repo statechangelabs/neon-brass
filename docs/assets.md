@@ -12,9 +12,9 @@ Every music track in the repository is licensed for distribution (see [ASSETS.md
 [CREDITS.md](../CREDITS.md)):
 
 - **Menu:** the two "Neon Brass" versions (instrumental, with vocals) by Ray Deck rotate.
-- **Match:** "Clockwork Brass" by Ray Deck plays first and a dark generated piece (`neon_brass_generated/battle_brass.ogg`) second
-  (`first_fixed` 2 in `art_manifest.json`), then the three CC-BY battle tracks (Act of War, Airship Battle Theme, Heart of Machine)
-  shuffled. To let the dark piece open, swap the two in the list of `music.battle`: that one line.
+- **Match:** a dark generated piece (`neon_brass_generated/battle_brass.ogg`, 90 seconds) opens and "Clockwork Brass" by Ray Deck follows
+  (`first_fixed` 2 in `art_manifest.json`). Then one of the three CC-BY battle tracks (Act of War, Airship Battle Theme, Heart of
+  Machine), picked at random, repeats until the match ends.
 - **Spectate:** Midnight Drive (unchanged).
 - Ray Deck's three tracks are MIT-licensed: Ray granted it in the team Telegram group on 2026-12-20
   (02:38 UTC); `game/assets/audio/music/ray_deck/SOURCE.txt` records the grant. They were out of the
@@ -28,7 +28,7 @@ silence, with no warning.
 **Your own tracks in a local build.** Put `.ogg` files in the gitignored folders
 `game/assets/audio/music/local/menu/` and `game/assets/audio/music/local/battle/`, then run
 `godot --headless --path game --import`. A build made from that checkout plays them **first**, in
-file-name order, before Ray's tracks; then the manifest playlist follows (for a match: Clockwork Brass, the dark piece,
+file-name order, before Ray's tracks; then the manifest playlist follows (for a match: the dark piece, Clockwork Brass,
 then the shuffled rest). Nothing in these folders is committed, so a checkout without them behaves as
 above. Do not commit tracks you do not hold a licence for.
 

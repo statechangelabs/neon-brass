@@ -7,7 +7,8 @@ local package), check its size and SHA-256 against the manifest, unpack it, and 
      carries the whole game and the simulation stays deterministic on that platform; its
      trace must land at an absolute path (the user data folder) and record the built commit;
   2. the main menu, headless, for a few hundred frames, which must log no script errors;
-  3. with --screenshot=<png> (needs a display), the rendered main menu saved to that file.
+  3. with --screenshot=<png> (needs a display), the rendered main menu saved to that file, with no shader
+     errors. On a Mac the window stays behind all others; nowhere does it make a sound.
 
   python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --channel=latest --platform=mac
   python3 scripts/desktop_check.py --package=export/desktop/neon-brass-<v>-linux-x86_64.tar.gz --platform=linux
@@ -29,7 +30,7 @@ import urllib.request
 import zipfile
 
 MATCH_ARGS = ["--match=default", "--seed=7", "--max-ticks=3000"]
-ERROR_RE = re.compile(r"SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Can't open|FATAL|Segmentation")
+ERROR_RE = re.compile(r"SCRIPT ERROR|SHADER ERROR|Parse Error|Compile Error|Failed to load|Can't open|FATAL|Segmentation")
 EXECUTABLES = {
     "mac": os.path.join("Neon Brass.app", "Contents", "MacOS", "Neon Brass"),
     # The console twin prints to the terminal; the plain .exe is a GUI program and does not.
@@ -94,6 +95,28 @@ def run(cmd, timeout, env=None, cwd=None):
         text = out.read().decode("utf-8", "replace")
     log("ran %s in %.1f s, exit %s" % (os.path.basename(cmd[0]), time.time() - start, code))
     return code, text
+
+
+def run_drawn(exe, shot, env=None, cwd=None):
+    """run(), for a start that draws the menu into the file `shot`: silent, and on a Mac in a window behind all others,
+    which macOS would slow down after half a minute without NSAppSleepDisabled. Elsewhere the machine may have no
+    graphics card, and a driver in software needs seconds for a frame, so the picture is smaller and taken after fewer."""
+    args, quiet, timeout = ["--screenshot=" + shot, "--shot-after=6"], ["--audio-driver", "Dummy", "--resolution", "1600x900"], 120
+    if sys.platform != "darwin":
+        args[1], quiet[-1], timeout = "--shot-after=2", "960x540", 420
+        if sys.platform == "win32":  # beside the screen: somebody may sit at it
+            quiet += ["--position", "-4000,-4000"]
+        return run([exe] + quiet + ["--"] + args, timeout, env, cwd)
+    app = os.path.dirname(os.path.dirname(os.path.dirname(exe)))
+    with tempfile.TemporaryDirectory() as d:
+        logs = [os.path.join(d, n) for n in ("out", "err")]
+        for path in logs:
+            open(path, "w").close()
+        code, text = run(["open", "-g", "-n", "-W", "-a", app, "--stdout", logs[0], "--stderr", logs[1], "--args"] + quiet
+                         + ["-NSAppSleepDisabled", "YES", "--"] + args, timeout, env, cwd)
+        if code is None:  # `open` was stopped, not the game it had opened
+            subprocess.run(["pkill", "-f", exe], capture_output=True)
+        return code, text + "".join(open(path, errors="replace").read() for path in logs)
 
 
 def main():
@@ -193,10 +216,14 @@ def main():
             shot = os.path.abspath(a.screenshot)
             if os.path.exists(shot):
                 os.remove(shot)
-            code, text = run([exe, "--", "--screenshot=" + shot, "--shot-after=6"], 120, env, cwd=work)
+            code, text = run_drawn(exe, shot, env, cwd=work)
+            errors = [l for l in text.splitlines() if ERROR_RE.search(l)]
             results["screenshot"] = shot if os.path.isfile(shot) else None
+            results["driver"] = next((l.strip() for l in text.splitlines() if "Using Device" in l), "")
             if not os.path.isfile(shot):
                 failures.append("rendered menu: no screenshot (exit %s)\n%s" % (code, text[-3000:]))
+            elif errors:
+                failures.append("rendered menu: %d error lines\n%s" % (len(errors), "\n".join(errors[:10])))
             else:
                 log("rendered main menu saved to " + shot)
 
