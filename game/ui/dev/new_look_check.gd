@@ -19,6 +19,11 @@ func _initialize() -> void:
 		if FileAccess.get_file_as_string("res://data/v2/units.json").contains("\"%s\"" % s):
 			known.append(s)
 	sides = known
+	for shape in UiTheme.POINTS:
+		var c := load(UiTheme.BRASS_CURSORS + shape + ".png") as Texture2D
+		if c == null or c.get_image() == null or c.get_size() != Vector2(40, 40):
+			bad += 1
+			print("mouse cursor missing or of the wrong size: ", shape)
 	_names()
 	_next()
 

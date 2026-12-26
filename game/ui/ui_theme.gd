@@ -173,11 +173,20 @@ static func button(text: String, cb: Callable, tooltip: String = "") -> Button:
 
 static var _cursor_id := ""
 
+const BRASS_CURSORS := "res://assets/ui/foundry/cursor/"       # the new look's own (art/cursors.py)
+const POINTS := {"default": [3, 3], "select": [3, 3], "attack": [20, 20], "move": [20, 20], "ability": [20, 20], "build": [8, 8],
+	"gather": [9, 9], "forbidden": [20, 20], "busy": [20, 20]}
+
 ## Set the arrow cursor from an ASSETS cursor id (ui.cursor.*); falls back to default.
 static func set_cursor(id: String) -> void:
-	if id == _cursor_id:
+	var now := ("brass " if Look.on("foundry") else "") + id
+	if now == _cursor_id:
 		return
-	_cursor_id = id
+	_cursor_id = now
+	var shape := id.get_slice(".", 2)
+	if Look.on("foundry") and POINTS.has(shape) and ResourceLoader.exists(BRASS_CURSORS + shape + ".png"):
+		Input.set_custom_mouse_cursor(load(BRASS_CURSORS + shape + ".png"), Input.CURSOR_ARROW, Vector2(POINTS[shape][0], POINTS[shape][1]))
+		return
 	var tex := Art.texture(id)
 	if tex == null:
 		tex = Art.texture("ui.cursor.default")
