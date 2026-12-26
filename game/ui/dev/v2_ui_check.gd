@@ -351,10 +351,10 @@ func _run() -> void:
 	checks["research_in_queue_panel"] = qb != null
 	notes["fps_at_queue_click"] = Engine.get_frames_per_second()
 	await _shot("lab_researching")
+	qb = _queue_button("Research: " + GameData.tech_name("weapons"))     # the panel may have been built anew during the shot
 	if qb != null:
 		await _click(qb.get_global_rect().get_center())
-		await _wait(0.5)
-	checks["research_cancel_ok"] = _ok("cancel", {"building": lab, "index": 0})
+	checks["research_cancel_ok"] = await _until(func(): return _ok("cancel", {"building": lab, "index": 0}), 3.0)
 	checks["research_cancelled"] = await _until(func(): return _obs().get("tech", {}).get("researching", []).is_empty(), 2.0)
 	var doctrines: Array = techs.filter(func(t): return bool(GameData.tech(str(t)).get("doctrine", false)))
 	var pick := "overclock" if fac == "hackers" else "drone_wing"

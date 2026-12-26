@@ -116,6 +116,20 @@ pictures, all pages are as they were.
 The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
 (`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
 
+## Panels
+
+The panels of a running match (`game/ui/foundry/match_panels.gd`) are iron and brass, no larger than what they hold, so that the
+rest of the screen shows the street. Every unit, building and command has its drawing: `art/icons.py` cuts it from the very
+picture its model was made from, so an icon shows exactly what stands on the ground. Cyan in the drawings becomes the owner's
+color (`icon.gdshader`), and what cannot be had now is grey, with the reason in red under its name.
+
+`Hud` asks `MatchPanels.there()` at each place where the first look builds a plain box. The commands, their keys, their tooltips
+and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
+else in smaller letters.
+
+The minimap shows the city engraved in iron, four dots to a tile (`Minimap._engraved`). The card of a scripted bot starts folded,
+because it does not think aloud; the cards of models are open as before.
+
 ## How the art is made
 
 **A generated sprite is never the same thing twice.** Ask for the same tank from eight sides and the rivets, hatches and lamps move. So pictures are not used as sprites. Each thing becomes a real 3D model that wears its picture, and the engine turns, lights and moves it. Then it is the same thing from every side by nature.
@@ -133,6 +147,8 @@ The start page asks less of a graphics card than the one of the first look, whic
 **Why so many ways:** the converter is good at coats, boilers and tracks, and melts straight walls. For buildings the camera that never turns is a gift: one picture, drawn from where the camera stands, shows nearly all a player ever sees, and no pixel of it is bent.
 
 Paint and lamps of the owner are one pure cyan in every picture. The tools turn them into a mask, and the game paints them in the color of whoever owns the thing. So shape and material tell the faction, and color tells the player.
+
+**Stored small.** `art/imports.py` says how Godot stores each picture and form, and is run again whenever new ones appear; `--check` names what is not right. Three things take 12 MB less than Godot's own choices without anybody seeing it, compared in the same six views near and far: forms without tangents and shadow copies, which no shader here reads; paint masks with half the points; icons as WebP. Smaller pictures on houses were picked out at the closest zoom in a blind comparison, so they keep their size.
 
 ## Where things are
 
@@ -193,5 +209,5 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- Icons, cursors, the panels of a running match.
+- Cursors.
 - The frame rate has been measured only on a very busy computer.
