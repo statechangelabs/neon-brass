@@ -10,6 +10,8 @@ uniform sampler2D street_tex : source_color, filter_linear_mipmap_anisotropic, r
 uniform sampler2D street_relief : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pavement_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D pavement_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D water_tex : filter_linear, repeat_disable, hint_default_black;   // canals and basins, 1 texel per tile: read softly, 0.5 is their rim
+uniform float canals = 0.0;            // 1 = this map has any
 uniform vec2 map_size = vec2(64.0);
 uniform float fog_enabled = 1.0;
 uniform vec4 rails_x = vec4(-9.0);     // tile columns with a tram line running north to south, -9 = none
@@ -40,6 +42,8 @@ vec3 rings(vec2 p, float turn_offset) {
 	float wave = exp(-k * k * 0.5) * (1.0 - age) * step(hash(c + turn_offset + floor(t)), rain);
 	return vec3(d / max(r, 0.001) * wave * -sign(k), wave);
 }
+const float DEEP = 0.46;               // the water lies that much below the street, in tiles
+float wet_at(vec2 t) { return texture(water_tex, t / map_size).r - 0.5; }        // above 0 it is water; near the rim about the distance to it in tiles
 float line(float d, float half_width, float w) { return 1.0 - smoothstep(half_width - w, half_width + w, abs(d)); }
 
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -52,6 +56,9 @@ void fragment() {
 	vec2 px = fwidth(t);
 	float w = max(px.x, px.y);
 	float n1 = vnoise(t * 0.21 + 3.0), n2 = vnoise(t * 0.63 + 11.0), n3 = vnoise(t * 2.3 + 5.0);
+
+	float rim = canals > 0.5 ? wet_at(t) : -0.5;
+	bool afloat = rim > w;                    // all water: nothing of what lies on a street is looked for here
 
 	// setts, laid along the street; every 12 by 12 field starts somewhere else in the pattern
 	vec2 cell = floor(t / 12.0);
@@ -66,7 +73,7 @@ void fragment() {
 	// the pavement runs one tile wide around every house, with round corners
 	float dist = 9.0;
 	vec2 tile = floor(t);
-	for (int j = -1; j <= 1; j++) {
+	for (int j = -1; j <= 1 && !afloat; j++) {
 		for (int i = -1; i <= 1; i++) {
 			vec2 q = tile + vec2(float(i), float(j));
 			if (texture(map_tex, (q + 0.5) / map_size).r > 0.5) {
@@ -92,7 +99,7 @@ void fragment() {
 	float metal = 0.0;
 	float shine = 0.0;
 	// tram lines: two worn steel rails in a bed of long stones
-	if (dist > 1.0) {
+	if (dist > 1.0 && !afloat) {
 		for (int i = 0; i < 4; i++) {
 			for (int k = 0; k < 2; k++) {
 				float at = k == 0 ? rails_x[i] : rails_y[i];
@@ -110,7 +117,7 @@ void fragment() {
 		}
 	}
 	// cast-iron covers with a brass ring, one in every second field of six by six
-	if (pave < 0.5 && m.g < 0.5) {
+	if (pave < 0.5 && m.g < 0.5 && !afloat) {
 		vec2 c6 = floor(t / 6.0);
 		vec2 c = (c6 + 0.5) * 6.0 + (vec2(hash(c6), hash(c6 + 11.0)) - 0.5) * 3.0;
 		float r = length(t - c);
@@ -137,15 +144,80 @@ void fragment() {
 		metal = max(metal, max(edge, inside * bar) * 0.8);
 	}
 
+	// A canal: a kerb of granite at its rim, then the quay wall, which one sees on the far side, and black water below. The line of
+	// sight is followed down from the street until it meets one or the other. Nobody can walk there, and it has to look like it.
+	float canal = 0.0, on_wall = 0.0;
+	vec2 on = t;                            // where the line of sight ends
+	if (rim > -0.45) {
+		float kerb = smoothstep(-0.25 - w, -0.25 + w, rim) * (1.0 - smoothstep(-w, w, rim));
+		if (kerb > 0.0) {
+			vec2 along = normalize(vec2(wet_at(t + vec2(0.1, 0.0)) - wet_at(t - vec2(0.1, 0.0)), wet_at(t + vec2(0.0, 0.1)) - wet_at(t - vec2(0.0, 0.1))) + 1e-5);
+			float joint = line(fract(dot(t, vec2(-along.y, along.x)) * 0.8) - 0.5, 0.022, w);
+			vec3 stone = vec3(0.190, 0.192, 0.200) * (0.72 + 0.56 * n3) * (1.0 - 0.75 * joint);
+			col = mix(col, stone, kerb);
+			height = mix(height, 0.75, kerb);
+			slope = mix(slope, along * -0.22 * smoothstep(-0.10, 0.0, rim), kerb);
+			metal *= 1.0 - kerb;
+			shine *= 1.0 - kerb;
+			lip = max(lip, smoothstep(-0.09, -0.02, rim) * kerb * 1.6);
+		}
+		canal = smoothstep(-w, w, rim);
+		if (canal > 0.0) {
+			vec3 look = normalize(wpos - CAMERA_POSITION_WORLD);
+			vec2 way = look.xz / max(-look.y, 0.25) * DEEP;
+			float fall = 1.0;
+			// far from any bank there is nothing to meet but the water
+			int steps = rim > 0.49 && wet_at(t + way) > 0.49 ? 0 : 6;
+			for (int i = 1; i <= steps; i++) {
+				float k = float(i) / 6.0;
+				float here = wet_at(t + way * k);
+				if (here < 0.0) {
+					float before = wet_at(t + way * (k - 1.0 / 6.0));
+					fall = k - (1.0 / 6.0) * here / min(here - before, -1e-4);
+					on_wall = 1.0;
+					break;
+				}
+			}
+			on = t + way * fall;
+			if (on_wall > 0.5) {        // big wet blocks, slimy toward the water
+				vec2 b = vec2((on.x + on.y) / 1.9, fall * DEEP / 1.1);
+				vec3 brick = texture(street_tex, b).rgb;
+				vec3 cut = texture(street_relief, b).rgb;
+				float slime = smoothstep(0.45, 1.0, fall + (n3 - 0.5) * 0.3);
+				vec3 wall = mix(vec3(dot(brick, vec3(0.33))) * vec3(0.95, 0.98, 1.05), vec3(0.020, 0.034, 0.024) * (0.6 + n3), slime * 0.8) * mix(0.85, 0.40, fall);
+				col = mix(col, wall, canal);
+				height = mix(height, cut.b * 0.6, canal);
+				slope = mix(slope, vec2(0.0, 0.30) + (cut.rg - 0.5) * 0.6, canal);
+			}
+			metal *= 1.0 - canal;
+			shine *= 1.0 - canal;
+			lip *= 1.0 - canal;
+			pave *= 1.0 - canal;
+		}
+	}
+
 	// water: a film everywhere, standing in the joints and in shallow pools
 	float pool_at = smoothstep(0.44, 0.70, n1 * 0.62 + n2 * 0.38 + (0.5 - height) * 0.18) * (1.0 - 0.75 * pave) * wet;
 	float film = mix(0.55, 1.0, n2) * wet;
 	col *= mix(1.0, 0.62, film);
 	col = mix(col, col * 0.7, pool_at);
 	slope *= 1.0 - 0.93 * pool_at;
+	float open_water = canal * (1.0 - on_wall);
+	float shore = 0.0;
+	if (open_water > 0.0) {
+		// slow swell that drifts one way, and a skin of small waves across it; their slope is read off the neighbouring pixels
+		float h0 = vnoise(on * vec2(1.7, 2.6) + vec2(TIME * 0.16, TIME * 0.05)) * 0.6 + vnoise(on * vec2(4.6, 6.3) - vec2(TIME * 0.21, TIME * -0.13)) * 0.4;
+		vec2 swell = clamp(vec2(-dFdx(h0), -dFdy(h0)) * 0.1 / max(vec2(abs(dFdx(on.x)), abs(dFdy(on.y))), 1e-4), -0.3, 0.3);
+		shore = 1.0 - smoothstep(0.0, 0.16, wet_at(on) + (vnoise(on * 5.0 + TIME * 0.2) - 0.5) * 0.10);
+		vec3 deep = mix(vec3(0.0030, 0.0115, 0.0150), vec3(0.0075, 0.0215, 0.0240), smoothstep(0.35, 0.75, vnoise(on * 0.45 + TIME * 0.03)));
+		col = mix(col, deep + vec3(0.030, 0.034, 0.030) * shore * n3, open_water);
+		slope = mix(slope, swell * 0.42, open_water);
+		pool_at = mix(pool_at, 1.0, open_water);
+		film = mix(film, 1.0, open_water);
+	}
 	vec3 ring = vec3(0.0);
 	if (rain > 0.02) {
-		ring = rings(t * 1.9, 3.0) + rings(t * 2.7 + 0.5, 17.0) * 0.8;
+		ring = rings(on * 1.9, 3.0) + rings(on * 2.7 + 0.5, 17.0) * 0.8;
 		ring *= mix(0.12, 1.0, pool_at) * (1.0 - smoothstep(0.02, 0.07, w));      // far off they are too small to see
 		slope += ring.xy * 0.55;
 	}
@@ -157,10 +229,12 @@ void fragment() {
 	vec3 sheen = lm.rgb * film * mix(0.035, 0.12, pool_at);
 	// Every lamp stands in the wet stone as a streak toward the viewer; the stones break it up.
 	vec2 wob = vec2(slope.x * 0.9 + (n3 - 0.5) * 0.12, slope.y * 1.6);
-	vec3 streak = texture(glint_tex, (t + wob) / map_size).rgb * mix(1.5, 2.3, pool_at);
+	vec3 streak = texture(glint_tex, (on + wob * mix(1.0, 2.6, open_water)) / map_size).rgb * mix(1.5, 2.3, pool_at);
 	// single stones catch the light and others do not; only standing water shows it whole
 	float glitter = smoothstep(0.40, 0.80, height) * (0.25 + 1.5 * smoothstep(0.35, 0.75, vnoise(t * vec2(4.7, 7.3) + 7.0))) + 0.10;
 	float mirror = mix(glitter, 1.0, pool_at) * mix(1.0, 0.45, pave) * film;
+	// what the sky leaves on black water: a cold gleam on the backs of the waves, so that it is told from a street at any hour
+	vec3 gleam = vec3(0.030, 0.062, 0.078) * open_water * (0.30 + 1.5 * smoothstep(0.02, 0.13, abs(slope.y)) * smoothstep(0.35, 0.7, vnoise(on * vec2(0.9, 2.2) + vec2(TIME * 0.07, 0.0))) + 0.8 * shore);
 
 	float open = mix(0.42, 1.0, lm.a);
 	float fog = mix(1.0, texture(fog_tex, uv).r, fog_enabled);
@@ -169,10 +243,10 @@ void fragment() {
 	ALBEDO = col * open * vis * (1.0 - 0.55 * cloud * smoothstep(0.35, 0.75, vnoise(t * 0.055 + TIME * 0.035)));
 	METALLIC = metal;
 	ROUGHNESS = mix(1.0, rough, expl);
-	SPECULAR = mix(0.5, 0.65, pool_at) * vis * mix(0.4, 1.0, lm.a);
+	SPECULAR = mix(0.5, 0.65 - 0.22 * open_water, pool_at) * vis * mix(0.4, 1.0, lm.a);
 	vec3 nm = normalize(vec3(slope * vec2(1.0, -1.0) * 1.5, 1.0));
 	NORMAL_MAP = nm * 0.5 + 0.5;
-	EMISSION = ((col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy + sheen + (lm.rgb * 0.35 + 0.012) * ring.z) * lamps + lip * vec3(0.030, 0.036, 0.048)) * vis;
+	EMISSION = ((col * lm.rgb * light_energy * 1.6 + streak * mirror * streak_energy + sheen + (lm.rgb * 0.35 + 0.012) * ring.z) * lamps + lip * vec3(0.030, 0.036, 0.048) + gleam) * vis;
 	// what nobody has seen yet is only mist
 	EMISSION += vec3(0.012, 0.017, 0.026) * (0.7 + 0.6 * vnoise(t * 0.35 + TIME * 0.05)) * (1.0 - expl) * fog_enabled;
 }

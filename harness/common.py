@@ -4,6 +4,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -37,8 +38,40 @@ def eval_seed_range() -> tuple[int, int]:
 
 
 def is_eval_seed(seed: int) -> bool:
+    """Reserved for evaluation: the match seeds of eval_split.json, and the map seeds of its map_sets, since a match on
+    "map": "new" makes its map from its own seed."""
     lo, hi = eval_seed_range()
-    return lo <= int(seed) <= hi
+    return lo <= int(seed) <= hi or any(int(s["start"]) <= int(seed) <= int(s["end"]) for s in map_sets())
+
+
+def map_sets() -> list[dict]:
+    """Seeds of made maps that are kept out of training (eval_split.json "map_sets"), spent ones included."""
+    return json.loads(EVAL_SPLIT.read_text()).get("map_sets", [])
+
+
+def open_map_set() -> dict:
+    """The held-out set that nothing has been tuned against yet."""
+    held = [s for s in map_sets() if s["state"] == "held out"]
+    if not held:
+        raise ValueError("no held-out set of maps is open: python3 harness/map_sets.py new")
+    return held[-1]
+
+
+def map_seed(map_, match_seed: int) -> int | None:
+    """The seed of a match's map when it is a made one (docs/generated-maps.md), else None. `map_` is the config's "map":
+    the map itself, its full name, or a wish ("new", "new-large", "new-canals-5531")."""
+    if isinstance(map_, dict):
+        return int(map_["gen"]["seed"]) if "gen" in map_ else None
+    if not re.fullmatch(r"gen\d+-.+|new(-.+)?", str(map_ or "")):
+        return None
+    own = re.search(r"-(\d{1,18})$", str(map_))
+    return (int(own.group(1)) if own else int(match_seed)) % 1_000_000_000
+
+
+def is_held_out_map(map_, match_seed: int) -> bool:
+    """A made map from a seed that no training match may use."""
+    seed = map_seed(map_, match_seed)
+    return seed is not None and any(int(s["start"]) <= seed <= int(s["end"]) for s in map_sets())
 
 
 def local_model_path(name: str) -> Path:

@@ -124,7 +124,7 @@ Double-clicking opens the main menu. The app takes the same flags as `scripts/pl
 "export/Neon Brass.app/Contents/MacOS/Neon Brass" -- --spectate --p0=llm:ollama:qwen3.5:4b --p1=scripted:easy
 ```
 
-- `scripts/music_check.py` launches the app for the menu, Play and Spectate (Depth and Rush) with `--audio-log` and fails unless the menu starts a "Neon Brass" version and every match starts "Clockwork Brass" (#117).
+- `scripts/music_check.py` launches the app for the menu, Play and Spectate (Depth and Rush) with `--audio-log` and fails unless the menu starts a "Neon Brass" version and every match starts the dark battle piece (#117).
 - It needs Godot's export templates for the same version (Editor → Manage Export
   Templates).
 - The preset is `game/export_presets.cfg`. Apple Silicon builds require

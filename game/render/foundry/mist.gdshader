@@ -11,7 +11,7 @@ uniform float fog_enabled = 0.0;
 uniform float lamps = 1.0;
 uniform float flash = 0.0;
 uniform float amount = 0.3;
-uniform float over_water = 0.45;
+uniform float over_water = 0.24;
 uniform float high = 0.0;                 // 1 = the cloud bank
 uniform float scale = 17.0;               // tiles from bank to bank
 uniform vec2 drift = vec2(0.010, 0.004);

@@ -106,7 +106,9 @@ for command-line flags and logs." | sed 's/$/\r/' > "$dir/README.txt"
 			readme "./neon-brass.x86_64 in this folder. It needs Vulkan or OpenGL 3.3 drivers; without Vulkan
 add --rendering-driver opengl3." > "$dir/README.txt"
 			name="neon-brass-$version-linux-x86_64.tar.gz"
-			tar -C "$stage/linux" -czf "$out/$name" neon-brass
+			# On a Mac tar would also pack the Mac's file attributes, as hidden files and in the headers. The updater
+			# reads what Linux's tar says of either as a file outside the folder and refuses the package.
+			COPYFILE_DISABLE=1 tar --format=ustar -C "$stage/linux" -czf "$out/$name" neon-brass
 			;;
 		*) echo "desktop_bundle: unknown platform '$p' (mac, windows, linux)" >&2; exit 2 ;;
 	esac
