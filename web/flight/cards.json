@@ -1,0 +1,11 @@
+{
+	"about": "The pictures of the game's own screen on the website (scripts/web_shots.gd takes them, web/flight/cards.mjs packs them). match: played without a window for the first two. Each shot: a tick, the place looked at and from how far, the light (game/data/light.json, or a mix of two), and who looks. coach: the seat whose order card is shown, and the order that was given in that match. wide, cut (for phones) and detail (held closer) are parts of the screen of 1600 by 900.",
+	"match": { "ruleset": "v2", "map": "district_two", "seed": 7, "p0": "scripted:hard", "p1": "scripted:hard", "f0": "suits", "f1": "hackers" },
+	"shots": [
+		{ "name": "build", "light": "night", "tick": 4052, "at": [59.5, 60.5], "dist": 21, "seat": 1, "pick": "worker", "cut": [430, 160, 600, 420], "detail": [1220, 648, 372, 245] },
+		{ "name": "fight", "light": "rain", "tick": 6228, "at": [33.5, 15.5], "dist": 17, "seat": 1, "pick": "army", "cut": [500, 110, 600, 500], "wide": [10, 38, 1080, 608] },
+		{ "name": "think", "light": "night", "match": "coached.replay.json", "tick": 5940, "lead": 345, "at": [44, 38], "dist": 21, "coach": { "seat": 0 }, "cut": [540, 140, 540, 380], "detail": [1178, 266, 408, 209] },
+		{ "name": "order", "light": "rain", "match": "coached.replay.json", "tick": 7340, "lead": 440, "at": [17, 13], "dist": 21, "coach": { "seat": 0, "order": { "tick": 6917, "text": "Pull back to base. Move every fighter to (14,14) now and hold there." } }, "cut": [360, 170, 620, 370], "detail": [1178, 46, 408, 187] },
+		{ "name": "replay", "light": ["night", "grey", 0.5], "match": "coached.replay.json", "tick": 7020, "at": [18.5, 55.5], "dist": 19, "speed": 0.5, "cut": [190, 210, 580, 399], "detail": [6, 108, 500, 38] }
+	]
+}
