@@ -40,6 +40,17 @@ A merge changes nothing at neonbrass.statechange.ai: automatic builds are off th
 only from a clean checkout of `main` as it is on GitHub, after the merge. It needs one sign-in to
 the Netlify account on that machine; no secret is in the repository or in GitHub.
 
+**A tested draft can go live as it is,** also before its merge, so that what was tested is what visitors get. Note the deploy
+that is live first: the same command with its id is the way back.
+
+```sh
+npx --yes netlify-cli@27.33.0 api getSite --data '{"site_id":"3bb810ea-58b8-47ce-be98-f1140896d8db"}'    # published_deploy.id
+npx --yes netlify-cli@27.33.0 api restoreSiteDeploy --data '{"site_id":"3bb810ea-58b8-47ce-be98-f1140896d8db","deploy_id":"<the draft>"}'
+scripts/web_publish.sh --check
+```
+
+While the live page is ahead of `main`, `--live` from `main` would put the older page back.
+
 ## The flight
 
 The visitor scrolls and flies over a city at war: six battles at night and in rain, with a heavy dusk at the opening and a
