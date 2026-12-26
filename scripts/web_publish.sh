@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Publish the website to https://neonbrass.statechange.ai by hand (docs/web.md, "Publishing").
+#   scripts/web_publish.sh            shows what it would do and to which address; sends nothing
+#   scripts/web_publish.sh --draft    a preview at an address of its own; the live site stays as it is
+#   scripts/web_publish.sh --live     the live site; only from a clean checkout of main as it is on GitHub
+#   scripts/web_publish.sh --check[=<address>]   asks that address (the live one) whether it serves what is staged here
+# Both publishing forms end with that check. Nothing publishes the site by itself. Needs Node and one sign-in to Netlify on this machine:
+# npx netlify-cli@27.33.0 login. The site's id below is an address, not a secret.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SITE=3bb810ea-58b8-47ce-be98-f1140896d8db   # Netlify site "neonbrass"
+LIVE=https://neonbrass.statechange.ai
+MODE=dry
+for a in "$@"; do case "$a" in
+	--check) MODE=check; TO="$LIVE" ;; --check=*) MODE=check; TO="${a#*=}" ;;
+	--dry-run) MODE=dry ;; --draft) MODE=draft ;; --live) MODE=live ;;
+	-h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+	*) echo "web_publish: unknown option $a" >&2; exit 2 ;;
+esac; done
+
+at="$(git rev-parse --short HEAD) on $(git rev-parse --abbrev-ref HEAD)"
+dirty="$(git status --porcelain -- web/site scripts/web_deploy.sh scripts/web_pages.py docs/get-started.md CREDITS.md netlify.toml)"
+scripts/web_deploy.sh --dry-run    # stages web/.deploy/dist and builds /get-started and /credits
+files="$(find web/.deploy/dist -type f | wc -l | tr -d ' ')"; size="$(du -sh web/.deploy/dist | cut -f1)"
+echo "web_publish: $files files, $size, commit $at${dirty:+, with changes that are not committed}"
+
+if [[ "$MODE" == draft || "$MODE" == live ]]; then python3 scripts/web_films.py || { echo "web_publish: films are missing" >&2; exit 1; }; fi
+if [[ "$MODE" == live ]]; then
+	git fetch -q origin main
+	[[ -z "$dirty" ]] || { echo "web_publish: commit or undo your changes first; the live site shows what is on main" >&2; exit 1; }
+	[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "web_publish: this checkout is not main as it is on GitHub; the live site shows only that" >&2; exit 1; }
+fi
+# Every page and script as staged, the downloads leading to the newest release, a clip in byte ranges (iPhones ask so).
+check() {
+	local to="${1%/}" bad=0 f path
+	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json flight/raid.av1.mp4 flight/after_s.hevc.mp4; do
+		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
+		cmp -s <(curl -fsSL "$to/$path") "web/.deploy/dist/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
+	done
+	curl -fsS "$to/download/latest.json" | python3 -c 'import json, sys; m = json.load(sys.stdin); print("web_publish: downloads are version", m["version"], "of", m["published_at"][:10])' || bad=1
+	# The buttons lead to the files themselves: Netlify answers a request for a part of /download/* with a part of its own
+	# redirect's text, which a download manager takes for the file (seen December 24).
+	for f in mac windows linux; do
+		link="$(curl -fsSL "$to/" | grep -o "data-os=\"$f\" href=\"[^\"]*" | sed 's/.*href="//')"; [[ "$link" == /* ]] && link="$to$link"
+		[[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -L -r 0-99 "$link")" == "206 application/"* ]] || { echo "web_publish: the button for $f does not lead to a file: $link" >&2; bad=1; }
+	done
+	[[ "$bad" == 0 ]] && echo "web_publish: $to serves what is staged here"
+	return "$bad"
+}
+publish() { # prints the address of what was published
+	npx --yes netlify-cli@27.33.0 deploy --no-build --json --site "$SITE" --dir web/.deploy/dist "$@" | python3 -c 'import json, sys; print(json.load(sys.stdin)["deploy_url"])'
+}
+case "$MODE" in
+	dry) echo "web_publish: dry run, nothing was sent. --draft would make a preview; --live would replace $LIVE" ;;
+	draft) url="$(publish --message "draft $at")"; echo "web_publish: preview at $url"; check "$url" ;;
+	live) publish --prod --message "main $at" > /dev/null; echo "web_publish: published to $LIVE"; check "$LIVE" ;;
+	check) check "$TO" ;;
+esac

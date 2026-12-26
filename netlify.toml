@@ -1,0 +1,11 @@
+# https://neonbrass.statechange.ai is published by hand with scripts/web_publish.sh (docs/web.md). Nothing builds
+# by itself. The downloads come from the R2 bucket behind neonbrass.rakheja.xyz, always the latest release.
+[[redirects]]
+  from = "/download/latest.json"
+  to = "https://neonbrass.rakheja.xyz/download/latest.json"
+  status = 200
+
+[[redirects]]
+  from = "/download/*"
+  to = "https://neonbrass.rakheja.xyz/download/:splat"
+  status = 302

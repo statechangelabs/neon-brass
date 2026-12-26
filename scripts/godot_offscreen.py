@@ -10,8 +10,9 @@ Godot's editor shows a running game inside itself through `--embedded`, which dr
 into a surface of its own and never opens a window. That mode needs a debugger on the other end
 and crashes without one, so this listens as one and throws away what it is told.
 
-On other systems it runs Godot as it is. Env: GODOT_BIN (default "godot"). The window size is
-the project's (1600x900); --resolution is ignored in this mode. Exit code: Godot's.
+On other systems it runs Godot as it is. Env: GODOT_BIN (default "godot"). --resolution works,
+also beyond the size of the display (3200x1800 gives the game's screen at twice its lettering).
+Exit code: Godot's.
 """
 import os
 import signal

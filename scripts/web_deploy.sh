@@ -46,6 +46,7 @@ if [[ "$game" == 1 ]]; then
 	cp -R web/generated "$out/generated"
 	cp -R web/game/functions/. "$out/functions/"
 else
+	python3 scripts/web_films.py || echo "web_deploy: the flight goes out with still battles where a film is missing" >&2
 	cp -R web/site "$out/dist"
 	python3 scripts/web_pages.py "$out/dist"
 fi
