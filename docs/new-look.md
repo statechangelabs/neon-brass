@@ -127,6 +127,11 @@ color (`icon.gdshader`), and what cannot be had now is grey, with the reason in 
 and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
 else in smaller letters.
 
+The mouse cursors are iron and brass with one lit part (`art/cursors.py`, `UiTheme.set_cursor`): pale in the pointer, so that the
+eye finds it on a dark street, red to attack, cyan for an ability. The first look keeps its own.
+
+![cursors](screens/new-look/cursors.webp)
+
 The minimap shows the city engraved in iron, four dots to a tile (`Minimap._engraved`). The card of a scripted bot starts folded,
 because it does not think aloud; the cards of models are open as before.
 
@@ -209,5 +214,4 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - The rest of the Lamplighters and the Caravan. Twelve of their types are drawn and wait for their form; until then each borrows a model (`Foundry.STAND_IN`). What their rules need to show: the edge of the lit ground, buildings that lift off.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks, walls and water of generated maps. `LightMap` redraws the whole light when a building appears, which is too slow on the largest of them.
-- Cursors.
 - The frame rate has been measured only on a very busy computer.
