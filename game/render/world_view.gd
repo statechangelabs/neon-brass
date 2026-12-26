@@ -64,7 +64,7 @@ var rain_on := true
 var _seconds := 0.0           # since the start of the match, by the sim's tick
 var _after := 0.0             # and since its end, by the clock
 var crowd: Crowd              # a place of its own for each in a crowd (new look)
-var _falling := {}            # entity id -> Airship that has been shot down and waits for its "death" event
+var _falling := {}            # entity id -> [Airship that has just left the view, tick]: shot down, or only out of sight
 var _moon: DirectionalLight3D
 
 ## Each seat's team (docs/seats.md), named by its lowest seat. GameScreen sets it before anything is drawn.
@@ -1200,6 +1200,82 @@ func _process_inner(delta: float) -> void:
 		if crowd and v.kind == "unit":
 			crowd.glide(v, id, delta)
 		v.interpolate(alpha, delta, tp)
+	_sink_all(alpha, delta, us)
+
+## Airships on their way down (docs/airships.md): the sim has forgotten them until they crash, so they are drawn from
+## their "death" event. id -> {visual, ring, from, to, tick, ticks, facing}, in game time, so pause and speed hold.
+var _sinking := {}
+var _now := 0
+
+func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
+	var id := int(ev.get("to", -1))
+	var ticks := int(ev.get("fall_ticks", 0))
+	if ticks <= 0 or _sinking.has(id):
+		return
+	var facing := float(ev.get("facing", 0.0))
+	var side: String = factions[owner] if owner >= 0 and owner < factions.size() else ""
+	var ship: Airship = null
+	if Airship.has("airship_" + side):
+		if _falling.has(id):
+			ship = _falling[id][0]
+			_falling.erase(id)
+		else:                                 # it was out of sight until now
+			ship = Airship.make("airship_" + side, Art.team_color(owner), vfx, marks)
+			add_child(ship)
+			ship.global_position = Vector3(p.x, Airship.ALT, p.z)
+			ship.rotation.y = -facing
+		ship.fall(Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z))), ticks / float(Sim.TICKS_PER_SEC))
+		ship.lead = 0.0
+	var v: EntityVisual = null if ship else EntityVisual.new()
+	if v:
+		add_child(v)
+		v.setup({"id": id, "kind": "unit", "type": "airship", "owner": owner, "x": p.x, "y": p.z, "hp": 0, "max_hp": 1, "facing": facing, "burning": true}, side, 1.0)
+		v.hide_team_ring()
+	var to := Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z)))
+	# where it comes down, and how far the crash reaches: time to get out from under it
+	var ring := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2.ONE * 2.0 * float(GameData.airship_rule("crash_radius")) / 1000.0
+	ring.mesh = pm
+	ring.material_override = Vfx.ground_ring_mat(Color(1.0, 0.5, 0.12, 0.75), 0.07, 0.12, 20.0)
+	(ring.material_override as ShaderMaterial).set_shader_parameter("arc", Color(1.0, 0.24, 0.08, 1.0))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
+	ring.position = to + Vector3(0, 0.07, 0)
+	_sinking[id] = {"visual": v, "ship": ship, "ring": ring, "from": p, "to": to, "tick": int(ev.get("tick", _now)), "ticks": ticks, "facing": facing}
+
+func _sunk(id: int) -> void:
+	if _sinking.has(id):
+		if _sinking[id].visual:
+			_sinking[id].visual.queue_free()
+		elif is_instance_valid(_sinking[id].ship):
+			_sinking[id].ship.lead = 1.0      # it hits the street now and goes on by itself: the crash, the fire, the wreck
+		_sinking[id].ring.queue_free()
+		_sinking.erase(id)
+
+func _sink_all(alpha: float, delta: float, us: float) -> void:
+	for id in _sinking.keys():
+		var s: Dictionary = _sinking[id]
+		var k: float = (_now - 1 + clampf(alpha, 0.0, 1.0) - int(s.tick)) / float(s.ticks)
+		if k > 1.1 or k < -0.1:   # a crash nobody saw, or a replay that jumped back
+			if k < -0.1 and is_instance_valid(s.ship):
+				s.ship.queue_free()
+			_sunk(id)
+			continue
+		k = clampf(k, 0.0, 1.0)
+		if s.ship:
+			if is_instance_valid(s.ship):
+				s.ship.lead = minf(k, 0.999)
+			var warn: ShaderMaterial = s.ring.material_override
+			warn.set_shader_parameter("progress", k)
+			warn.set_shader_parameter("fill", 0.12 + 0.3 * k * k)
+			continue
+		s.visual.position = (s.from as Vector3).lerp(s.to, 1.0 - (1.0 - k) * (1.0 - k))
+		s.visual.scale = Vector3(us, 1.0, us)
+		s.visual.sink(k, delta)
+		var m: ShaderMaterial = s.ring.material_override   # it fills like a clock, and the ground under it warms up
+		m.set_shader_parameter("progress", k)
+		m.set_shader_parameter("fill", 0.12 + 0.3 * k * k)
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
@@ -1224,6 +1300,7 @@ func sync(view: Dictionary) -> void:
 	var seen := {}
 	_seconds = float(view.get("tick", 0)) / Sim.TICKS_PER_SEC
 	_visible = view.get("visible", PackedByteArray())
+	_now = int(view.get("tick", 0))
 	for e in view.get("entities", []):
 		var id := int(e.id)
 		seen[id] = true
@@ -1247,12 +1324,16 @@ func sync(view: Dictionary) -> void:
 			# stealth (v2): its owner (and a spectator) sees it cloaked; the enemy sees it
 			# only while the sim reports it, then plainly
 			v.set_cloak(local_player < 0 or not hostile(v.owner_id))
+	for id in _falling.keys():                # its "death" comes with the same tick; without one it only flew into the fog
+		if _now - int(_falling[id][1]) > 2:
+			(_falling[id][0] as Node).queue_free()
+			_falling.erase(id)
 	for id in visuals.keys():
 		if not seen.has(id):
 			var gone: EntityVisual = visuals[id]
 			if gone.airship:                    # it falls for some seconds yet, see the "death" event
 				gone.airship.reparent(self)
-				_falling[id] = gone.airship
+				_falling[id] = [gone.airship, _now]
 			if crowd:
 				crowd.leave(id, gone.drift)
 			if havoc:                           # dead or only out of sight: its "death" comes with the same tick
@@ -1500,6 +1581,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 						cam.add_shake(0.06)
 				"worker":
 					vfx.impact(b, col, 0.3)
+				"airship":
+					var drop := clampf(float(ev.get("travel_ticks", 12)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.2, 1.2)
+					vfx.mortar(a, dst.global_position if dst else b, Color(1.0, 0.7, 0.3), col, drop)
 				"siege":
 					# slow high lob: flight time follows the sim's travel_ticks at the current speed
 					var fl := clampf(float(ev.get("travel_ticks", 18)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25), 0.25, 1.6)
@@ -1545,6 +1629,29 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
+			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
+				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
+		"crash":
+			var suits: bool = owner >= 0 and owner < factions.size() and factions[owner] == "suits"
+			var ship: Dictionary = _sinking.get(int(ev.get("from", -1)), {})
+			if ship.get("ship"):                  # the new ship breaks, burns and lights the street by itself
+				_sunk(int(ev.get("from", -1)))
+				return
+			if havoc:                             # in a match that runs fast the ship is down before this is told
+				_sunk(int(ev.get("from", -1)))
+				havoc.explosion(p, 2.2, col)
+				return
+			vfx.airship_crash(p, float(ship.get("facing", 0.0)), 5.0 if suits else 3.5, 1.7 if suits else 1.5)
+			_sunk(int(ev.get("from", -1)))
+			cam.add_shake(0.6)
+			if marks:
+				marks.scorch(p, 4.5, 1.0)
+				marks.debris(p, 16, 2.2, col)
+		"death" when str(ev.get("unit_type", "")) == "airship":
+			if not _falling.has(int(ev.get("to", -1))):
+				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
+			_sink(ev, p, owner)   # "crash" follows (docs/airships.md)
 		"death":
 			var ut := str(ev.get("unit_type", ""))
 			var size := 0.7
@@ -1553,11 +1660,6 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 				size = 1.4
 			elif ut in ["hq", "barracks", "factory", "depot", "lab", "refinery"]:
 				size = 2.6
-			if ut == "airship" and _falling.has(int(ev.get("to", -1))):
-				var ship: Airship = _falling[int(ev.get("to", -1))]
-				_falling.erase(int(ev.get("to", -1)))
-				ship.fall(Vector3(float(ev.get("crash_x", p.x)), 0, float(ev.get("crash_y", p.z))), float(ev.get("fall_ticks", 70)) / Sim.TICKS_PER_SEC)
-				return
 			if havoc and havoc.died(int(ev.get("to", -1)), ut, p, col):
 				return
 			vfx.death(p, ut, col)
@@ -1686,9 +1788,10 @@ func entities_in_rect(r: Rect2) -> Array:
 
 func screen_pos(id: int, h_extra: float = 0.0) -> Variant:
 	var v: EntityVisual = visuals.get(id)
-	if v == null or cam.camera.is_position_behind(v.global_position):
+	if v == null:
 		return null
-	return cam.camera.unproject_position(v.global_position + Vector3(0, v.height + h_extra, 0))
+	var at := v.global_position + Vector3(0, v.height + h_extra, 0)     # the head can be behind the camera while the feet are not
+	return null if cam.camera.is_position_behind(at) else cam.camera.unproject_position(at)
 
 func set_selected(ids: Array) -> void:
 	var s := {}

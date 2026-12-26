@@ -69,6 +69,7 @@ const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
+const Airships := preload("res://sim/airships.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 const CircuitEventsScript := preload("res://runner/circuit_events.gd")
 
@@ -97,6 +98,7 @@ var finished: bool = false
 var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
 var mechs := false                # config "mechs": the v2 mechs prototype (docs/mechs.md); recorded only when on
+var airships := false             # config "airships" (docs/airships.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
 var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
@@ -134,6 +136,9 @@ func setup(cfg: Dictionary) -> String:
 	mechs = bool(config.get("mechs", false))
 	if mechs and ruleset != "v2":
 		return "\"mechs\" needs ruleset v2 (docs/mechs.md)"
+	airships = bool(config.get("airships", false))
+	if airships and ruleset != "v2":
+		return "\"airships\" needs ruleset v2 (docs/airships.md)"
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err
@@ -187,6 +192,8 @@ func setup(cfg: Dictionary) -> String:
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
 	if mechs:
 		start_extra["mechs"] = true
+	if airships:
+		start_extra["airships"] = true
 	if multi:
 		start_extra["teams"] = teams()
 	if sim.has_method("friction_level"):
@@ -244,6 +251,8 @@ func _load_values() -> void:
 		# Fallback only (the sim's own value_lost counts each mech's loadout): a chassis is worth its cheapest mech.
 		for cid in Mechs.chassis_ids():
 			_values[cid] = Mechs.min_cost(cid, "hackers")
+	if airships:   # its numbers are in a file of their own
+		_values[Airships.TYPE] = _extract_cost(Airships.unit())
 
 
 static func _extract_cost(e: Variant) -> int:
@@ -777,6 +786,8 @@ func finish() -> Dictionary:
 	summary.merge(sides)
 	if mechs:
 		summary["mechs"] = true
+	if airships:
+		summary["airships"] = true
 	if reason != null:
 		summary["end_reason"] = reason
 	if friction != "off":

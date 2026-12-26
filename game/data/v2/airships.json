@@ -1,0 +1,14 @@
+{
+ "_doc": "Airships (docs/airships.md): only in a v2 match whose config has \"airships\": true. rules: alight_pct = percent of its strength at which it catches fire; burn_ticks = how long that much strength takes to burn away; fall_ticks and glide = how long and how far (milli-tiles) it sinks before it crashes; crash_radius in milli-tiles (full damage inside half of it, half outside). damage = percent each weapon does to an airship; bomb and crash = percent those do to each armour class. unit = as in units.json, plus trained_at, requires_building, crash_dmg.",
+ "rules": {"alight_pct": 50, "burn_ticks": 240, "fall_ticks": 70, "glide": 2000, "crash_radius": 2500},
+ "damage": {"rifle": 100, "bolt": 50, "charge": 25, "cannon": 25, "blast": 25},
+ "bomb": {"light": 100, "armoured": 60, "structure": 250, "gasbag": 100},
+ "crash": {"light": 60, "armoured": 100, "structure": 250, "gasbag": 100},
+ "unit": {
+  "role": "slow bomber in the air: wrecks guns and buildings under it; rifles bring it down; burns from half strength on, then crashes on whatever is below",
+  "armor_class": "gasbag",
+  "trained_at": "factory",
+  "suits": {"name": "Dividend", "hp": 480, "armor": 1, "speed": 60, "vision": 8000, "radius": 900, "pop": 5, "cost": 380, "train_ticks": 900, "dmg": 50, "range": 1200, "cooldown": 40, "projectile_ticks": 12, "splash": 1300, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 110},
+  "hackers": {"name": "Moonshiner", "hp": 200, "armor": 0, "speed": 100, "vision": 8000, "radius": 900, "pop": 3, "cost": 190, "train_ticks": 520, "dmg": 26, "range": 1200, "cooldown": 36, "projectile_ticks": 12, "splash": 1100, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 150, "ability": "crash"}
+ }
+}

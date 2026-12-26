@@ -18,6 +18,7 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
+const _Airships = preload("res://sim/airships.gd")
 const _MapGen = preload("res://sim/mapgen.gd")
 
 static var _cache: Dictionary = {}
@@ -405,6 +406,46 @@ static func effects_text(tid: String) -> String:
 			if String(u.get("ability_requires_tech", "")) == tid:
 				parts.append("%ss gain %s" % [id, String(u.get("ability", ""))])
 	return ", ".join(parts)
+
+
+## True when an observation comes from a match with airships (docs/airships.md).
+static func airships_of(obs: Variant) -> bool:
+	return typeof(obs) == TYPE_DICTIONARY and bool(obs.get("airships", false))
+
+
+## Which of AiTools.EXTRAS the match of this observation has.
+static func extras_of(obs: Variant) -> Array:
+	return ["airships"] if airships_of(obs) else []
+
+
+## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
+static func airship_stat(f: String, key: String) -> int:
+	return int(_Airships.unit()[f].get(key, 0)) if _Airships.flown_by(f) else 0
+
+
+## The AIRSHIPS section of the v2 rules prompt, every number from data/v2/airships.json. `facs`: whose ships to describe.
+static func airships_reference(facs: Array = CLASSIC) -> PackedStringArray:
+	var L := PackedStringArray()
+	var u := _Airships.unit()
+	var dm: Dictionary = _Airships.data().damage
+	var radius := float(_Airships.rule("crash_radius"))
+	L.append("AIRSHIPS (unit airship, trained at the %s once you have a %s)" % [String(u.trained_at), String(u[CLASSIC[0]].requires_building)])
+	for f in facs:
+		if _Airships.flown_by(f):
+			var e: Dictionary = u[f]
+			L.append("- %s: %s; hp %d, armour %d, speed %s, vision %s, pop %d, cost %d, train %s s; a bomb every %s s: %d damage to units, %d to buildings; crash: %d to light units, %d to buildings." % [
+				f.capitalize(), String(e.name), int(e.hp), int(e.armor), _tiles(float(e.speed) * 20.0), _tiles(float(e.vision)), int(e.pop), int(e.cost),
+				_secs(float(e.train_ticks)), _secs(float(e.cooldown)), int(e.dmg), int(e.dmg) * int(_Airships.data().bomb.structure) / 100,
+				int(e.crash_dmg) * int(_Airships.data().crash.light) / 100, int(e.crash_dmg) * int(_Airships.data().crash.structure) / 100])
+	L.append("- An airship flies over everything and bombs only what is within %s tiles below it. It does not capture masts." % _tiles(float(u[CLASSIC[0]].range)))
+	L.append("- What hits it: rifles (infantry, raiders, drones) do %d%% damage, turrets and hqs %d%%, everything else %d%%." % [int(dm.rifle), int(dm.bolt), int(dm.cannon)])
+	L.append("- At %d%% of its hp it catches fire. Nothing puts the fire out: it is down within %s s. Until then it flies and bombs on." % [
+		_Airships.rule("alight_pct"), _secs(float(_Airships.rule("burn_ticks")))])
+	L.append("- A fallen airship crashes after %s s, up to %s tiles further on, and hurts everything on the ground within %s tiles, yours too: full damage inside %s tiles, half outside." % [
+		_secs(float(_Airships.rule("fall_ticks"))), _tiles(float(_Airships.rule("glide"))), _tiles(radius), _tiles(radius / 2.0)])
+	if facs.has("hackers"):
+		L.append("- crash (Hackers airship, use_ability): the crew lets it fall on what is right below it.")
+	return L
 
 
 static func _weapon_text(e: Dictionary) -> String:

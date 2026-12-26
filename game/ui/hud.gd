@@ -58,12 +58,17 @@ const HELP_ROWS := [
 ## Ruleset v2 additions to the F1 controls grid (docs/spec-v2.md).
 const HELP_ROWS_V2 := [
 	["E / T", "build depot / turret", "L / N", "build lab / sensor (Hackers)"],
-	["V", "train a building's 2nd unit", "X", "sweep (Suits HQ), then click"],
+	["V / C", "train a building's 2nd / 3rd unit", "X", "sweep (Suits HQ), then click"],
 	["J", "jam (Overclock tanks), then click", "", ""],
 ]
 
 static func help_rows() -> Array:
-	return HELP_ROWS + HELP_ROWS_V2 if GameData.is_v2() else HELP_ROWS
+	if not GameData.is_v2():
+		return HELP_ROWS
+	var r: Array = (HELP_ROWS + HELP_ROWS_V2).duplicate()
+	if GameData.airships:
+		r[-1] = [r[-1][0], r[-1][1], "J", "let an airship fall (Hackers)"]
+	return r
 
 func build(world: WorldView, spectate: bool) -> void:
 	layer = 5

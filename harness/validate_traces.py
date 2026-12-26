@@ -30,16 +30,17 @@ END_REASONS = {"hq", "elimination", "mast", "tick_cap", "surrender", "scenario",
 _ENUMS: dict[tuple, dict] = {}
 
 
-def ruleset_enums(ruleset: str, mechs: bool = False) -> dict:
+def ruleset_enums(ruleset: str, mechs: bool = False, extras: tuple = ()) -> dict:
     """{"tool.arg": allowed values} of the ruleset's tool schema; checked for v2 traces only (v1 output unchanged).
     An unknown ruleset has none (validate_trace reports the ruleset itself as an error). `mechs`: the match had the
-    v2 mechs setting (match_start "mechs", docs/mechs.md), so train also takes unit "mech"."""
+    v2 mechs setting (match_start "mechs", docs/mechs.md), so train also takes unit "mech"; `extras`: names of
+    game/ai/tools.gd EXTRAS the match had (match_start "airships": docs/airships.md)."""
     if ruleset not in RULESETS:
         return {}
-    key = (ruleset, bool(mechs) and ruleset == "v2")
+    key = (ruleset, bool(mechs) and ruleset == "v2", tuple(extras) if ruleset == "v2" else ())
     if key not in _ENUMS:
         from tool_schema import tool_enums
-        _ENUMS[key] = tool_enums(ruleset, mechs=key[1])
+        _ENUMS[key] = tool_enums(ruleset, mechs=key[1], extras=key[2])
     return _ENUMS[key]
 
 # field -> allowed python types (required fields)
@@ -65,12 +66,12 @@ def _check_fields(obj: dict, spec: dict, where: str, errs: list) -> None:
 
 
 def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks: int | None = None,
-                      ruleset: str = "v1", lean: bool = False, mechs: bool = False, n_seats: int = 2) -> None:
+                      ruleset: str = "v1", lean: bool = False, mechs: bool = False, n_seats: int = 2, extras: tuple = ()) -> None:
     """lean: the match ran with config "trace_lean", so a decision that recorded no prompt (no
     prompt_meta.system_prompt) is written without its observation (game/runner/trace_writer.gd).
-    mechs: the match had the v2 mechs setting (docs/mechs.md)."""
+    mechs: the match had the v2 mechs setting (docs/mechs.md); extras: see ruleset_enums."""
     tools = TOOLS_BY_RULESET.get(ruleset, TOOLS)
-    enums = ruleset_enums(ruleset, mechs) if ruleset != "v1" else {}
+    enums = ruleset_enums(ruleset, mechs, extras) if ruleset != "v1" else {}
     pm = d.get("prompt_meta")
     obs_dropped = lean and "obs" not in d and not (isinstance(pm, dict) and "system_prompt" in pm)
     spec = {k: t for k, t in DECISION.items() if k != "obs"} if obs_dropped else DECISION
@@ -153,6 +154,7 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
     ruleset = trace_ruleset(first) if first.get("type") == "match_start" else "v1"
     lean = first.get("type") == "match_start" and bool((first.get("config") or {}).get("trace_lean"))
     mechs = first.get("type") == "match_start" and bool(first.get("mechs"))
+    extras = ("airships",) if first.get("type") == "match_start" and first.get("airships") else ()
     if ruleset not in RULESETS:
         errs.append(f"{path}:{rows[0][0]}: unknown ruleset {ruleset!r}")
     mid = None
@@ -188,7 +190,7 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
                 errs.append(f"{where}: teams must name every seat's team, and more than one")
         elif t == "decision":
             info["decisions"] += 1
-            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs, n_seats)
+            validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs, n_seats, extras)
             if d.get("player") in range(n_seats):
                 decisions_per_player[d["player"]] += 1
                 if isinstance(d.get("reward"), dict) and _isnum(d["reward"].get("step")):

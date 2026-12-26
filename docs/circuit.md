@@ -62,6 +62,7 @@ through the rival's fog nor into its thoughts.
 | `ruleset` | `v2` (Depth), `v1` (Rush) | `v2` |
 | `map` | `new` (made from the match's seed, nobody has played on it; an experiment, not shown to be fair, so for standings only in pairs with changed starts: [generated-maps.md](generated-maps.md)), `new-small`, `new-large`, `new-huge`, `pool` (the seed picks one of the known maps), or a map's name | `pool`; v1 plays its own map |
 | `teams` | `none`, `2v2` (four seats, v2 only) | `none` |
+| `airships` | `on` or `off` ([airships.md](airships.md)), v2 only | `off` |
 | `friction` | `off`, `low`, `medium`, `high` ([friction.md](friction.md)), v2 only | `off` |
 | `max_ticks` | 20 ticks to the second; when they run out, the healthier headquarters wins | `72000`, an hour |
 
