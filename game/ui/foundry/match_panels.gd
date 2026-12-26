@@ -144,10 +144,19 @@ static func command(b: Button, c: Dictionary, side: String, team: Color, tall: f
 	row.add_child(v)
 	var parts := str(c.label).split("\n")
 	var room := b.custom_minimum_size.x - (tall if pic else 0.0) - 12.0
-	v.add_child(_fitted(parts[0], 14, room, 2 if tall > 50.0 else 1, Color(0.93, 0.88, 0.78) if on else Art.TEXT_DIM))
+	var called := str(parts[0])
 	var why := " ".join(parts.slice(1)).strip_edges()
-	if why != "":
-		v.add_child(_fitted(why, 12, room, 2 if tall > 50.0 and not on else 1, Art.AMBER if on else Color(1.0, 0.50, 0.42)))
+	var ink := Color(0.93, 0.88, 0.78) if on else Art.TEXT_DIM
+	var ink2 := Art.AMBER if on else Color(1.0, 0.50, 0.42)
+	if tall > 50.0:
+		v.add_child(_fitted(called, 14, room, 2, ink))
+		if why != "":
+			v.add_child(_fitted(why, 12, room, 1 if on else 2, ink2))
+	else:                                       # a low button has room for three small lines: the reason gets two if it needs them, else the name
+		var two := _wide(why, 10) > room and _wide(called, 10) <= room
+		v.add_child(_fitted(called, 12 if _wide(called, 12) > room and not two else 14, room, 1 if two or _wide(called, 12) <= room else 2, ink))
+		if why != "":
+			v.add_child(_fitted(why, 11 if two else 12, room, 2 if two else 1, ink2))
 	var key := str(c.get("hotkey", ""))
 	if key != "" and on:
 		var k := UiTheme.label(key, 13, Color(1.0, 0.93, 0.78))       # on the picture's corner, where no name runs into it
@@ -158,24 +167,27 @@ static func command(b: Button, c: Dictionary, side: String, team: Color, tall: f
 		b.add_child(k)
 		k.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 4)
 
+static func _wide(t: String, size: int) -> float:
+	return UiTheme.body_font().get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
 ## A name in the room it has: on two lines where they are allowed and it has more than one word, else in smaller letters, and cut
 ## off only when neither helps (the tooltip has the full text).
 static func _fitted(text: String, px: int, room: float, lines: int, color: Color) -> Label:
 	var f := UiTheme.body_font()
-	var wide := func(t: String, size: int) -> float: return f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var words := text
-	if lines > 1 and " " in text and wide.call(text, px) > room:
+	if lines > 1 and " " in text and _wide(text, px) > room:
 		var best := INF
 		for i in text.length():                       # broken where the longer half is shortest
 			if text[i] == " ":
-				var longer := maxf(wide.call(text.left(i), px), wide.call(text.substr(i + 1), px))
+				var longer := maxf(_wide(text.left(i), px), _wide(text.substr(i + 1), px))
 				if longer < best:
 					best = longer
 					words = text.left(i) + "\n" + text.substr(i + 1)
 	var size := px
-	while size > 10 and Array(words.split("\n")).any(func(t: String) -> bool: return wide.call(t, size) > room):
+	while size > 10 and Array(words.split("\n")).any(func(t: String) -> bool: return _wide(t, size) > room):
 		size -= 1
 	var l := UiTheme.label(words, size, color)
+	l.add_theme_font_override("font", f)            # the font it was measured with
 	l.add_theme_constant_override("line_spacing", -4)
 	l.clip_text = true
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

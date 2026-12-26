@@ -1,7 +1,7 @@
 extends SceneTree
 ## Puts every unit and building of every side on a map, through the sim and the WorldView as in a match, and names those that
 ## still wear an old model. A model in the folder is not yet a model in the game: on December 24 six kinds of building took
-## a way through EntityVisual of their own and stayed as they were.
+## a way through EntityVisual of their own and stayed as they were. Names on the command buttons are measured too.
 ##   godot --headless --path game -s res://ui/dev/new_look_check.gd -- --look=foundry
 ##   scripts/godot_offscreen.py --path game -s res://ui/dev/new_look_check.gd -- --look=foundry --out=/abs/folder    (with a picture)
 var out := ""
@@ -19,13 +19,56 @@ func _initialize() -> void:
 		if FileAccess.get_file_as_string("res://data/v2/units.json").contains("\"%s\"" % s):
 			known.append(s)
 	sides = known
+	_names()
 	_next()
+
+## Every name that can stand on a command button, with its price or with what is missing for it, on the high and on the low
+## button: nothing may be cut off or stand out of it.
+func _names() -> void:
+	var n := 0
+	for side: String in sides:
+		var names := {}                                  # name -> true if it is a research, which needs no building but its own
+		for file in ["units", "buildings"]:
+			var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/%s.json" % file))
+			for k: String in all:
+				if all[k] is Dictionary and all[k].has(side):
+					names[GameData.display_name(k, side)] = false
+		for b in ["lab", "barracks", "factory", "depot", "hq"]:
+			for t in GameData.researches(b, side):
+				names[GameData.tech_name(str(t))] = true
+		var needs := ["", "queue full", "pop 199/200", "max 12"]      # the reasons of GameScreen's _build_block, _train_block, _research_block
+		for k in ["barracks", "factory", "lab", "depot"]:
+			needs.append("needs " + GameData.display_name(k, side))
+		for t in GameData.researches("lab", side):
+			if bool(GameData.tech(str(t)).get("doctrine", false)):
+				needs.append("needs " + GameData.tech_name(str(t)))
+		for called: String in names:
+			for tall in [47.0, 58.0]:
+				for need: String in (["", "✓ done", "99%", "locked", "lab busy"] if names[called] else needs):
+					var b := Button.new()
+					b.theme = UiTheme.get_theme()
+					root.add_child(b)
+					MatchPanels.command(b, {"id": "train", "arg": "infantry", "label": called + "\n" + (need if need != "" else "200◆"), "enabled": need == ""}, side, Color.WHITE, tall)
+					var high := 0.0
+					for l: Label in b.find_children("*", "Label", true, false):
+						var f := l.get_theme_font("font")
+						high += l.custom_minimum_size.y - 2.0
+						for line in l.text.split("\n"):
+							if f.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x > 141.0 - tall - 12.0:
+								bad += 1
+								print("cut off on a button of %d: %s (%s, %s)" % [int(tall), line, called, need])
+					if high > tall:
+						bad += 1
+						print("too high for a button of %d: %s, %s (%.0f)" % [int(tall), called, need, high])
+					n += 1
+					b.free()
+	print("%d buttons measured" % n)
 
 func _next() -> void:
 	if not worlds.is_empty():
 		worlds[-1].queue_free()
 	if worlds.size() >= sides.size():
-		print("new look: %s" % ("every unit and building has its new model" if bad == 0 else "%d still wear an old one" % bad))
+		print("new look: %s" % ("every unit and building has its new model" if bad == 0 else "%d things are not right, see above" % bad))
 		quit(0 if bad == 0 else 1)
 		return
 	var side: String = sides[worlds.size()]
