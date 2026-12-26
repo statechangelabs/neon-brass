@@ -40,6 +40,7 @@ Sound effects
   Battle sounds — generated with OpenAI's sound model; the packs above are the earlier set
 
 Ambience
+  Soft rain — generated with OpenAI's sound model
   ylmir — Rain (loopable) — CC0 1.0
   tinyworlds — Scifi City Ambient Loop — CC0 1.0
   yd — Factory ambiance — CC0 1.0
