@@ -450,6 +450,8 @@ var card_side := "hackers"
 var card_color := Art.CYAN
 
 ## Command card: [{id, label, hotkey, enabled, tooltip}]
+## The card is built anew whenever something on it changes (seconds to the next Sweep, progress of a research), so its buttons
+## act on the press: a press and a release on two different buttons are no click, and the order would be lost.
 var commands: Array = []        # the card as last set (dev checks read it)
 func set_commands(title: String, cmds: Array) -> void:
 	commands = cmds
@@ -469,6 +471,7 @@ func set_commands(title: String, cmds: Array) -> void:
 		for c in cmds:
 			var b := UiTheme.button("", func(): action.emit(str(c.id), c.get("arg", null)), str(c.get("tooltip", "")))
 			b.disabled = not bool(c.get("enabled", true))
+			b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 			MatchPanels.command(b, c, card_side, card_color, 47.0 if cmds.size() > 6 else 58.0)
 			_cmd_grid.add_child(b)
 		return
@@ -478,6 +481,7 @@ func set_commands(title: String, cmds: Array) -> void:
 		var txt := "%s\n[%s]" % [c.label, hk] if hk != "" else str(c.label)
 		var b := UiTheme.button("" if compact else txt, func(): action.emit(str(c.id), c.get("arg", null)), str(c.get("tooltip", "")))
 		b.disabled = not on
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		if compact:
 			b.custom_minimum_size = Vector2(112, 44)
 			b.clip_contents = true
