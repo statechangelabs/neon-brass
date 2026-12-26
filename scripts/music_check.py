@@ -7,7 +7,7 @@ match and once for the menu, and fails unless:
 
   - the main menu starts one of Ray Deck's "Neon Brass" versions;
   - Spectate AI vs AI, Quick Battle / Play (--play) under Depth and under Rush (--ruleset=v1)
-    each start with "Clockwork Brass" and nothing else first.
+    each start with the dark battle piece and nothing else first.
 
   python3 scripts/music_check.py --app="export/Neon Brass.app/Contents/MacOS/Neon Brass"
   python3 scripts/music_check.py --godot=godot      # same check from source
@@ -19,15 +19,15 @@ import argparse, json, os, re, subprocess, sys, tempfile, time
 
 RD = "res://assets/audio/music/ray_deck/"
 MENU = {RD + "neon_brass_a.ogg", RD + "neon_brass_b.ogg"}
-CLOCKWORK = RD + "clockwork_brass.ogg"
+OPENS = "res://assets/audio/music/neon_brass_generated/battle_brass.ogg"
 LINE = re.compile(r"\[audio\] music\.(\w+) -> (\S+)")
 # (case, extra game args, playlist, accepted first streams)
 CASES = [
     ("menu", [], "menu", MENU),
-    ("play-depth", ["--play"], "battle", {CLOCKWORK}),
-    ("play-rush", ["--play", "--ruleset=v1"], "battle", {CLOCKWORK}),
-    ("spectate-depth", ["--spectate"], "battle", {CLOCKWORK}),
-    ("spectate-rush", ["--spectate", "--ruleset=v1"], "battle", {CLOCKWORK}),
+    ("play-depth", ["--play"], "battle", {OPENS}),
+    ("play-rush", ["--play", "--ruleset=v1"], "battle", {OPENS}),
+    ("spectate-depth", ["--spectate"], "battle", {OPENS}),
+    ("spectate-rush", ["--spectate", "--ruleset=v1"], "battle", {OPENS}),
 ]
 
 

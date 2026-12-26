@@ -1,7 +1,7 @@
 """Gives a finished figure a skeleton and moves. Used by art/model.py for everything of kind "character".
 
-All source pictures show the same relaxed pose, so the joints sit at the same places of each picture
-(JOINTS, in hundredths of its width and height; an entry of art/set.json may shift some with "joints").
+All source pictures show the same relaxed pose, so the joints sit at about the same places of each picture
+(JOINTS, in hundredths of its width and height). The arms differ most: an entry of art/set.json sets its own with "joints".
 The clips are worked out here and not recorded: the arms hold a rifle or swing a pick, the legs walk.
 A figure looks toward +Z; its right hand is at -X.
 """
@@ -19,15 +19,19 @@ PARENT = [NAMES.index(b[1]) if b[1] else -1 for b in BONES]
 
 
 def joints(cam, ray, side, own=None):
-    """Joint places in space: half way between where a line of sight enters the figure and where it leaves it."""
+    """Joint places in space: half way between where a line of sight enters the figure and where it leaves it. An arm hangs free
+    before the coat and the pack, so there only what lies within the thickness of an arm counts, and not what the line meets behind."""
     out = {}
+    tall = abs(JOINTS["AnkleR"][1] - JOINTS["Head"][1]) * side / 100 / cam.s
     for k, (x, y) in {**JOINTS, **(own or {})}.items():
         d = -cam.back * cam.d + cam.right * (x * side / 100 - cam.cx) / cam.s + cam.up * (cam.cy - y * side / 100) / cam.s
         d /= np.linalg.norm(d)
         at = ray.intersects_location([cam.eye], [d], multiple_hits=True)[0]
         if len(at) == 0:
-            at = np.array([cam.eye + d * cam.d])
+            raise SystemExit(f"{k} at {x}, {y} lies beside the figure: read its place off the picture and set it with \"joints\" in art/set.json")
         at = at[np.argsort(at @ d)]
+        if k in ("ElbowR", "WristR", "TipR"):
+            at = at[(at - at[0]) @ d < .17 * tall]
         out[k] = (at[0] + at[-1]) / 2
     z = (out["ShoulderR"][2] + out["AnkleR"][2]) / 2
     for k in ("Head", "Chest", "Hips"):

@@ -86,6 +86,35 @@ func _initialize() -> void:
 	ok(middle.x - under.x > 4.0 and middle.x - under.x < 9.0, "under a voice the battle steps back by about 7 dB: %s, %s" % [middle, under])
 	var mix := {"plain": plain, "middle": middle, "left": left, "under_voice": under}
 
+	# rain: heard while a match says it rains, softly; less of it is quieter; the switch works at once; a match that is gone takes it along
+	AudioManager.use_rain(true)
+	var amb := AudioServer.get_bus_index("Ambience")
+	var amb_db := AudioServer.get_bus_volume_db(amb)
+	am._set_ambience([])
+	AudioManager.set_volume("Ambience", 0.2)
+	ok(am._rain.is_empty(), "no match says it rains, and yet it is heard")
+	await _rains(1.0, 2.6)
+	ok(am._rain.size() == 2 and am._rain.all(func(p): return p.playing and p.bus == "Ambience"), "rain must play on the Ambience bus, in two layers: %s" % str(am._rain))
+	var pouring: Vector2 = await _rains(1.0, 1.5)
+	ok(maxf(pouring.x, pouring.y) < -12.0 and minf(pouring.x, pouring.y) > -40.0, "rain must be soft, and there: %s" % pouring)
+	ok(am._rain.all(func(p): return p.stream.loop), "rain that does not loop falls silent after nine seconds")
+	for p in am._rain:
+		p.seek(p.stream.get_length() - 0.3)
+	var round_again: Vector2 = await _rains(1.0, 1.5)
+	ok(absf(round_again.x - pouring.x) < 4.0, "past its end the rain must go on as loud as before: %s, %s" % [round_again, pouring])
+	var drizzle: Vector2 = await _rains(0.1, 3.0)
+	ok(drizzle.x < pouring.x - 4.0, "a drizzle must be quieter than a downpour: %s, %s" % [drizzle, pouring])
+	AudioManager.use_rain(false)
+	await _rains(1.0, 0.6)
+	ok(am._rain.is_empty(), "switched off, no rain may be heard")
+	AudioManager.use_rain(true)
+	await _rains(1.0, 1.0)
+	ok(not am._rain.is_empty(), "switched on again, it must come back in the same match")
+	await create_timer(3.2).timeout
+	ok(am._rain.is_empty(), "the match is over and it still rains")
+	AudioServer.set_bus_volume_db(amb, amb_db)
+	mix.rain = {"pouring": pouring, "drizzle": drizzle}
+
 	# never the same take twice running, and all of them get their turn
 	for id in b.sounds:
 		var seen := {}
@@ -198,6 +227,19 @@ func _noise() -> AudioStreamWAV:
 		d.encode_s16(i * 2, randi_range(-3277, 3277))
 	w.data = d
 	return w
+
+## A match in which it rains so hard, for some seconds. Loudest left and right of the Ambience bus over the last second of it.
+func _rains(amount: float, seconds: float) -> Vector2:
+	var most := Vector2(-200, -200)
+	var i := AudioServer.get_bus_index("Ambience")
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < seconds * 1000.0:
+		AudioManager.rain(amount)
+		await process_frame
+		if Time.get_ticks_msec() - from > seconds * 1000.0 - 1000.0:
+			most.x = maxf(most.x, AudioServer.get_bus_peak_volume_left_db(i, 0))
+			most.y = maxf(most.y, AudioServer.get_bus_peak_volume_right_db(i, 0))
+	return most
 
 ## Loudest left and right of a bus over a third of a second, once it has settled.
 func _level(bus: String) -> Vector2:

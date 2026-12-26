@@ -247,6 +247,10 @@ def main():
                     if not os.path.exists(marker) and not os.path.exists(install_dir + ".previous") and not os.path.exists(stage):
                         break
                     time.sleep(1)
+                else:
+                    if a.platform != "mac":
+                        left = [os.path.relpath(os.path.join(d, n), parent) for top in (install_dir + ".previous", stage) for d, _, names in os.walk(top) for n in names]
+                        log("the swap left behind after two minutes: %s" % ", ".join(left[:8] + (["and %d more" % (len(left) - 8)] if len(left) > 8 else [])))
                 helper_log = os.path.join(parent, dc_stage() + ".log")
                 if os.path.exists(helper_log):
                     log("the Windows swap helper's log:\n" + open(helper_log, errors="replace").read())
