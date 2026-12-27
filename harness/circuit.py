@@ -89,12 +89,11 @@ def load_match(path: Path) -> dict:
         for k in ("id", "version", "name", "player"):
             need(c.get(k), f"seat {s['seat']}: the contestant needs {k}")
         need(s.get("role") in (None, *ROLES), f"seat {s['seat']}: there is no role {s.get('role')!r} (roles: {', '.join(ROLES)})")
-    # A role named stays; the seed deals the others, each faction as seldom as it can be.
-    first = dice(seed, "roles")
-    for i, s in enumerate(seats):
+    # A role named stays; the seed shuffles the factions and deals the others, each faction as seldom as it can be.
+    for s in seats:
         if not s.get("role"):
             taken = [t["role"] for t in seats if t.get("role")]
-            s["role"] = min(ROLES, key=lambda r: (taken.count(r), (ROLES.index(r) - first) % len(ROLES)))
+            s["role"] = min(ROLES, key=lambda r: (taken.count(r), dice(seed, f"role:{r}")))
     set_teams(seats, rules)
     return {**m, "seed": seed, "rules": rules, "seats": seats}
 

@@ -15,13 +15,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 10
-	offset_top = 46
+	offset_top = 46 if not MatchPanels.there() else 60
 	add_theme_constant_override("separation", 4)
 
 func _chip() -> RichTextLabel:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.85), Art.BRASS_DARK, 1, 4, 4))
+	pc.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.85), Art.BRASS_DARK, 1, 4, 4) if not MatchPanels.there() else MatchPanels.strip())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(pc)
 	var l := RichTextLabel.new()
@@ -150,8 +150,9 @@ static func line(p: int, o: Dictionary, fac: String, rate: int, spectate: bool) 
 		var res: Dictionary = o.get("resources", {})
 		var cap := int(res.get("pop_cap", 0))
 		if cap > 0 and int(res.get("pop", 0)) >= cap and cap < int(res.get("pop_max", 60)) and not _has(blds, "depot", false, true):
-			goal = "Population capped: build a [color=#9dff5a]%s[/color] (+%d pop)%s" % [GameData.display_name("depot", fac),
-				int(GameData.stat("depot", fac, "pop_provided", 10)), "" if spectate else " — select a worker, press E"]
+			var sup := GameData.supply_type(fac)
+			goal = "Population capped: build a [color=#9dff5a]%s[/color] (+%d pop)%s" % [GameData.display_name(sup, fac),
+				int(GameData.stat(sup, fac, "pop_provided", 10)), "" if spectate else (" — select a worker, press E" if sup == "depot" else " — at your HQ or factory")]
 	parts.append(_icon("ui.icon.build", Art.LIME) + goal)
 	# v2 armies have more types (anti-armour, siege, drones): count every non-worker type
 	var extra := {}

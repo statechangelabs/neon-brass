@@ -40,12 +40,16 @@ static var _loaded := false
 static var ruleset := "v1"
 static var _tech: Dictionary = {}
 static var _rules: Dictionary = {}
+static var _own_rules: Dictionary = {}
 ## The v2 mechs prototype (docs/mechs.md): set by set_mechs; chassis join the unit table and their building's trains.
 static var mechs := false
 const _Mechs = preload("res://sim/mechs.gd")
 ## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
 static var airships := false
 const _Airships = preload("res://sim/airships.gd")
+const _OwnRules = preload("res://sim/own_rules.gd")
+const _Breakers = preload("res://sim/breakers.gd")
+const _Lamplighters = preload("res://sim/lamplighters.gd")
 
 static func set_ruleset(r: String) -> void:
 	var want := "v2" if r == "v2" else "v1"
@@ -79,6 +83,10 @@ static func set_airships(on: bool) -> void:
 		airships = want
 		_loaded = false
 
+## The rules this match changed for itself (sim.own_rules, docs/spec-v2.md §1); call after set_ruleset.
+static func set_own_rules(own: Dictionary) -> void:
+	_own_rules = own
+
 static func is_mech(type: String) -> bool:
 	return mechs and _Mechs.is_chassis(type)
 
@@ -103,6 +111,8 @@ static func _load() -> void:
 				var at := _Mechs.built_at(cid)
 				if _buildings.get(at) is Dictionary:
 					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
+		_units = _units.merged({_Breakers.CRAWLER: _Breakers.crawler()})
+		_buildings = _buildings.merged({_Lamplighters.LAMP: _Lamplighters.lamp()})
 		if airships:
 			var ship := _Airships.unit()
 			_units = _units.duplicate(true)
@@ -213,7 +223,7 @@ static func blurb(type: String) -> String:
 	if is_mech(type):
 		return "Walker built from parts: 1 weapon (gatling or lance) and up to 2 systems (plating, servos). Pick the parts below."
 	if ruleset == "v2":
-		return BLURB_V2.get(type, BLURB.get(type, ""))
+		return str(BLURB_V2.get(type, BLURB.get(type, ""))).replace("{pop_max}", str(pop_max())).replace("{crawlers}", str(_Breakers.most(pop_max())))
 	return BLURB.get(type, "")
 
 # ------------------------------------------------------------------ ruleset v2
@@ -226,20 +236,23 @@ const BLURB_V2 := {
 	"raider": "Fast light skirmisher: runs down workers, artillery and remote depots. Loses to massed infantry, tanks and turrets.",
 	"drone": "Fast flying scout and raider. Flies over walls; every weapon can hit it.",
 	"airship": "Slow bomber: wrecks guns and buildings right under it. Rifles bring it down. At half its strength it burns, and soon it falls on whatever is below, yours too.",
+	"crawler": "Rolling smelter: workers bring brass and wrecks to it, +10 population, turrets may stand near it. Slow and unarmed; at most {crawlers}.",
+	"wreck": "Lies for a minute. Breakers cut it up for brass; to the others it is scenery.",
 	"hq": "Command hub. Trains workers, accepts brass, +15 population. Lose it, lose the match.",
 	"barracks": "Trains infantry, anti-armour and raiders.",
 	"factory": "Trains tanks and siege. Requires a barracks.",
-	"depot": "Accepts brass (expansion) and adds +10 population (max 60).",
+	"depot": "Accepts brass (expansion) and adds +10 population (max {pop_max}).",
 	"turret": "Static defence. Must stand within 8 tiles of your HQ or a depot. Requires a barracks.",
 	"bastion": "Anti-armour static defence: charge rounds hit tanks and buildings twice as hard. Within 8 tiles of your HQ or a depot. Requires a lab; max 4.",
 	"lab": "Researches upgrades and one doctrine per game. Requires a barracks.",
 	"refinery": "Refines brass: +50% on every load delivered to a depot within 6 tiles. Must stand within 6 tiles of your depot (build one where you expand). Requires a barracks; max 3.",
 	"sensor": "Hidden listening post: vision; enemies only see it up close. Max 4.",
+	"lamp": "A link of your chain of light, within reach of the one before. Your units hit harder and mend in the light. Cut one, and all beyond it goes dark. Max 16.",
 	"mast": "Neon Mast: army units beside it capture it (workers don't count). Hold most masts to win.",
 	"brass_node": "Brass deposit. Right-click with workers to gather.",
 }
 ## Build menu order (v2): the worker's buildable types, filtered per faction.
-const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery"]
+const V2_BUILD_ORDER := ["barracks", "factory", "depot", "turret", "lab", "sensor", "bastion", "refinery", "lamp"]
 
 static func _entry(type: String) -> Dictionary:
 	_load()
@@ -256,6 +269,14 @@ static func stat(type: String, faction: String, key: String, fallback: Variant =
 	if e.is_empty():
 		return fallback
 	return _faction_val(e, key, faction, fallback)
+
+## How far a thing of the Lamplighters lights the ground, in tiles (0: it does not). docs/lamplighters.md
+static func light_radius(type: String, faction: String) -> float:
+	return float(_Lamplighters.data().light.get(type, 0)) / 1000.0 if faction == _Lamplighters.FACTION else 0.0
+
+## What gives a side population and takes in brass away from the headquarters: a depot, for the Breakers a Crawler.
+static func supply_type(faction: String) -> String:
+	return _Breakers.CRAWLER if faction == _Breakers.FACTION else "depot"
 
 ## Buildable building types for a faction, in menu order (v2) / v1 barracks + factory.
 static func buildable(faction: String) -> Array:
@@ -290,8 +311,8 @@ static func max_count(type: String) -> int:
 static func anchor_radius(type: String) -> float:
 	return float(_entry(type).get("anchor_radius", 0)) / 1000.0
 
-static func anchor_types(type: String) -> Array:
-	var a = _entry(type).get("anchor_types", [])
+static func anchor_types(type: String, faction: String = "") -> Array:
+	var a = stat(type, faction, "anchor_types", [])
 	return a if a is Array else []
 
 static func researches(btype: String, faction: String) -> Array:
@@ -349,7 +370,11 @@ static func tech_summary(id: String, faction: String) -> String:
 
 static func rules() -> Dictionary:
 	_load()
-	return _rules
+	return _rules if _own_rules.is_empty() else _OwnRules.merged(_rules, _own_rules)
+
+## The largest army this match allows (v2).
+static func pop_max() -> int:
+	return int(rules().get("pop_max", 60))
 
 ## Mast rules (v2 rules.mast): capture_radius / vision in tiles, victory/capture in ticks.
 static func mast_rules() -> Dictionary:

@@ -51,7 +51,7 @@ func _choice(tag: String) -> int:
 
 func _select(slot: int, idx: int) -> void:
 	var s: Dictionary = _ms._slots[slot]
-	s.ctrl.select(4)          # Local LLM
+	s.ctrl.select(5)          # Local LLM
 	s.ctrl.item_selected.emit(4)
 	s.model.select(idx)
 	s.model.item_selected.emit(idx)

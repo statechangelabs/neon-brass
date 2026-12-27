@@ -1,7 +1,7 @@
 # AI lane (`game/ai/`)
 
 Controllers that play Neon Brass through the same §5 tool schema a human uses:
-a scripted bot (easy/normal/hard) and LLM controllers for local and remote models.
+a scripted bot (easy/normal/hard, and the [Warlord](warlord.md)) and LLM controllers for local and remote models.
 The runner (`game/runner/`) schedules them; this lane never touches sim state.
 
 All commands below run from the repo root. Run `godot --headless --path game --import` once
@@ -266,7 +266,7 @@ Everything v2 is selected by `obs.ruleset == "v2"` (spec-v2 §1) or an explicit 
 
 ### Prompts (rules and state only)
 
-The v2 system prompt is generated from `game/data/v2` (units, buildings, damage table, research, abilities, masts, how a match ends, fog). It has no strategy tips, build orders or advice; `tests/test_prompt_v2.gd` checks a no-strategy word list. Sizes, measured as chars/4 with `godot --headless --path game -s res://ai/dev/prompt_size.gd -- --ruleset=v2`. The budget (`docs/depth.md` P5) is 3,000 tokens by that count for every native-tools v2 prompt: plain, friction at every level, mechs, and mechs with friction. `tests/prompt_budget.gd` holds it; `tests/test_prompt_v2.gd` and `tests/test_mechs.gd` check it. Gemma's tokenizer counts more: plain v2 is about 3,100 Gemma tokens (`docs/data-v2.md`).
+The v2 system prompt is generated from `game/data/v2` (units, buildings, damage table, research, abilities, masts, how a match ends, fog). Where a match changes rules for itself, as one "At war" does, the prompt gives that match's numbers, from `observe().rules`. It has no strategy tips, build orders or advice; `tests/test_prompt_v2.gd` checks a no-strategy word list. Sizes, measured as chars/4 with `godot --headless --path game -s res://ai/dev/prompt_size.gd -- --ruleset=v2`. The budget (`docs/depth.md` P5) is 3,000 tokens by that count for every native-tools v2 prompt: plain, friction at every level, mechs, and mechs with friction. `tests/prompt_budget.gd` holds it; `tests/test_prompt_v2.gd` and `tests/test_mechs.gd` check it. Gemma's tokenizer counts more: plain v2 is about 3,100 Gemma tokens (`docs/data-v2.md`).
 
 | Prompt | Size |
 |---|---|
@@ -306,6 +306,11 @@ Only when the observation has `seats` (more than two seats, or allies):
 - the state text starts with who sits where, then how each ally stands (`AiPrompt._seats_text`); visible enemies and known buildings name their owner's seat;
 - the tools have `surrender` (`tools_v2_seats.json`).
 Without `seats` every prompt and schema is byte-identical to plain v2 (`tests/test_seats.gd`).
+
+### The Warlord (`scripted_bot_war.gd`)
+
+`scripted:warlord` is a bot of its own on top of the one below: small mixed groups at several places at once, heavy units and
+airships early. How it plays, the start at war (`--war`) and what was measured: [warlord.md](warlord.md).
 
 ### Scripted bot v2 (`scripted_bot_v2.gd`)
 

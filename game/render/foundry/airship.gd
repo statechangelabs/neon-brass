@@ -69,8 +69,8 @@ static func _mat(p_id: String, part: String) -> ShaderMaterial:
 			m.set_shader_parameter("relief_tex", load(Foundry.GROUND + "street_relief.webp"))
 		else:
 			m.shader = preload("res://render/foundry/airship_skin.gdshader")
-			m.set_shader_parameter("color_tex", load(Foundry.DIR + Foundry.real(p_id) + "_color.webp"))
-			m.set_shader_parameter("mask_tex", load(Foundry.DIR + Foundry.real(p_id) + "_mask.webp"))
+			m.set_shader_parameter("color_tex", load(Foundry.DIR + p_id + "_color.webp"))
+			m.set_shader_parameter("mask_tex", load(Foundry.DIR + p_id + "_mask.webp"))
 		m.set_shader_parameter("noise_tex", Foundry.noise())
 		_mats[key] = m
 	return _mats[key]
@@ -84,7 +84,7 @@ func _build() -> void:
 	_aft = Node3D.new()
 	_ship.add_child(_fore)
 	_ship.add_child(_aft)
-	var src := (load(Foundry.DIR + Foundry.real(id) + ".glb") as PackedScene).instantiate()
+	var src := (load(Foundry.DIR + id + ".glb") as PackedScene).instantiate()
 	for c in src.find_children("*", "MeshInstance3D", true, false):
 		var m := MeshInstance3D.new()
 		m.name = c.name
@@ -245,6 +245,13 @@ func ignite(at: Variant = null) -> void:
 	Foundry.puff(fx, p, 1.5, 0.7, 1.0, Color(0.05, 0.045, 0.05, 0.8), 1.4, Vector3.ZERO, Color(team, 0.8))
 	fx.sparks(p, Color(1.0, 0.6, 0.2), 24, 5.0)
 	_apply()
+
+## Everything a ship shows between its first flame and its crash, at once and where nobody looks (WorldView._prewarm_spawn).
+func warm() -> void:
+	ignite()
+	_fling(global_position, 6, 1.0)
+	_shock(global_position)
+	bomb(fx, null, global_position, global_position, 0.3)
 
 func _kindle() -> void:
 	var mat := _mat(id, "Flame")

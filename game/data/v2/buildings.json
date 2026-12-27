@@ -40,6 +40,49 @@
    "ability_cooldown": 900,
    "sweep_radius": 10000,
    "sweep_ticks": 160
+  },
+  "breakers": {
+   "name": "Breaking Yard",
+   "hp": 2300,
+   "armor": 3,
+   "vision": 9000,
+   "cost": 0,
+   "build_ticks": 0,
+   "dmg": 12,
+   "range": 5500,
+   "cooldown": 20,
+   "weapon": "bolt",
+   "trains": [
+    "worker",
+    "crawler"
+   ]
+  },
+  "lamplighters": {
+   "name": "Gasworks",
+   "hp": 2100,
+   "armor": 2,
+   "vision": 9000,
+   "cost": 0,
+   "build_ticks": 0,
+   "dmg": 10,
+   "range": 6500,
+   "cooldown": 20,
+   "weapon": "bolt"
+  },
+  "caravan": {
+   "name": "Flagship",
+   "hp": 1900,
+   "armor": 2,
+   "vision": 9000,
+   "cost": 0,
+   "build_ticks": 0,
+   "dmg": 10,
+   "range": 6500,
+   "cooldown": 20,
+   "weapon": "bolt",
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 45
   }
  },
  "barracks": {
@@ -69,6 +112,33 @@
    "vision": 6000,
    "cost": 160,
    "build_ticks": 500
+  },
+  "breakers": {
+   "name": "Cutting Shed",
+   "hp": 550,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 150,
+   "build_ticks": 470
+  },
+  "lamplighters": {
+   "name": "Guildhall",
+   "hp": 500,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 150,
+   "build_ticks": 470
+  },
+  "caravan": {
+   "name": "Bunk Car",
+   "hp": 420,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 140,
+   "build_ticks": 440,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 65
   }
  },
  "factory": {
@@ -97,6 +167,38 @@
    "vision": 6000,
    "cost": 250,
    "build_ticks": 680
+  },
+  "breakers": {
+   "name": "Crane Bay",
+   "hp": 750,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 240,
+   "build_ticks": 640,
+   "trains": [
+    "tank",
+    "siege",
+    "crawler"
+   ]
+  },
+  "lamplighters": {
+   "name": "Retort House",
+   "hp": 660,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 235,
+   "build_ticks": 640
+  },
+  "caravan": {
+   "name": "Wheelwright",
+   "hp": 560,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 225,
+   "build_ticks": 600,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
   }
  },
  "depot": {
@@ -124,6 +226,25 @@
    "vision": 7000,
    "cost": 125,
    "build_ticks": 400
+  },
+  "lamplighters": {
+   "name": "Gasholder",
+   "hp": 500,
+   "armor": 1,
+   "vision": 7000,
+   "cost": 115,
+   "build_ticks": 380
+  },
+  "caravan": {
+   "name": "Hold",
+   "hp": 440,
+   "armor": 1,
+   "vision": 7000,
+   "cost": 110,
+   "build_ticks": 360,
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
   }
  },
  "turret": {
@@ -164,6 +285,52 @@
    "cooldown": 20,
    "projectile_ticks": 0,
    "weapon": "bolt"
+  },
+  "breakers": {
+   "name": "Magnet Post",
+   "hp": 520,
+   "armor": 2,
+   "vision": 7500,
+   "cost": 115,
+   "build_ticks": 320,
+   "dmg": 15,
+   "range": 5500,
+   "cooldown": 20,
+   "projectile_ticks": 0,
+   "weapon": "bolt",
+   "anchor_types": [
+    "hq",
+    "crawler"
+   ]
+  },
+  "lamplighters": {
+   "name": "Searchlight",
+   "hp": 450,
+   "armor": 1,
+   "vision": 7500,
+   "cost": 110,
+   "build_ticks": 320,
+   "dmg": 13,
+   "range": 6000,
+   "cooldown": 20,
+   "projectile_ticks": 0,
+   "weapon": "bolt"
+  },
+  "caravan": {
+   "name": "Deck Gun",
+   "hp": 400,
+   "armor": 1,
+   "vision": 7500,
+   "cost": 105,
+   "build_ticks": 310,
+   "dmg": 13,
+   "range": 6000,
+   "cooldown": 20,
+   "projectile_ticks": 0,
+   "weapon": "bolt",
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 75
   }
  },
  "lab": {
@@ -210,7 +377,61 @@
    ]
   },
   "trains": [],
-  "_trains_doc": "faction entries override trains/researches"
+  "_trains_doc": "faction entries override trains/researches",
+  "breakers": {
+   "name": "Pattern Room",
+   "hp": 600,
+   "armor": 2,
+   "vision": 6000,
+   "cost": 165,
+   "build_ticks": 530,
+   "trains": [],
+   "researches": [
+    "weapons",
+    "armor",
+    "logistics",
+    "mobility",
+    "strip_crews",
+    "patchwork"
+   ]
+  },
+  "lamplighters": {
+   "name": "Observatory",
+   "hp": 550,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 160,
+   "build_ticks": 530,
+   "trains": [],
+   "researches": [
+    "weapons",
+    "armor",
+    "logistics",
+    "mobility",
+    "long_chain",
+    "limelight"
+   ]
+  },
+  "caravan": {
+   "name": "Chart Room",
+   "hp": 460,
+   "armor": 1,
+   "vision": 6000,
+   "cost": 155,
+   "build_ticks": 510,
+   "trains": [],
+   "researches": [
+    "weapons",
+    "armor",
+    "logistics",
+    "mobility",
+    "long_strides",
+    "iron_knees"
+   ],
+   "ability": "walk",
+   "ability_cooldown": 200,
+   "walk_speed": 60
+  }
  },
  "sensor": {
   "role": "hidden listening post (Hackers): vision; enemies see it only from within 1.5 tiles; max 4",
@@ -268,6 +489,36 @@
    "dmg": 42,
    "range": 6000,
    "cooldown": 50,
+   "projectile_ticks": 0,
+   "weapon": "charge"
+  },
+  "breakers": {
+   "name": "Ram Post",
+   "hp": 660,
+   "armor": 2,
+   "vision": 7500,
+   "cost": 105,
+   "build_ticks": 400,
+   "dmg": 40,
+   "range": 5500,
+   "cooldown": 48,
+   "projectile_ticks": 0,
+   "weapon": "charge",
+   "anchor_types": [
+    "hq",
+    "crawler"
+   ]
+  },
+  "lamplighters": {
+   "name": "Arc Tower",
+   "hp": 580,
+   "armor": 1,
+   "vision": 7500,
+   "cost": 100,
+   "build_ticks": 400,
+   "dmg": 36,
+   "range": 5700,
+   "cooldown": 47,
    "projectile_ticks": 0,
    "weapon": "charge"
   }

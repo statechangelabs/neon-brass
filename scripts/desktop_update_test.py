@@ -29,7 +29,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -137,19 +136,22 @@ def main():
     ap.add_argument("--scenarios", default="corrupt,truncated,offsite,current,ok")
     ap.add_argument("--gui", action="store_true", help="macOS: also drive the real menu (needs a display)")
     ap.add_argument("--screenshot", help="with --gui: save the menu with the update notice here")
-    ap.add_argument("--workdir")
+    ap.add_argument("--workdir", help="where to unpack the games; emptied first, and it stays (default: a temporary folder, deleted at the end)")
     ap.add_argument("--json-out")
     a = ap.parse_args()
+    if not a.new_version and not a.new_manifest:
+        ap.error("give --new-manifest or --new-version")
+    if a.workdir:
+        shutil.rmtree(a.workdir, ignore_errors=True)
+    with dc.work_folder(a.workdir, "nb-update-test-") as work:
+        return test(a, work)
 
-    work = os.path.abspath(a.workdir or tempfile.mkdtemp(prefix="nb-update-test-"))
-    shutil.rmtree(work, ignore_errors=True)
-    os.makedirs(work)
+
+def test(a, work):
     new_pkg = os.path.abspath(a.new)
     new_name = os.path.basename(new_pkg)
     new_data = open(new_pkg, "rb").read()
-    new_version = a.new_version or (json.load(open(a.new_manifest))["version"] if a.new_manifest else None)
-    if not new_version:
-        ap.error("give --new-manifest or --new-version")
+    new_version = a.new_version or json.load(open(a.new_manifest))["version"]
     results, failures = {}, []
 
     def fail(msg):
@@ -297,7 +299,10 @@ def main():
         log("%s: %s" % (scenario, "passed" if res["ok"] else "FAILED"))
 
     if a.gui and a.platform == "mac":
-        results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
+        try:
+            results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
+        finally:  # the game it started, or the one that game started
+            subprocess.run(["pkill", "-f", os.path.join(work, "install-gui")], capture_output=True)
 
     site.close()
     out = {"platform": a.platform, "old": old_version, "new": new_version, "scenarios": results, "failures": failures,

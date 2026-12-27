@@ -185,5 +185,75 @@
    }
   ],
   "_doc": "unlocks the drone (units.json drone.suits.requires_tech) at the R&D Floor"
+ },
+ "strip_crews": {
+  "name": "Strip Crews",
+  "faction": "breakers",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "wreck_pct": 50,
+  "text": "every load from a wreck is worth 50% more brass"
+ },
+ "patchwork": {
+  "name": "Patchwork",
+  "faction": "breakers",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "mend_hp": 2,
+  "mend_ticks": 20,
+  "mend_radius": 5000,
+  "text": "units within 5 tiles of a crawler mend 2 hp a second"
+ },
+ "long_chain": {
+  "name": "Long Chain",
+  "faction": "lamplighters",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "reach_add": 2000,
+  "light_add": 1000,
+  "text": "lamps may stand 2 tiles further apart and light 1 tile more"
+ },
+ "limelight": {
+  "name": "Limelight",
+  "faction": "lamplighters",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "inside_dmg_pct": 15,
+  "mend_add": 1,
+  "text": "in the light, their units hit 15% harder still and mend twice as fast"
+ },
+ "long_strides": {
+  "name": "Long Strides",
+  "faction": "caravan",
+  "cost": 150,
+  "ticks": 900,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "walk_pct": 60,
+  "text": "buildings walk 60% faster and may get up again at once"
+ },
+ "iron_knees": {
+  "name": "Iron Knees",
+  "faction": "caravan",
+  "cost": 175,
+  "ticks": 1000,
+  "requires": "lab",
+  "doctrine": true,
+  "effects": [],
+  "less_pct": 35,
+  "text": "buildings take 35% less damage while they walk"
  }
 }

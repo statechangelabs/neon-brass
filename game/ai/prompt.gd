@@ -24,9 +24,9 @@ const NOTES_KEPT := 3
 ## `friction`: observe().friction (v2, docs/friction.md); {} (off) leaves the prompt unchanged.
 ## `mechs` (v2 only, docs/mechs.md): the match has the mechs setting on; false leaves the prompt unchanged.
 static func system_prompt(faction: String, native_tools: bool = true, text_protocol: bool = false, ruleset: String = "v1",
-		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
+		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = [], own: Dictionary = {}) -> String:
 	if ruleset == "v2":
-		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs, seats, extras)
+		return system_prompt_rules(native_tools, text_protocol, _Tools.MAX_COMMANDS, false, "v2", true, friction, mechs, seats, extras, own)
 	var lines := PackedStringArray()
 	lines.append("You are the AI commander in NEON BRASS, a 1v1 real-time strategy game set in a steampunk city lit by neon. Hackers fight Corporate Suits.")
 	lines.append(FACTION_BLURB.get(faction, FACTION_BLURB.hackers))
@@ -221,9 +221,10 @@ static func system_prompt_lite(faction: String, native_tools: bool, text_protoco
 ## `seats` (v2 only, docs/seats.md): the observation's seats block. With it the first lines say how many play, a SEATS
 ## section follows and the tools have surrender; [] leaves the prompt byte-identical.
 static func system_prompt_rules(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool = true,
-		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
+		ruleset: String = "v1", json_obs: bool = false, friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = [],
+		own: Dictionary = {}) -> String:
 	if ruleset == "v2":
-		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs, seats, extras)
+		return _system_prompt_rules_v2(native_tools, text_protocol, max_cmds, plan, json_obs, friction, mechs, seats, extras, own)
 	var lines := PackedStringArray()
 	lines.append("You command one side in NEON BRASS, a 1v1 real-time strategy game: the Hackers against the Corporate Suits. The state tells you which side you play.")
 	lines.append("")
@@ -316,8 +317,8 @@ static func user_message_rules(obs: Dictionary, ctx: Dictionary, notes: Array, f
 # ---------------------------------------------------------------------------
 
 static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max_cmds: int, plan: bool, json_obs: bool,
-		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = []) -> String:
-	var rd := _Rules.rules("v2")
+		friction: Dictionary = {}, mechs: bool = false, seats: Array = [], extras: Array = [], own: Dictionary = {}) -> String:
+	var rd := _Rules.rules("v2", own)
 	var m: Dictionary = rd.get("mast", {})
 	var lines := PackedStringArray()
 	var many := not seats.is_empty()
@@ -348,13 +349,22 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if many:
 		lines.append_array(_Rules.seats_reference(seats))
 		lines.append("")
-	lines.append_array(_Rules.rules_reference("v2", _Rules.factions_in(seats)) if many else _Rules.rules_reference("v2"))
+	lines.append_array(_Rules.rules_reference("v2", _Rules.factions_in(seats) if many else _Rules.CLASSIC, own))
 	if mechs:
 		lines.append("")
 		lines.append_array(_Rules.mechs_reference())
 	if extras.has("airships"):
 		lines.append("")
 		lines.append_array(_Rules.airships_reference(_Rules.factions_in(seats) if many else _Rules.CLASSIC))
+	if extras.has("breakers"):
+		lines.append("")
+		lines.append_array(_Rules.breakers_reference(own))
+	if extras.has("lamplighters"):
+		lines.append("")
+		lines.append_array(_Rules.lamplighters_reference())
+	if extras.has("caravan"):
+		lines.append("")
+		lines.append_array(_Rules.caravan_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -559,7 +569,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 		wl += ", %d waiting at busy nodes%s" % [nwait, (": " + _ids_text(waiting, 12)) if not waiting.is_empty() else ""]
 	L.append(wl + ").")
 	var mech_on := _Rules.mechs_of(obs)
-	for t in (["infantry", "antiarmor", "raider", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else []) + (["airship"] if _Rules.airships_of(obs) else [])):
+	for t in (["infantry", "antiarmor", "raider", "tank", "siege", "drone"] + (_Mechs.chassis_ids() if mech_on else []) + (["airship"] if _Rules.airships_of(obs) else []) + (["crawler"] if obs.has("wrecks") else [])):
 		var g: Array = units.filter(func(u): return String(u.get("type", "")) == t)
 		if g.is_empty():
 			continue
@@ -686,6 +696,25 @@ static func state_text_v2(obs: Dictionary) -> String:
 			ol.append("%d at %s %d left" % [int(n.id), _pos(n), int(n.get("amount", 0))])
 		np.append("elsewhere: %s%s" % [", ".join(ol), (" (+%d more)" % (other.size() - 6)) if other.size() > 6 else ""])
 	L.append("Brass nodes " + ("; ".join(np) if not np.is_empty() else "none visible") + ".")
+	if obs.has("wrecks"):   # docs/breakers.md: the richest first
+		var ws: Array = obs.wrecks.duplicate()
+		ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
+		L.append("Wrecks you can gather: " + ("; ".join(PackedStringArray(ws.slice(0, 10).map(func(w): return "%s %d at %s, %d brass, gone in %d ticks" % [
+			String(w.of), int(w.id), _pos(w), int(w.amount), int(w.gone_in)]))) if not ws.is_empty() else "none") + ".")
+	# docs/caravan.md: what is on its legs, and where it will settle
+	var mine: Dictionary = obs.get("own", {})
+	var afoot: Array = (([mine.hq] if mine.get("hq", null) is Dictionary else []) + mine.get("buildings", [])).filter(func(b): return b.get("walking", false))
+	if not afoot.is_empty():
+		var fl := PackedStringArray()
+		for b in afoot:
+			fl.append("%s %d at %s, settles at (%d,%d)" % [String(b.type), int(b.id), _pos(b), int(b.settles_at[0]), int(b.settles_at[1])])
+		L.append("Walking: " + "; ".join(fl) + ".")
+	if obs.has("light"):   # docs/lamplighters.md
+		var li: Dictionary = obs.light
+		var out: Array = units.filter(func(u): return not u.get("in_light", true) and String(u.get("type", "")) != "worker")
+		L.append("Your light: %d lamps%s. A new lamp may stand within %s tiles of the chain (1x1 spots below).%s" % [int(li.lamps),
+			", dark: " + ",".join(PackedStringArray(li.dark.map(func(i): return str(int(i))))) if not li.dark.is_empty() else (", all burn" if int(li.lamps) > 0 else ""),
+			str(li.reach).trim_suffix(".0"), " Outside your light: %d units [ids %s]." % [out.size(), _ids_text(out)] if not out.is_empty() else ""])
 	# What can be done now.
 	var tl := PackedStringArray()
 	var tr: Variant = av.get("train", {})

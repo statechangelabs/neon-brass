@@ -32,6 +32,7 @@ var _env: WorldEnvironment
 var _rain: CPUParticles3D
 var weather: Weather          # rain, mist and lightning of the new look
 var havoc: Havoc              # its fire, wrecks and ruins
+var lit_ground: LitGround      # new look: what the Lamplighters light
 var _rng := RandomNumberGenerator.new()
 var _vents: Array = []
 var fog_version := 0
@@ -131,6 +132,9 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 		havoc = Havoc.new()
 		add_child(havoc)
 		havoc.setup(self)
+		lit_ground = LitGround.new()
+		add_child(lit_ground)
+		lit_ground.setup(self)
 	cam = CameraRig.new()
 	cam.bounds = Rect2(0, 0, W, H)
 	add_child(cam)
@@ -199,6 +203,10 @@ func _apply_look() -> void:
 var _lm_wait := 0
 var _lm_sum := 0
 
+## Where a house of the Caravan is on its way, coarsely: each new light map costs some milliseconds.
+func _road_tile(v: EntityVisual) -> Vector2i:
+	return Vector2i(v.position.x * 0.5, v.position.z * 0.5)
+
 func _update_lightmap() -> void:
 	if not Look.on("lightmap"):
 		return
@@ -210,6 +218,10 @@ func _update_lightmap() -> void:
 	var sum := 17
 	for id in visuals:
 		var v: EntityVisual = visuals[id]
+		if v._risen > 0.0:
+			sum = sum * 31 + hash(_road_tile(v))
+		elif v.type == "lamp":
+			sum = sum * 31 + (1 if v.lit_on else 2)
 		if v.kind != "unit":
 			sum = (sum * 31 + int(id) * 8 + (v.owner_id + 2) * 100003 + (4 if v.last_known else 0) + (2 if float(v.data.get("progress", 1.0)) >= 1.0 else 0)) & 0x3fffffffffff
 	if sum == _lm_sum:
@@ -223,13 +235,14 @@ func _update_lightmap() -> void:
 		if v.kind == "building" and float(v.data.get("progress", 1.0)) >= 1.0 and not v.last_known:
 			var half := v.footprint * 0.5
 			var c := Art.team_color(v.owner_id)
-			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.75 if v.type == "hq" else 0.55, v.height * 0.8])
-			key.append("b%d" % id)
+			var out := not bool(v.data.get("lit", true))       # a lamp of the Lamplighters whose chain is cut
+			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.0 if out else (0.75 if v.type == "hq" else 0.55), v.height * 0.8])
+			key.append("b%d%s%s" % [id, "x" if out else "", _road_tile(v) if v._risen > 0.0 else ""])   # a house of the Caravan takes its light along
 		elif v.kind == "building":
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
-		elif v.kind == "resource":
+		elif v.kind == "resource" and v.type != "wreck":   # wrecks come and go too often to light the street anew
 			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.0, 1.3])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
@@ -370,10 +383,23 @@ static func compat_curve() -> ImageTexture:
 ## first frame after setup every effect and every unit / building look (both factions, built,
 ## under construction, remembered) is spawned 8 units under the street below the camera, so
 ## it is drawn but depth-hidden; WARM_FRAMES later it is all freed. --no-prewarm skips it (A/B).
+## What it still misses, --perf names (ui/dev/perf_run.gd, "first_sights").
 const WARM_FRAMES := 3
 const WARM_DEPTH := -8.0
 var _warm_step := -1
 var _warm_nodes: Array = []
+var _warm_before := {}   # what was in vfx before
+var _kept := {}   # materials of the effects, which make theirs anew each time: with its last user the engine forgets how to draw a kind
+
+func _keep_materials(top: Node) -> void:
+	for n in [top] + top.find_children("*", "GeometryInstance3D", true, false):
+		if n is GeometryInstance3D and n.material_override is BaseMaterial3D:
+			_kept[n.material_override] = true
+
+signal warmed   # everything was shown once and is gone again
+
+func warming() -> bool:
+	return _warm_step >= 0
 
 func _prewarm() -> void:
 	if _warm_step == 0:
@@ -383,7 +409,14 @@ func _prewarm() -> void:
 			if is_instance_valid(n):
 				n.queue_free()
 		_warm_nodes.clear()
+		for n in vfx.get_children():         # and what these effects have set off meanwhile
+			if not _warm_before.has(n):
+				n.queue_free()
+		_warm_before.clear()
+		if havoc:
+			havoc.forget()
 		_warm_step = -1
+		warmed.emit()
 		return
 	_warm_step += 1
 
@@ -391,9 +424,8 @@ func _prewarm_spawn() -> void:
 	var f := cam.focus_tile()
 	var at := Vector3(f.x, WARM_DEPTH if not Foundry.on() else -34.0, f.y)      # the new blasts are so large that they would show
 	var shake := cam._shake
-	var before := {}
 	for c in vfx.get_children():
-		before[c] = true
+		_warm_before[c] = true
 	for i in factions.size():
 		var c := Art.team_color(i)
 		var p := at + Vector3(i * 3.0, 0, 0)
@@ -421,9 +453,23 @@ func _prewarm_spawn() -> void:
 	vfx.steam_puff(at)
 	vfx.scorch(at, 1.0)
 	vfx.smoke(at, 1.0)
+	if marks:
+		marks.warm()
+	if GameData.airships:
+		for i in factions.size():
+			if Airship.has("airship_" + str(factions[i])):
+				var ship := Airship.make("airship_" + str(factions[i]), Art.team_color(i), vfx)
+				add_child(ship)
+				ship.position = at
+				ship.warm()
+				_warm_nodes.append(ship)
+	for p: Node3D in [Vfx.fire_emitter(Vector3.ONE, 1.0), Vfx.smoke_emitter(Vector3.ONE, 1.0)]:
+		vfx.add_child(p)
+		p.position = at
 	for c in vfx.get_children():
-		if not before.has(c):
+		if not _warm_before.has(c):
 			_warm_nodes.append(c)
+			_keep_materials(c)
 	cam._shake = shake
 	# every entity look (ASSETS models included), plus the faded-tower twins
 	var types := {}
@@ -450,15 +496,21 @@ func _prewarm_spawn() -> void:
 					v.position.y = WARM_DEPTH
 					if kind == "building" and owner == 1 and progress >= 1.0:
 						v.set_last_known(true)
+					v.set_cloak(t == "sensor")
 					_warm_nodes.append(v)
-	var box := BoxMesh.new()
-	for m in _fade_mats.values():
-		var mi := MeshInstance3D.new()
-		mi.mesh = box
-		mi.material_override = m
-		mi.position = at
-		add_child(mi)
-		_warm_nodes.append(mi)
+	var faded := {}
+	for b in _blocks:
+		for part: MeshInstance3D in b.meshes:
+			var twin := [part.mesh, _fade_mats.get(part.material_override)]
+			if twin[1] and not faded.has(twin):
+				faded[twin] = true
+				var mi := MeshInstance3D.new()
+				mi.mesh = twin[0]
+				mi.material_override = twin[1]
+				mi.cast_shadow = part.cast_shadow
+				mi.position = at
+				add_child(mi)
+				_warm_nodes.append(mi)
 
 # ------------------------------------------------------------------ ground
 func _tile(x: int, y: int) -> String:
@@ -1560,6 +1612,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
+			if Foundry.on() and fac == "breakers" and ut in ["infantry", "antiarmor", "tank", "bastion", "raider"]:
+				Foundry.close_blow(vfx, a, b, col, ut)
+				return
 			if havoc and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
 				match ut:
 					"tank": havoc.cannon(a, b, col, 1.0)
@@ -1579,6 +1634,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 						vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.1)
 						vfx.steam_burst(a, 4)
 						cam.add_shake(0.06)
+				"infantry" when fac == "breakers":   # a torch, two tiles long (docs/breakers.md)
+					vfx.bolt(a, b, Color(1.0, 0.75, 0.35), "laser")
+					vfx.sparks(b, Color(1.0, 0.65, 0.25), 3, 2.0)
 				"worker":
 					vfx.impact(b, col, 0.3)
 				"airship":
@@ -1629,6 +1687,12 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"flare":   # docs/lamplighters.md
+			var burns := float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+			if lit_ground:
+				lit_ground.flare(p, float(ev.get("radius", 2.5)), burns, owner)
+			else:
+				vfx.flare(p, float(ev.get("radius", 2.5)), burns)
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
 			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
 				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
@@ -1648,6 +1712,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"rise", "settle":   # docs/caravan.md
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
+			cam.add_shake(0.12)
 		"death" when str(ev.get("unit_type", "")) == "airship":
 			if not _falling.has(int(ev.get("to", -1))):
 				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
@@ -1747,7 +1814,7 @@ func entity_at_screen(sp: Vector2) -> int:
 		var v: EntityVisual = visuals[id]
 		if v.last_known or cam.camera.is_position_behind(v.global_position):
 			continue
-		var gp := v.global_position
+		var gp := v.global_position + Vector3(0, v.lift, 0)
 		var score := 1e9
 		if v.kind == "building":
 			var h := maxf(v.height, 0.5)

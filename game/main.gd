@@ -233,6 +233,8 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 		out["mechs"] = true
 	if opts.has("airships") and not str(opts.airships) in ["false", "0", "off"]:   # docs/airships.md
 		out["airships"] = true
+	if opts.has("war") and not str(opts.war) in ["false", "0", "off"]:   # docs/warlord.md
+		load("res://runner/war_start.gd").apply(out)
 	return out
 
 func _set_cursor() -> void:
@@ -330,6 +332,7 @@ func _apply_cam() -> void:
 	var g := _screen as GameScreen
 	if g.auto_cam:
 		g.set_auto_cam(false, false)   # a fixed --cam: spectate's follow camera would move it away
+	g.world.cam.edge_scroll = false   # so would the mouse, which rests in a corner when there is no window
 	g.world.cam.focus(Vector2(_cam_override[0], _cam_override[1]))
 	if _cam_override[2] > 0:
 		g.world.cam.dist = _cam_override[2]

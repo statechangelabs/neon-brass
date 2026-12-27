@@ -10,6 +10,7 @@ This is the binding contract for ruleset v2 (issue #50; design rationale in `doc
 - Data: v1 reads `res://data/{rules,units,buildings}.json`. v2 reads `res://data/v2/{rules,units,buildings,tech}.json`.
 - Map (`rules.map_pool` is what `"pool"` draws from; `rules.extra_maps`, today `frontier` and `roundhouse`, are listed in match setup only; `rules.seat_maps` has those for three and four seats, §16): if the config has no `map`, v1 uses `district_one` and v2 uses `rules.default_map` (`district_two`). The value `"map": "pool"` picks `rules.map_pool[seed % len(pool)]`. `observe().map.name` reports the map actually used.
 - `observe()` gains `"ruleset": "v2"`. The key is left out in v1, so v1 observations stay byte-identical.
+- Match config `"rules": {...}` changes numbers of `rules.json` for one match, one level deep (`{"mast": {"income": 20}}` keeps the other mast rules). `observe()` then gains `rules`: what differs from `rules.json`, in the same form (`game/sim/own_rules.gd`). The rules prompt and the texts on the screen use these numbers. A match that changes nothing has no such key.
 - Traces and replays carry the full config (with `ruleset`), so replays rebuild v2 matches. Training sets never mix rulesets.
 - AI-side static rules (`game/ai/game_rules.gd`), tool schemas and prompts take the ruleset as a parameter. v1 callers keep the current defaults.
 

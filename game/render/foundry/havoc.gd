@@ -123,6 +123,10 @@ func warm(p: Vector3) -> Array:
 	heap.global_position = p
 	return [heap]
 
+## What was to follow later does not: the warm-up is over (WorldView._prewarm).
+func forget() -> void:
+	_later.clear()
+
 func later(seconds: float, what: Callable) -> void:
 	_later.append([now + seconds, what])
 

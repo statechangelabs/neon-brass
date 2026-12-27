@@ -23,7 +23,7 @@ const _Mechs = preload("res://sim/mechs.gd")
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
 const PROD := {"barracks": ["infantry", "antiarmor", "raider"], "factory": ["tank", "siege"], "lab": ["drone"]}
-const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
+const DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"], "lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 ## A doctrine asked of the wrong faction becomes the other faction's doctrine of the same style.
 const DOCTRINE_SWAP := {"swarm": "drone_wing", "drone_wing": "swarm", "overclock": "fortress", "fortress": "overclock"}
 const SITE_ORDER := {"natural": 0, "third": 1, "centre": 2, "remote": 3, "home": 4}
@@ -522,6 +522,8 @@ func _fac_of(e: Dictionary) -> String:
 
 
 func _cost(id: String) -> int:
+	if id == "lamp":   # not in buildings.json (docs/lamplighters.md)
+		return _Rules.lamp_stat("cost")
 	return maxi(_Rules.cost(id, faction, RS), int(_cost_floor.get(id, 0)))
 
 
@@ -538,6 +540,8 @@ func _tech_cost(id: String) -> int:
 
 
 func _fp(btype: String) -> Vector2i:
+	if btype == "lamp":
+		return Vector2i.ONE
 	return _Rules.footprint(btype, faction, RS)
 
 
@@ -683,6 +687,13 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_army()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
 	_build(true)
+	if _brk:
+		_drive_crawlers()
+		_salvage()
+	if _lam:
+		_carry_the_light()
+	if faction == "caravan":
+		_travel()
 	_gather()
 	_rebalance()
 	_research(false)
@@ -733,6 +744,12 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_air_on = _Rules.airships_of(obs)
 	_grouped = _units.any(func(u): return u.has("grouped"))
 	_bld = own_buildings(obs)
+	_brk = faction == "breakers"
+	_lam = faction == "lamplighters"
+	if _brk:
+		_crawlers = _units.filter(func(u): return String(u.type) == "crawler")
+		for c in _crawlers:   # to the economy a Crawler is a depot that moves
+			_bld.append({"id": int(c.id), "type": "depot", "x": c.x, "y": c.y, "hp": c.get("hp", 1), "max_hp": c.get("max_hp", 1), "done": true})
 	_hq = {}
 	for b in _bld:
 		if String(b.type) == "hq":
@@ -1166,6 +1183,10 @@ func _compute_staging() -> void:
 	var dir := d.normalized() if d.length() > 0.5 else Vector2(1, 1).normalized()
 	var s := front + dir * float(P.get("stage_fwd", 7.0))
 	_staging = Vector2(clampf(s.x, 1.0, _mw - 2.0), clampf(s.y, 1.0, _mh - 2.0))
+	if _lam:   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
+		var lamp := _front_light(18.0)
+		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
+			_staging = lamp + (lamp - _estart).normalized() * 1.5
 
 
 ## Results of our previous decision (ctx.last_results): forget failed placements, learn costs and gates.
@@ -1209,6 +1230,8 @@ func _learn(results: Variant) -> void:
 			"use_ability":
 				var ab := String(c.get("ability", ""))
 				_no_try["ab:" + ab] = _t + (3000 if err == "no_ability" else 300)
+				if ab == "walk" and err == "bad_placement" and _walk_to != "":
+					_no_way[_walk_to] = _t + NO_WAY_TICKS
 
 
 # ---------------------------------------------------------------------------
@@ -1436,7 +1459,13 @@ func _doctrine_for(want: String) -> String:
 	var ok: Array = DOCTRINES.get(faction, [])
 	if want == "none" or want == "":
 		return ""
-	if want == "auto":
+	if want == "auto" or (faction in ["breakers", "lamplighters", "caravan"] and not ok.has(want)):
+		if faction == "caravan":
+			return "long_strides"
+		if faction == "lamplighters":
+			return "limelight" if float(P.comp.get("infantry", 0)) >= float(P.comp.get("tank", 0)) else "long_chain"
+		if faction == "breakers":
+			return "patchwork" if float(P.comp.get("tank", 0)) >= float(P.comp.get("infantry", 0)) else "strip_crews"
 		var c: Dictionary = P.comp
 		if faction == "hackers":
 			return "overclock" if float(c.get("tank", 0)) >= float(c.get("infantry", 0)) * 0.6 else "swarm"
@@ -2461,6 +2490,8 @@ func _worker_target() -> int:
 
 
 func _train_workers() -> void:
+	if bool(_hq.get("walking", false)):   # docs/caravan.md: on its legs it trains nobody
+		return
 	if _hq.is_empty():
 		return
 	if bool(P.all_in) and _waves_sent >= 1:
@@ -2654,6 +2685,12 @@ func _base_count() -> int:
 ## The next expansion site: our side of the map, not taken, natural, then thirds, then the centre.
 ## Explored sites come from available.expansions; the rest from the map file (a worker must look first).
 func _pick_site() -> Dictionary:
+	var s := _sites()
+	return {} if s.is_empty() else s[0]
+
+
+## Every site it could take now, the best first.
+func _sites() -> Array:
 	var cands: Array = []
 	var seen := {}
 	var exps: Variant = _o.get("available", {}).get("expansions", [])
@@ -2682,6 +2719,8 @@ func _pick_site() -> Dictionary:
 			continue
 		if _multi and _allies.any(func(a): return cp.distance_to(_start_of(int(a.seat))) < cp.distance_to(_home) - 0.5):
 			continue   # an ally's to take
+		if _brk and _post.values().any(func(q): return cp.distance_to(q) < 6.0):
+			continue   # another Crawler is on its way there
 		if _exp_tl(c).x < 0:
 			continue
 		if _bld.any(func(b): return String(b.type) == "depot" and _v(b).distance_to(cp) < 6.0):
@@ -2691,15 +2730,13 @@ func _pick_site() -> Dictionary:
 		if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(cp) < 8.0):
 			continue
 		out.append(c)
-	if out.is_empty():
-		return {}
 	out.sort_custom(func(a, b):
 		var ka := int(SITE_ORDER[a.kind])
 		var kb := int(SITE_ORDER[b.kind])
 		if ka != kb:
 			return ka < kb
 		return Vector2(a.x, a.y).distance_to(_home) < Vector2(b.x, b.y).distance_to(_home))
-	return out[0]
+	return out
 
 
 func _expansion_due() -> bool:
@@ -2751,6 +2788,10 @@ func _build(essential: bool) -> void:
 		if _builds_issued >= max_builds:
 			break
 		var bt: String = item[0]
+		if _brk and bt == "depot":
+			if not _get_crawler():
+				break
+			continue
 		if not can_build.call(bt):
 			continue
 		var c := _cost(bt)
@@ -3481,10 +3522,272 @@ func _produce() -> void:
 
 
 # ---------------------------------------------------------------------------
+# Lamplighters (docs/lamplighters.md): a chain of lamps toward the enemy, kept whole.
+# ---------------------------------------------------------------------------
+
+const CHAIN_STOP := 11.0       # tiles from the enemy's start: nearer than that their guns take every lamp
+const LAMP_CLEAR := 9.0        # no worker walks to a lamp with enemies this near and no army of ours beside it
+
+var _lam := false
+
+
+## The burning link (or base) nearest to the enemy's start and at least `least` tiles from it; home when there is none.
+func _front_light(least: float = 0.0) -> Vector2:
+	var best := _home
+	for l in _links():
+		var d: float = _v(l).distance_to(_estart)
+		if d >= least and d < best.distance_to(_estart) - 0.01:
+			best = _v(l)
+	return best
+
+
+## What a new lamp may stand beside: finished bases, and lamps that burn.
+func _links() -> Array:
+	return _bld.filter(func(b): return bool(b.get("done", true)) and (String(b.type) in ["hq", "depot"] or bool(b.get("lit", false))))
+
+
+## One lamp at a time: first close a gap in the chain, then make it longer. Beyond the middle of the map only when the army
+## can come along.
+func _carry_the_light() -> void:
+	var c := _cost("lamp")
+	if _brass - _reserve < c or not _bld.any(func(b): return String(b.type) == "barracks") or _pending.any(func(p): return String(p.type) == "lamp"):
+		return
+	if _bld.any(func(b): return String(b.type) == "lamp" and not bool(b.get("done", true)) and not _abandoned.has(int(b.id))):
+		return   # the next one stands beyond the one that is going up
+	if not Array(_o.get("available", {}).get("build", [])).has("lamp"):
+		return
+	var reach := float(_o.get("light", {}).get("reach", 6.0)) - 0.2
+	var links := _links()
+	var tl := _gap_spot(links, reach)
+	var why := "a lamp to close the chain"
+	if tl.x < 0:
+		var front := _front_light()
+		var way := _home.distance_to(_estart)
+		var done := 1.0 - front.distance_to(_estart) / maxf(1.0, way)
+		if front.distance_to(_estart) <= CHAIN_STOP or (done > 0.45 and _army_all.size() < maxi(4, _wave_size / 2)):
+			return
+		tl = _lamp_spot(front, _estart, reach)
+		why = "a lamp further out"
+	if tl.x < 0:
+		return
+	var at := Vector2(tl.x + 0.5, tl.y + 0.5)
+	if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(at) < LAMP_CLEAR) \
+			and _army_all.filter(func(u): return _v(u).distance_to(at) < LAMP_CLEAR).size() < 4:
+		return
+	var w := _pick_builder(_free(_workers), at)
+	if w < 0:
+		return
+	_issue_build(w, "lamp", tl)
+	_why.append("%s at (%d,%d) with worker %d" % [why, tl.x, tl.y, w])
+
+
+## The place from which the nearest dark lamp burns again: within reach of a burning link and of it.
+func _gap_spot(links: Array, reach: float) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := 2.0 * reach
+	for d in _bld:
+		if String(d.type) != "lamp" or not bool(d.get("done", true)) or bool(d.get("lit", false)):
+			continue
+		for l in links:
+			var dist: float = _v(l).distance_to(_v(d))
+			if dist < bd:
+				var tl := _near_tile(_v(l).lerp(_v(d), 0.5), func(q): return q.distance_to(_v(l)) <= reach and q.distance_to(_v(d)) <= reach)
+				if tl.x >= 0:
+					bd = dist
+					best = tl
+	return best
+
+
+## The tile that brings the light from `from` furthest toward `goal`: straight ahead when the ground allows, else to a side.
+func _lamp_spot(from: Vector2, goal: Vector2, reach: float) -> Vector2i:
+	var dir := (goal - from).normalized()
+	for turn in [0.0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]:
+		for r in [reach - 0.3, reach - 1.3, reach - 2.3]:
+			var tl := _near_tile(from + dir.rotated(turn) * r, func(q): return q.distance_to(from) <= reach and q.distance_to(goal) < from.distance_to(goal) - 1.0)
+			if tl.x >= 0:
+				return tl
+	return Vector2i(-1, -1)
+
+
+## The free tile at p or beside it whose centre `ok` accepts.
+func _near_tile(p: Vector2, ok: Callable) -> Vector2i:
+	for o in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1)]:
+		var tl: Vector2i = Vector2i(floori(p.x), floori(p.y)) + o
+		if ok.call(Vector2(tl.x + 0.5, tl.y + 0.5)) and not _bad_spots.has(_spot_key("lamp", tl)) and _is_explored(tl.x, tl.y) and _spot_ok(tl, Vector2i.ONE, 1.0, true):
+			return tl
+	return Vector2i(-1, -1)
+
+
+# ---------------------------------------------------------------------------
+# Caravan (docs/caravan.md): when a field is dug out, the base walks to the next one.
+# ---------------------------------------------------------------------------
+
+const FIELD_DONE := 250        # brass left at a base below which it moves on
+const NO_WAY_TICKS := 2400     # a field to which no street is wide enough is not asked for again this long: houses fall, streets open
+
+var _walk_to := ""             # the building and the field of the last walk it ordered
+var _no_way := {}              # the same -> tick before which it is not tried again
+var _walk_at := -100000
+
+
+## One building at a time: a drop-off whose field is nearly empty goes to the next free field, when no enemy waits there.
+func _travel() -> void:
+	if _defending or _t - _walk_at < 200:
+		return
+	var all: Array = _bld.filter(func(b): return b.get("walking", false))
+	if not all.is_empty():
+		return
+	for B in _bases:
+		var left := 0
+		for n in B.nodes:
+			left += int(n.get("amount", 0))
+		if left >= FIELD_DONE:
+			continue
+		var b: Dictionary = _bld.filter(func(x): return int(x.id) == int(B.id))[0]
+		if String(b.get("ability", "")) != "walk" or int(b.get("ability_ready_in", 0)) > 0:
+			continue
+		for site in _sites():
+			var key := "%s to %d,%d" % [String(B.type), int(site.x), int(site.y)]
+			if not bool(site.get("explored", false)) or _t < int(_no_way.get(key, 0)):
+				continue
+			var tl := _settle_at(site, _fp(String(B.type)))
+			if tl.x < 0:
+				continue
+			_walk_at = _t
+			_walk_to = key
+			_add(PR_BUILD, {"tool": "use_ability", "unit": int(B.id), "ability": "walk", "x": tl.x, "y": tl.y},
+				"%s %d leaves its field (%d brass left) for (%d,%d)" % [String(B.type), int(B.id), left, tl.x, tl.y])
+			return
+
+
+## Where a building of size fp can settle at a site, as near to its middle as it goes; (-1,-1) when nowhere.
+func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var tl := Vector2i(int(site.x) + dx, int(site.y) + dy)
+			var d := Vector2(dx, dy).length()
+			if d < bd and _drop_spot_ok(tl, fp) and range(fp.y).all(func(y): return range(fp.x).all(func(x): return _is_explored(tl.x + x, tl.y + y))):
+				bd = d
+				best = tl
+	return best
+
+
+# ---------------------------------------------------------------------------
+# Breakers (docs/breakers.md): wrecks, and a base that rolls.
+# ---------------------------------------------------------------------------
+
+var _brk := false
+var _crawlers: Array = []
+var _post := {}                # crawler -> Vector2 where it stands or is going
+var _cr_wait := -100000        # tick one was last ordered
+
+
+## A Crawler for more population or for the next field: one that stands about at home, else a new one. False while brass is
+## being put aside for it.
+func _get_crawler() -> bool:
+	var queued := 0
+	var at := -1
+	var can: Dictionary = _o.get("available", {}).get("train", {})
+	for b in _bld:
+		queued += _queued_of(b, "crawler")
+		if Array(can.get(str(int(b.id)), [])).has("crawler") and _queue_len(b) < 3 and (at < 0 or String(b.type) == "factory"):
+			at = int(b.id)
+	var c := int(_Rules.breakers_stat("cost"))
+	if queued > 0 or at < 0 or _crawlers.size() >= _Rules._Breakers.most(_pop_max) or _t - _cr_wait < 60:
+		return true
+	if _brass - _reserve < c:
+		_reserve += c
+		_why.append("saving for a crawler (%d/%d)" % [_brass, c])
+		return false
+	_cr_wait = _t
+	_add(PR_BUILD, {"tool": "train", "building": at, "unit": "crawler", "count": 1}, "build a crawler")
+	_brass -= c
+	return true
+
+
+## Every Crawler has a post: a brass field of ours, the ground behind the attacking army, or home. It leaves a field that
+## is dug out, and runs home when an army comes for it.
+func _drive_crawlers() -> void:
+	var ids := _ids(_crawlers)
+	for id in _post.keys():
+		if not ids.has(id):
+			_post.erase(id)
+	var ac := _body_center(_main_army())
+	var following := false
+	for c in _crawlers:
+		var id := int(c.id)
+		var p := _v(c)
+		var danger := _enemies.filter(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(p) <= 9.0)
+		var guards := _army_all.filter(func(u): return _v(u).distance_to(p) <= 9.0)
+		if not danger.is_empty() and _value(danger, _efac()) > _value(guards, faction) and p.distance_to(_home) > 6.0:
+			_post.erase(id)
+			_roll(id, p, _home + (p - _home).normalized() * 4.0, "crawler %d runs home" % id)
+			continue
+		var post: Variant = _post.get(id, null)
+		if post != null:
+			var q: Vector2 = post
+			if _nodes.filter(func(n): return _v(n).distance_to(q) <= 10.0).size() < 2 and p.distance_to(q) < 3.0:
+				_post.erase(id)   # dug out
+				post = null
+		if post == null and _t >= int(P.expand_at) and int(P.expand_at) >= 0 and _posts() < int(P.max_bases) - 1:
+			var site := _pick_site()
+			if not site.is_empty():
+				post = Vector2(int(site.x) + 1.5, int(site.y) + 1.5)
+				_post[id] = post
+		if post != null:
+			_roll(id, p, post, "crawler %d to the field at (%d,%d)" % [id, post.x, post.y])
+		elif _attack_active and not following and _crawlers.size() >= 2 and not _main_army().is_empty():
+			following = true
+			_roll(id, p, ac + (_home - ac).normalized() * 9.0, "crawler %d follows the army" % id)
+		else:
+			_roll(id, p, _home + (_staging - _home).normalized() * 5.0, "")
+
+
+func _posts() -> int:
+	return _post.size()
+
+
+func _roll(id: int, from: Vector2, to: Vector2, why: String) -> void:
+	if from.distance_to(to) <= 1.5 or not _fresh("crawl%d" % id, to, [id], 200, 2.0):
+		_claim(id)
+		return
+	_order(PR_GATHER, "move", [id], _sp(to), why)
+
+
+## Pickers cut up the wrecks that are worth the walk and not under fire, the richest first, at most half of all Pickers.
+func _salvage() -> void:
+	var ws: Array = _o.get("wrecks", []).filter(func(w): return int(w.amount) >= 12)
+	ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
+	var at_work := {}
+	for w in _workers:
+		if String(w.get("orders", "")) == "gather" and w.has("target"):
+			at_work[int(w.target)] = int(at_work.get(int(w.target), 0)) + 1
+	var left := _workers.size() / 2
+	for w in ws:
+		left -= int(at_work.get(int(w.id), 0))
+	for w in ws:
+		var p := _v(w)
+		if left <= 0:
+			return
+		if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(p) <= 7.0):
+			continue
+		var need := mini(mini(3, ceili(float(w.amount) / 10.0)) - int(at_work.get(int(w.id), 0)), left)
+		if need <= 0:
+			continue
+		var pool: Array = _free(_workers).filter(func(u): return not _builders.has(int(u.id)) and not ws.any(func(x): return int(x.id) == int(u.get("target", -1))) \
+				and int(u.get("carrying", 0)) == 0 and _v(u).distance_to(p) * 1000.0 / 125.0 < float(w.gone_in) * 0.7 and _v(u).distance_to(p) <= 30.0)
+		pool.sort_custom(func(a, b): return _v(a).distance_to(p) < _v(b).distance_to(p))
+		var used := _order(PR_GATHER, "gather", _ids(pool.slice(0, need)), {"node": int(w.id)}, "salvage: %s (%d brass)" % [String(w.of), int(w.amount)])
+		left -= used.size()
+
+
+# ---------------------------------------------------------------------------
 # Airships (docs/airships.md): only in a match that has them.
 # ---------------------------------------------------------------------------
 
-const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well
+const RIFLES := ["infantry", "raider", "drone"]   # what hits an airship well, or sets it alight
 
 var _air_on := false
 var _e_air_seen := -100000     # tick an enemy airship was last seen

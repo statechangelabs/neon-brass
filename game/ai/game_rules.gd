@@ -19,7 +19,11 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
 const _Airships = preload("res://sim/airships.gd")
+const _Breakers = preload("res://sim/breakers.gd")
+const _OwnRules = preload("res://sim/own_rules.gd")
 const _MapGen = preload("res://sim/mapgen.gd")
+const _Lamplighters = preload("res://sim/lamplighters.gd")
+const _Caravan = preload("res://sim/caravan.gd")
 
 static var _cache: Dictionary = {}
 
@@ -62,10 +66,16 @@ static func data_path(file: String, ruleset: String = "v1") -> String:
 	return ("res://data/v2/" if ruleset == "v2" else "res://data/") + file
 
 
-## rules.json of a ruleset as a Dictionary ({} if missing).
-static func rules(ruleset: String = "v1") -> Dictionary:
+## rules.json of a ruleset as a Dictionary ({} if missing), with a match's own rules (own_rules_of) put over it.
+static func rules(ruleset: String = "v1", own: Dictionary = {}) -> Dictionary:
 	var r: Variant = _load_json(data_path("rules.json", ruleset))
-	return r if typeof(r) == TYPE_DICTIONARY else {}
+	var base: Dictionary = r if typeof(r) == TYPE_DICTIONARY else {}
+	return base if own.is_empty() else _OwnRules.merged(base, own)
+
+
+## The rules this match changed for itself, from its observation (v2 observe().rules); {} for a usual match.
+static func own_rules_of(obs: Variant) -> Dictionary:
+	return obs.rules if typeof(obs) == TYPE_DICTIONARY and typeof(obs.get("rules", null)) == TYPE_DICTIONARY else {}
 
 
 ## tech.json (v2 only): {tech_id: {...}} without the "_doc" key; {} for v1.
@@ -269,9 +279,10 @@ static func _secs(ticks: float) -> String:
 ## Full rules reference for the rules-only prompt: every unit and building of both factions, from
 ## units.json / buildings.json / rules.json. Facts only (what things cost and do), no advice.
 ## `facs` (v2 only): the factions to describe; a match that says who sits where (docs/seats.md) lists those in it.
-static func rules_reference(ruleset: String = "v1", facs: Array = CLASSIC) -> PackedStringArray:
+## `own` (v2 only): the rules the match changed for itself (own_rules_of).
+static func rules_reference(ruleset: String = "v1", facs: Array = CLASSIC, own: Dictionary = {}) -> PackedStringArray:
 	if ruleset == "v2":
-		return _reference_v2(facs)
+		return _reference_v2(facs, own)
 	var L := PackedStringArray()
 	var rules: Variant = _load_json("res://data/rules.json")
 	var rd: Dictionary = rules if typeof(rules) == TYPE_DICTIONARY else {}
@@ -357,7 +368,8 @@ const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "s
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 ## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
 const CLASSIC := ["hackers", "suits"]
-const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
+const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"],
+	"lamplighters": ["long_chain", "limelight"], "caravan": ["long_strides", "iron_knees"]}
 
 
 static func _pct(v: float) -> String:
@@ -405,6 +417,8 @@ static func effects_text(tid: String) -> String:
 				parts.append("unlocks %ss%s" % [id, (" at the " + at) if at != "" else ""])
 			if String(u.get("ability_requires_tech", "")) == tid:
 				parts.append("%ss gain %s" % [id, String(u.get("ability", ""))])
+	if t.has("text"):
+		parts.append(String(t.text))
 	return ", ".join(parts)
 
 
@@ -415,7 +429,14 @@ static func airships_of(obs: Variant) -> bool:
 
 ## Which of AiTools.EXTRAS the match of this observation has.
 static func extras_of(obs: Variant) -> Array:
-	return ["airships"] if airships_of(obs) else []
+	var out := ["airships"] if airships_of(obs) else []
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Breakers.FACTION):
+		out.append("breakers")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Lamplighters.FACTION):
+		out.append("lamplighters")
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Caravan.FACTION):
+		out.append("caravan")
+	return out
 
 
 ## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
@@ -453,8 +474,71 @@ static func _weapon_text(e: Dictionary) -> String:
 		_secs(float(e.get("cooldown", 20))), _tiles(float(e.get("range", 0)))]
 
 
+## A number of the Breakers' Crawler ("cost", "max_count", ...).
+static func breakers_stat(key: String) -> int:
+	return int(_Breakers.crawler()[_Breakers.FACTION].get(key, 0))
+
+
+## The WRECKS section, for a match one of whose sides is the Breakers: every number from data/v2/breakers.json.
+static func breakers_reference(own: Dictionary = {}) -> PackedStringArray:
+	var L := PackedStringArray()
+	var w: Dictionary = _Breakers.data().wrecks
+	var c: Dictionary = _Breakers.crawler()[_Breakers.FACTION].duplicate()
+	c["armor_class"] = _Breakers.crawler().armor_class
+	var t: Dictionary = _Breakers.data().weapons.torch
+	var p := entry("worker", _Breakers.FACTION, "v2")
+	L.append("WRECKS AND CRAWLERS (Breakers only)")
+	L.append("- Whatever dies, whoever owned it, leaves a wreck for %s s: %d%% of a unit's cost, %d%% of a building's. Breakers' workers gather it like brass, up to %d at one wreck, a load in %s s instead of %s s at a node. The others cannot use wrecks." % [
+		_secs(float(w.ticks)), int(w.unit_pct), int(w.building_pct), int(w.miners), _secs(float(p.wreck_ticks)), _secs(float(p.gather_ticks))])
+	L.append(_unit_text("crawler", c) + " Trained at the hq and the factory, at most %d. Workers deliver to the nearest crawler or hq; each crawler gives +%d pop, and turrets and bastions may stand near it as near an hq. Breakers have no depot and no refinery." % [
+		_Breakers.most(int(rules("v2", own).get("pop_max", 60))), int(c.pop_provided)])
+	L.append("- A raider of the Breakers that hits a loaded worker takes its load. Their infantry's torch does %d%% damage to light, %d%% to armoured, %d%% to structures, and sets an airship on fire at once." % [
+		int(t.light), int(t.armoured), int(t.structure)])
+	return L
+
+
+## A number of the Lamplighters' lamp ("cost", "hp", ...).
+static func lamp_stat(key: String) -> int:
+	return int(_Lamplighters.lamp()[_Lamplighters.FACTION].get(key, 0))
+
+
+## The LIGHT section, for a match one of whose sides is the Lamplighters: every number from data/v2/lamplighters.json.
+static func lamplighters_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var d := _Lamplighters.data()
+	var r: Dictionary = d.light
+	var l := _Lamplighters.lamp()
+	L.append("LAMPS AND LIGHT (Lamplighters only)")
+	L.append("- lamp (building, 1x1, hp %d, cost %d, build %s s, at most %d): may stand within %s tiles of a finished hq, depot or lamp of theirs, centre to centre. It burns while the chain of lamps behind it reaches a finished hq or depot. Destroy one in the middle and every lamp beyond it goes dark." % [
+		lamp_stat("hp"), lamp_stat("cost"), _secs(float(lamp_stat("build_ticks"))), int(l.max_count), _tiles(float(l.anchor_radius))])
+	L.append("- Light reaches %s tiles around an hq, %s around a depot, %s around a burning lamp, %s around a tank, %s around a raider. An ally's light counts as one's own." % [
+		_tiles(float(r.hq)), _tiles(float(r.depot)), _tiles(float(r.lamp)), _tiles(float(r.tank)), _tiles(float(r.raider))])
+	L.append("- In the light their units do %d%% more damage and mend %d hp every %s s. Outside it they do %d%% less. Buildings do the same damage everywhere. A sensor standing in the light is found." % [
+		int(d.inside.dmg_pct), int(d.inside.mend_hp), _secs(float(d.inside.mend_ticks)), -int(d.outside.dmg_pct)])
+	L.append("- Where a shell of their siege lands, the ground within %s tiles is lit for %s s, and enemy units on it lose %d hp every %s s. Their turret finds airships from %s tiles." % [
+		_tiles(float(d.flare.radius)), _secs(float(d.flare.ticks)), int(d.flare.burn_hp), _secs(float(d.flare.burn_ticks)), _tiles(float(d.air_sight))])
+	return L
+
+
+## The WALKING BUILDINGS section, for a match one of whose sides is the Caravan: numbers from the data files.
+static func caravan_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var hq := entry("hq", _Caravan.FACTION, "v2")
+	var gun := entry("turret", _Caravan.FACTION, "v2")
+	L.append("WALKING BUILDINGS (Caravan only)")
+	L.append("- Every finished building of the Caravan can walk: use_ability with its id as unit, ability walk and x,y, the tile where its top-left corner settles. The ground must be explored and free, and a street as wide as the building must lead there. It walks %s tiles/s (hq) to %s (turret), and may get up again %s s after it settled." % [
+		_tiles(float(hq.walk_speed) * 20.0), _tiles(float(gun.walk_speed) * 20.0), _secs(float(hq.ability_cooldown))])
+	L.append("- On its legs it does nothing else: it does not train, shoot, research or take brass, and it counts as armoured, so anti-armour weapons hurt it most. Turrets and hqs shoot at it as at a unit.")
+	L.append("- If the place is taken when it arrives, it settles on the nearest free ground within %d tiles." % int(_Caravan.data().walk.settle))
+	L.append("- Their infantry fires while it moves, also under a plain move order. Their antiarmor slows what it hits.")
+	return L
+
+
 static func _unit_line_v2(id: String, f: String) -> String:
-	var e := entry(id, f, "v2")
+	return _unit_text(id, entry(id, f, "v2"))
+
+
+static func _unit_text(id: String, e: Dictionary) -> String:
 	var s := "- %s (%s): %s, hp %d, armour %d" % [id, String(e.get("name", id)), String(e.get("armor_class", "light")),
 		int(e.get("hp", 0)), int(e.get("armor", 0))]
 	if bool(e.get("flying", false)):
@@ -530,8 +614,9 @@ static func seats_reference(seats: Array) -> PackedStringArray:
 	return L
 
 
-static func _reference_v2(facs: Array = CLASSIC) -> PackedStringArray:
-	var rd := rules("v2")
+static func _reference_v2(facs: Array = CLASSIC, own: Dictionary = {}) -> PackedStringArray:
+	var rd := rules("v2", own)
+	var miners := int(rd.get("node_miners", 1))
 	var L := PackedStringArray()
 	var hq_pop := int(stat("hq", "hackers", "pop_provided", 15, "v2"))
 	var depot_pop := int(stat("depot", "hackers", "pop_provided", 10, "v2"))
@@ -539,8 +624,8 @@ static func _reference_v2(facs: Array = CLASSIC) -> PackedStringArray:
 	L.append("- One resource: brass. Each side starts with %d brass, %d workers and an hq." % [
 		int(rd.get("start_brass", 500)), int(rd.get("start_workers", 4))])
 	L.append("- Workers gather from brass nodes (each holds a finite amount; the state shows what is left) and carry each load to the nearest finished drop-off (hq or depot) automatically.")
-	L.append("- Only %d worker at a time can mine a node. Another worker that arrives waits next to it (\"waiting\"); after %s s of waiting it moves to the nearest explored node with a free slot within %d tiles, if there is one." % [
-		int(rd.get("node_miners", 1)), _secs(float(rd.get("miner_wait_switch_ticks", 20))), int(rd.get("node_search_tiles", 16))])
+	L.append("- Only %d worker%s at a time can mine a node. Another worker that arrives waits next to it (\"waiting\"); after %s s of waiting it moves to the nearest explored node with a free slot within %d tiles, if there is one." % [
+		miners, "" if miners == 1 else "s", _secs(float(rd.get("miner_wait_switch_ticks", 20))), int(rd.get("node_search_tiles", 16))])
 	L.append("- Population cap: %d per finished hq plus %d per finished depot, at most %d." % [hq_pop, depot_pop, int(rd.get("pop_max", 60))])
 	L.append("- Brass is paid when a unit is queued, a building is placed or a research starts; cancel refunds a queued unit or a research.")
 	L.append("- Each building queues up to %d units. A worker builds a structure with its top-left corner at tile x,y; construction only progresses while a worker is next to it building." % int(rd.get("max_queue", 5)))

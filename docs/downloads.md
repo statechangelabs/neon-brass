@@ -159,6 +159,7 @@ a build whose preset lost the icon fails instead of shipping the Godot icon. Cha
 | `scripts/release_check.py` | the release decision, the next version, version order and release notes; plain Python, tested in `harness/tests/test_release_check.py` |
 | `game/runner/updater.gd` | the game's update check, download, verification and install (below) |
 | `scripts/desktop_update_test.py` | runs the real update flow against real packages and a local server |
+| `harness/tests/test_desktop_folders.py` | that both tests delete the copies of the game they unpack, 0.3 to 1.9 GB, also when they fail or are stopped; `--workdir=<folder>` keeps them, to look into a failure |
 
 R2 layout in the bucket `neon-brass-builds` (shared with the browser build's `wasm/` and `pck/`):
 
@@ -218,7 +219,7 @@ with a package for this platform, an "Update available" box with **Update** and 
    |---|---|
    | macOS | stage the new `Neon Brass.app`, require `codesign --verify --deep --strict` to pass (so the bundle is one macOS will open), rename the old app aside, the new one into place, delete the old, and relaunch with `open -n`. Refused when the app runs from a read-only place (App Translocation, a disk image): the box says to move it to Applications. |
    | Linux | stage the whole `neon-brass/` folder, keep the executable bit (set explicitly), rename the folders, delete the old, start the new binary |
-   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, deletes the old one and starts the new game; if the swap fails it puts the old folder back |
+   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, starts the new game and deletes the old folder; if the swap fails it puts the old folder back. Each folder is renamed whole or not at all, tried for twenty seconds while something in it is in use. What an earlier update left there is deleted first. Started through `Neon Brass.console.exe`, the game leaves that one file behind, because the console program waits for the PowerShell command too; the game deletes it when its menu opens the next time |
 4. Any failure before the swap leaves the install as it was, and the box offers to open the
    download page instead (`https://neonbrass.rakheja.xyz/#download`). The package is always the full one; a
    `.pck`-only update was not worth a second code path for 80-110 MB.
@@ -243,7 +244,8 @@ macOS signature valid, Linux executable bit kept, no leftovers, request headers 
 The workflow's Linux and Windows check jobs run it too, with the freshly published package as
 both old and new (the manifest announces a bumped version), proving the swap by a marker file in the old
 folder that the new folder lacks (`--same-package`). `ai/tests/test_updater.gd` covers version order and manifest
-validation.
+validation; `harness/tests/test_windows_swap.py` runs the Windows swap command on made-up folders. On a Mac
+it needs PowerShell and is skipped without it; what a file in use does shows only on Windows, where the test runs alone (its head says how).
 
 ## Signing
 

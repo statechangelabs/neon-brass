@@ -134,6 +134,7 @@ func _cmd(id: String, arg: Variant = null) -> Dictionary:
 
 ## Click the command-card button for (id, arg). False when it isn't on the card.
 func _press(id: String, arg: Variant = null) -> bool:
+	await _until(func(): return bool(_cmd(id, arg).get("enabled", false)), 4.0)      # the card follows the match a moment later
 	var i := -1
 	for k in g.hud.commands.size():
 		var c: Dictionary = g.hud.commands[k]
@@ -343,18 +344,19 @@ func _run() -> void:
 	checks["lab_research_enabled"] = techs.all(func(t): return bool(_cmd("research", "%d:%s" % [lab, t]).get("enabled", false)))
 	await _shot("lab_card")
 	await _press("research", "%d:weapons" % lab)
-	checks["research_ok"] = _ok("research", {"building": lab, "tech": "weapons"})
-	await _wait(0.5)
+	checks["research_ok"] = await _until(func(): return _ok("research", {"building": lab, "tech": "weapons"}), 3.0)
+	await _until(func(): return _queue_button("Research: " + GameData.tech_name("weapons")) != null, 3.0)
+	await _until(func(): return str(_cmd("research", "%d:armor" % lab).get("tooltip", "")).contains("researching"), 3.0)
 	var busy := _cmd("research", "%d:armor" % lab)
 	checks["lab_busy_reason"] = not busy.is_empty() and not bool(busy.get("enabled", true)) and str(busy.get("tooltip", "")).contains("researching")
 	var qb := _queue_button("Research: " + GameData.tech_name("weapons"))
 	checks["research_in_queue_panel"] = qb != null
 	notes["fps_at_queue_click"] = Engine.get_frames_per_second()
 	await _shot("lab_researching")
+	qb = _queue_button("Research: " + GameData.tech_name("weapons"))     # the panel may have been built anew during the shot
 	if qb != null:
 		await _click(qb.get_global_rect().get_center())
-		await _wait(0.5)
-	checks["research_cancel_ok"] = _ok("cancel", {"building": lab, "index": 0})
+	checks["research_cancel_ok"] = await _until(func(): return _ok("cancel", {"building": lab, "index": 0}), 3.0)
 	checks["research_cancelled"] = await _until(func(): return _obs().get("tech", {}).get("researching", []).is_empty(), 2.0)
 	var doctrines: Array = techs.filter(func(t): return bool(GameData.tech(str(t)).get("doctrine", false)))
 	var pick := "overclock" if fac == "hackers" else "drone_wing"
@@ -365,8 +367,8 @@ func _run() -> void:
 	_brass()
 	await _wait(0.4)
 	await _press("research", "%d:%s" % [lab, pick])
-	checks["doctrine_research_ok"] = _ok("research", {"building": lab, "tech": pick})
-	await _wait(0.5)
+	checks["doctrine_research_ok"] = await _until(func(): return _ok("research", {"building": lab, "tech": pick}), 3.0)
+	await _until(func(): return str(_cmd("research", "%d:%s" % [lab, other]).get("tooltip", "")).contains("Doctrine already chosen"), 3.0)
 	var oc := _cmd("research", "%d:%s" % [lab, other])
 	checks["other_doctrine_locked"] = other != "" and not bool(oc.get("enabled", true)) and str(oc.get("tooltip", "")).contains("Doctrine already chosen")
 	notes["other_doctrine_tooltip"] = str(oc.get("tooltip", ""))

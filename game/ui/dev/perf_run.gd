@@ -16,6 +16,9 @@ extends Node
 ##   fxhide (effects invisible), nofx (effects off), nocull (no off-screen effect culling),
 ##   nounits, nohud, noworld, lowres / lowres75 (3D render scale 0.5 / 0.75),
 ##   fullres (3D scale 1.0), nomsaa, msaa2x, shadow2 / shadow1 (2 PSSM splits / orthogonal moon shadow), nodetail (no ambientCG textures), nofade (#33).
+## "first_sights" lists what the graphics card had to prepare after the warm-up, in the middle of the match: a cold card
+## stands still at each, for up to a second. [seconds, how many]; with --perf-exp=names also what was new in the picture then.
+## What turns up here belongs in WorldView._prewarm_spawn.
 ## Look-dev pass (#49) A/B: add --look-off=<feature,...|all> (features: render/look.gd).
 
 var secs := 20.0
@@ -26,6 +29,13 @@ var _t := 0.0
 var _all: Array = []      # [t_s, dt_ms] for every frame from the first GameScreen frame (hitches, #25)
 var _frames: Array = []   # [dt_ms, process_ms, draw_calls, units, fx, {sections}, render_cpu_ms, render_gpu_ms]
 var _g: GameScreen
+var _last_us := 0
+var _made := 0
+var _calm := 0            # pictures since the warm-up of the world was over
+var _sights: Array = []   # see "first_sights" above
+var _looks := {}
+var _here := {}
+var _new: Array = [[], []]   # looks seen for the first time in the last picture and in the one before
 var _first := _First.new()   # runs before every other _process; perf_run runs after all
 
 class _First extends Node:
@@ -49,11 +59,16 @@ func _process(delta: float) -> void:
 	if _g == null:
 		var gs := get_parent().get_children().filter(func(c): return c is GameScreen)
 		if gs.is_empty():
+			_last_us = Time.get_ticks_usec()
 			return
 		_g = gs[0]
 	if exp != "" and Engine.get_process_frames() % 15 == 0:
 		_apply_exp()
-	_all.append([snappedf(_t, 0.01), delta * 1000.0])
+	# the clock, not `delta`: the engine reports at most eight physics steps for one picture, 133 ms, however long it stood still
+	var now := Time.get_ticks_usec()
+	_all.append([snappedf(_t, 0.01), (now - _last_us) / 1000.0 if _last_us else delta * 1000.0])
+	_last_us = now
+	_look_out()
 	if _t < warmup:
 		return
 	var units := 0
@@ -123,6 +138,44 @@ func _apply_exp() -> void:
 			for mi in (v as Node).find_children("*", "MeshInstance3D", true, false):
 				(mi as MeshInstance3D).material_overlay = null
 
+func _look_out() -> void:
+	if "names" in exp:
+		var fresh: Array = []
+		var here := {}
+		for n: GeometryInstance3D in _g.find_children("*", "GeometryInstance3D", true, false):
+			if n.is_visible_in_tree() and not (n is MultiMeshInstance3D and (n.multimesh == null or n.multimesh.visible_instance_count == 0)) \
+					and not (n is GPUParticles3D and not n.emitting):
+				var k := _look_of(n)
+				here[n.get_instance_id()] = k
+				if not _looks.has(k):
+					_looks[k] = true
+					fresh.append("NEW " + k)
+				elif not _here.has(n.get_instance_id()):
+					fresh.append("again " + k)
+		_here = here
+		_new = [fresh, _new[0]]
+	var made := int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
+	_calm = 0 if _g.world.warming() else _calm + 1
+	if made != _made and _calm > 2:
+		_sights.append([snappedf(_t, 0.01), made - _made] + ([] if not "names" in exp else [_new[1] + _new[0]]))
+	_made = made
+
+## What decides whether the graphics card knows a thing already: its kind of mesh and the shaders and modes of its materials.
+static func _look_of(n: GeometryInstance3D) -> String:
+	var mesh: Mesh = n.mesh if n is MeshInstance3D else (n.multimesh.mesh if n is MultiMeshInstance3D else (n.draw_pass_1 if n is GPUParticles3D else null))
+	var out := "%s %s/%s %s" % [n.get_class(), str(n.get_parent().name).left(18), str(n.name).left(18), mesh.get_class() if mesh else ""]
+	out = RegEx.create_from_string("@|[0-9]{2,}").sub(out, "", true)
+	var mats: Array = [n.material_override, n.material_overlay]
+	if mesh and n.material_override == null:
+		for i in mesh.get_surface_count():
+			mats.append(n.get_active_material(i) if n is MeshInstance3D else mesh.surface_get_material(i))
+	for m in mats:
+		if m is ShaderMaterial and m.shader:
+			out += " " + (m.shader.resource_path.get_file() if m.shader.resource_path != "" else "own shader")
+		elif m is BaseMaterial3D:
+			out += " std(%d%d%d%d%d%d%d)" % [m.transparency, m.blend_mode, m.shading_mode, m.cull_mode, m.billboard_mode, int(m.vertex_color_use_as_albedo), int(m.no_depth_test)]
+	return out + ("" if n.cast_shadow else " no shadow")
+
 ## First-use hitches (#25): every frame since the match screen appeared, warm-up included.
 ## The first frame (scene build) is reported apart as load_ms.
 func _hitch() -> Dictionary:
@@ -189,7 +242,7 @@ func _report() -> void:
 		"renderer": RenderingServer.get_current_rendering_method(), "gpu": RenderingServer.get_video_adapter_name(),
 		"window": [get_window().size.x, get_window().size.y],
 		"msaa": get_viewport().msaa_3d, "scale3d": snappedf(get_viewport().scaling_3d_scale, 0.01),
-		"hitch": _hitch(),
+		"hitch": _hitch(), "first_sights": _sights,
 	}
 	print(JSON.stringify({"perf": out}))
 	get_tree().quit()
