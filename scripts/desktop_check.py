@@ -16,11 +16,13 @@ local package), check its size and SHA-256 against the manifest, unpack it, and 
 Exit 0 when every step passed. Standard library only, so it runs on any runner. docs/downloads.md.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -28,6 +30,11 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
 
 MATCH_ARGS = ["--match=default", "--seed=7", "--max-ticks=3000"]
 ERROR_RE = re.compile(r"SCRIPT ERROR|SHADER ERROR|Parse Error|Compile Error|Failed to load|Can't open|FATAL|Segmentation")
@@ -80,6 +87,51 @@ def unpack(package, dest):
                     os.chmod(path, mode)
 
 
+IN_USE = ".in-use"  # a run holds a lock on this file in its work folder; the system lets go of it however the run ends
+
+
+def mark_in_use(work):
+    f = open(os.path.join(work, IN_USE + ".new"), "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    os.rename(f.name, os.path.join(work, IN_USE))  # locked before it has its name, so no other run ever finds it free
+    return f
+
+
+def clear_abandoned(prefix):
+    """Delete the work folders of runs that were killed."""
+    top = tempfile.gettempdir()
+    for name in os.listdir(top):
+        if name.startswith(prefix):
+            with contextlib.suppress(OSError):  # a run that goes on holds the lock, or there is none: not ours to judge
+                with open(os.path.join(top, name, IN_USE)) as f:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    shutil.rmtree(os.path.join(top, name), ignore_errors=True)
+
+
+@contextlib.contextmanager
+def work_folder(given, prefix):
+    """Where a test unpacks its copies of the game, 0.3 GB each. A folder the caller names stays, to look into it.
+    Otherwise it is a new temporary one, which goes when the test ends: passed, failed or stopped (Ctrl-C, SIGTERM,
+    SIGHUP). `kill -9` leaves no time for that, so on a Mac and on Linux the next run clears up after it."""
+    if given:
+        os.makedirs(given, exist_ok=True)
+        yield os.path.abspath(given)
+        return
+    if fcntl:
+        clear_abandoned(prefix)
+    signals = [getattr(signal, n) for n in ("SIGTERM", "SIGHUP") if hasattr(signal, n)]
+    for s in signals:
+        signal.signal(s, lambda number, frame: sys.exit(128 + number))
+    work = tempfile.mkdtemp(prefix=prefix)
+    try:
+        with mark_in_use(work) if fcntl else contextlib.nullcontext():
+            yield work
+    finally:
+        for s in signals + [signal.SIGINT]:  # a second Ctrl-C does not leave half of it behind
+            signal.signal(s, signal.SIG_IGN)
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def run(cmd, timeout, env=None, cwd=None):
     """(returncode or None on timeout, combined output)."""
     start = time.time()
@@ -91,6 +143,10 @@ def run(cmd, timeout, env=None, cwd=None):
             p.kill()
             p.wait()
             code = None
+        except BaseException:  # this test was stopped: the game goes with it
+            p.kill()
+            p.wait()
+            raise
         out.seek(0)
         text = out.read().decode("utf-8", "replace")
     log("ran %s in %.1f s, exit %s" % (os.path.basename(cmd[0]), time.time() - start, code))
@@ -112,10 +168,13 @@ def run_drawn(exe, shot, env=None, cwd=None):
         logs = [os.path.join(d, n) for n in ("out", "err")]
         for path in logs:
             open(path, "w").close()
-        code, text = run(["open", "-g", "-n", "-W", "-a", app, "--stdout", logs[0], "--stderr", logs[1], "--args"] + quiet
-                         + ["-NSAppSleepDisabled", "YES", "--"] + args, timeout, env, cwd)
-        if code is None:  # `open` was stopped, not the game it had opened
-            subprocess.run(["pkill", "-f", exe], capture_output=True)
+        code = None
+        try:
+            code, text = run(["open", "-g", "-n", "-W", "-a", app, "--stdout", logs[0], "--stderr", logs[1], "--args"] + quiet
+                             + ["-NSAppSleepDisabled", "YES", "--"] + args, timeout, env, cwd)
+        finally:
+            if code is None:  # `open` was stopped, not the game it had opened
+                subprocess.run(["pkill", "-f", exe], capture_output=True)
         return code, text + "".join(open(path, errors="replace").read() for path in logs)
 
 
@@ -129,14 +188,16 @@ def main():
     ap.add_argument("--expect-hash", default="", help="final_hash_hex the headless match must print")
     ap.add_argument("--expect-commit", default="", help="commit the match's trace must record (default: the manifest's)")
     ap.add_argument("--screenshot", help="also save the rendered main menu to this PNG (needs a display)")
-    ap.add_argument("--workdir", help="where to download and unpack (default: a new temporary folder)")
+    ap.add_argument("--workdir", help="where to download and unpack; it stays (default: a temporary folder, deleted at the end)")
     ap.add_argument("--json-out", help="write the results to this JSON file")
     a = ap.parse_args()
     if bool(a.site) == bool(a.package):
         ap.error("give exactly one of --site and --package")
+    with work_folder(a.workdir, "nb-desktop-check-") as work:
+        return check(a, work)
 
-    work = os.path.abspath(a.workdir or tempfile.mkdtemp(prefix="nb-desktop-check-"))
-    os.makedirs(work, exist_ok=True)
+
+def check(a, work):
     results = {"platform": a.platform, "ok": False}
     failures = []
 

@@ -36,6 +36,8 @@ func add_player(player: int, title: String, subtitle: String, orders: Dictionary
 	var c := Card.new(player, title, subtitle)
 	cards[player] = c
 	add_child(c)
+	if MatchPanels.there() and subtitle.begins_with("scripted"):      # a scripted bot does not think aloud: its card starts folded
+		c.set_collapsed(true)
 	if str(orders.get("mode", "benchmark")) != "benchmark":
 		c.setup_orders(orders, func(text: String) -> void: order.emit(player, text))
 		if c.coached:
@@ -133,7 +135,7 @@ class Card extends PanelContainer:
 	func _init(p: int, title: String, subtitle: String) -> void:
 		player = p
 		var col := Art.team_color(p)
-		add_theme_stylebox_override("panel", UiTheme.panel(col.darkened(0.35)))
+		add_theme_stylebox_override("panel", UiTheme.panel(col.darkened(0.35)) if not MatchPanels.there() else MatchPanels.card(col))
 		# #28: the card must never grow past the side column; long lines wrap instead
 		custom_minimum_size = Vector2(380, 0)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -159,6 +161,8 @@ class Card extends PanelContainer:
 		_toggle.focus_mode = Control.FOCUS_NONE
 		_toggle.custom_minimum_size = Vector2(26, 22)
 		_toggle.pressed.connect(func(): set_collapsed(not collapsed))
+		if MatchPanels.there():
+			MatchPanels.dress(_toggle)
 		head.add_child(_toggle)
 		_status = UiTheme.label("waiting for first decision", 12, Art.AMBER)
 		_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -190,6 +194,7 @@ class Card extends PanelContainer:
 	func set_collapsed(v: bool) -> void:
 		collapsed = v
 		_body.visible = not v
+		_status.visible = not (v and MatchPanels.there())       # new look: folded up, only who it is
 		_toggle.text = "+" if v else "–"
 
 	## Strategy line for strategy / coached seats; coached seats also get the order controls.
