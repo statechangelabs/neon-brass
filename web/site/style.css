@@ -130,6 +130,7 @@ p { margin: 0 0 1em; }
 [data-flight="on"] .stop:last-of-type { margin-bottom: 330vh; }
 [data-flight="on"] .pane { position: fixed; inset: 0; height: 100vh; height: 100svh; max-width: none; padding: 76px clamp(20px, 3.4vw, 64px) 34px; opacity: var(--on, 0); pointer-events: none; }
 [data-flight="on"] .pane[data-away] { visibility: hidden; }
+[data-flight="on"] .pane:not([data-near]) { display: none; } /* flight.js says when one comes near: then its pictures load */
 /* The city around it steps back while the picture speaks. */
 [data-flight="on"] .pane::before { content: ""; position: absolute; inset: 0; height: 100lvh; z-index: -1; background: rgba(4, 7, 12, 0.16); }
 [data-flight="on"] .screen picture { box-shadow: 0 0 0 1px rgba(3, 5, 9, 0.9), 0 30px 110px rgba(0, 0, 0, 0.85); }
@@ -203,7 +204,6 @@ p { margin: 0 0 1em; }
 .seat { padding: 22px 22px 8px; border-top: 2px solid var(--brass); background: rgba(255, 255, 255, 0.025); }
 .seat:nth-child(1) { border-top-color: var(--cyan); }
 .seat:nth-child(3) { border-top-color: var(--magenta); }
-@media (min-width: 761px) { .ground { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ground-title { margin-top: clamp(50px, 6vw, 84px); }
 .seat h3 { font: 400 21px/1.2 var(--display); margin-bottom: 10px; }
 .seat p { color: #cbd3e8; }

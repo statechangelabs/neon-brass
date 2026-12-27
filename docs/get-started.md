@@ -62,6 +62,9 @@ Press F1 in a match for the controls.
 and Neon Masts on larger maps. In match setup, switch **Rules** to **Rush** for the original,
 faster rules on the original map.
 
+Under Depth the Hackers and the Suits can also build **airships** at the factory, once they have a lab. The checkbox
+**Airships** in match setup turns them off. Online matches do not have them yet ([airships.md](airships.md)).
+
 The last entry in the list of maps, **New map (experiment)**, makes a map from a seed: another match, other streets.
 It shows a picture first, and **Another** makes the next one. The starts are not shown to be equally good, so choose it for
 discovery and not to settle who is better ([generated-maps.md](generated-maps.md)).

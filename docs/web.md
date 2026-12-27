@@ -68,10 +68,10 @@ film runs on. Round each film lies the same place, empty, in the same light. Sol
 own there: at the size they have, each rivet with a height only tore them apart. Rain, mist, clouds and lightning are made
 in the page. A film begins again under a flash of lightning.
 
-**The films are ahead of the game.** They show airships, the Breakers, the Lamplighters and the Caravan, which are not in `main`
-yet, so the battles can be filmed again only on a branch that has them (`rhdeck/all-sides`). The pictures at the five stops
-can be taken from `main`. Until a release has all of it, the page says so where the class `next` stands: in the opening, at the
-trailer and at the downloads.
+**The films are ahead of the game.** Airships are out since 0.1.13. The Breakers, the Lamplighters and the Caravan, who also fight
+in the films, are not in `main` yet, so the battles can be filmed again only on a branch that has them (`rhdeck/all-sides`). The
+pictures at the five stops can be taken from `main`. Until a release has these sides, the page says so where the class `next`
+stands: in the opening and at the downloads.
 
 **Take it again from the game as it is now:**
 
@@ -100,14 +100,28 @@ a match (`web_shots.gd --live`); it runs in real time and never twice the same.
 | `web/flight/films.mjs`, `cards.mjs` | pack films and pictures for the page |
 | `scripts/godot_offscreen.py` | runs Godot with real rendering and no window, for these and for `scripts/make_video.sh` (`GODOT=scripts/godot_offscreen.py`) |
 
-**The films are not in the repository:** they weigh about 90 MB and are new with every change of the look. `war.json` holds
+**The films are not in the repository:** they weigh about 60 MB and are new with every change of the look. `war.json` holds
 their checksums, and `scripts/web_films.py`, which every deploy runs, fetches the right ones from the live site where they
 are missing. Without them the page flies over the first picture of each battle.
 
-**How it stays quick.** The flight's own first view, a still picture, shows at once (`img/flight-first-*.webp`). The heights
-of the city, the first place and the first picture of its film are enough to begin; the film follows, and the next battle is
-fetched while one looks at this one. Films left behind are given back. The flight stands still while the trailer plays. Phones get smaller films. When frames come slowly the
-flight draws fewer pixels. Where a browser will not play a film by itself, its first picture stays.
+**How it stays quick and light.** Netlify charges for every gigabyte the site sends, so a visit loads what is looked at and
+nothing else. The flight's own first view, a still picture, shows at once (`img/flight-first-*.webp`). The heights of the city,
+the first place and the first picture of its film are enough to begin: at the opening the battle stands still, while rain,
+clouds and the camera move and its fires flicker. The first scroll sets it going. From then on `keep` in `flight.js` fetches the
+film of a battle when somebody flies toward it, not when the page rushes past it, and the pictures of a stop when it comes near
+(`data-near`). A link to a part below the flight goes there at once. Films left behind are given back. The flight stands still
+while the trailer plays. Phones get smaller films. When frames come slowly the flight draws fewer pixels. Where a browser will
+not play a film by itself, its first picture stays.
+
+| One visit in Chrome, December 27 | desktop, before | now | phone, before | now |
+|---|---|---|---|---|
+| opened, not scrolled | 10.4 MB | 0.6 MB | 6.8 MB | 0.5 MB |
+| flown to the end | 30.3 MB | 17.2 MB | 18.2 MB | 13.6 MB |
+
+A Mac or an iPhone that cannot decode AV1 in hardware takes the HEVC films: 25 instead of 38 MB to the end, 18 instead of 26 on
+a phone. Measure on a copy on your own machine, never on the live address. The films of December 27 were pressed from the
+finished ones of December 24 with the settings that are now in `films.mjs`; those heavier ones are still on deploy
+`6b2f475dd89b1c053d1266c1`.
 
 **The trailer** is on YouTube (`https://youtu.be/nUp43E0eJHI`). The links with `data-trailer`, in the opening and below the
 flight, open it over the page in a `<dialog>`; without that, or with a key held for a new tab, they lead to YouTube. Nothing is

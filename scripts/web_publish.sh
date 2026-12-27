@@ -30,13 +30,20 @@ if [[ "$MODE" == live ]]; then
 	[[ -z "$dirty" ]] || { echo "web_publish: commit or undo your changes first; the live site shows what is on main" >&2; exit 1; }
 	[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "web_publish: this checkout is not main as it is on GitHub; the live site shows only that" >&2; exit 1; }
 fi
-# Every page and script as staged, the downloads leading to the newest release, a clip in byte ranges (iPhones ask so).
+# Every page and script as staged, the downloads leading to the newest release, films in byte ranges (iPhones ask so). Of a film
+# only the first 64 KB and the length: every byte the site sends costs credits.
 check() {
-	local to="${1%/}" bad=0 f path
-	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json flight/raid.av1.mp4 flight/after_s.hevc.mp4; do
+	local to="${1%/}" bad=0 f path part size
+	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json; do
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
 		cmp -s <(curl -fsSL "$to/$path") "web/.deploy/dist/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
 	done
+	part="$(mktemp)"
+	for f in web/.deploy/dist/flight/*.mp4; do
+		size="$(curl -fsSL -r 0-65535 -o "$part" -w '%header{content-range}' "$to/flight/${f##*/}")" || size=none
+		[[ "${size##*/}" == "$(($(wc -c < "$f")))" ]] && cmp -s "$part" <(head -c 65536 "$f") || { echo "web_publish: $to/flight/${f##*/} is not the film that is staged here" >&2; bad=1; }
+	done
+	rm -f "$part"
 	curl -fsS "$to/download/latest.json" | python3 -c 'import json, sys; m = json.load(sys.stdin); print("web_publish: downloads are version", m["version"], "of", m["published_at"][:10])' || bad=1
 	# The buttons lead to the files themselves: Netlify answers a request for a part of /download/* with a part of its own
 	# redirect's text, which a download manager takes for the file (seen December 24).

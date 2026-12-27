@@ -88,6 +88,11 @@ if (root.dataset.flight) {
 
 	const rail = document.querySelector(".rail"), links = [...rail.querySelectorAll("a")], sections = links.map((a) => document.getElementById(a.dataset.rail));
 	const landed = document.querySelector(".landed");
+	// A link to a part below the flight goes there at once, not through six battles that nobody then looks at.
+	for (const a of document.querySelectorAll('a[href^="#"]')) if (landed.querySelector(a.hash)) a.addEventListener("click", () => {
+		root.style.scrollBehavior = "auto";
+		setTimeout(() => { root.style.scrollBehavior = ""; }, 200);
+	});
 	const mark = () => {
 		const y = innerHeight * 1.5, now = sections.reduce((a, el, i) => (el.getBoundingClientRect().top < y ? i : a), -1);
 		links.forEach((a, i) => (i === now ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));

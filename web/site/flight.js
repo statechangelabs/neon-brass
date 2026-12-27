@@ -28,7 +28,7 @@ uniform vec3 uTint;
 uniform sampler2D uCity, uNoise, uPlate0, uPlate1, uPlate2, uFilm0, uFilm1;
 uniform vec4 uCityAt, uPlateAt0, uPlateAt1, uPlateAt2, uFilmAt0, uFilmAt1;   // left, top, 1/width, 1/height, in tiles of the picture
 uniform vec3 uPlateOn;
-uniform vec2 uFilmOn, uMap;
+uniform vec2 uFilmOn, uStill, uMap;         // uStill: 1 while only the first picture of a film is there
 out vec4 color;
 
 vec2 on(vec2 q, vec4 at) { return (q - at.xy) * at.zw; }
@@ -56,7 +56,7 @@ vec3 plates(vec2 q, float lod) {
 	plate(uPlate0, uPlateAt0, uPlateOn.x, q, lod, c, sum); plate(uPlate1, uPlateAt1, uPlateOn.y, q, lod, c, sum); plate(uPlate2, uPlateAt2, uPlateOn.z, q, lod, c, sum);
 	return sum > 0.0 ? c / sum * smoothstep(0.0, 2e-4, sum) : vec3(0.0);
 }
-void film(sampler2D t, vec4 at, float weight, vec2 q, float h, inout vec3 c) {
+void film(sampler2D t, vec4 at, float weight, float still, vec2 q, float h, inout vec3 c) {
 	vec2 p = on(q, at);
 	float w = weight * within(p, at, 2.6);
 	if (w <= 0.0) return;
@@ -74,6 +74,8 @@ void film(sampler2D t, vec4 at, float weight, vec2 q, float h, inout vec3 c) {
 		vec2 r = at.zw * 0.24 * uSoft;
 		f = (f + SEE(p + r) + SEE(p - r) + SEE(p + r * vec2(1.0, -1.0)) + SEE(p - r * vec2(1.0, -1.0)) + SEE(p + vec2(r.x * 1.7, 0.0)) + SEE(p - vec2(r.x * 1.7, 0.0)) + SEE(p + vec2(0.0, r.y * 1.7)) + SEE(p - vec2(0.0, r.y * 1.7))) / 9.0;
 	}
+	float fire = smoothstep(0.12, 0.6, f.r - f.b * 0.75);     // in a picture that stands still, fire and lamps flicker all the same
+	f *= 1.0 + still * fire * 1.5 * (noise(q * 0.11 + uTime * vec2(0.23, -0.41)) - 0.5);
 	c = mix(c, f, w);
 }
 
@@ -99,8 +101,8 @@ void main() {
 		}
 	}
 	vec3 c = plates(q, uLod + uSoft * 3.2);
-	if (uFilmOn.x > 0.0) film(uFilm0, uFilmAt0, uFilmOn.x, q, h, c);
-	if (uFilmOn.y > 0.0) film(uFilm1, uFilmAt1, uFilmOn.y, q, h, c);
+	if (uFilmOn.x > 0.0) film(uFilm0, uFilmAt0, uFilmOn.x, uStill.x, q, h, c);
+	if (uFilmOn.y > 0.0) film(uFilm1, uFilmAt1, uFilmOn.y, uStill.y, q, h, c);
 	vec2 street = uEye.xz + d.xz * (-uEye.y / d.y), edge = min(street, uMap - street);
 	c *= smoothstep(-5.0, 0.5, min(edge.x, edge.y));    // beyond the last street is night
 	vec3 lamp = plates(PIC(0.6), 5.0);     // the light of lamps, windows and signs around here
@@ -218,9 +220,11 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		return q.coming ||= bitmap(q.name + ".avif").then((img) => { if (!dead) { q.plateT = texture(img, { mips: true }); q.plateIn = performance.now(); } img.close(); }, () => { q.coming = null; });
 	}
 	// The first picture of a film stands until the film itself runs; where a browser will not play it, it stays.
+	function fetchStill(q) {
+		return q.asked ||= bitmap(q.name + (phone ? "_s" : "") + "_first.avif").then((img) => { if (!dead && !q.filmT) { q.filmT = texture(img); q.shown = performance.now(); } img.close(); }, () => { q.asked = null; });
+	}
 	function fetchFilm(q) {
-		if (q.asked) return q.asked;
-		q.asked = bitmap(q.name + (phone ? "_s" : "") + "_first.avif").then((img) => { if (!dead && !q.filmT) { q.filmT = texture(img); q.shown = performance.now(); } img.close(); }, () => { q.asked = null; });
+		if (q.video) return;
 		const v = q.video = document.createElement("video");
 		v.muted = v.playsInline = v.loop = true; v.preload = "auto"; v.disableRemotePlayback = true; v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
 		for (const f of info.films) {
@@ -230,11 +234,10 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		const next = () => { q.fresh = true; if (!dead && q.video === v) v.requestVideoFrameCallback(next); };
 		if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(next); else v.addEventListener("timeupdate", () => { q.fresh = true; });
 		v.load();
-		return q.asked;
 	}
 	function drop(q) { // far behind or ahead: give its film back
-		if (!q.video) return;
-		q.video.pause(); q.video.removeAttribute("src"); q.video.replaceChildren(); q.video.load(); q.video = null; q.asked = null; q.runs = false;
+		if (q.video) { q.video.pause(); q.video.removeAttribute("src"); q.video.replaceChildren(); q.video.load(); q.video = null; }
+		q.asked = null; q.runs = false; q.moves = 0;
 		if (q.filmT) { gl.deleteTexture(q.filmT); q.filmT = null; }
 	}
 	function run(q, go) {
@@ -243,7 +246,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		if (go && v.paused && !q.trying) { q.trying = true; v.play().then(() => { q.runs = true; }, () => { /* the first picture stays */ }).finally(() => { setTimeout(() => { q.trying = false; }, 400); }); }
 		else if (!go && !v.paused) v.pause();
 		if (q.fresh && v.readyState >= 2 && v.videoWidth) {
-			q.fresh = false;
+			q.fresh = false; q.moves ||= performance.now();
 			gl.activeTexture(gl.TEXTURE8);
 			if (!q.filmT) { q.filmT = texture(v); q.shown = performance.now(); } else { gl.bindTexture(gl.TEXTURE_2D, q.filmT); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, v); }
 			if (v.currentTime < q.last - 1) strike(1); // the battle begins anew under a flash of lightning
@@ -315,23 +318,32 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 		const three = near(p).slice(0, 3), on = [];
 		three.forEach((q, i) => { use(2 + i, "uPlate" + i, (q && q.plateT) || dark); gl.uniform4fv(U["uPlateAt" + i], q ? q.plateAt : [0, 0, 1, 1]); on.push(q && q.plateT ? smooth(0, 500, now - q.plateIn) : 0); });
 		gl.uniform3fv(U.uPlateOn, on);
-		const two = near(p).slice(0, 2), runs = [];
+		const two = near(p).slice(0, 2), runs = [], stand = [];
 		for (let i = 0; i < 2; i++) {
 			const q = two[i], there = q && q.filmT && q.plateT;
 			use(5 + i, "uFilm" + i, there ? q.filmT : dark); gl.uniform4fv(U["uFilmAt" + i], q ? q.filmAt : [0, 0, 1, 1]);
 			runs.push(there ? smooth(0, 700, now - Math.max(q.shown, q.plateIn)) * smooth(1.15, 0.95, Math.abs(p - q.over)) : 0);
+			stand.push(there ? 1 - (q.moves ? smooth(0, 900, now - q.moves) : 0) : 0);
 		}
-		gl.uniform2fv(U.uFilmOn, runs);
+		gl.uniform2fv(U.uFilmOn, runs); gl.uniform2fv(U.uStill, stand);
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 	}
 	const near = (at) => [...places].sort((a, b) => Math.abs(a.over - at) - Math.abs(b.over - at));
-	let kept = 0;
-	function keep(goal) { // plates for where one is and goes, films for the two nearest battles and the next one ahead
-		for (const q of near(goal).slice(0, 3)) fetchPlate(q);
-		const best = near(goal), ahead = best.slice(0, 2);
-		if (places.every((q) => !q.video || q.video.readyState >= 3)) { const nx = places.find((q) => q.over > goal + 0.4 && !ahead.includes(q)); if (nx) ahead.push(nx); }
-		for (const q of ahead) if (Math.abs(q.over - goal) < 1.6) fetchFilm(q);
-		for (const q of places) if (q.video && Math.abs(q.over - goal) > 2.4 && Math.abs(q.over - p) > 2.4) drop(q);
+	// Nothing is loaded before somebody wants to see it. At the opening one battle stands still in the rain; the film of a battle
+	// comes when somebody flies toward it, not when the page rushes past it or lies below the flight. So most of what a visit
+	// weighs is what was looked at.
+	let kept = 0, was = -1;
+	function keep(goal) {
+		const slowly = Math.abs(goal - was) < 0.2, flying = goal > 0.02, end = marks[marks.length - 1].from + innerHeight, best = near(goal);
+		was = goal;
+		best.forEach((q, i) => {
+			const far = Math.abs(q.over - goal);
+			if (!i || (flying && slowly && i < 3 && far < 1.7)) fetchPlate(q);
+			if (!i || (flying && slowly && i < 2 && far < 1.2)) fetchStill(q);
+			if (flying && slowly && far < (q.over > goal ? 0.62 : 0.45) && scrollY < end) fetchFilm(q); // at a stop: the one ahead
+			if (far > 2.4 && Math.abs(q.over - p) > 2.4) drop(q);
+		});
+		stops.forEach((s, k) => { if (!s.free && !s.near && flying && slowly && Math.abs(k - goal) < 0.85) { s.near = true; s.pane.dataset.near = ""; } }); // its pictures load now (style.css)
 	}
 	function frame(now) {
 		raf = requestAnimationFrame(frame);
@@ -367,7 +379,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 	measure();
 	p = along(scrollY);
 	const first = near(p)[0];
-	fetchFilm(first);
+	fetchStill(first);
 	await Promise.all([bitmap("city.png").then((img) => { cityT = texture(img, { near: true }); img.close(); }), fetchPlate(first), first.asked]);
 	const pointer = (e) => { if (e.pointerType === "mouse") { tx = e.clientX / innerWidth * 2 - 1; ty = 1 - e.clientY / innerHeight * 2; } };
 	let held = false;
@@ -395,7 +407,7 @@ export async function startFlight(canvas, stops, onReady, onFail) {
 			const k = Math.min(Math.floor(q), marks.length - 1), m = marks[k], next = marks[k + 1];
 			return q === k || !next ? (m.from + Math.min(m.to, m.from + innerHeight)) / 2 * (k ? 1 : 0) : m.to + (next.from - m.to) * (q - k);
 		},
-		settled: () => p === along(scrollY) && near(p).slice(0, 2).every((q) => q.plateT && performance.now() - q.plateIn > 600 && (Math.abs(q.over - p) > 1 || (q.filmT && q.last > 0.3))),
+		settled: () => p === along(scrollY) && near(p).slice(0, 2).every((q) => q.plateT && performance.now() - q.plateIn > 600 && (Math.abs(q.over - p) > 1 || (q.filmT && (!q.video || q.last > 0.3)))),
 		film(at) { for (const q of near(p).slice(0, 2)) if (q.video) q.video.currentTime = at; },
 		stats() {
 			const s = [...times].sort((a, b) => a - b);

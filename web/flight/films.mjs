@@ -19,7 +19,7 @@ if (!from) { console.error("films: name the folder of the filmed battles"); proc
 const war = JSON.parse(readFileSync(join(here, "war.json"), "utf8")), FPS = 30;
 const map = JSON.parse(readFileSync(join(here, `../../game/data/maps/${war.map}.json`), "utf8"));
 mkdirSync(to, { recursive: true });
-const mac = process.platform === "darwin"; // the Mac's own encoder leaves the processor to others
+const mac = process.platform === "darwin"; // the Mac's own encoder is quick, and half as heavy again: for drafts
 const run = (cmd, a) => execFileSync(cmd, a, { stdio: ["ignore", "ignore", "inherit"] });
 const ff = (...a) => run("ffmpeg", ["-nostdin", "-v", "error", "-threads", "2", "-y", ...a]);
 const avif = (png, out, q) => run("avifenc", ["-q", String(q), "-s", draft ? "8" : "4", "-j", "2", "--cicp", "1/13/1", png, out]);
@@ -38,7 +38,7 @@ for (const b of war.battles) {
 	const input = ["-framerate", String(FPS), "-i", join(dir, "c_%04d.jpg"), "-framerate", String(FPS), "-i", join(dir, "h_%04d.png")];
 	const tags = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", "-an"];
 	if (existsSync(join(dir, "plate.png")) && !part) avif(join(dir, "plate.png"), name(".avif"), draft ? 60 : 52);
-	for (const [end, area, av1, x265] of [["", b.area, 45, 27], ["_s", narrow(b), 50, 29]]) {
+	for (const [end, area, av1, x265] of [["", b.area, 54, 31.5], ["_s", narrow(b), 55, 32.5]]) {
 		if (part && part !== (end ? "phone" : "wide")) continue;
 		// The field, or for phones its middle; both parts of the picture even, the heights half as large as what one sees.
 		const w = Math.round(area[2] * war.ppt), h = Math.round(area[3] * war.ppt / 4) * 4, x = Math.round((area[0] - area[2] / 2 - b.area[0] + b.area[2] / 2) * war.ppt / 2) * 2;
@@ -46,8 +46,8 @@ for (const b of war.battles) {
 		const film = both("scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", ",setsar=1"), still = join(dir, `first${end}.png`);
 		ff(...input, "-frames:v", "1", "-filter_complex", both("format=rgb24", ""), still);
 		avif(still, name(end + "_first.avif"), draft ? 60 : 50);
-		ff(...input, "-filter_complex", film, "-c:v", "libsvtav1", "-preset", draft ? "11" : "5", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
-		ff(...input, "-filter_complex", film, ...(mac ? ["-c:v", "hevc_videotoolbox", "-b:v", end ? "1900k" : "2900k", "-maxrate", end ? "3200k" : "4800k", "-bufsize", "7M"] : ["-c:v", "libx265", "-preset", draft ? "veryfast" : "medium", "-crf", String(x265), "-x265-params", "log-level=error"]), "-tag:v", "hvc1", "-g", "150", "-pix_fmt", "yuv420p", ...tags, name(end + ".hevc.mp4"));
+		ff(...input, "-filter_complex", film, "-c:v", "libsvtav1", "-preset", draft ? "11" : "4", "-crf", String(av1), "-g", "150", "-svtav1-params", "tune=0:lp=2", ...tags, name(end + ".av1.mp4"));
+		ff(...input, "-filter_complex", film, ...(mac && draft ? ["-c:v", "hevc_videotoolbox", "-b:v", end ? "1900k" : "2900k", "-maxrate", end ? "3200k" : "4800k", "-bufsize", "7M"] : ["-c:v", "libx265", "-preset", draft ? "veryfast" : "slow", "-crf", String(x265), "-x265-params", "log-level=error:pools=2:aq-mode=3"]), "-tag:v", "hvc1", "-g", "150", "-pix_fmt", "yuv420p", ...tags, name(end + ".hevc.mp4"));
 	}
 	console.log(`${b.name}: ${n} pictures, place ${kb(name(".avif"))}, first ${kb(name("_first.avif"))}, film ${kb(name(".av1.mp4"))} / ${kb(name(".hevc.mp4"))}, for phones ${kb(name("_s.av1.mp4"))} / ${kb(name("_s.hevc.mp4"))}`);
 }
