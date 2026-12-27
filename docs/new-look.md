@@ -138,7 +138,8 @@ and what a click does are the same in both looks. Names are fitted by their meas
 else in smaller letters.
 
 The mouse cursors are iron and brass with one lit part (`art/cursors.py`, `UiTheme.set_cursor`): pale in the pointer, so that the
-eye finds it on a dark street, red to attack, cyan for an ability. The first look keeps its own.
+eye finds it on a dark street, in the hammer, the pickaxe and the chevrons too, because brass alone is lost on lit stones; red to
+attack, cyan for an ability. The first look keeps its own.
 
 ![cursors](screens/new-look/cursors.webp)
 

@@ -175,7 +175,7 @@ static var _cursor_id := ""
 
 const BRASS_CURSORS := "res://assets/ui/foundry/cursor/"       # the new look's own (art/cursors.py)
 const POINTS := {"default": [3, 3], "select": [3, 3], "attack": [20, 20], "move": [20, 20], "ability": [20, 20], "build": [8, 8],
-	"gather": [9, 9], "forbidden": [20, 20], "busy": [20, 20]}
+	"gather": [13, 4], "forbidden": [20, 20], "busy": [20, 20]}
 
 ## Set the arrow cursor from an ASSETS cursor id (ui.cursor.*); falls back to default.
 static func set_cursor(id: String) -> void:

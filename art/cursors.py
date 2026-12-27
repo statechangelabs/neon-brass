@@ -51,7 +51,7 @@ class Sheet:
                 hot = np.clip(d / 1.1, 0, 1)[..., None]
                 rgb = np.where(m[..., None], c * (1 - hot * .55) + 255 * hot * .55, rgb)
                 glow = np.exp(-distance_transform_edt(~m) / K / 1.5) * .75 * ~m       # its light on the metal beside it
-                rgb = rgb + c * (glow * (a > .5))[..., None]
+                rgb = rgb + c * (glow * (whole if kind == PALE else a > .5))[..., None]       # pale light would wash out the dark rim
                 continue
             h = gaussian_filter(np.minimum(d, 1.5), .22 * K)                          # a bevel of a point and a half
             gy, gx = np.gradient(h, 1 / K)
@@ -114,11 +114,15 @@ def shapes():
     blade = [(20, 15.4), (17.4, 5.2), (20, 1.8), (22.6, 5.2)]
     s["attack"] = Sheet().part("steel", ring(20, 20, 13, 2.8)).part("brass", many(*[poly(*turn(blade, q)) for q in (0, 90, 180, 270)])).part(RED, dot(20, 20, 2.1))
     chev = [(20, 14.6), (13.4, 7), (13.4, 2.6), (20, 9.6), (26.6, 2.6), (26.6, 7)]
-    s["move"] = Sheet().part("brass", many(*[poly(*turn(chev, q)) for q in (0, 90, 180, 270)])).part(AMBER, dot(20, 20, 2.4))
+    lit = [(20, 12.1), (14.6, 6), (14.6, 5.2), (20, 10.9), (25.4, 5.2), (25.4, 6)]          # brass alone is lost on lit stones: each has a pale part
+    s["move"] = Sheet().part("brass", many(*[poly(*turn(chev, q)) for q in (0, 90, 180, 270)])).part(PALE, many(*[poly(*turn(lit, q)) for q in (0, 90, 180, 270)])).part(AMBER, dot(20, 20, 2.4))
     bolt = [(22.8, 8.4), (13.6, 21.4), (18.8, 21.4), (16.6, 31.6), (26.4, 17.6), (21, 17.6)]
     s["ability"] = Sheet().part("brass", many(*[ring(20, 20, 17, 3, q + 14, q + 106) for q in (0, 120, 240)])).part(CYAN, poly(*bolt))
-    s["build"] = Sheet().part("steel", poly((15.5, 12.5), (19, 9), (36, 30.5), (31.5, 35))).part("brass", poly((3, 14.6), (14.6, 3), (18, 3.6), (24.4, 10), (19.2, 15.2), (15.8, 12.8), (9.4, 19.4), (4, 18.6)))
-    s["gather"] = Sheet().part("steel", poly((12.6, 15.4), (15.8, 12.2), (36, 33), (32.6, 36))).part("brass", poly((3, 27.5), (4.4, 17.5), (9.6, 9.8), (17.5, 4.4), (27.5, 3), (20.4, 8.6), (15.6, 15.6), (8.6, 20.4)))
+    s["build"] = Sheet().part("steel", poly((15.5, 12.5), (19, 9), (36, 30.5), (31.5, 35))).part("brass", poly((3, 14.6), (14.6, 3), (18, 3.6), (24.4, 10), (19.2, 15.2), (15.8, 12.8), (9.4, 19.4), (4, 18.6))).part(PALE, poly((6, 15), (14.8, 6.2), (17, 6.4), (20.4, 9.8), (18.6, 11.6), (15.6, 9.6), (8.6, 16.6), (6, 16.4)))
+    def tip_first(*pts):                                                                     # its tip is where it clicks
+        return poly(*turn(pts, 90))
+    s["gather"] = Sheet().part("steel", tip_first((12.6, 15.4), (15.8, 12.2), (36, 33), (32.6, 36))).part("brass", tip_first((3, 27.5), (4.4, 17.5), (9.6, 9.8), (17.5, 4.4), (27.5, 3), (20.4, 8.6), (15.6, 15.6), (8.6, 20.4))) \
+        .part(PALE, tip_first((5, 22.6), (6.2, 18.2), (11, 11.2), (18.2, 6.2), (22.6, 5), (18.6, 8), (13.6, 13.6), (8, 18.6)))
     s["forbidden"] = Sheet().part("steel", ring(20, 20, 15.5, 4.2)).part(RED, poly(*turn([(8, 18.2), (32, 18.2), (32, 21.8), (8, 21.8)], 45)))
     s["busy"] = Sheet().part("brass", gear(20, 20, 16, 8, 8.4)).part(AMBER, ring(20, 20, 6, 2.4, -60, 200))
     return s
