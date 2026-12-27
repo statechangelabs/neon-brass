@@ -7,6 +7,8 @@ const War = preload("res://ai/scripted_bot_war.gd")
 const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 const WarStart = preload("res://runner/war_start.gd")
 const SimScript = preload("res://sim/sim.gd")
+const Ctl = preload("res://ai/llm_controller.gd")
+const Data = preload("res://ui/game_data.gd")
 
 
 func run(t) -> bool:
@@ -27,9 +29,43 @@ func run(t) -> bool:
 		return range(2).map(func(_k): return int(b.decide(four.observe(p), {"tick": 0}).commands[-1].ticks)))
 	t.eq(waits, [[20, 20], [25, 20], [30, 20], [35, 20]], "four of them take turns and do not think in the same moment")
 
+	_told(t)
 	for pair in [["breakers", "suits"], ["suits", "hackers"]]:
 		_fight(t, pair)
 	return true
+
+
+## Whoever plays at war is told its real numbers: a model in its prompt, a person on the screen. A usual match says nothing new.
+func _told(t) -> void:
+	var cfg := {"ruleset": "v2", "seed": 1, "map": "district_two", "players": [{"faction": "breakers"}, {"faction": "suits"}]}
+	var usual := SimScript.new(cfg.duplicate(true))
+	var war := SimScript.new(WarStart.apply(cfg.duplicate(true)))
+	t.check(not usual.observe(0).has("rules"), "a usual match has no rules of its own to tell")
+	t.eq(war.observe(1).rules, WarStart.RULES, "a match at war tells what it changed")
+	var same := cfg.duplicate(true)
+	same["rules"] = {"start_brass": usual.rules.start_brass, "mast": {"income": float(usual.rules.mast.income)}}
+	t.check(not SimScript.new(same).observe(0).has("rules"), "a rule set to its usual number is no change")
+	same["rules"] = {"start_brass": 750.0}
+	t.eq(JSON.stringify(SimScript.new(same).observe(0).rules), '{"start_brass":750}', "a number from a JSON file comes back whole")
+
+	var read := func(s, opts: Dictionary) -> String: return Ctl.lite_messages(s.observe(0), {"tick": 0}, "breakers", [], opts).system
+	var before: String = read.call(usual, {})
+	var after: String = read.call(war, {})
+	var o: Dictionary = war.observe(0)
+	var mast: Dictionary = war.rules.mast
+	for line in ["Each side starts with %d brass, %d workers" % [o.resources.brass, o.own.units.size()], "per finished depot, at most %d." % o.resources.pop_max,
+			"Only %d workers at a time can mine a node." % war.rules.node_miners, "after %d s it becomes theirs" % (mast.capture_ticks / 20),
+			"pays its owner %d brass every %d s" % [mast.income, mast.income_ticks / 20], "at most %d. Workers deliver to the nearest crawler" % war.udata.crawler.breakers.max_count]:
+		t.check(after.contains(line) and not before.contains(line), "a model at war reads: %s" % line)
+	t.eq(after.split("\n").size(), before.split("\n").size(), "the same lines, with other numbers")
+
+	Data.set_ruleset("v2")
+	Data.set_own_rules(war.own_rules)
+	t.eq([Data.pop_max(), int(Data.mast_rules().income), int(Data.mast_rules().capture_radius)], [100, 20, int(usual.rules.mast.capture_radius)], "the screen counts with the same numbers")
+	t.check(Data.blurb("depot").contains("(max 100)") and Data.blurb("crawler").contains("at most %d." % war.udata.crawler.breakers.max_count), "and its texts name them")
+	Data.set_own_rules({})
+	t.check(Data.blurb("depot").contains("(max 60)") and Data.blurb("crawler").contains("at most 4."), "a usual match keeps its own")
+	Data.set_ruleset("v1")
 
 
 ## Not quite three minutes of war: heavy units and airships are there, groups have goals apart from each other, and hardly an
