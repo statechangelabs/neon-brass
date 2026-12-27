@@ -17,7 +17,7 @@ extends Node
 ##   nounits, nohud, noworld, lowres / lowres75 (3D render scale 0.5 / 0.75),
 ##   fullres (3D scale 1.0), nomsaa, msaa2x, shadow2 / shadow1 (2 PSSM splits / orthogonal moon shadow), nodetail (no ambientCG textures), nofade (#33).
 ## "first_sights" lists what the graphics card had to prepare after the warm-up, in the middle of the match: a cold card
-## stands still for 50 to 130 ms at each. [seconds, how many]; with --perf-exp=names also what was new in the picture then.
+## stands still at each, for up to a second. [seconds, how many]; with --perf-exp=names also what was new in the picture then.
 ## What turns up here belongs in WorldView._prewarm_spawn.
 ## Look-dev pass (#49) A/B: add --look-off=<feature,...|all> (features: render/look.gd).
 
@@ -29,7 +29,9 @@ var _t := 0.0
 var _all: Array = []      # [t_s, dt_ms] for every frame from the first GameScreen frame (hitches, #25)
 var _frames: Array = []   # [dt_ms, process_ms, draw_calls, units, fx, {sections}, render_cpu_ms, render_gpu_ms]
 var _g: GameScreen
+var _last_us := 0
 var _made := 0
+var _calm := 0            # pictures since the warm-up of the world was over
 var _sights: Array = []   # see "first_sights" above
 var _looks := {}
 var _here := {}
@@ -57,11 +59,15 @@ func _process(delta: float) -> void:
 	if _g == null:
 		var gs := get_parent().get_children().filter(func(c): return c is GameScreen)
 		if gs.is_empty():
+			_last_us = Time.get_ticks_usec()
 			return
 		_g = gs[0]
 	if exp != "" and Engine.get_process_frames() % 15 == 0:
 		_apply_exp()
-	_all.append([snappedf(_t, 0.01), delta * 1000.0])
+	# the clock, not `delta`: the engine reports at most eight physics steps for one picture, 133 ms, however long it stood still
+	var now := Time.get_ticks_usec()
+	_all.append([snappedf(_t, 0.01), (now - _last_us) / 1000.0 if _last_us else delta * 1000.0])
+	_last_us = now
 	_look_out()
 	if _t < warmup:
 		return
@@ -149,7 +155,8 @@ func _look_out() -> void:
 		_here = here
 		_new = [fresh, _new[0]]
 	var made := int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW))
-	if made != _made and _t >= warmup:
+	_calm = 0 if _g.world.warming() else _calm + 1
+	if made != _made and _calm > 2:
 		_sights.append([snappedf(_t, 0.01), made - _made] + ([] if not "names" in exp else [_new[1] + _new[0]]))
 	_made = made
 
