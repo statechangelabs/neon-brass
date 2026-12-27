@@ -32,6 +32,7 @@ var _env: WorldEnvironment
 var _rain: CPUParticles3D
 var weather: Weather          # rain, mist and lightning of the new look
 var havoc: Havoc              # its fire, wrecks and ruins
+var lit_ground: LitGround      # new look: what the Lamplighters light
 var _rng := RandomNumberGenerator.new()
 var _vents: Array = []
 var fog_version := 0
@@ -131,6 +132,9 @@ func setup(p_map: Dictionary, p_factions: Array, p_local: int, p_fog: bool) -> v
 		havoc = Havoc.new()
 		add_child(havoc)
 		havoc.setup(self)
+		lit_ground = LitGround.new()
+		add_child(lit_ground)
+		lit_ground.setup(self)
 	cam = CameraRig.new()
 	cam.bounds = Rect2(0, 0, W, H)
 	add_child(cam)
@@ -199,6 +203,10 @@ func _apply_look() -> void:
 var _lm_wait := 0
 var _lm_sum := 0
 
+## Where a house of the Caravan is on its way, coarsely: each new light map costs some milliseconds.
+func _road_tile(v: EntityVisual) -> Vector2i:
+	return Vector2i(v.position.x * 0.5, v.position.z * 0.5)
+
 func _update_lightmap() -> void:
 	if not Look.on("lightmap"):
 		return
@@ -210,6 +218,10 @@ func _update_lightmap() -> void:
 	var sum := 17
 	for id in visuals:
 		var v: EntityVisual = visuals[id]
+		if v._risen > 0.0:
+			sum = sum * 31 + hash(_road_tile(v))
+		elif v.type == "lamp":
+			sum = sum * 31 + (1 if v.lit_on else 2)
 		if v.kind != "unit":
 			sum = (sum * 31 + int(id) * 8 + (v.owner_id + 2) * 100003 + (4 if v.last_known else 0) + (2 if float(v.data.get("progress", 1.0)) >= 1.0 else 0)) & 0x3fffffffffff
 	if sum == _lm_sum:
@@ -223,8 +235,9 @@ func _update_lightmap() -> void:
 		if v.kind == "building" and float(v.data.get("progress", 1.0)) >= 1.0 and not v.last_known:
 			var half := v.footprint * 0.5
 			var c := Art.team_color(v.owner_id)
-			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.75 if v.type == "hq" else 0.55, v.height * 0.8])
-			key.append("b%d" % id)
+			var out := not bool(v.data.get("lit", true))       # a lamp of the Lamplighters whose chain is cut
+			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), c, 0.0 if out else (0.75 if v.type == "hq" else 0.55), v.height * 0.8])
+			key.append("b%d%s%s" % [id, "x" if out else "", _road_tile(v) if v._risen > 0.0 else ""])   # a house of the Caravan takes its light along
 		elif v.kind == "building":
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
@@ -1635,6 +1648,12 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 		"hit":
 			if vfx.quality > 0.5:
 				vfx.sparks(p + Vector3(0, 0.5, 0), Color(1.0, 0.8, 0.4), 3, 2.0)
+		"flare":   # docs/lamplighters.md
+			var burns := float(ev.get("ticks", 200)) / Sim.TICKS_PER_SEC / maxf(_sim_speed, 0.25)
+			if lit_ground:
+				lit_ground.flare(p, float(ev.get("radius", 2.5)), burns, owner)
+			else:
+				vfx.flare(p, float(ev.get("radius", 2.5)), burns)
 		"ignite":   # from here on the fire rides with the ship (EntityVisual.burning)
 			if not Airship.has("airship_" + (str(factions[owner]) if owner >= 0 and owner < factions.size() else "")):   # the new ship shows it itself
 				vfx.blast(p + Vector3(0, 3.2, 0), 1.1)
@@ -1654,6 +1673,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"rise", "settle":   # docs/caravan.md
+			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
+			cam.add_shake(0.12)
 		"death" when str(ev.get("unit_type", "")) == "airship":
 			if not _falling.has(int(ev.get("to", -1))):
 				vfx.blast(p + Vector3(0, 3.0, 0), 1.5)
@@ -1753,7 +1775,7 @@ func entity_at_screen(sp: Vector2) -> int:
 		var v: EntityVisual = visuals[id]
 		if v.last_known or cam.camera.is_position_behind(v.global_position):
 			continue
-		var gp := v.global_position
+		var gp := v.global_position + Vector3(0, v.lift, 0)
 		var score := 1e9
 		if v.kind == "building":
 			var h := maxf(v.height, 0.5)

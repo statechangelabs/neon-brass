@@ -9,6 +9,7 @@
   "armor_class": "gasbag",
   "trained_at": "factory",
   "suits": {"name": "Dividend", "hp": 480, "armor": 1, "speed": 60, "vision": 8000, "radius": 900, "pop": 5, "cost": 380, "train_ticks": 900, "dmg": 50, "range": 1200, "cooldown": 40, "projectile_ticks": 12, "splash": 1300, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 110},
-  "hackers": {"name": "Moonshiner", "hp": 200, "armor": 0, "speed": 100, "vision": 8000, "radius": 900, "pop": 3, "cost": 190, "train_ticks": 520, "dmg": 26, "range": 1200, "cooldown": 36, "projectile_ticks": 12, "splash": 1100, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 150, "ability": "crash"}
+  "hackers": {"name": "Moonshiner", "hp": 200, "armor": 0, "speed": 100, "vision": 8000, "radius": 900, "pop": 3, "cost": 190, "train_ticks": 520, "dmg": 26, "range": 1200, "cooldown": 36, "projectile_ticks": 12, "splash": 1100, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 150, "ability": "crash"},
+  "caravan": {"name": "Skiff", "hp": 230, "armor": 0, "speed": 95, "vision": 8000, "radius": 900, "pop": 3, "cost": 170, "train_ticks": 480, "dmg": 24, "range": 1200, "cooldown": 36, "projectile_ticks": 12, "splash": 1100, "splash_pct": 60, "weapon": "bomb", "flying": true, "requires_building": "lab", "crash_dmg": 110}
  }
 }
