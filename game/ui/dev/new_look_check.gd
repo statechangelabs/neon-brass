@@ -64,6 +64,18 @@ func _names() -> void:
 					b.free()
 	print("%d buttons measured" % n)
 
+## The streak of a shot is where the shot is and points along its way (#131).
+func _shot(vfx: Vfx) -> void:
+	for way: Vector3 in [Vector3(4, 0, 3), Vector3(-2, 0.4, 5), Vector3(0, -3, 0)]:
+		var a := Vector3(20, 1, 12)
+		vfx.bolt(a, a + way, Color.WHITE, "laser")
+		var shot: Node3D = vfx.get_child(-1)
+		var streak: Node3D = shot.get_child(0)
+		if streak.global_position.distance_to(a) > 0.01 or streak.global_basis.x.normalized().distance_to(way.normalized()) > 0.01:
+			bad += 1
+			print("the streak of a shot is %.1f tiles away from it, or lies across its way" % streak.global_position.distance_to(a))
+		shot.free()
+
 func _next() -> void:
 	if not worlds.is_empty():
 		worlds[-1].queue_free()
@@ -114,6 +126,8 @@ func _next() -> void:
 
 func _process(_d: float) -> bool:
 	frames += 1
+	if frames == 2:
+		_shot((worlds[-1] as WorldView).vfx)
 	if frames == (50 if out != "" else 3):
 		if out != "":
 			DirAccess.make_dir_recursive_absolute(out)

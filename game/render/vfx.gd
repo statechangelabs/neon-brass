@@ -132,20 +132,13 @@ func bolt(a: Vector3, b: Vector3, color: Color, style: String = "laser") -> void
 	core.material_override = Mats.glow(hot, 4.0)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.add_child(core)
-	# additive trail streak behind the bolt
-	var trail := MeshInstance3D.new()
-	var tb := BoxMesh.new()
-	tb.size = Vector3(length * 2.2, thick * 2.2, thick * 2.2)
-	trail.mesh = tb
-	trail.material_override = Mats.additive(Color(color.r, color.g, color.b, 0.35))
-	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	core.add_child(trail)
-	trail.position = Vector3(-length * 0.9, 0, 0)
+	# additive trail behind the bolt, drawn out to nothing
+	core.add_child(Foundry._streak(thick * 1.1, length * 2.2, Mats.additive(Color(color.r, color.g, color.b, 0.35))))
 	var halo := _billboard(f, Color(color.r, color.g, color.b, 1.0), (0.75 if style != "shell" else 1.1) * (0.6 if Foundry.on() else 1.0))
 	var dir := (b - a).normalized()
 	if dir.length() > 0.01:
-		core.look_at_from_position(Vector3.ZERO, dir if absf(dir.y) < 0.99 else Vector3.FORWARD, Vector3.UP)
-		core.rotate_object_local(Vector3.UP, PI / 2)
+		# turned in place: look_at_from_position works in the world and would move the streak to the corner of the map (#131)
+		core.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT) * Basis(Vector3.UP, PI / 2)
 	var arc := 0.0 if style != "shell" else minf(2.0, dist * 0.18)
 	f.on_update = func(n: Fx, k: float, _d: float) -> void:
 		var p := a.lerp(b, k)
