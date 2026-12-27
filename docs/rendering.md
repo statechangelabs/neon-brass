@@ -94,8 +94,8 @@ during load. `--no-prewarm` turns it off for A/B.
   temporary `game/override.cfg` (do not commit it).
 - Hitch run: `godot --resolution 3200x1800 --path game -- --spectate --speed=8 --perf=30`.
 - First sights: the JSON's `first_sights` lists what the graphics card had to prepare in the middle of the match, because
-  the warm-up (`WorldView._prewarm`) had not shown it. On a card that does not know it yet, each costs a picture of 50 to
-  130 ms. `--perf-exp=names` says what was new in the picture then. New effects belong into the warm-up.
+  the warm-up (`WorldView._prewarm`) had not shown it. On a card that does not know it yet, each can stop the picture for
+  up to a second. `--perf-exp=names` says what was new in the picture then. New effects belong into the warm-up.
 
 ## Models (#49)
 
