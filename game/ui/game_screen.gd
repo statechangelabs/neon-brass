@@ -155,6 +155,7 @@ func _begin() -> void:
 	var rs: Variant = sim.get("ruleset") if sim != null and "ruleset" in sim else null
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
+	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
@@ -289,7 +290,7 @@ func _begin() -> void:
 		var card := ObjectiveCard.new()
 		card.add_to_group("objective_card")
 		hud.root.add_child(card)
-		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies())
+		card.setup(hud, spectate, scenario_obs(), factions.size(), has_allies(), factions[local_player] if local_player >= 0 else "")
 	if not spectate and not is_scenario():   # a scenario sets its own starting orders
 		for p in (_human_seats() if hotseat else [local_player]):
 			_start_economy(p)
@@ -698,7 +699,7 @@ func _update_resources() -> void:
 			line += " [color=#8c96b8](max %d)[/color]" % int(r.get("pop_max", GameData.rules().get("pop_max", 60)))
 		parts.append(line)
 	if multi() and who.size() > 1:   # four economies do not fit in one line: the seat board has them
-		var how := "Everyone for themselves"
+		var how := "Everyone for themselves" if factions.size() > 2 else " against ".join(PackedStringArray(factions.map(func(f): return str(GameData.faction_info(f).get("name", f)))))
 		if has_allies():
 			var sides := {}
 			for p in factions.size():
@@ -1074,6 +1075,7 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"research": _research(str(arg))           # v2: arg "<building id>:<tech>"
 		"sweep": _enter_mode("sweep")             # v2 Suits HQ
 		"jam": _enter_mode("jam")                 # v2 Hackers tank (Overclock)
+		"crash": _crash_airships()                # Hackers airship (docs/airships.md)
 		"cancel":
 			var b := _own_selected().filter(func(i): return world.visuals[i].kind == "building")
 			if not b.is_empty():
@@ -1657,6 +1659,8 @@ func _update_command_card_v2() -> void:
 					"tooltip": "Jam an enemy turret or HQ: it can't fire for %d s (range %d tiles, %d s cooldown)." % [_secs(int(GameData.stat("tank", fac, "jam_ticks", 200))),
 						int(GameData.stat("tank", fac, "ability_range", 7000)) / 1000, _secs(int(GameData.stat("tank", fac, "ability_cooldown", 900)))]
 						+ ("" if jb.is_empty() else "\n" + str(jb.long))})
+			if types.has("airship") and str(GameData.stat("airship", fac, "ability", "")) == "crash":
+				cmds.append({"id": "crash", "label": "Let it fall", "hotkey": "J", "tooltip": "The crew jumps: it falls on what is right below, yours too"})
 		if kinds.has("building"):
 			title = "STRUCTURE"
 			var seen := {}
@@ -1748,6 +1752,9 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 	var rt := GameData.unit_requires_tech(ut, fac)
 	if rt != "" and not rt in o.get("tech", {}).get("done", []):
 		return {"short": "needs " + GameData.tech_name(rt), "long": "Research %s at your %s first" % [GameData.tech_name(rt), GameData.display_name("lab", fac)]}
+	var rb := GameData.unit_requires_building(ut, fac)
+	if rb != "" and not _has_own_building(rb):
+		return {"short": "needs " + GameData.display_name(rb, fac), "long": "Requires a finished %s" % GameData.display_name(rb, fac)}
 	var mq := int(GameData.rules().get("max_queue", 5))
 	if (_own_building_obs(bid).get("queue", []) as Array).size() >= mq:
 		return {"short": "queue full", "long": "Queue is full (%d)" % mq}
@@ -1860,14 +1867,15 @@ func _key_v2(kc: int) -> bool:
 			if b in GameData.buildable(fac) and not _own_units_selected("worker").is_empty():
 				_enter_build(b)
 			return true
-		KEY_V:
+		KEY_V, KEY_C:   # the second and the third unit a building trains (V2_TRAIN_KEYS)
+			var nth := 1 if kc == KEY_V else 2
 			for id in _own_selected():
 				var v: EntityVisual = world.visuals[id]
 				var tl: Array = GameData.trains(v.type, fac)
-				if v.kind == "building" and tl.size() > 1:
-					_train_selected(str(tl[1]))
+				if v.kind == "building" and tl.size() > nth:
+					_train_selected(str(tl[nth]))
 					return true
-			return true
+			return kc == KEY_V   # with nothing to train, C is the camera's key
 		KEY_X:
 			if str(GameData.stat("hq", fac, "ability", "")) != "sweep":
 				return false
@@ -1880,6 +1888,9 @@ func _key_v2(kc: int) -> bool:
 				_enter_mode("sweep")
 			return true
 		KEY_J:
+			if not _own_units_selected("airship").is_empty() and str(GameData.stat("airship", fac, "ability", "")) == "crash":
+				_crash_airships()
+				return true
 			if _own_units_selected("tank").is_empty() or str(GameData.stat("tank", fac, "ability", "")) != "jam":
 				return false
 			var jb := _jam_block()
@@ -1890,6 +1901,10 @@ func _key_v2(kc: int) -> bool:
 				_enter_mode("jam")
 			return true
 	return false
+
+func _crash_airships() -> void:
+	for id in _own_units_selected("airship"):
+		_submit({"tool": "use_ability", "unit": id, "ability": "crash"})
 
 ## Turret anchor rings while placing (lime = this spot is inside), sweep circle under the cursor.
 func _update_rings(mp: Vector2) -> void:
@@ -2031,6 +2046,14 @@ func _on_events_v2(evs: Array) -> void:
 			"sweep":
 				if owner == local_player and not spectate:
 					hud.minimap.ping(pos, Art.team_color(owner))
+			"ignite":
+				var mine := not spectate and owner == local_player
+				hud.alert("%s is on fire and will fall: choose where!" % GameData.display_name("airship", factions[owner]) if mine else
+					"%s%s is on fire!" % [("P%d " % (owner + 1)) if spectate or multi() else "Enemy ", GameData.display_name("airship", factions[owner])],
+					V2_RED if mine else Art.AMBER, 3.0)
+				hud.minimap.ping(pos, V2_RED if mine else Art.AMBER)
+			"crash":
+				hud.minimap.ping(pos, V2_RED)
 			"seat_out":
 				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":

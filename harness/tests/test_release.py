@@ -18,6 +18,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import desktop_start_test as start_test  # noqa: E402
 import release  # noqa: E402
+import release_machines as machines  # noqa: E402
 import release_store as store  # noqa: E402
 from release_store import Changed  # noqa: E402
 
@@ -416,13 +417,75 @@ class Rehearsal(Case):
 
 
 class Login(unittest.TestCase):
-    def test_a_command_that_prints_two_words(self):
+    def test_a_command_that_prints_two_words_or_three(self):
         say = lambda *words: [sys.executable, "-c", "print(%r)" % "\n".join(words)]
-        self.assertEqual(store.login(say("id", "secret")), ("id", "secret"))
-        for bad in (say("only-one"), ["./not-there"], [sys.executable, "-c", "raise SystemExit('secret text')"]):
+        self.assertEqual(store.login(say("id", "secret")), ("id", "secret", None))
+        self.assertEqual(store.login(say("id", "secret", "https://s")), ("id", "secret", "https://s"))
+        for bad in (say("only-one"), say("1", "2", "3", "4"), ["./not-there"], [sys.executable, "-c", "raise SystemExit('secret text')"]):
             with self.assertRaises(store.StoreError) as e:
                 store.login(bad)
             self.assertNotIn("secret", str(e.exception))
+
+
+    def test_the_address_comes_from_the_settings_or_the_login(self):
+        say = lambda *words: [sys.executable, "-c", "print(%r)" % "\n".join(words)]
+
+        def asked(**settings):
+            with mock.patch.object(store.subprocess, "run", wraps=store.subprocess.run) as run:
+                s = store.Store(dict(settings, bucket="b"))
+                run.side_effect = lambda args, **kw: mock.DEFAULT if args[0] != "aws" else mock.Mock(returncode=0, stdout="", stderr="")
+                s.reachable()
+            return [c.args[0][2] for c in run.call_args_list if c.args[0][0] == "aws"]
+        self.assertEqual(asked(endpoint="https://set", login=say("id", "secret")), ["https://set"])
+        self.assertEqual(asked(login=say("id", "secret", "https://said")), ["https://said"])
+        with self.assertRaises(store.StoreError):
+            asked(login=say("id", "secret"))
+
+
+class WindowsMachine(unittest.TestCase):
+    """The settings name a command that reaches it; a stand-in for one is written beside them."""
+
+    def machine(self, home, text):
+        path = Path(home, "machines", "it")
+        path.parent.mkdir()
+        path.write_text("#!%s\nimport json, os, sys\n%s" % (sys.executable, text))
+        path.chmod(0o755)
+        return machines.Windows({"command": ["machines/it"]}, home)
+
+    def test_there_or_why_not(self):
+        with tempfile.TemporaryDirectory() as home:
+            m = self.machine(home, "sys.exit(0 if sys.argv[1:] == ['there'] else 1)")
+            self.assertIsNone(m.there())
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(self.machine(home, "print('it is off'); sys.exit(1)").there(), "it is off")
+        self.assertTrue(machines.Windows({"command": ["./not-there"]}, "/nowhere").there())
+
+    def test_gets_the_files_and_the_arguments_and_gives_the_result(self):
+        with tempfile.TemporaryDirectory() as home:
+            m = self.machine(home, "out, cut = sys.argv[2], sys.argv.index('--')\nos.makedirs(out)\n"
+                                   "json.dump({'failures': [], 'files': sys.argv[3:cut], 'args': sys.argv[cut + 1:]}, open(os.path.join(out, 'result.json'), 'w'))")
+            r = m.test(["--package=p.zip"], ["/x/p.zip"], os.path.join(home, "out"))
+        self.assertEqual(r["args"], ["--package=p.zip"])
+        self.assertEqual([os.path.basename(f) for f in r["files"]], ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "p.zip"])
+
+    def test_a_test_that_did_not_end_well_says_why(self):
+        with tempfile.TemporaryDirectory() as home:
+            with self.assertRaisesRegex(machines.MachineError, "no room"):
+                self.machine(home, "print('no room'); sys.exit(1)").test([], [], os.path.join(home, "out"))
+
+
+class Turns(unittest.TestCase):
+    """Where heavy work takes turns, the settings name the command a turn is asked with."""
+
+    def test_the_build_may_have_a_kind_of_turn_of_its_own(self):
+        def ran(how, **settings):
+            with mock.patch.object(release.subprocess, "run") as run:
+                release.Tools("/nowhere", settings).run(["work"], heavy=how)
+            return run.call_args.args[0]
+        self.assertEqual(ran(False, heavy=["turn"]), ["work"])
+        self.assertEqual(ran("build", heavy=["turn"]), ["turn", "work"])
+        self.assertEqual(ran("build", heavy=["turn"], heavy_build=["long"]), ["long", "work"])
+        self.assertEqual(ran(True, heavy=["turn"], heavy_build=["long"]), ["turn", "work"])
 
 
 class Tidy(Case):

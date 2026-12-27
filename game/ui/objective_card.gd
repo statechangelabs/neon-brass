@@ -13,7 +13,13 @@ var _show := SHOW_SECS
 var _closing := false
 
 ## [icon id, text] rows; spectate swaps the controls row for a viewer's legend.
-static func rows(spectate: bool, seats: int = 2, allies: bool = false) -> Array:
+static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: String = "") -> Array:
+	var r := _rules_rows(spectate, seats, allies)
+	if GameData.airships:   # docs/airships.md
+		r.insert(r.size() - 1, ["ui.icon.attack", "AIRSHIPS come from the factory once a lab stands. They wreck guns and buildings under them. Rifles set them on fire, and they crash on whatever is below."])
+	return r
+
+static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
 	var r := [
 		["ui.icon.resource.brass", "Workers mine BRASS from the glowing nodes and carry it to the HQ (+N pops up)."],
 		["ui.icon.build", "Brass buys a barracks (trains infantry), then a factory (trains tanks)."],
@@ -41,8 +47,8 @@ static func rows(spectate: bool, seats: int = 2, allies: bool = false) -> Array:
 		r.append(["ui.icon.info", "Select a worker and press B to build. Top-left tells you what to do next. F1: all controls."])
 	return r
 
-static func legend_box(spectate: bool, size: int = 15, seats: int = 2, allies: bool = false) -> VBoxContainer:
-	return _rows_box(rows(spectate, seats, allies), size)
+static func legend_box(spectate: bool, size: int = 15, seats: int = 2, allies: bool = false, faction: String = "") -> VBoxContainer:
+	return _rows_box(rows(spectate, seats, allies, faction), size)
 
 static func _rows_box(row_list: Array, size: int) -> VBoxContainer:
 	var v := VBoxContainer.new()
@@ -82,7 +88,7 @@ static func scenario_rows(sc: Dictionary) -> Array:
 		r.append(["ui.icon.info", " ".join(fails)])
 	return r
 
-func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2, allies: bool = false) -> void:
+func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2, allies: bool = false, faction: String = "") -> void:
 	hud = p_hud
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", UiTheme.panel(Art.CYAN.darkened(0.3)))
@@ -104,7 +110,7 @@ func setup(p_hud: Hud, spectate: bool, scenario: Dictionary = {}, seats: int = 2
 	head.add_child(hint)
 	v.add_child(head)
 	if scenario.is_empty():
-		v.add_child(legend_box(spectate, 16, seats, allies))
+		v.add_child(legend_box(spectate, 16, seats, allies, faction))
 	else:
 		offset_left = -380
 		offset_right = 380

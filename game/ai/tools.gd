@@ -189,23 +189,35 @@ const SURRENDER := {"name": "surrender", "sim": true,
 	"desc": "Give up: your side leaves the match at once and everything you own is gone. An ally plays on. Only when nothing can be saved.",
 	"args": []}
 
+## What a part of the game that only some matches have adds to the v2 tools: values for an enum, a sentence for a
+## description. AiGameRules.extras_of(obs) says which a match has. Each is exported as tools_v2_<name>.json.
+const EXTRAS := {
+	"airships": {   # docs/airships.md
+		"enums": {"train.unit": ["airship"], "use_ability.ability": ["crash"]},
+		"desc": {"train": " Also at the factory, once you have a lab: airship (Hackers, Suits).",
+			"use_ability": " Also crash (Hackers airship): it falls on what is right below it.", "use_ability.ability": " Or crash."}},
+}
+
 static var _by_name: Dictionary = {}
 static var _v2_table: Array = []
-static var _by_name_v2: Dictionary = {}
 static var _mech_table: Array = []
-static var _by_name_mech: Dictionary = {}
-static var _seat_tables := {}      # mechs -> the v2 table with surrender
+static var _tables := {}           # [seats, mechs, extras] -> the v2 table with what those add
+static var _specs := {}            # the same -> {tool name -> spec}
 
 
 ## The tool table of a ruleset ("v1": TOOL_TABLE itself). `mechs`: the v2 table with mech training (v2 only).
-## `seats`: with surrender, for a match whose observation has a seats block (v2 only).
-static func table(ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> Array:
+## `seats`: with surrender, for a match whose observation has a seats block (v2 only). `extras`: names from EXTRAS (v2 only).
+static func table(ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> Array:
 	if ruleset != "v2":
 		return TOOL_TABLE
-	if seats:
-		if not _seat_tables.has(mechs):
-			_seat_tables[mechs] = table("v2", mechs) + [SURRENDER]
-		return _seat_tables[mechs]
+	if seats or not extras.is_empty():
+		var key := [seats, mechs, extras]
+		if not _tables.has(key):
+			var base := table("v2", mechs)
+			for x in extras:
+				base = base.map(_with_extra.bind(EXTRAS[x]))
+			_tables[key] = base + ([SURRENDER] if seats else [])
+		return _tables[key]
 	if mechs:
 		return _mech_tools()
 	if _v2_table.is_empty():
@@ -225,6 +237,19 @@ static func table(ruleset: String = "v1", mechs: bool = false, seats: bool = fal
 			if t.name == "train":
 				_v2_table.append(V2_RESEARCH.duplicate(true))
 	return _v2_table
+
+
+static func _with_extra(t0: Dictionary, x: Dictionary) -> Dictionary:
+	if not (x.enums.keys() + x.desc.keys()).any(func(k): return String(k).get_slice(".", 0) == t0.name):
+		return t0
+	var t := t0.duplicate(true)
+	t["desc"] = String(t.desc) + String(x.desc.get(t.name, ""))
+	for a in t.args:
+		var key := "%s.%s" % [t.name, a.name]
+		if x.enums.has(key):
+			a["values"] = Array(a["values"]) + x.enums[key]
+		a["desc"] = String(a.desc) + String(x.desc.get(key, ""))
+	return t
 
 
 ## The v2 table with `train` taking mechs (docs/mechs.md): unit enum + chassis ids, optional loadout.
@@ -251,28 +276,24 @@ static func _mech_tools() -> Array:
 	return _mech_table
 
 
-static func spec_for(tool_name: String, ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> Dictionary:
-	if ruleset == "v2" and seats and tool_name == "surrender":
-		return SURRENDER
-	if ruleset == "v2" and mechs:
-		if _by_name_mech.is_empty():
-			for t in table("v2", true):
-				_by_name_mech[t.name] = t
-		return _by_name_mech.get(tool_name, {})
-	if ruleset == "v2":
-		if _by_name_v2.is_empty():
-			for t in table("v2"):
-				_by_name_v2[t.name] = t
-		return _by_name_v2.get(tool_name, {})
-	if _by_name.is_empty():
-		for t in TOOL_TABLE:
-			_by_name[t.name] = t
-	return _by_name.get(tool_name, {})
+static func spec_for(tool_name: String, ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> Dictionary:
+	if ruleset != "v2":
+		if _by_name.is_empty():
+			for t in TOOL_TABLE:
+				_by_name[t.name] = t
+		return _by_name.get(tool_name, {})
+	var key := [seats, mechs, extras]
+	if not _specs.has(key):
+		var d := {}
+		for t in table("v2", mechs, seats, extras):
+			d[t.name] = t
+		_specs[key] = d
+	return _specs[key].get(tool_name, {})
 
 
-static func tool_names(include_llm_only: bool = true, ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> PackedStringArray:
+static func tool_names(include_llm_only: bool = true, ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> PackedStringArray:
 	var out := PackedStringArray()
-	for t in table(ruleset, mechs, seats):
+	for t in table(ruleset, mechs, seats, extras):
 		if include_llm_only or not t.get("llm_only", false):
 			out.append(t.name)
 	return out
@@ -282,14 +303,12 @@ static func is_sim_tool(tool_name: String, ruleset: String = "v1") -> bool:
 	return bool(spec_for(tool_name, ruleset).get("sim", false))
 
 
-## res://ai/tools.json (v1), res://ai/tools_v2.json, res://ai/tools_v2_mechs.json (v2 with mechs) or
-## res://ai/tools_v2_seats.json (v2 with a seats block).
-static func tools_path(ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> String:
-	if ruleset == "v2" and seats:
-		return "res://ai/tools_v2_seats.json"
-	if ruleset == "v2" and mechs:
-		return "res://ai/tools_v2_mechs.json"
-	return "res://ai/tools_v2.json" if ruleset == "v2" else "res://ai/tools.json"
+## res://ai/tools.json (v1), res://ai/tools_v2.json, and beside it _mechs (v2 with mechs), _seats (v2 with a seats block),
+## _<name> for each of the EXTRAS.
+static func tools_path(ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> String:
+	if ruleset != "v2":
+		return "res://ai/tools.json"
+	return "res://ai/tools_v2%s.json" % "".join(PackedStringArray(["_seats" if seats else ("_mechs" if mechs else "")] + extras.map(func(x): return "_" + x)))
 
 
 # --------------------------------------------------------------------------
@@ -322,9 +341,9 @@ static func _arg_schema(a: Dictionary) -> Dictionary:
 
 
 ## OpenAI-style function tools. `include` limits to a subset of names (empty = all).
-static func openai_tools(include: PackedStringArray = PackedStringArray(), ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> Array:
+static func openai_tools(include: PackedStringArray = PackedStringArray(), ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> Array:
 	var out: Array = []
-	for t in table(ruleset, mechs, seats):
+	for t in table(ruleset, mechs, seats, extras):
 		if not include.is_empty() and not include.has(t.name):
 			continue
 		var props := {}
@@ -340,23 +359,23 @@ static func openai_tools(include: PackedStringArray = PackedStringArray(), rules
 
 
 ## Canonical JSON text of openai_tools() (written to res://ai/tools.json, v2: tools_v2.json, for the harness).
-static func tools_json(ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> String:
-	return JSON.stringify(openai_tools(PackedStringArray(), ruleset, mechs, seats), "  ", false) + "\n"
+static func tools_json(ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> String:
+	return JSON.stringify(openai_tools(PackedStringArray(), ruleset, mechs, seats, extras), "  ", false) + "\n"
 
 
 ## Anthropic Messages API tool format.
-static func anthropic_tools(ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> Array:
+static func anthropic_tools(ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> Array:
 	var out: Array = []
-	for f in openai_tools(PackedStringArray(), ruleset, mechs, seats):
+	for f in openai_tools(PackedStringArray(), ruleset, mechs, seats, extras):
 		out.append({"name": f.function.name, "description": f.function.description,
 			"input_schema": f.function.parameters})
 	return out
 
 
 ## One line per tool, for prompts of models without native tool calling.
-static func tool_list_text(ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> String:
+static func tool_list_text(ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> String:
 	var lines := PackedStringArray()
-	for t in table(ruleset, mechs, seats):
+	for t in table(ruleset, mechs, seats, extras):
 		var parts := PackedStringArray()
 		for a in t.args:
 			var ty: String = a.type
@@ -498,7 +517,7 @@ static func _enum_v2(s: String, values: Array) -> Variant:
 ##   {"name": "move", "units": [1], "x": 3, "y": 4}  (flat: no arguments wrapper)
 ## Returns {"ok": true, "cmd": {normalised}} or {"ok": false, "error": code, "detail": String}.
 ## `ruleset` "v2" validates against the v2 table (spec-v2 §8); v1 behaviour is unchanged.
-static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: String = "v1", mechs: bool = false, seats: bool = false) -> Dictionary:
+static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: String = "v1", mechs: bool = false, seats: bool = false, extras: Array = []) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return _err("bad_args", "command is not an object")
 	var d: Dictionary = raw
@@ -535,7 +554,7 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 		args = a
 	else:
 		return _err("bad_tool", "missing tool name")
-	var spec := spec_for(tool_name, ruleset, mechs, seats)
+	var spec := spec_for(tool_name, ruleset, mechs, seats, extras)
 	if spec.is_empty():
 		return _err("bad_tool", "unknown tool '%s'" % str(tool_name), {"tool": tool_name})
 
@@ -643,14 +662,14 @@ static func validate(raw: Variant, map_w: int = 64, map_h: int = 64, ruleset: St
 ## Returns {"commands": [note?, sim cmds..., wait?], "rejected": [{"raw","error","detail"}],
 ##          "dropped": int, "notes": [String]}
 static func validate_batch(raws: Array, map_w: int = 64, map_h: int = 64, max_commands: int = MAX_COMMANDS, ruleset: String = "v1",
-		mechs: bool = false, seats: bool = false) -> Dictionary:
+		mechs: bool = false, seats: bool = false, extras: Array = []) -> Dictionary:
 	var cmds: Array = []
 	var rejected: Array = []
 	var notes: Array = []
 	var dropped := 0
 	var wait_ticks := 0
 	for r in raws:
-		var v := validate(r, map_w, map_h, ruleset, mechs, seats)
+		var v := validate(r, map_w, map_h, ruleset, mechs, seats, extras)
 		if not v.ok:
 			rejected.append({"raw": r, "error": v.error, "detail": v.detail})
 			continue

@@ -188,6 +188,14 @@
       ],
       "about": "with four seats: everybody alone, or the first two against the last two (v2 only)"
     },
+    "airships": {
+      "default": "off",
+      "values": [
+        "off",
+        "on"
+      ],
+      "about": "on: Hackers and Suits can build a slow bomber that burns once it is shot up and falls on whatever is below (v2 only)"
+    },
     "friction": {
       "default": "off",
       "values": [

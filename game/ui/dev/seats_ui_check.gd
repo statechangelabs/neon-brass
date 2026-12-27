@@ -179,6 +179,7 @@ func _setup() -> void:
 	var ms: Node = load("res://ui/match_setup.gd").new()
 	root.add_child(ms)
 	await _frames(2)
+	_check("setup_airships", ms.build_config().get("airships"), true)
 	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
 	ms._card.seed_box.value = 5531
 	ms._card.maps.select(ms._card.maps.item_count - 1)
@@ -217,6 +218,6 @@ func _setup() -> void:
 	ms._ruleset.select(1)
 	ms._ruleset.item_selected.emit(1)
 	c = ms.build_config()
-	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible], [2, false, false])
+	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible, c.has("airships")], [2, false, false, false])
 	ms.queue_free()
 	await _frames(1)

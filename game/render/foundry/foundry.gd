@@ -23,8 +23,10 @@ static func on() -> bool:
 ## A new world: materials are made afresh, because each belongs to one world's light.
 ## Has everything the sides of this match may bring onto the field read in the background, so that the first gunship does
 ## not make the picture stand still while its textures come from the disk.
+## Not without a window: Godot's stand-in renderer keeps its meshes and textures in lists that are not made for two threads, and
+## a match that started just then could crash (tests, the check of a release). Nothing is drawn there, so nothing has to be warm.
 static func warm(sides: Array) -> void:
-	if not on():
+	if not on() or DisplayServer.get_name() == "headless":
 		return
 	facts("")                      # reads the list
 	var borrowed := STAND_IN.keys().filter(func(k: String) -> bool: return sides.has(k.get_slice("_", 1))).map(func(k: String) -> String: return real(k))

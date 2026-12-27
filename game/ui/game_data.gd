@@ -43,6 +43,9 @@ static var _rules: Dictionary = {}
 ## The v2 mechs prototype (docs/mechs.md): set by set_mechs; chassis join the unit table and their building's trains.
 static var mechs := false
 const _Mechs = preload("res://sim/mechs.gd")
+## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
+static var airships := false
+const _Airships = preload("res://sim/airships.gd")
 
 static func set_ruleset(r: String) -> void:
 	var want := "v2" if r == "v2" else "v1"
@@ -65,6 +68,16 @@ static func set_mechs(on: bool) -> void:
 		return
 	mechs = want
 	_loaded = false
+
+static func airship_rule(key: String) -> int:
+	return _Airships.rule(key)
+
+## Airships on/off (v2 only; call after set_ruleset).
+static func set_airships(on: bool) -> void:
+	var want := on and ruleset == "v2"
+	if want != airships:
+		airships = want
+		_loaded = false
 
 static func is_mech(type: String) -> bool:
 	return mechs and _Mechs.is_chassis(type)
@@ -90,6 +103,12 @@ static func _load() -> void:
 				var at := _Mechs.built_at(cid)
 				if _buildings.get(at) is Dictionary:
 					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
+		if airships:
+			var ship := _Airships.unit()
+			_units = _units.duplicate(true)
+			_buildings = _buildings.duplicate(true)
+			_units[_Airships.TYPE] = ship
+			_buildings[ship.trained_at]["trains"] = Array(_buildings[ship.trained_at].trains) + [_Airships.TYPE]
 		return
 	_units = _read("res://data/units.json")
 	_buildings = _read("res://data/buildings.json")
@@ -206,6 +225,7 @@ const BLURB_V2 := {
 	"siege": "Long-range artillery: outranges turrets, fragile, can't hit targets up close. Needs spotters.",
 	"raider": "Fast light skirmisher: runs down workers, artillery and remote depots. Loses to massed infantry, tanks and turrets.",
 	"drone": "Fast flying scout and raider. Flies over walls; every weapon can hit it.",
+	"airship": "Slow bomber: wrecks guns and buildings right under it. Rifles bring it down. At half its strength it burns, and soon it falls on whatever is below, yours too.",
 	"hq": "Command hub. Trains workers, accepts brass, +15 population. Lose it, lose the match.",
 	"barracks": "Trains infantry, anti-armour and raiders.",
 	"factory": "Trains tanks and siege. Requires a barracks.",
@@ -258,6 +278,10 @@ static func train_ticks(type: String, faction: String) -> int:
 ## Tech a unit needs before it can be trained ("" if none), e.g. drone -> drone_wing.
 static func unit_requires_tech(type: String, faction: String) -> String:
 	return str(stat(type, faction, "requires_tech", ""))
+
+## Building a unit needs before it can be trained ("" if none), e.g. airship -> lab.
+static func unit_requires_building(type: String, faction: String) -> String:
+	return str(stat(type, faction, "requires_building", ""))
 
 static func max_count(type: String) -> int:
 	return int(_entry(type).get("max_count", 0))

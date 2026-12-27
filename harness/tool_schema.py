@@ -115,12 +115,15 @@ def tool_names(ruleset: str = "v1", path: str | Path | None = None) -> set[str]:
     return {t["function"]["name"] for t in load_tools(path, ruleset)}
 
 
-def tool_enums(ruleset: str = "v1", path: str | Path | None = None, mechs: bool = False) -> dict[str, set]:
-    """{"tool.arg": allowed values} for every string-enum argument of the ruleset's tool schema."""
+def tool_enums(ruleset: str = "v1", path: str | Path | None = None, mechs: bool = False,
+               extras: tuple = ()) -> dict[str, set]:
+    """{"tool.arg": allowed values} for every string-enum argument of the ruleset's tool schema. `extras` (v2 only): what
+    only some matches have (game/ai/tools.gd EXTRAS), each from its own export."""
     out = {}
-    for t in load_tools(path, ruleset, mechs):
-        fn = t.get("function", {})
-        for arg, spec in ((fn.get("parameters") or {}).get("properties") or {}).items():
-            if isinstance(spec, dict) and isinstance(spec.get("enum"), list):
-                out[f"{fn.get('name')}.{arg}"] = set(spec["enum"])
+    for tools in [load_tools(path, ruleset, mechs)] + [load_tools(GAME_DIR / "ai" / f"tools_v2_{x}.json", ruleset) for x in extras]:
+        for t in tools:
+            fn = t.get("function", {})
+            for arg, spec in ((fn.get("parameters") or {}).get("properties") or {}).items():
+                if isinstance(spec, dict) and isinstance(spec.get("enum"), list):
+                    out.setdefault(f"{fn.get('name')}.{arg}", set()).update(spec["enum"])
     return out
