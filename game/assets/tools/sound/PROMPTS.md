@@ -51,6 +51,43 @@ Takes of one file must be clearly different from each other, not the same record
 
 - emp_c.wav, 12 seconds: four separate discharges of a giant Tesla coil used as a weapon, one every 3 seconds. Each about one second: a sharp snap as the arc strikes, then the harsh, ragged, crackling buzz of a long high-voltage arc in open air, as in a high-voltage laboratory, ending in a few last crackles. Pure electricity. No metal, no gunshot, no horn, no note.
 
+## Airships
+
+Takes of one file must be clearly different from each other in rhythm, weight and debris, not the same recording again.
+- bomb_drop.wav, 8 seconds: four separate releases of a heavy iron bomb from an airship, one every 2 seconds. Each: an iron latch snaps open, then a short falling whistle that drops in pitch and stops abruptly. Exactly 0.6 seconds each, no impact. Seen from above, dry.
+- bomb_hit.wav, 12 seconds: three separate impacts of a heavy demolition bomb in a street, one every 4 seconds. First: hits cobblestones, hard crack, deep blast, stones rain down. Second: goes through a roof first, then bursts inside, beams splinter. Third: hits brass machinery, blast with torn metal. About two and a half seconds each. Medium distance, outdoors.
+- airship_ignite.wav, 10 seconds: two separate moments when the gas cell of an airship catches fire, at 0 and at 5 seconds. First: a hiss of escaping gas, then a huge soft whoomp and roaring flames. Second: a burst of canvas, then the flame runs along the hull with a rising roar. About three seconds each, dying away at the end. Medium distance.
+- airship_fall.wav, 10 seconds: two separate falls of a burning airship, at 0 and at 5 seconds, each exactly 3.5 seconds. Course of each: steel cables snap and the hull groans under load; at 1.7 seconds its back breaks with a loud bang and iron ribs tear; then rushing flames and wind grow louder until it stops abruptly at 3.5 seconds. No impact on the ground.
+- airship_crash.wav, 18 seconds: two separate crashes of a burning airship into a city street, at 0 and at 9 seconds, each about seven seconds. Course of each: the bow hits at once with an enormous low blow; at half a second the middle slams down, at 0.86 seconds the stern; gas and ammunition go up in one giant blast; then iron ribs collapse, glass and brass rain down, fire crackles on. The biggest sound in the whole game. Medium distance, city street with rolling echo.
+- airship_engine_suits.wav, 10 seconds, a loop: the engines of a very large armoured bomber airship, four slow deep steam engines with big propellers, a heavy even throb, menacing. Full level from the first instant, no fades, no changes over time, the last instant matches the first so that it repeats without a seam. Only the engines.
+- airship_engine_hackers.wav, 10 seconds, a loop: the single engine of a patched smugglers' balloon, a light rattling old petrol motor with a loose tin cover and one propeller, uneven but steady. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. Only the engine.
+- airship_fire_loop.wav, 10 seconds, a loop: a whole airship hull burning in the air, a wide roaring fire with crackling canvas and small bursts of gas. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. Only the fire.
+
+## The Breakers
+
+Takes of one file must be clearly different from each other in rhythm, weight and debris, not the same recording again. These are the weapons and machines of the Breakers, crews of a scrapyard who take living machines apart: hydraulics, saws, torches, chains, iron on iron.
+- torch.wav, 8 seconds: five separate short bursts of a big cutting torch into steel plate, one every 1.6 seconds. Each: a pop as the flame lights, a hard roaring jet with spitting molten metal, cut off sharply. About 0.6 seconds each. Close, dry.
+- shears.wav, 10 seconds: four separate bites of a pair of large hydraulic shears through armour plate, one every 2.5 seconds. Each: a fast hydraulic push, steel screams and gives with a loud snap, the piece falls. About one second each. Close, dry.
+- crusher.wav, 12 seconds: four separate bites of the iron jaws of a crushing machine as large as a tank, one every 3 seconds. Each: a massive clamp shuts with a boom, metal and pipes are crushed and burst, hydraulics let go. About one and a half seconds each. Close, frightening weight.
+- slinger.wav, 12 seconds: four separate throws of a steam catapult that hurls scrap iron, one every 3 seconds. Each: a heavy arm swings with a steam blast and slams into its stop, chains rattle, a bundle of scrap flies off whirring. About one second each. Close, dry.
+- grab.wav, 6 seconds: three separate grabs, a fast scrap rider snatches a load of brass bars from a cart, one every 2 seconds. Each: a hook catches, a chain jerks tight, brass bars clatter away. About 0.7 seconds each. Close, dry.
+- crawler_loop.wav, 10 seconds, a loop: a rolling smelter as big as a house creeps along, slow iron tracks grinding on stone, a furnace roaring inside, molten metal bubbling. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam.
+- saw_loop.wav, 8 seconds, a loop: a big circular saw cuts steadily through the iron of a wreck, harsh grinding with a stream of sparks. Even, full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam.
+- seat_out.wav, 6 seconds: a whole district falls: far away one deep blast, then the power dies, a big generator runs down slowly and stops, relays drop one after the other, silence. No melody, no tone, no siren. Wide, distant.
+
+## Airships and Breakers again
+
+What the listening model could not tell for what it is, asked for once more: (the falling bombs stayed a cartoon
+whistle and are not used, a bomb is heard where it hits; the torch in the game is four pieces of `airship_fire_loop` over the pops of
+`torch_b`)
+
+- torch_b.wav, 8 seconds: five separate short bursts of a flame cutting torch, one every 1.6 seconds, each 0.6 seconds: a soft pop of ignition and a roaring gas flame with spitting sparks. Fire and gas, no metal clack, no motor, no grinder.
+- airship_engine_hackers_b.wav, 10 seconds, a loop: a small old single-cylinder boat motor, putt-putt-putt at an easy idle about five beats a second, soft exhaust, a loose tin cover rattling quietly, a propeller whooshing round. Must not resemble gunfire. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam.
+- airship_engine_suits_b.wav, 10 seconds, a loop: heavy propeller engines of a huge old bomber airship passing slowly overhead, a deep beating drone, two engines slightly out of step so that the throb swells and falls. Full level from the first instant, no fades, the last instant matches the first so that it repeats without a seam. No turbine, no jet.
+- bomb_drop_b.wav, 6 seconds: three separate falling bombs, one every 2 seconds, each exactly 0.6 seconds: only the whistle of a heavy iron bomb rushing down through the air, its pitch falling, stopping abruptly. No latch, no click, no impact, no toy slide whistle.
+- crusher_b.wav, 12 seconds: four separate bites of the iron jaws of a scrapyard car crusher, one every 3 seconds. Each about one and a half seconds: a slow heavy crunch of a car body folding, thick sheet metal groaning and buckling, a deep final clamp. No electricity, no glass, no shot.
+- airship_crash_b.wav, 18 seconds: two separate crashes of a huge burning airship into a city street, at 0 and at 9 seconds, each about seven seconds. Each: at once an enormous ground-shaking impact, two more slams at 0.5 and 0.86 seconds, one giant gas explosion, then a steel skeleton collapsing, bricks and glass raining down, crackling fire. Natural sounds only: no brass instruments, no chord, no note at the start.
+
 ## Electricity, and the workers
 
 Asked for once more on 2026-12-24: an arc that is heard as electricity, and more takes for the rifles. The listener hears electricity in a
