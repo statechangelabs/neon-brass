@@ -160,7 +160,8 @@ func _place(g: Dictionary) -> void:
 	_groups[g.who].append_array(ids)
 
 
-## {"at": second, "who": name, "do": "attack_move", "to": [x, y], "wide": [x, y]}; "on": name of a group to attack.
+## {"at": second, "who": name, "do": "attack_move", "to": [x, y], "wide": [x, y]}; "on": name of a group to attack. "do" may be "crash" (Moonshiners)
+## and "walk" (buildings of the Caravan) too.
 func _orders() -> void:
 	var now := sim.tick / float(Sim.TICKS_PER_SEC)      # counted from the first step, the lead included
 	for o in spec.orders:
@@ -179,6 +180,9 @@ func _orders() -> void:
 		elif o.do == "crash":
 			for id in ids:
 				_say(sim.submit(seat, {"tool": "use_ability", "unit": id, "ability": "crash"}), o)
+		elif o.do == "walk":                       # a building of the Caravan: "to" is where its upper left corner settles
+			for id in ids:
+				_say(sim.submit(seat, {"tool": "use_ability", "unit": id, "ability": "walk", "x": int(o.to[0]), "y": int(o.to[1])}), o)
 		else:
 			var wide: Array = o.get("wide", [0, 0])
 			for i in ids.size():                   # each its own place on the line, or they come as a heap

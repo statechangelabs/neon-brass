@@ -187,15 +187,18 @@ func _live(plan: Dictionary) -> void:
 			due[0] = true
 			said[0] += int(str(r.get("thinking", "")).strip_edges() != "")
 	g.driver.decision.connect(heard)
-	# A scripted bot plays the opening at high speed, then hands its side to the model: a position with two armies.
+	# A scripted bot plays the opening at high speed, then hands its side to the model: a position with two armies. "seats" for more than one model.
 	if plan.has("opening"):
-		var agent: Dictionary = g.driver.runner.agents[seat]
-		var model: Object = agent.controller
-		agent.controller = load("res://runner/factory.gd").make_controller({"type": "scripted", "level": str(plan.opening.level)}, seat, cfg).controller
+		var models := {}
+		for p: int in (plan.opening.get("seats", [seat]) as Array).map(func(v): return int(v)):
+			var agent: Dictionary = g.driver.runner.agents[p]
+			models[p] = agent.controller
+			agent.controller = load("res://runner/factory.gd").make_controller({"type": "scripted", "level": str(plan.opening.level)}, p, cfg).controller
 		g.driver.set_speed(8.0)
 		while not g.driver.finished and int(g.sim.tick) < int(plan.opening.until):
 			await process_frame
-		agent.controller = model
+		for p: int in models:
+			g.driver.runner.agents[p].controller = models[p]
 		g.driver.set_speed(1.0)
 		due[0] = false
 		said[0] = 0

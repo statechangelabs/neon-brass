@@ -83,6 +83,8 @@ scripts/godot_offscreen.py --fixed-fps 30 --path game -s "$PWD/scripts/web_war.g
     --war="$PWD/web/flight/war.json" --battle=tower --out=/tmp/tower --clip     # the same battle as a clip of its own, 1920 by 1080
 ```
 
+`web/flight/trailer.json` holds four more battles in the same form, for the trailer only: `fall`, `wrecks`, `chain` and `walk`.
+
 `web/flight/cards.json` says which matches and which moments the pictures of the interface show, and which part of each phones
 get. The three with a model come from one match, kept as `web/flight/coached.replay.json`: a local model decided it, a scripted
 bot had played its opening, and the order in it was typed by a person's stand-in. `web/flight/live.json` is the recipe for such
