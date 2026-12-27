@@ -67,6 +67,14 @@ func run(t) -> bool:
 	t.check(not Up.listing_ok("C:/Windows/x\n", "neon-brass"), "a drive path")
 	t.check(not Up.listing_ok("", "neon-brass"), "an empty listing")
 
+	# What swaps the folders on Windows. harness/tests/test_windows_swap.py runs it; the fault behind the first check shows
+	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
+	var swap := Up.windows_swap("C:/A player's games/Neon Brass", "C:/s/Neon Brass", "C:/s", "C:/x/Neon Brass.exe", "C:/l", 7)
+	t.check(not swap.contains("Move-Item"), "the swap on Windows moves a folder whole or not at all")
+	t.check(swap.begins_with("$old='C:/A player''s games/Neon Brass'; "), "an apostrophe in a path is doubled")
+	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
+	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
+
 	# Launches that never check: this suite runs headless from a checkout.
 	t.check(not Up.should_check(), "a headless checkout never checks")
 	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")

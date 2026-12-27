@@ -441,18 +441,19 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 	# Deletes a folder, trying again for ten seconds: a program in it can still be ending. Neon Brass.console.exe ends
 	# a moment after the game it started, and its file cannot be deleted before that (#156).
 	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $p) { Start-Sleep -Milliseconds 250 } } }; "
+	# Renames a folder, trying again for twenty seconds while something in it is in use. Not with Move-Item: when
+	# Windows refuses to rename the folder, that moves its files one by one and leaves the game in two halves.
+	cmd += "function Rename-Folder($from, $to) { for ($i=0; ; $i++) { try { [System.IO.Directory]::Move($from, $to); return } catch { if ($i -ge 40 -or -not (Test-Path -LiteralPath $from)) { throw }; Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } } }; "
 	# This process starts in the game's own folder (Godot makes it the working directory), which would keep that
 	# folder from being renamed: step out of it first.
 	cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
 	cmd += "Add-Content -LiteralPath $log -Value 'helper started'; $moved=$false; $swapped=$false; "
 	cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
-	# A folder that an earlier update left there would take the old one into itself instead of giving it its name.
+	# The folder can be there from an earlier update, and it may hold something that cannot be deleted.
 	cmd += "Clear-Folder $prev; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
-	cmd += "for ($i=0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $old -Destination $prev -ErrorAction Stop; $moved=$true; break } catch { Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } }; "
-	cmd += "if (-not $moved) { throw 'the old folder stayed busy' }; "
-	cmd += "Move-Item -LiteralPath $new -Destination $old -ErrorAction Stop; $swapped=$true; "
+	cmd += "Rename-Folder $old $prev; $moved=$true; Rename-Folder $new $old; $swapped=$true; "
 	cmd += "Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue } "
-	cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ($moved -and -not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $prev -Destination $old } }; "
+	cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ($moved) { try { Rename-Folder $prev $old } catch { Add-Content -LiteralPath $log -Value ('the old folder could not be put back: ' + $_.Exception.Message) } } }; "
 	cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
 	if launch != "":
 		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
