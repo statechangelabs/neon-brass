@@ -59,6 +59,13 @@ func _process(delta: float) -> void:
 	if _mark_mat:
 		_mark_mat.set_shader_parameter("now", _now)
 
+## One of each that nobody sees, so that the first shot of a match does not make the picture stand still.
+func warm() -> void:
+	for mm: MultiMesh in [_marks, _debris]:
+		if mm and mm.visible_instance_count == 0:
+			mm.set_instance_transform(0, Transform3D(Basis.IDENTITY.scaled(Vector3.ZERO), Vector3.ZERO))
+			mm.visible_instance_count = 1
+
 ## A scorch of `size` tiles across at `pos`; cracks 0..1 adds broken paving (big blasts).
 func scorch(pos: Vector3, size: float, cracks: float = 0.0, strength: float = 1.0) -> void:
 	if _marks == null:
