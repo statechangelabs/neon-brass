@@ -130,7 +130,11 @@ class Swap(unittest.TestCase):
                 time.sleep(0.02)
             time.sleep(3)
             held.append(os.path.exists(moved))
-            program.kill() if WINDOWS else os.chflags(moved, 0)
+            if WINDOWS:
+                program.kill()
+                program.wait()
+            else:
+                os.chflags(moved, 0)
 
         ends = threading.Thread(target=end_later, daemon=True)
         ends.start()
