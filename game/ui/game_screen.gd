@@ -147,6 +147,19 @@ func _fail(msg: String) -> void:
 	v.add_child(l)
 	v.add_child(UiTheme.button("Main menu", func(): exit_requested.emit(true)))
 
+## Black for the first pictures of a match: behind it the world shows every effect once (WorldView._prewarm), which would
+## be seen as a flash of rings and beams.
+func _draw_curtain() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	add_child(layer)
+	world.warmed.connect(layer.queue_free)
+
 func _begin() -> void:
 	config = driver.config
 	sim = driver.sim
@@ -156,6 +169,7 @@ func _begin() -> void:
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
+	GameData.set_own_rules(sim.own_rules if sim != null and "own_rules" in sim else {})
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
@@ -172,6 +186,8 @@ func _begin() -> void:
 	add_child(world)
 	world.teams = range(factions.size()).map(team_of)
 	world.setup(map, factions, local_player, not spectate)
+	if world.warming():
+		_draw_curtain()
 	hud = Hud.new()
 	add_child(hud)
 	hud.seats = factions.size()
@@ -701,7 +717,7 @@ func _update_resources() -> void:
 		var c := Art.team_color(p).to_html(false)
 		var line := "[color=#%s]P%d %s[/color]  [color=#ffc25a]◆ %d[/color] brass   [color=#9fe8ff]● %d/%d[/color]" % [c, p + 1, factions[p].capitalize(), int(r.get("brass", 0)), int(r.get("pop", 0)), int(r.get("pop_cap", 40))]
 		if GameData.is_v2():   # v2: the cap grows with depots up to pop_max
-			line += " [color=#8c96b8](max %d)[/color]" % int(r.get("pop_max", GameData.rules().get("pop_max", 60)))
+			line += " [color=#8c96b8](max %d)[/color]" % int(r.get("pop_max", GameData.pop_max()))
 		parts.append(line)
 	if multi() and who.size() > 1:   # four economies do not fit in one line: the seat board has them
 		var how := "Everyone for themselves" if factions.size() > 2 else " against ".join(PackedStringArray(factions.map(func(f): return str(GameData.faction_info(f).get("name", f)))))
@@ -1792,7 +1808,7 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 	var res: Dictionary = o.get("resources", {})
 	var pop := int(res.get("pop", 0))
 	var cap := int(res.get("pop_cap", 0))
-	var pmax := int(res.get("pop_max", GameData.rules().get("pop_max", 60)))
+	var pmax := int(res.get("pop_max", GameData.pop_max()))
 	if pop + GameData.pop(ut, fac) > cap:
 		if cap >= pmax:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}

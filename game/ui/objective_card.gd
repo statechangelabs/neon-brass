@@ -25,7 +25,7 @@ static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: 
 	if spectate and sides.has("lamplighters"):
 		r.insert(1, ["ui.icon.build", "The LAMPLIGHTERS are strong in their light and weak outside it. Watch their chain of LAMPS grow: when one in the middle falls, all beyond it goes dark."])
 	if faction == "breakers":   # docs/breakers.md
-		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max 60)."]
+		r[0] = ["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a CRAWLER: a smelter on wheels that you build at the HQ (V). Each adds +10 population (max %d)." % GameData.pop_max()]
 		r.insert(1, ["ui.icon.resource.brass", "Whatever dies leaves a WRECK for a minute. Right-click it with workers and they cut it up for brass."])
 	if faction == "lamplighters":   # docs/lamplighters.md
 		r.insert(1, ["ui.icon.build", "Your people are strong in your LIGHT and weak outside it. Put up LAMPS (worker, N), each within reach of the one before. Cut one, and all beyond it goes dark."])
@@ -47,7 +47,7 @@ static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
 	if GameData.is_v2():   # ruleset v2: supply, tech and the mast race
 		var vt := int(GameData.mast_rules().get("victory_ticks", 3600))
 		r = [
-			["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a depot. Depots also add +10 population (max 60)."],
+			["ui.icon.resource.brass", "Workers mine BRASS and carry it to the HQ or a depot. Depots also add +10 population (max %d)." % GameData.pop_max()],
 			["ui.icon.build", "Barracks and factory train the army; a lab researches upgrades and ONE doctrine per game."],
 			["ui.icon.attack", ("Win by destroying the enemy HQ, or by holding most NEON MASTS for %s: park army units beside a mast to capture it." % GoalStrip._mmss(vt)) if vt > 0
 				else "Destroy the enemy HQ to win. NEON MASTS pay brass and give vision: park army units beside one to capture it."],
