@@ -750,6 +750,7 @@ func _update_selection_hud() -> void:
 		info.title = GameData.display_name(v.type, fac) if v.kind != "resource" else "Brass Node"
 		info.subtitle = ("P%d %s" % [v.owner_id + 1, fac.capitalize()]) if v.owner_id >= 0 else "neutral"
 		info.color = Art.team_color(v.owner_id)
+		info.icon = "%s_%s" % [v.type, fac] if fac != "" else ""
 		var lines: Array = []
 		if v.kind == "resource":
 			lines.append("Brass remaining: %d" % int(d.get("amount", 0)))
@@ -776,7 +777,7 @@ func _update_selection_hud() -> void:
 			var qi: Array = []
 			for item in q:
 				var ut := str(item.get("unit", "")) if item is Dictionary else str(item)
-				var e := {"label": GameData.display_name(ut, fac)}
+				var e := {"label": GameData.display_name(ut, fac), "icon": "%s_%s" % [ut, fac]}
 				if item is Dictionary and item.get("loadout") is Array and not (item.loadout as Array).is_empty():
 					e.label += " (%s)" % MechParts.label(item.loadout)
 				if qi.is_empty() and d.has("train_progress"):
@@ -802,7 +803,7 @@ func _update_selection_hud() -> void:
 		info.color = Art.team_color(owner)
 		var gs: Array = []
 		for t in counts:
-			gs.append({"type": t, "label": GameData.display_name(t, fac), "count": counts[t], "color": Art.team_color(owner).lightened(0.3)})
+			gs.append({"type": t, "icon": "%s_%s" % [t, fac], "label": GameData.display_name(t, fac), "count": counts[t], "color": Art.team_color(owner).lightened(0.3)})
 		info.groups = gs
 	hud.watching = spectate
 	hud.watch_hint.text = "Click a unit or building to see what it does   ·   %sTab: AI thinking   ·   F1: how it works" % (
@@ -857,6 +858,9 @@ func _update_command_card() -> void:
 	var sig := str(cmds)
 	if sig != _cmd_sig:
 		_cmd_sig = sig
+		if local_player >= 0:
+			hud.card_side = factions[local_player]
+			hud.card_color = Art.team_color(local_player)
 		hud.set_commands(title, cmds)
 
 func _has_own_building(t: String) -> bool:
@@ -1700,6 +1704,9 @@ func _update_command_card_v2() -> void:
 	var sig := str(cmds)
 	if sig != _cmd_sig:
 		_cmd_sig = sig
+		if local_player >= 0:
+			hud.card_side = factions[local_player]
+			hud.card_color = Art.team_color(local_player)
 		hud.set_commands(title, cmds)
 
 ## Mechs (docs/mechs.md): the factory's Mech button (trains the current design) and the two buttons that change it.

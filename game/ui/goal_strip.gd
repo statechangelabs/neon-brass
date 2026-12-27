@@ -15,13 +15,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	offset_left = 10
-	offset_top = 46
+	offset_top = 46 if not MatchPanels.there() else 60
 	add_theme_constant_override("separation", 4)
 
 func _chip() -> RichTextLabel:
 	var pc := PanelContainer.new()
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.85), Art.BRASS_DARK, 1, 4, 4))
+	pc.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.035, 0.06, 0.85), Art.BRASS_DARK, 1, 4, 4) if not MatchPanels.there() else MatchPanels.strip())
 	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	add_child(pc)
 	var l := RichTextLabel.new()
