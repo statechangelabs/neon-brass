@@ -92,8 +92,6 @@ p { margin: 0 0 1em; }
 .hero h1 { font: 400 clamp(35px, 5.4vw, 74px)/1.04 var(--display); color: #fff; text-wrap: balance; text-shadow: 0 2px 26px rgba(3, 5, 9, 0.9); }
 .lede { margin: 22px 0 0; max-width: 36em; font-size: clamp(17px, 1.5vw, 20px); color: #e3e9fa; text-wrap: pretty; text-shadow: 0 1px 12px #03050a; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; margin: 30px 0 0; }
-.hero .next { margin: 20px 0 0; max-width: 34em; font-size: 15px; line-height: 1.5; color: #c9d2ec; border-left: 2px solid var(--brass); padding-left: 12px; text-shadow: 0 1px 10px #03050a; }
-.hero .next b { display: block; width: fit-content; margin-bottom: 7px; padding: 3px 9px; font: 600 12px/1.4 var(--body); letter-spacing: 0.1em; text-transform: uppercase; color: #120c02; background: var(--brass); }
 .fly { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: 18px; color: #fff; text-decoration-color: var(--brass); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 
 .stop { padding: clamp(56px, 8vw, 110px) var(--gutter); }
@@ -206,6 +204,17 @@ p { margin: 0 0 1em; }
 .seat:nth-child(3) { border-top-color: var(--magenta); }
 .ground-title { margin-top: clamp(50px, 6vw, 84px); }
 .seat h3 { font: 400 21px/1.2 var(--display); margin-bottom: 10px; }
+.sides { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px; margin-top: 30px; }
+.sides .side { grid-column: span 2; }
+.sides .side:nth-child(-n + 2) { grid-column: span 3; }
+/* the colors of their lights: "accent" in game/data/v2/factions.json */
+.sides [data-side="hackers"] { border-top-color: #8cff40; }
+.sides [data-side="suits"] { border-top-color: #ffad33; }
+.sides [data-side="breakers"] { border-top-color: #ff7a3c; }
+.sides [data-side="lamplighters"] { border-top-color: #fff2b0; }
+.sides [data-side="caravan"] { border-top-color: #7fd8ff; }
+.sides + .source-note { margin: 18px 0 0; }
+.side small { margin-left: 8px; font: 500 13px/1 var(--body); color: var(--dim); }
 .seat p { color: #cbd3e8; }
 
 .online { padding: clamp(50px, 7vw, 90px) 0; }
@@ -290,6 +299,8 @@ a.footer-logo { color: var(--text); text-decoration: none; }
 /* Tablets and phones ------------------------------------------------------------------------ */
 @media (max-width: 960px) {
 	.seat-grid { grid-template-columns: 1fr; gap: 12px; }
+	.sides { grid-template-columns: 1fr; gap: 12px; }
+	.sides .side, .sides .side:nth-child(-n + 2) { grid-column: auto; }
 	.part-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {

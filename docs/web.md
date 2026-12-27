@@ -68,10 +68,10 @@ film runs on. Round each film lies the same place, empty, in the same light. Sol
 own there: at the size they have, each rivet with a height only tore them apart. Rain, mist, clouds and lightning are made
 in the page. A film begins again under a flash of lightning.
 
-**The films are ahead of the game.** Airships are out since 0.1.13. The Breakers, the Lamplighters and the Caravan, who also fight
-in the films, are not in `main` yet, so the battles can be filmed again only on a branch that has them (`rhdeck/all-sides`). The
-pictures at the five stops can be taken from `main`. Until a release has these sides, the page says so where the class `next`
-stands: in the opening and at the downloads.
+**The films show the released game.** All five sides are in it since 0.1.18, and the battles, the places and the pictures at
+the five stops were taken from the code of that release. What the page says about each side are the game's own words: `how` in
+`game/data/v2/factions.json`, which match setup shows too. The numbers in the text beside a picture (brass, seconds, ticks) are read
+off that picture: whoever takes it again reads them again.
 
 **Take it again from the game as it is now:**
 

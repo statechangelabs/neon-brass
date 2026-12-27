@@ -62,7 +62,12 @@ Press F1 in a match for the controls.
 and Neon Masts on larger maps. In match setup, switch **Rules** to **Rush** for the original,
 faster rules on the original map.
 
-Under Depth the Hackers and the Suits can also build **airships** at the factory, once they have a lab. The checkbox
+Depth has five sides. The **Hackers** and the **Corporate Suits** come first; the **Breakers**, the **Lamplighters** and the
+**Caravan** are marked "(experiment)" in match setup, because how strong they are against the others has not been measured. Online
+matches do not have these three yet. How they play: [breakers.md](breakers.md),
+[lamplighters.md](lamplighters.md), [caravan.md](caravan.md).
+
+The Hackers, the Suits and the Caravan can also build **airships** at the factory, once they have a lab. The checkbox
 **Airships** in match setup turns them off. Online matches do not have them yet ([airships.md](airships.md)).
 
 The last entry in the list of maps, **New map (experiment)**, makes a map from a seed: another match, other streets.
