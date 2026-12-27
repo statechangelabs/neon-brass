@@ -321,6 +321,8 @@ func _open_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func _check_for_update() -> void:
+	if OS.has_feature("windows") and OS.has_feature("template"):
+		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
 	if not Updater.should_check():
 		return
 	var r: Dictionary = await Updater.check()

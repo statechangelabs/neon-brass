@@ -438,8 +438,7 @@ static func _ps(s: String) -> String:
 ## If the swap fails, the old folder is put back. `launch` is the program to start afterwards, "" for none.
 static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int) -> String:
 	var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(dir + ".previous"), _ps(stage), _ps(log)]
-	# Deletes a folder, trying again for ten seconds: a program in it can still be ending. Neon Brass.console.exe ends
-	# a moment after the game it started, and its file cannot be deleted before that (#156).
+	# Deletes a folder, trying again for ten seconds, since something can still be reading a file in it.
 	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $p) { Start-Sleep -Milliseconds 250 } } }; "
 	# Renames a folder, trying again for twenty seconds while something in it is in use. Not with Move-Item: when
 	# Windows refuses to rename the folder, that moves its files one by one and leaves the game in two halves.
@@ -459,6 +458,16 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
 	# Last, so that the player does not wait for it.
 	return cmd + "if ($swapped) { Clear-Folder $prev }"
+
+
+## The one file that windows_swap cannot delete, and its folder. Neon Brass.console.exe waits until everything started
+## from the game has ended, that helper too, so it still runs while the helper tries. The next start of the game can (#156).
+## Only that file goes: the folder stays when it holds anything else.
+static func clear_leftover(dir: String) -> void:
+	var prev := dir + ".previous"
+	if DirAccess.dir_exists_absolute(prev):
+		DirAccess.remove_absolute(prev.path_join("Neon Brass.console.exe"))
+		DirAccess.remove_absolute(prev)
 
 
 static func _install_windows(pkg: String) -> Dictionary:
