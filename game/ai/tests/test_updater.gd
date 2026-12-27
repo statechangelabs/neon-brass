@@ -75,6 +75,22 @@ func run(t) -> bool:
 	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
 	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
 
+	# What the swap could not delete goes with a later start of the game, and nothing else with it.
+	var spot := OS.get_user_data_dir().path_join("test_updater")
+	var prev := spot.path_join("Neon Brass.previous")
+	for kept in ["", "mine.txt"]:
+		DirAccess.make_dir_recursive_absolute(prev)
+		for n in ["Neon Brass.console.exe", kept]:
+			if n != "":
+				FileAccess.open(prev.path_join(n), FileAccess.WRITE).store_string("x")
+		Up.clear_leftover(spot.path_join("Neon Brass"))
+		t.check(not FileAccess.file_exists(prev.path_join("Neon Brass.console.exe")), "the console program of the old version is gone")
+		t.eq(DirAccess.dir_exists_absolute(prev), kept != "", "its folder goes only when it is empty (%s)" % kept)
+	DirAccess.remove_absolute(prev.path_join("mine.txt"))
+	DirAccess.remove_absolute(prev)
+	Up.clear_leftover(spot.path_join("Neon Brass"))
+	DirAccess.remove_absolute(spot)
+
 	# Launches that never check: this suite runs headless from a checkout.
 	t.check(not Up.should_check(), "a headless checkout never checks")
 	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")

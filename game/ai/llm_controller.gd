@@ -172,7 +172,7 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 		sys = lm.system
 		user = lm.user
 	elif _ruleset == "v2":
-		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs, _Rules.seats_of(obs), _Rules.extras_of(obs))
+		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt, "v2", _friction_of(obs), _mechs, _Rules.seats_of(obs), _Rules.extras_of(obs), _Rules.own_rules_of(obs))
 		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	else:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
@@ -197,7 +197,8 @@ static func lite_messages(obs: Dictionary, ctx: Dictionary, f: String, note_list
 	var pl: bool = bool(opts.get("plan", true))
 	var mc: int = clampi(int(opts.get("max_commands", 6)), 1, _Tools.MAX_COMMANDS)
 	if _Rules.ruleset_of(obs, String(opts.get("ruleset", "v1"))) == "v2":
-		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs), _Rules.seats_of(obs), _Rules.extras_of(obs)),
+		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl, "v2", false, _friction_of(obs), _Rules.mechs_of(obs), _Rules.seats_of(obs), _Rules.extras_of(obs),
+			_Rules.own_rules_of(obs)),
 			"user": _Prompt.user_message_rules(obs, ctx, note_list, f, pl, ob), "advice": {}}
 	if bool(opts.get("rules", false)):
 		return {"system": _Prompt.system_prompt_rules(native, hybrid, mc, pl),

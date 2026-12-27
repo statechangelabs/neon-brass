@@ -10,6 +10,7 @@ extends RefCounted
 
 const Pathfinder := preload("res://sim/pathfinder.gd")
 const Mechs := preload("res://sim/mechs.gd")   # mechs prototype (docs/mechs.md); only with config "mechs"
+const OwnRules := preload("res://sim/own_rules.gd")
 const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only with config "airships"
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
 const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
@@ -355,6 +356,7 @@ var lamplighters := false         # docs/lamplighters.md: one of the seats plays
 var caravan := false              # docs/caravan.md: one of the seats plays them
 var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
 var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
+var own_rules := {}               # v2: what this match's config changed in rules.json, as observe().rules tells it (docs/spec-v2.md §1)
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
 # Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
 # none of the code below draws from rng or changes state, so matches are bit for bit as before.
@@ -924,15 +926,8 @@ func _init_v2_data(cfg: Dictionary) -> void:
 	var dd := DATA_DIR + "v2/"
 	rules = _load_json(dd + "rules.json")
 	if cfg.get("rules") is Dictionary:
-		rules = rules.duplicate()
-		var ov: Dictionary = cfg["rules"]
-		for k in ov:
-			if rules.get(k) is Dictionary and ov[k] is Dictionary:
-				var sub: Dictionary = rules[k].duplicate()
-				sub.merge(ov[k], true)
-				rules[k] = sub
-			else:
-				rules[k] = ov[k]
+		own_rules = OwnRules.changed(rules, cfg["rules"])
+		rules = OwnRules.merged(rules, cfg["rules"])
 	udata = _load_json(dd + "units.json")
 	bdata = _load_json(dd + "buildings.json")
 	tdata = _load_json(dd + "tech.json")
@@ -5447,6 +5442,8 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		o2["map"]["new"] = _new_ground(p)
 	if _fr_on:
 		o2["friction"] = friction_info()
+	if not own_rules.is_empty():
+		o2["rules"] = own_rules.duplicate(true)
 	if not mechs and not multi and not airships:
 		return o2
 	# keys only some matches have, each behind the key it belongs to; plain two-seat v2 has none of them:

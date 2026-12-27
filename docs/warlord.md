@@ -36,8 +36,8 @@ Under Rush (v1) it plays as the hard bot does.
 "At war" (`game/runner/war_start.gd`, `--war`) is a set of the per-match overrides every config may carry in `"rules"`: 4000
 brass, 14 workers, room for 100, two workers at a node, and masts that pay four times. Without it the same bots meet about a
 minute later and in smaller numbers. Breakers may have as many Crawlers as such an army needs (`Breakers.most`; still
-four in a usual match). A model that plays such a match is told the usual numbers in its rules text, so for models leave
-it off.
+four in a usual match). Whoever plays such a match is told these numbers: a model in its rules text, a person on the help card
+and in the texts of the buildings (`observe().rules`, [spec-v2.md](spec-v2.md) §1).
 
 ## What there is to see, measured
 
