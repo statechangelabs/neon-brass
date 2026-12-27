@@ -488,6 +488,21 @@ class Turns(unittest.TestCase):
         self.assertEqual(ran(True, heavy=["turn"], heavy_build=["long"]), ["turn", "work"])
 
 
+class OneThread(unittest.TestCase):
+    def test_the_setting_is_written_into_a_section_that_is_there_or_a_new_one(self):
+        for before in ("[application]\n\nconfig/name=\"x\"\n", "[application]\n\na=1\n\n[editor]\n\nb=2\n\n[input]\n\nc=3\n"):
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d, "project.godot")
+                path.write_text(before)
+                release.one_thread(str(path))
+                text = path.read_text()
+            self.assertEqual(text.count("[editor]"), 1)
+            section = text.split("[editor]")[1].split("[input]")[0]
+            self.assertIn("import/use_multiple_threads=false\n", section)
+            for line in before.splitlines():
+                self.assertIn(line, text)
+
+
 class Tidy(Case):
     def test_the_newest_ten_stay(self):
         copy = self.t.stores["copy"]

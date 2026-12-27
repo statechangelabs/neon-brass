@@ -19,6 +19,12 @@ func setup(p_world: WorldView) -> void:
 	world = p_world
 	map_w = world.W
 	map_h = world.H
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	clip_contents = true
+	if Foundry.on():
+		_terrain = ImageTexture.create_from_image(_engraved())
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		return
 	var img := Image.create(map_w, map_h, false, Image.FORMAT_RGBA8)
 	for y in map_h:
 		for x in map_w:
@@ -36,9 +42,47 @@ func setup(p_world: WorldView) -> void:
 				col = Color(0.03, 0.3, 0.38)
 			img.set_pixel(x, y, col)
 	_terrain = ImageTexture.create_from_image(img)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+const FINE := 4                 # new look: dots to a tile
+## New look: the city engraved in dark iron. Houses are cut in deep, their upper left edges catch brass light; water is a still
+## dark green. Quiet, so that whoever moves on it stands out.
+func _engraved() -> Image:
+	var w := map_w * FINE
+	var h := map_h * FINE
+	var what := PackedByteArray()                 # per tile: 0 street, 1 house, 2 water
+	what.resize(map_w * map_h)
+	for y in map_h:
+		for x in map_w:
+			var c := world._tile(x, y)
+			what[y * map_w + x] = 1 if c == "#" else (2 if c == "=" else 0)
+	var out := PackedByteArray()
+	out.resize(w * h * 3)
+	var base: Array[Color] = [Color(0.150, 0.165, 0.195), Color(0.045, 0.050, 0.062), Color(0.040, 0.135, 0.150)]
+	var i := 0
+	for y in h:
+		var ty := y / FINE
+		for x in w:
+			var tx := x / FINE
+			var k := what[ty * map_w + tx]
+			var c := base[k]
+			var fx := x % FINE
+			var fy := y % FINE
+			if k > 0:
+				var up := fy == 0 and ty > 0 and what[(ty - 1) * map_w + tx] != k
+				var left := fx == 0 and tx > 0 and what[ty * map_w + tx - 1] != k
+				var down := fy == FINE - 1 and ty < map_h - 1 and what[(ty + 1) * map_w + tx] != k
+				var right := fx == FINE - 1 and tx < map_w - 1 and what[ty * map_w + tx + 1] != k
+				if up or left:
+					c = Color(0.50, 0.38, 0.22) if k == 1 else Color(0.14, 0.36, 0.38)
+				elif down or right:
+					c = Color(0.015, 0.017, 0.022) if k == 1 else Color(0.09, 0.24, 0.26)
+			var n := 1.0 + 0.10 * (float((x * 7919 + y * 104729) & 63) / 63.0 - 0.5)      # the grain of the metal
+			out[i] = int(clampf(c.r * n, 0.0, 1.0) * 255.0)
+			out[i + 1] = int(clampf(c.g * n, 0.0, 1.0) * 255.0)
+			out[i + 2] = int(clampf(c.b * n, 0.0, 1.0) * 255.0)
+			i += 3
+	return Image.create_from_data(w, h, false, Image.FORMAT_RGB8, out)
 
 const REDRAW := 0.08            # seconds: with four armies a drawing costs as much as a third of a frame, and its dots move a pixel
 var _wait := 0.0
@@ -119,7 +163,8 @@ func _draw_inner() -> void:
 		var c: Color = p.color
 		c.a = 1.0 - k
 		draw_arc(_to_mini(p.pos), 4.0 + k * 18.0, 0, TAU, 24, c, 2.0)
-	draw_rect(r, Art.BRASS_DARK, false, 2.0)
+	if not Foundry.on():                          # there the panel's frame is enough
+		draw_rect(r, Art.BRASS_DARK, false, 2.0)
 
 ## An army unit's dot, in the shape of its team (WorldView.team_shape).
 func _dot(p: Vector2, r: float, corners: int, c: Color) -> void:
