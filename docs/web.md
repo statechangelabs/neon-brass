@@ -68,8 +68,9 @@ film runs on. Round each film lies the same place, empty, in the same light. Sol
 own there: at the size they have, each rivet with a height only tore them apart. Rain, mist, clouds and lightning are made
 in the page. A film begins again under a flash of lightning.
 
-**The films show the released game.** All five sides are in it since 0.1.18, and the battles, the places and the pictures at
-the five stops were taken from the code of that release. What the page says about each side are the game's own words: `how` in
+**What is on the page is in the released game.** All five sides are in it since 0.1.18, and the pictures at the five stops were
+taken from the code of that release. The films are of December 25, from the branch that brought the new look. The same battles
+played on 0.1.18 end with the same falls and look slightly different (reflections, lamps, the Lamplighters' edge of light). What the page says about each side are the game's own words: `how` in
 `game/data/v2/factions.json`, which match setup shows too. The numbers in the text beside a picture (brass, seconds, ticks) are read
 off that picture: whoever takes it again reads them again.
 
