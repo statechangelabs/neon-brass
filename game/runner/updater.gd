@@ -433,6 +433,33 @@ static func _ps(s: String) -> String:
 	return "'" + s.replace("'", "''") + "'"
 
 
+## A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from known paths
+## (nothing from the download), waits for this process to exit, then swaps the folders and starts the new game.
+## If the swap fails, the old folder is put back. `launch` is the program to start afterwards, "" for none.
+static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int) -> String:
+	var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(dir + ".previous"), _ps(stage), _ps(log)]
+	# Deletes a folder, trying again for ten seconds: a program in it can still be ending. Neon Brass.console.exe ends
+	# a moment after the game it started, and its file cannot be deleted before that (#156).
+	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $p) { Start-Sleep -Milliseconds 250 } } }; "
+	# This process starts in the game's own folder (Godot makes it the working directory), which would keep that
+	# folder from being renamed: step out of it first.
+	cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
+	cmd += "Add-Content -LiteralPath $log -Value 'helper started'; $moved=$false; $swapped=$false; "
+	cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
+	# A folder that an earlier update left there would take the old one into itself instead of giving it its name.
+	cmd += "Clear-Folder $prev; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
+	cmd += "for ($i=0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $old -Destination $prev -ErrorAction Stop; $moved=$true; break } catch { Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } }; "
+	cmd += "if (-not $moved) { throw 'the old folder stayed busy' }; "
+	cmd += "Move-Item -LiteralPath $new -Destination $old -ErrorAction Stop; $swapped=$true; "
+	cmd += "Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue } "
+	cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ($moved -and -not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $prev -Destination $old } }; "
+	cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
+	if launch != "":
+		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
+	# Last, so that the player does not wait for it.
+	return cmd + "if ($swapped) { Clear-Folder $prev }"
+
+
 static func _install_windows(pkg: String) -> Dictionary:
 	var exe := OS.get_executable_path()
 	var dir := exe.get_base_dir()
@@ -456,28 +483,9 @@ static func _install_windows(pkg: String) -> Dictionary:
 	if ex.code != 0 or not FileAccess.file_exists(new_dir.path_join("Neon Brass.exe")) or not FileAccess.file_exists(new_dir.path_join("Neon Brass.pck")):
 		await _rm_tree(stage)
 		return _fail("The update package could not be unpacked.")
-	var prev := dir + ".previous"
 	var pid := OS.get_process_id()
 	var restart := func(launch: bool) -> void:
-		# A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from the
-		# paths above (nothing from the download), waits for this process to exit, then swaps the folders and
-		# starts the new game. If the swap fails, the old folder is put back.
-		var log := parent.path_join(".neon-brass-update.log")
-		var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $exe=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(prev), _ps(stage), _ps(dir.path_join(exe.get_file())), _ps(log)]
-		# This process starts in the game's own folder (Godot makes it the working directory), which would keep that
-		# folder from being renamed: step out of it first.
-		cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
-		cmd += "Add-Content -LiteralPath $log -Value 'helper started'; "
-		cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
-		cmd += "for ($i=0; $i -lt 40; $i++) { try { Move-Item -LiteralPath $old -Destination $prev -ErrorAction Stop; break } catch { Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } }; "
-		cmd += "if (-not (Test-Path -LiteralPath $prev)) { throw 'the old folder stayed busy' }; "
-		cmd += "Move-Item -LiteralPath $new -Destination $old -ErrorAction Stop; "
-		cmd += "Remove-Item -LiteralPath $prev -Recurse -Force -ErrorAction SilentlyContinue; "
-		cmd += "Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue } "
-		cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ((Test-Path -LiteralPath $prev) -and -not (Test-Path -LiteralPath $old)) { Move-Item -LiteralPath $prev -Destination $old } }; "
-		cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
-		if launch:
-			cmd += "Start-Process -FilePath $exe -WorkingDirectory $old"
+		var cmd := windows_swap(dir, new_dir, stage, dir.path_join(exe.get_file()) if launch else "", parent.path_join(".neon-brass-update.log"), pid)
 		OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", cmd])
 	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
 

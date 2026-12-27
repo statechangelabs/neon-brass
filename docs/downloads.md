@@ -218,7 +218,7 @@ with a package for this platform, an "Update available" box with **Update** and 
    |---|---|
    | macOS | stage the new `Neon Brass.app`, require `codesign --verify --deep --strict` to pass (so the bundle is one macOS will open), rename the old app aside, the new one into place, delete the old, and relaunch with `open -n`. Refused when the app runs from a read-only place (App Translocation, a disk image): the box says to move it to Applications. |
    | Linux | stage the whole `neon-brass/` folder, keep the executable bit (set explicitly), rename the folders, delete the old, start the new binary |
-   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, deletes the old one and starts the new game; if the swap fails it puts the old folder back |
+   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, starts the new game and deletes the old folder; if the swap fails it puts the old folder back. The deletion is tried for ten seconds, because `Neon Brass.console.exe` ends a moment after the game; what an earlier update left there is deleted first |
 4. Any failure before the swap leaves the install as it was, and the box offers to open the
    download page instead (`https://neonbrass.rakheja.xyz/#download`). The package is always the full one; a
    `.pck`-only update was not worth a second code path for 80-110 MB.
@@ -243,7 +243,8 @@ macOS signature valid, Linux executable bit kept, no leftovers, request headers 
 The workflow's Linux and Windows check jobs run it too, with the freshly published package as
 both old and new (the manifest announces a bumped version), proving the swap by a marker file in the old
 folder that the new folder lacks (`--same-package`). `ai/tests/test_updater.gd` covers version order and manifest
-validation.
+validation; `harness/tests/test_windows_swap.py` runs the Windows swap command on real folders, on a Mac with
+PowerShell (`pwsh`, or `NB_PWSH=<its path>`), and is skipped without it.
 
 ## Signing
 
