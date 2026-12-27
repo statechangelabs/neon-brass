@@ -279,13 +279,14 @@ static func cleanup_downloads() -> void:
 # Install
 # ---------------------------------------------------------------------------
 
-## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}.
+## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}. "out" is only what
+## it prints, not its warnings: those are no names in an archive (#147), and whether it failed is what "code" says.
 static func _run(exe: String, args: Array) -> Dictionary:
 	var box := {"code": -1, "out": ""}
 	var th := Thread.new()
 	th.start(func() -> void:
 		var out: Array = []
-		box.code = OS.execute(exe, PackedStringArray(args), out, true)
+		box.code = OS.execute(exe, PackedStringArray(args), out, false)
 		box.out = "".join(out))
 	var tree := Engine.get_main_loop() as SceneTree
 	while th.is_alive():
