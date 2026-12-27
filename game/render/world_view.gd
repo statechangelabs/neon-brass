@@ -229,7 +229,7 @@ func _update_lightmap() -> void:
 			var half := v.footprint * 0.5
 			rects.append([Rect2(v.position.x - half, v.position.z - half, v.footprint, v.footprint), Color.BLACK, 0.0])
 			key.append("c%d" % id)
-		elif v.kind == "resource":
+		elif v.kind == "resource" and v.type != "wreck":   # wrecks come and go too often to light the street anew
 			points.append([Vector2(v.position.x, v.position.z), Art.AMBER, 1.5, 0.9] if not Foundry.on() else [Vector2(v.position.x, v.position.z), Color(1.0, 0.62, 0.2), 2.0, 1.3])
 			key.append("r%d" % id)
 		elif v.kind == "mast":
@@ -1560,6 +1560,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if src:
 				src.on_fire()
 			var fac: String = factions[owner] if owner >= 0 and owner < factions.size() else "hackers"
+			if Foundry.on() and fac == "breakers" and ut in ["infantry", "antiarmor", "tank", "bastion", "raider"]:
+				Foundry.close_blow(vfx, a, b, col, ut)
+				return
 			if havoc and (ut in ["infantry", "raider", "tank", "antiarmor", "bastion"] or (ut == "turret" and fac != "hackers")):
 				match ut:
 					"tank": havoc.cannon(a, b, col, 1.0)
@@ -1579,6 +1582,9 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 						vfx.muzzle(a, Color(1.0, 0.7, 0.3), 1.1)
 						vfx.steam_burst(a, 4)
 						cam.add_shake(0.06)
+				"infantry" when fac == "breakers":   # a torch, two tiles long (docs/breakers.md)
+					vfx.bolt(a, b, Color(1.0, 0.75, 0.35), "laser")
+					vfx.sparks(b, Color(1.0, 0.65, 0.25), 3, 2.0)
 				"worker":
 					vfx.impact(b, col, 0.3)
 				"airship":

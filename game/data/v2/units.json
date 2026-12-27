@@ -34,6 +34,23 @@
    "dmg": 0,
    "range": 0,
    "cooldown": 0
+  },
+  "breakers": {
+   "name": "Picker",
+   "hp": 50,
+   "armor": 0,
+   "speed": 125,
+   "vision": 6000,
+   "radius": 300,
+   "pop": 1,
+   "cost": 50,
+   "train_ticks": 240,
+   "carry": 10,
+   "gather_ticks": 140,
+   "wreck_ticks": 45,
+   "dmg": 0,
+   "range": 0,
+   "cooldown": 0
   }
  },
  "infantry": {
@@ -74,6 +91,22 @@
    "cooldown": 18,
    "projectile_ticks": 0,
    "weapon": "rifle"
+  },
+  "breakers": {
+   "name": "Cutter",
+   "hp": 100,
+   "armor": 1,
+   "speed": 130,
+   "vision": 7500,
+   "radius": 340,
+   "pop": 2,
+   "cost": 75,
+   "train_ticks": 290,
+   "dmg": 13,
+   "range": 2000,
+   "cooldown": 16,
+   "projectile_ticks": 0,
+   "weapon": "torch"
   }
  },
  "antiarmor": {
@@ -109,6 +142,22 @@
    "range": 6000,
    "cooldown": 50,
    "projectile_ticks": 3,
+   "weapon": "charge"
+  },
+  "breakers": {
+   "name": "Can Opener",
+   "hp": 95,
+   "armor": 1,
+   "speed": 120,
+   "vision": 7000,
+   "radius": 360,
+   "pop": 2,
+   "cost": 95,
+   "train_ticks": 290,
+   "dmg": 36,
+   "range": 1800,
+   "cooldown": 45,
+   "projectile_ticks": 0,
    "weapon": "charge"
   }
  },
@@ -157,6 +206,24 @@
    "splash": 900,
    "splash_pct": 30,
    "weapon": "cannon"
+  },
+  "breakers": {
+   "name": "Crusher",
+   "hp": 480,
+   "armor": 2,
+   "speed": 88,
+   "vision": 7500,
+   "radius": 600,
+   "pop": 3,
+   "cost": 205,
+   "train_ticks": 620,
+   "dmg": 38,
+   "range": 2200,
+   "cooldown": 45,
+   "projectile_ticks": 2,
+   "splash": 800,
+   "splash_pct": 30,
+   "weapon": "cannon"
   }
  },
  "siege": {
@@ -196,6 +263,25 @@
    "min_range": 2500,
    "cooldown": 90,
    "projectile_ticks": 20,
+   "splash": 1200,
+   "splash_pct": 60,
+   "weapon": "blast"
+  },
+  "breakers": {
+   "name": "Slinger",
+   "hp": 130,
+   "armor": 0,
+   "speed": 95,
+   "vision": 7000,
+   "radius": 500,
+   "pop": 3,
+   "cost": 150,
+   "train_ticks": 460,
+   "dmg": 34,
+   "range": 9000,
+   "min_range": 2500,
+   "cooldown": 78,
+   "projectile_ticks": 22,
    "splash": 1200,
    "splash_pct": 60,
    "weapon": "blast"
@@ -257,6 +343,23 @@
    "cooldown": 14,
    "projectile_ticks": 0,
    "weapon": "rifle"
+  },
+  "breakers": {
+   "name": "Magpie",
+   "hp": 60,
+   "armor": 0,
+   "speed": 195,
+   "vision": 8000,
+   "radius": 340,
+   "pop": 1,
+   "cost": 65,
+   "train_ticks": 200,
+   "dmg": 7,
+   "range": 3000,
+   "cooldown": 13,
+   "projectile_ticks": 0,
+   "weapon": "rifle",
+   "grabs": true
   }
  }
 }

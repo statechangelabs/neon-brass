@@ -1,5 +1,6 @@
 {
- "_doc": "The factions a v2 seat may play, in the order menus and prompts list them. name: short; title: as models are told; blurb: one line for match setup; accent: the colour of its small lights (a unit's own colour is its seat's, render/art.gd). Units, buildings and techs carry the numbers per faction id. v1 has hackers and suits.",
+ "_doc": "The factions a v2 seat may play, in the order menus and prompts list them. name: short; title: as models are told; blurb: one line for match setup; experiment: match setup says so, because how strong the side is has not been measured; accent: the colour of its small lights (a unit's own colour is its seat's, render/art.gd). Units, buildings and techs carry the numbers per faction id. v1 has hackers and suits.",
  "hackers": {"name": "Hackers", "title": "HACKERS", "blurb": "cheap, fast, hijack", "accent": "#8cff40"},
- "suits": {"name": "Corporate Suits", "title": "CORPORATE SUITS", "blurb": "armour, income", "accent": "#ffad33"}
+ "suits": {"name": "Corporate Suits", "title": "CORPORATE SUITS", "blurb": "armour, income", "accent": "#ffad33"},
+ "breakers": {"name": "Breakers", "title": "BREAKERS", "blurb": "heavy, live off wrecks", "experiment": true, "accent": "#ff7a3c"}
 }

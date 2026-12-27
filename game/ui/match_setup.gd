@@ -308,13 +308,15 @@ func _show_seats() -> void:
 	_sides.visible = online in ["", "create"] and is_v2()
 	_sides_lbl.visible = _sides.visible
 	_air.visible = online == "" and is_v2()
+	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
+		for k in range(2, slot.faction.item_count):
+			slot.faction.set_item_disabled(k, not is_v2() or online != "")
+			slot.faction.set_item_tooltip(k, "Not in online matches yet" if online != "" else "")
 	if online != "":
 		return
 	var n := seats()
 	for i in _cards.size():
 		var fac: OptionButton = _all_slots[i].faction
-		for k in range(2, fac.item_count):
-			fac.set_item_disabled(k, not is_v2())
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
@@ -387,7 +389,10 @@ func _slot_card(i: int) -> Control:
 	var fac := OptionButton.new()
 	for f in GameData.faction_ids_v2():
 		var fi := GameData.faction_info(f)
-		fac.add_item("%s — %s" % [str(fi.get("name", f)), str(fi.get("blurb", ""))])
+		var trial := bool(fi.get("experiment", false))
+		fac.add_item("%s%s — %s" % [str(fi.get("name", f)), " (experiment)" if trial else "", str(fi.get("blurb", ""))])
+		if trial:
+			fac.set_item_tooltip(fac.item_count - 1, "An experiment: how strong this side is against the others has not been measured")
 		fac.set_item_metadata(fac.item_count - 1, f)
 	fac.select(i % 2)
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL

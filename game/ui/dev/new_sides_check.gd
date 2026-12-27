@@ -1,8 +1,8 @@
 extends SceneTree
-## DEV: airships (docs/airships.md) played by hand: every order is a click, a key or a
+## DEV: airships (docs/airships.md) and Breakers (docs/breakers.md) played by hand: every order is a click, a key or a
 ## button. Units and buildings are put on the map with the sim's test helpers. No window needed; prints one JSON line
 ## {"ok", "checks"} and exits 0 when all pass.
-##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner]
+##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner|breakers]
 
 var checks := {}
 var g: Node
@@ -20,7 +20,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
-	var parts := {"dividend": _dividend, "moonshiner": _moonshiner}
+	var parts := {"dividend": _dividend, "moonshiner": _moonshiner, "breakers": _breakers}
 	for k in parts:
 		if only in ["", k]:
 			await parts[k].call()
@@ -240,4 +240,66 @@ func _moonshiner() -> void:
 	_check("shoot_at_it", sent, ["attack:ok"])
 	await _ticks(80)
 	_check("it_is_hit", _hp(foe) < before)
+	await _close()
+
+
+## The Breakers cut up a wreck, build a Crawler, drive it, and set a turret beside it.
+func _breakers() -> void:
+	await _open("breakers", "suits")
+	var hq: int = _mine("hq")[0]
+	var hv: Node3D = g.world.visuals[hq]
+	var at := Vector2(hv.position.x, hv.position.z)
+	var side := Vector2(1 if at.x < 32 else -1, 1 if at.y < 32 else -1)
+	g.sim._leave_wreck("tank", 210, 40, int((at.x + side.x * 5) * 1000), int((at.y + side.y * 5) * 1000))
+	await _ticks(2)
+	await _look(at.x + side.x * 2, at.y + side.y * 2)
+	var wreck := -1
+	for id in g.world.visuals:
+		if g.world.visuals[id].type == "wreck":
+			wreck = id
+	_check("wreck_drawn", wreck >= 0)
+	var men := _mine("worker")
+	await _click(_at(men[0]))
+	_check("worker_selected", g.selection, [men[0]])
+	await _click(_at(wreck), MOUSE_BUTTON_RIGHT)
+	_check("cut_it_up", sent, ["gather:ok"])
+	await _ticks(500)
+	var left = g.sim.ents.get(wreck)
+	_check("brass_from_it", left == null or not left.alive or left.amount < 84)
+	await _click(_at(hq))
+	_check("hq_offers_a_crawler", [g.selection, _button("train", "crawler").get("enabled"), _button("train", "crawler").get("hotkey")], [[hq], true, "V"])
+	sent.clear()
+	await _press("train", "crawler")
+	_check("crawler_ordered", sent, ["train:ok"])
+	await _ticks(480)
+	_check("crawler_built", _mine("crawler").size(), 1)
+	if _mine("crawler").is_empty():
+		return
+	var c: int = _mine("crawler")[0]
+	var cv: Node3D = g.world.visuals[c]
+	await _look(cv.position.x, cv.position.z)
+	await _click(_at(c))
+	_check("crawler_selected", g.selection, [c])
+	sent.clear()
+	var goal := Vector2(at.x + side.x * 13, at.y + side.y * 4)
+	await _click(g.world.cam.tile_to_screen(goal), MOUSE_BUTTON_RIGHT)
+	_check("crawler_sent", sent, ["move:ok"])
+	await _ticks(400)
+	_check("crawler_there", Vector2(cv.position.x, cv.position.z).distance_to(goal) < 3.0)
+	g.sim.debug_spawn(0, "barracks", int(at.x + side.x * 1), int(at.y + side.y * 7))
+	await _ticks(2)
+	await _look(cv.position.x, cv.position.z)
+	g.selection = [men[1]]
+	sent.clear()
+	await _key(KEY_T)
+	_check("turret_mode", g.mode, "build")
+	for off in [Vector2(3, 0), Vector2(0, 3), Vector2(-3, 3), Vector2(3, 3), Vector2(-4, 0), Vector2(0, -4)]:
+		var sp: Vector2 = g.world.cam.tile_to_screen(Vector2(cv.position.x, cv.position.z) + off)
+		_move(sp)
+		await _frames(2)
+		var gt = g._ghost_tile(sp)
+		if gt != null and g._placement_ok(gt):
+			await _click(sp)
+			break
+	_check("turret_beside_the_crawler", sent, ["build:ok"])
 	await _close()

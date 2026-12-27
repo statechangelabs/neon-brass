@@ -19,6 +19,7 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
 const _Airships = preload("res://sim/airships.gd")
+const _Breakers = preload("res://sim/breakers.gd")
 const _MapGen = preload("res://sim/mapgen.gd")
 
 static var _cache: Dictionary = {}
@@ -357,7 +358,7 @@ const V2_BUILDINGS := ["hq", "barracks", "factory", "depot", "turret", "lab", "s
 const V2_UPGRADES := ["weapons", "armor", "logistics", "mobility"]
 ## The two factions every ruleset has; v2 may have more (data/v2/factions.json).
 const CLASSIC := ["hackers", "suits"]
-const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"]}
+const V2_DOCTRINES := {"hackers": ["swarm", "overclock"], "suits": ["fortress", "drone_wing"], "breakers": ["strip_crews", "patchwork"]}
 
 
 static func _pct(v: float) -> String:
@@ -405,6 +406,8 @@ static func effects_text(tid: String) -> String:
 				parts.append("unlocks %ss%s" % [id, (" at the " + at) if at != "" else ""])
 			if String(u.get("ability_requires_tech", "")) == tid:
 				parts.append("%ss gain %s" % [id, String(u.get("ability", ""))])
+	if t.has("text"):
+		parts.append(String(t.text))
 	return ", ".join(parts)
 
 
@@ -415,7 +418,10 @@ static func airships_of(obs: Variant) -> bool:
 
 ## Which of AiTools.EXTRAS the match of this observation has.
 static func extras_of(obs: Variant) -> Array:
-	return ["airships"] if airships_of(obs) else []
+	var out := ["airships"] if airships_of(obs) else []
+	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Breakers.FACTION):
+		out.append("breakers")
+	return out
 
 
 ## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.
@@ -453,8 +459,34 @@ static func _weapon_text(e: Dictionary) -> String:
 		_secs(float(e.get("cooldown", 20))), _tiles(float(e.get("range", 0)))]
 
 
+## A number of the Breakers' Crawler ("cost", "max_count", ...).
+static func breakers_stat(key: String) -> int:
+	return int(_Breakers.crawler()[_Breakers.FACTION].get(key, 0))
+
+
+## The WRECKS section, for a match one of whose sides is the Breakers: every number from data/v2/breakers.json.
+static func breakers_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var w: Dictionary = _Breakers.data().wrecks
+	var c: Dictionary = _Breakers.crawler()[_Breakers.FACTION].duplicate()
+	c["armor_class"] = _Breakers.crawler().armor_class
+	var t: Dictionary = _Breakers.data().weapons.torch
+	var p := entry("worker", _Breakers.FACTION, "v2")
+	L.append("WRECKS AND CRAWLERS (Breakers only)")
+	L.append("- Whatever dies, whoever owned it, leaves a wreck for %s s: %d%% of a unit's cost, %d%% of a building's. Breakers' workers gather it like brass, up to %d at one wreck, a load in %s s instead of %s s at a node. The others cannot use wrecks." % [
+		_secs(float(w.ticks)), int(w.unit_pct), int(w.building_pct), int(w.miners), _secs(float(p.wreck_ticks)), _secs(float(p.gather_ticks))])
+	L.append(_unit_text("crawler", c) + " Trained at the hq and the factory, at most %d. Workers deliver to the nearest crawler or hq; each crawler gives +%d pop, and turrets and bastions may stand near it as near an hq. Breakers have no depot and no refinery." % [
+		int(c.max_count), int(c.pop_provided)])
+	L.append("- A raider of the Breakers that hits a loaded worker takes its load. Their infantry's torch does %d%% damage to light, %d%% to armoured, %d%% to structures, and sets an airship on fire at once." % [
+		int(t.light), int(t.armoured), int(t.structure)])
+	return L
+
+
 static func _unit_line_v2(id: String, f: String) -> String:
-	var e := entry(id, f, "v2")
+	return _unit_text(id, entry(id, f, "v2"))
+
+
+static func _unit_text(id: String, e: Dictionary) -> String:
 	var s := "- %s (%s): %s, hp %d, armour %d" % [id, String(e.get("name", id)), String(e.get("armor_class", "light")),
 		int(e.get("hp", 0)), int(e.get("armor", 0))]
 	if bool(e.get("flying", false)):

@@ -60,6 +60,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 	_team = Art.team_color(owner_id)
 	_model_root = Node3D.new()
 	add_child(_model_root)
+	if type == "wreck":
+		data = e   # what it was
 	match kind:
 		"unit":
 			if type == "airship" and Airship.has("airship_" + faction):
@@ -79,6 +81,8 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 			_build_scaffold()
 		"mast":
 			_build_mast()
+		"resource" when type == "wreck":
+			_build_wreck()
 		_:
 			if not _build_resource_model():
 				if not _build_resource_sprite():
@@ -607,7 +611,7 @@ func _free_turret() -> void:
 
 ## Lamps of a building as the wet street before it shows them (LightMap.compose_glints).
 func glints(out: Array) -> void:
-	if kind == "resource" and Foundry.has(type):
+	if kind == "resource" and type != "wreck" and Foundry.has(type):
 		out.append([Vector2(position.x, position.z + 0.3), Color(1.0, 0.60, 0.18), 0.24, 0.9])
 		return
 	if kind != "building" or _foundry == null or float(data.get("progress", 1.0)) < 1.0 or last_known:
@@ -706,7 +710,7 @@ func _build_unit_model(as_type := "") -> bool:
 	if Foundry.has("%s_%s" % [mt, faction]):
 		_build_foundry_unit("%s_%s" % [mt, faction], mt)
 		return true
-	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt])
+	var e := Models.first(["model.unit.%s.%s" % [mt, faction], "model.unit." + mt, "model.unit.%s.suits" % mt])   # a side without its own models borrows these
 	if e.is_empty():
 		return false
 	var h := float(e.get("height", 1.0))
@@ -863,7 +867,7 @@ func _build_building_model() -> bool:
 	if Foundry.has("%s_%s" % [type, faction]):
 		_build_foundry_building("%s_%s" % [type, faction])
 		return true
-	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type])
+	var e := Models.first(["model.building.%s.%s" % [type, faction], "model.building." + type, "model.building.%s.suits" % type])
 	if e.is_empty():
 		return false
 	var s := footprint
@@ -1345,7 +1349,7 @@ func set_ring_color(c: Color) -> void:
 ## Types only ruleset v2 fields (docs/spec-v2.md §2). v1 entities never reach these builders,
 ## so v1 matches draw exactly as before. Kenney kit pieces come from art_manifest.json
 ## ("model.unit.siege.*", "model.part.*"); every one has a procedural fallback.
-const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider", "airship"]
+const V2_UNITS := ["antiarmor", "siege", "drone", "mech", "raider", "airship", "crawler"]
 const V2_BUILDINGS := ["depot", "turret", "lab", "sensor", "bastion", "refinery"]
 const GROUND_RING := preload("res://render/shaders/ground_ring.gdshader")
 ## Drone flight height (tiles) above the street; it bobs a little around it.
@@ -1440,6 +1444,8 @@ func _build_v2_unit() -> void:
 			_build_drone()
 		"airship":
 			_build_airship_plain()
+		"crawler":
+			_build_crawler()
 		"mech":
 			_build_mech(Array(data.get("loadout", [])) if data.get("loadout") is Array else [])
 
@@ -1729,6 +1735,44 @@ func _build_drone() -> void:
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(1.3, 1.3)
 		_mesh(_model_root, pm, Mats.unit_base(Color.BLACK, 0.0, 0.6), Vector3(0, 0.025, 0), Vector3.ZERO, true)
+
+## Crawler (docs/breakers.md), a stand-in until its model comes: a smelter on tracks with a glowing door and a chimney.
+func _build_crawler() -> void:
+	_body = Node3D.new()
+	_model_root.add_child(_body)
+	var iron := Mats.metal(Color(0.24, 0.21, 0.2), 0.6, 0.6)
+	var rust := Mats.matte(Color(0.42, 0.24, 0.15), 0.9)
+	for side in [-1, 1]:
+		_box(_body, Vector3(2.5, 0.42, 0.34), iron, Vector3(0, 0.21, side * 0.72))
+	_box(_body, Vector3(2.2, 0.7, 1.2), rust, Vector3(0, 0.75, 0))
+	_cyl(_body, 0.5, 0.6, 0.7, iron, Vector3(-0.35, 1.4, 0))
+	_cyl(_body, 0.14, 0.2, 1.0, iron, Vector3(-0.9, 1.6, 0.35))
+	_box(_body, Vector3(0.06, 0.42, 0.7), Mats.glow(Art.AMBER, 3.0), Vector3(1.12, 0.7, 0), true)
+	_box(_body, Vector3(1.8, 0.07, 0.07), Mats.glow(_team, 2.4), Vector3(0, 1.12, 0.6), true)
+	_box(_body, Vector3(1.8, 0.07, 0.07), Mats.glow(_team, 2.4), Vector3(0, 1.12, -0.6), true)
+	height = 2.0
+	footprint = 2.4
+	_team_base(footprint)
+
+## Wreck (docs/breakers.md), a stand-in: a few dark plates on the street and a last ember, larger for larger things.
+func _build_wreck() -> void:
+	_body = _model_root
+	var of := str(data.get("of", "infantry")) if not data.is_empty() else "infantry"
+	var s := 2.2 if of == "airship" else (1.3 if of in ["tank", "siege", "crawler"] or not of in ["worker", "infantry", "antiarmor", "raider", "drone"] else 0.7)
+	if Foundry.has("wreck"):
+		_foundry = Foundry.thing("wreck", Color.BLACK, 1.45 * s, 0.0, float((id * 137) % 360))
+		_model_root.add_child(_foundry)
+		height = 0.5
+		footprint = 0.9 * s
+		return
+	var dark := Mats.matte(Color(0.13, 0.11, 0.1), 0.95)
+	for i in 4:
+		var a := i * 1.7 + id * 0.6
+		var p := _box(_model_root, Vector3(0.5, 0.1, 0.32) * s, dark, Vector3(cos(a), 0.12 + 0.05 * i, sin(a)) * Vector3(0.26 * s, 1, 0.26 * s))
+		p.rotation = Vector3(0.3 * sin(a), a, 0.4 * cos(a))
+	_box(_model_root, Vector3(0.12, 0.05, 0.12) * s, Mats.glow(Color(1.0, 0.4, 0.12), 1.6), Vector3(0, 0.1, 0), true)
+	height = 0.4
+	footprint = 0.9 * s
 
 ## Airship (docs/airships.md), a stand-in until its model comes: a long hull under brass ribs with a team-lit band, a
 ## gondola below and a tail. The Dividend is 5 tiles long, the Moonshiner 3.5 and patched.
