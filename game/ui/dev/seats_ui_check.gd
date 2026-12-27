@@ -182,7 +182,7 @@ func _setup() -> void:
 	_check("setup_airships", ms.build_config().get("airships"), true)
 	var side_list: OptionButton = ms._slots[0].faction
 	var marked := range(side_list.item_count).filter(func(k): return side_list.get_item_text(k).contains("(experiment)")).map(func(k): return str(side_list.get_item_metadata(k)))
-	_check("setup_sides_marked_experiment", marked, ["breakers"])
+	_check("setup_sides_marked_experiment", marked, ["breakers", "lamplighters", "caravan"])
 	_check("setup_calm", ms.build_config().has("rules"), false)
 	ms._war.button_pressed = true
 	_check("setup_at_war", ms.build_config().get("rules", {}).get("start_brass", 0), 4000)

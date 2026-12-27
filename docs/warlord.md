@@ -29,6 +29,7 @@ Under Rush (v1) it plays as the hard bot does.
   that burns falls on what it can still reach.
 - **At home** an attack is met by whoever is near; the groups that are out stay out unless the headquarters is falling. A few
   riflemen always stay with the shops, because airships burn down a base that has none.
+- **The Caravan's** towers and shops get up and walk behind the group that is furthest forward.
 
 ## At war
 
@@ -45,10 +46,12 @@ shell that hits. Two places: ten-second windows with fighting at least 14 tiles 
 
 | Match | Deaths a minute, from the third on | Seconds with a bang | Two places | Airships down | Damage done by riflemen |
 |---|---|---|---|---|---|
+| before: Suits against Caravan | 1 to 22 | 32 % | 9 % | 0 | 23 % |
 | before: Breakers against Hackers | 1 to 33 | 24 % | 14 % | 1 | 36 % |
 | Warlords: Hackers against Suits, to the end after 9:54 | 18 to 41 | 76 % | 75 % | 24 | 10 % |
 | Warlords: two against two, four sides, to the end after 6:48 | 59 to 74 | 95 % | 68 % | 18 | 10 % |
 | Warlords: Breakers against Suits (an earlier state of the bot) | 15 to 49 | 64 % | 56 % | 6 | 4 % |
+| Warlords: Lamplighters against Caravan (the same) | 29 to 47 | 74 % | 42 % | 6 | 7 % |
 
 These are single matches: they show how different it is to watch, not which side is stronger. The first death comes at about
 1:30; before that both sides build. The following camera has 80 % of the bangs in the picture, as many as the one before it over

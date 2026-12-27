@@ -71,6 +71,7 @@ const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
 const Airships := preload("res://sim/airships.gd")
 const Breakers := preload("res://sim/breakers.gd")
+const Lamplighters := preload("res://sim/lamplighters.gd")
 const SimScript := preload("res://sim/sim.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
 const CircuitEventsScript := preload("res://runner/circuit_events.gd")
@@ -263,6 +264,8 @@ func _load_values() -> void:
 		_values[Airships.TYPE] = _extract_cost(Airships.unit(), sides)
 	if sides.has(Breakers.FACTION):
 		_values[Breakers.CRAWLER] = _extract_cost(Breakers.crawler(), sides)
+	if sides.has(Lamplighters.FACTION):
+		_values[Lamplighters.LAMP] = _extract_cost(Lamplighters.lamp(), sides)
 
 
 static func _extract_cost(e: Variant, sides: Array) -> int:

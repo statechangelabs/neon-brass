@@ -33,6 +33,10 @@ static func _box(pic: String, edge: Vector2, inside: Vector2, tint := Color.WHIT
 static func panel(accent := Art.CYAN.darkened(0.4)) -> StyleBox:
 	return UiTheme.panel(accent) if not there() else _box(FRAME, Vector2(30, 30), Vector2(30, 24))
 
+## A plate of iron by itself, for the clock.
+static func plate() -> StyleBox:
+	return _box(PLATE, Vector2(24, 20), Vector2(26, 6), Color(1.05, 1.0, 0.92))
+
 ## A button becomes a plate of iron; the main one of a page is larger and of brighter brass.
 static func dress(b: Button, main: bool) -> void:
 	if not there():
@@ -51,6 +55,18 @@ static func dress(b: Button, main: bool) -> void:
 	b.add_theme_color_override("font_outline_color", Color(0.01, 0.01, 0.015, 0.9))
 	b.add_theme_constant_override("outline_size", 6)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+## The same frame round the panels of a running match, close to what they hold.
+static func small() -> StyleBox:
+	var key := "small"
+	if not _boxes.has(key):
+		var b := (panel() as StyleBoxTexture).duplicate() as StyleBoxTexture
+		b.content_margin_left = 19.0
+		b.content_margin_right = 19.0
+		b.content_margin_top = 18.0
+		b.content_margin_bottom = 18.0
+		_boxes[key] = b
+	return _boxes[key]
 
 ## The heading of a page.
 static func heading(text: String, size_px: int, color: Color) -> Control:

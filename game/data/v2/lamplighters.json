@@ -1,0 +1,14 @@
+{
+ "_doc": "What only a match with Lamplighters has (docs/lamplighters.md). light: how far each of their things lights the ground (milli-tiles, from its centre); a lamp only while the chain behind it stands. reach: how far a link of the chain may be from the one before (centre to centre). inside / outside: what the light does to their own units: percent of damage, strength mended every mend_ticks. flare: the patch of light a Flare Mortar's shell leaves, and what it burns off enemies on the ground every burn_ticks. air_sight: how far a finished Searchlight sees airships. dark_sight: sight of a lamp that is out. lamp: as in buildings.json; its anchor_radius is the reach.",
+ "light": {"hq": 7000, "depot": 5500, "lamp": 3500, "raider": 3000, "tank": 5000},
+ "inside": {"dmg_pct": 25, "mend_hp": 1, "mend_ticks": 20},
+ "outside": {"dmg_pct": -25},
+ "flare": {"radius": 2500, "ticks": 200, "burn_hp": 2, "burn_ticks": 20},
+ "air_sight": 12000,
+ "dark_sight": 1000,
+ "lamp": {
+  "role": "a link of the chain of light: lit while the chain behind it reaches a headquarters or Gasholder, dark when it is cut",
+  "armor_class": "structure", "w": 1, "h": 1, "trains": [], "requires": "", "buildable": true, "anchor_radius": 6000, "anchor_types": ["hq", "depot", "lamp"], "max_count": 16,
+  "lamplighters": {"name": "Lamp", "hp": 90, "armor": 0, "vision": 3500, "cost": 20, "build_ticks": 80}
+ }
+}

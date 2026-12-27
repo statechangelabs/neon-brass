@@ -19,6 +19,8 @@ const KIN := {
 	"hackers": {"doctrine": "overclock", "scout_at": -1},
 	"suits": {"doctrine": "drone_wing", "max_barracks": 2, "comp": {"infantry": 1.0, "antiarmor": 0.8, "tank": 3, "siege": 1.2, "drone": 1.0, "raider": 0.6}},
 	"breakers": {"doctrine": "patchwork"},
+	"lamplighters": {"doctrine": "limelight"},
+	"caravan": {"doctrine": "long_strides", "comp": {"infantry": 1.0, "antiarmor": 1.0, "tank": 2.4, "siege": 1.2, "drone": 0, "raider": 1.2}},
 }
 
 const FRONTS := 3
@@ -30,12 +32,14 @@ const HOPELESS := 2.6       # a group falls back when the enemy around it is wor
 
 ## What a group goes for: brass it is worth going there, before the way is taken off.
 const GOALS := {"hq": 60.0, "factory": 72.0, "barracks": 58.0, "lab": 62.0, "depot": 66.0, "refinery": 70.0, "turret": 48.0,
-	"bastion": 48.0}
+	"bastion": 48.0, "lamp": 40.0}
 
 var _asked := {}
 var _fronts: Array = []     # {"n": number, "ids": [], "goal": Vector2, "what": String, "since": tick, "met": tick, "t": tick}
 var _front_n := 0
 var _been: Array = []       # [place, tick]: where a group found nobody
+var _no_walk := {}          # building -> tick before which it is not asked to walk again
+var _march_at := 0
 var _no_tower := {}         # "turret" / "bastion" -> tick before which no place for one is looked for again
 var _over := {}             # airship -> the roof it is on its way to
 
@@ -433,7 +437,7 @@ func _fly() -> void:
 			var d := bp.distance_to(p)
 			if burning and d > 14.0:
 				continue
-			var s := 90.0 + float(GOALS.get(String(b.type), 30.0)) - 1.1 * d
+			var s := 90.0 + (float(GOALS.get(String(b.type), 30.0)) if String(b.type) != "lamp" else 5.0) - 1.1 * d
 			if int(_over.get(id, -1)) == int(b.id):
 				s += 40.0     # it stays with what it chose
 			if not burning:
@@ -459,3 +463,45 @@ func _fly() -> void:
 			_order(PR_SQUAD, "attack", [id], {"target": int(best.id)}, why)
 		else:
 			_order(PR_SQUAD, "attack_move", [id], _sp(to), why)
+
+
+# --- the Caravan: guns and shops walk to the war ---------------------------------------------------------------------------
+
+## Every half minute one of them gets up: a tower or a shop goes to stand behind the group that is furthest forward. The
+## headquarters moves when its field is nearly dug out, as the Depth bot's does.
+func _travel() -> void:
+	var up := _bld.filter(func(b): return bool(b.get("walking", false)))
+	if up.size() >= 2 or _t < _march_at:
+		return
+	if up.is_empty() and not _defending:
+		var before := _cmds.size()
+		super()
+		if _cmds.size() > before:
+			_march_at = _t + 600
+			return
+	if _t < 2000 or _fronts.is_empty():
+		return
+	var lead := _staging
+	for f in _fronts:
+		var c := _body_center(_of(f))
+		if c.distance_to(_estart) < lead.distance_to(_estart):
+			lead = c
+	var post := lead + (_home - lead).normalized() * 8.0
+	if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(post) < 9.0):
+		return
+	var kinds := ["turret", "turret", "factory", "barracks"]
+	for b in _bld:
+		var id := int(b.id)
+		if not String(b.type) in kinds or not bool(b.get("done", true)) or String(b.get("ability", "")) != "walk" or int(b.get("ability_ready_in", 0)) > 0 \
+				or _t < int(_no_walk.get(id, 0)) or _v(b).distance_to(post) < 12.0:
+			continue
+		if String(b.type) in ["factory", "barracks"] and (_queue_len(b) > 1 or _bld.filter(func(x): return String(x.type) == String(b.type) and bool(x.get("done", true))).size() < 2):
+			continue
+		_no_walk[id] = _t + 1800
+		var tl := _settle_at({"x": int(post.x), "y": int(post.y)}, _fp(String(b.type)))
+		if tl.x < 0:
+			continue
+		_march_at = _t + 500
+		_walk_to = ""     # a refusal of this march says nothing about the field a base was last sent to
+		_add(PR_BUILD, {"tool": "use_ability", "unit": id, "ability": "walk", "x": tl.x, "y": tl.y}, "%s %d walks to the front at (%d,%d)" % [String(b.type), id, tl.x, tl.y])
+		return
