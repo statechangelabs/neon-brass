@@ -159,6 +159,7 @@ a build whose preset lost the icon fails instead of shipping the Godot icon. Cha
 | `scripts/release_check.py` | the release decision, the next version, version order and release notes; plain Python, tested in `harness/tests/test_release_check.py` |
 | `game/runner/updater.gd` | the game's update check, download, verification and install (below) |
 | `scripts/desktop_update_test.py` | runs the real update flow against real packages and a local server |
+| `harness/tests/test_desktop_folders.py` | that both tests delete the copies of the game they unpack, 0.3 to 1.9 GB, also when they fail or are stopped; `--workdir=<folder>` keeps them, to look into a failure |
 
 R2 layout in the bucket `neon-brass-builds` (shared with the browser build's `wasm/` and `pck/`):
 
