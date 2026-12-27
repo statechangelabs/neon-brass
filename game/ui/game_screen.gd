@@ -147,6 +147,19 @@ func _fail(msg: String) -> void:
 	v.add_child(l)
 	v.add_child(UiTheme.button("Main menu", func(): exit_requested.emit(true)))
 
+## Black for the first pictures of a match: behind it the world shows every effect once (WorldView._prewarm), which would
+## be seen as a flash of rings and beams.
+func _draw_curtain() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(black)
+	add_child(layer)
+	world.warmed.connect(layer.queue_free)
+
 func _begin() -> void:
 	config = driver.config
 	sim = driver.sim
@@ -173,6 +186,8 @@ func _begin() -> void:
 	add_child(world)
 	world.teams = range(factions.size()).map(team_of)
 	world.setup(map, factions, local_player, not spectate)
+	if world.warming():
+		_draw_curtain()
 	hud = Hud.new()
 	add_child(hud)
 	hud.seats = factions.size()

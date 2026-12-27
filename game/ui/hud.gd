@@ -562,6 +562,8 @@ func alert(text: String, color: Color = Art.AMBER, secs: float = 3.0) -> void:
 		return   # same alert still on screen
 	_recent_alerts[text] = now
 	var l := UiTheme.neon_label(text, UiTheme.FS_ALERT, color)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))   # it often stands over flames
+	l.add_theme_constant_override("outline_size", 6)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_alerts.add_child(l)
 	if _alerts.get_child_count() > 4:

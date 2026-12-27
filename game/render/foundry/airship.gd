@@ -246,6 +246,13 @@ func ignite(at: Variant = null) -> void:
 	fx.sparks(p, Color(1.0, 0.6, 0.2), 24, 5.0)
 	_apply()
 
+## Everything a ship shows between its first flame and its crash, at once and where nobody looks (WorldView._prewarm_spawn).
+func warm() -> void:
+	ignite()
+	_fling(global_position, 6, 1.0)
+	_shock(global_position)
+	bomb(fx, null, global_position, global_position, 0.3)
+
 func _kindle() -> void:
 	var mat := _mat(id, "Flame")
 	for m: MeshInstance3D in _meshes.duplicate():
