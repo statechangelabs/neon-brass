@@ -1,9 +1,23 @@
-"""Tells Godot how to read the new look's textures: compressed on the graphics card, with small sizes. Run after new ones appear."""
+"""Tells Godot how to store the new look's pictures and forms, as small as they can be without anybody seeing it.
+Run after new ones appear, then let Godot import. A second run changes nothing; --check only names what is not right (exit 1).
+
+Pictures: compressed on the graphics card, with small sizes. Icons are drawn flat and few at a time, so they stay WebP.
+A mask says where paint, lamps and steam are: soft shapes, which half the points carry as well. Not so the houses of the
+city: with smaller pictures or masks they were picked out in a blind comparison.
+Forms: no shader of this look reads tangents (thing.gdshaderinc gets the slope of the bricks from the screen), and a second
+copy of the form for shadows changes no point of the picture. Houses are boxes of a few hundred faces: a coarser copy saves
+nothing there, and made without tangents it smeared their roofs."""
 import glob
 import os
+import re
+import sys
+
+from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TEXT = """[remap]
+ASSETS = ROOT + "/game/assets/"
+HOUSES = ("hq_", "barracks_", "factory_", "lab_", "depot_", "refinery_", "city_")
+NEW = """[remap]
 
 importer="texture"
 type="CompressedTexture2D"
@@ -13,25 +27,42 @@ type="CompressedTexture2D"
 [params]
 
 compress/mode=2
-compress/high_quality=false
-compress/lossy_quality=0.7
-compress/normal_map=0
-compress/channel_pack=0
 mipmaps/generate=true
-mipmaps/limit=-1
-roughness/mode=0
-process/fix_alpha_border=true
-process/size_limit=0
-detect_3d/compress_to=0
 """
-for f in glob.glob(ROOT + "/game/assets/*/foundry/*.webp"):
+
+
+def wanted(f):
+    name = os.path.basename(f)
+    if f.endswith(".glb"):
+        w = {"meshes/ensure_tangents": "false", "meshes/create_shadow_meshes": "false"}
+        return {**w, "meshes/generate_lods": "false"} if name.startswith(HOUSES) else w
+    if "/icon/" in f:
+        return {"compress/mode": "1", "compress/lossy_quality": "0.9", "mipmaps/generate": "true", "detect_3d/compress_to": "0"}
+    part = 0.5 if name.endswith("_mask.webp") and "/models/" in f and not name.startswith("city_") else 0
+    return {"compress/mode": "2", "mipmaps/generate": "true", "detect_3d/compress_to": "0",
+            "process/size_limit": str(int(max(Image.open(f).size) * part))}
+
+
+wrong = 0
+for f in sorted(glob.glob(ASSETS + "*/foundry/*.webp") + glob.glob(ASSETS + "ui/foundry/icon/*.webp") + glob.glob(ASSETS + "models/foundry/*.glb")):
     old = open(f + ".import").read() if os.path.exists(f + ".import") else ""
-    # Read while it was being written, or found by Godot before this script came by and taken in uncompressed: Godot
-    # remembers both and would not try again.
-    if "valid=false" in old or (old and "compress/mode=2" not in old):
+    if f.endswith(".glb") and not old:
+        print("not imported yet, run Godot's import first:", os.path.relpath(f, ROOT))
+        wrong += 1
+        continue
+    # Read by Godot while it was being written: it remembers that and would not try again.
+    text = NEW if not old or "valid=false" in old else old
+    for key, value in wanted(f).items():
+        line = key + "=" + value
+        text, n = re.subn("^" + re.escape(key) + "=.*$", line, text, flags=re.M)
+        if not n:
+            text = text.rstrip("\n") + "\n" + line + "\n"
+    if text == old:
+        continue
+    wrong += 1
+    print(os.path.relpath(f, ROOT))
+    if "--check" not in sys.argv:
+        open(f + ".import", "w").write(text)
         for m in glob.glob(ROOT + "/game/.godot/imported/" + os.path.basename(f) + "-*.md5"):
             os.remove(m)
-        old = ""
-    if not old:
-        open(f + ".import", "w").write(TEXT)
-        print(os.path.relpath(f, ROOT))
+sys.exit(1 if wrong and "--check" in sys.argv else 0)
