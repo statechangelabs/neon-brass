@@ -87,7 +87,7 @@ static func parse_shorthand(s: String) -> Dictionary:
 		"webmcp":
 			out = {"type": "webmcp", "max_think_ms": 30000}
 		"scripted", "bot":
-			out = {"type": "scripted", "level": rest if rest in ["easy", "normal", "hard"] else "normal"}
+			out = {"type": "scripted", "level": rest if rest in ["easy", "normal", "hard", "warlord"] else "normal"}
 		"scenario":
 			out = {"type": "scenario", "policy": rest if rest != "" else "naive"}
 		"remote", "remote_api":

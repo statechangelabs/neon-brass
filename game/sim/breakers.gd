@@ -22,3 +22,8 @@ static func wreck(key: String) -> int:
 
 static func crawler() -> Dictionary:
 	return data().crawler
+
+
+## How many Crawlers a side may have: enough to feed the largest army the match allows (docs/warlord.md); 4 with the usual 60.
+static func most(pop_max: int) -> int:
+	return maxi(int(crawler()[FACTION].max_count), (pop_max - 15) / int(crawler()[FACTION].pop_provided))

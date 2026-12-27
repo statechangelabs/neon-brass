@@ -89,13 +89,15 @@ var _target_kind := "hq"
 ## Ruleset v2 (docs/spec-v2.md §10): observations with "ruleset": "v2" go to scripted_bot_v2.gd, created on
 ## the first one with this controller's config. Loaded at run time (not preloaded) so v1 never parses it.
 var _v2: RefCounted = null
+var _war := false
 
 
 func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "") -> void:
 	super(p_player, p_config, p_faction)
 	level = String(p_config.get("level", "normal"))
+	_war = level == "warlord"     # docs/warlord.md: a bot of its own under the Depth rules; under Rush it plays as hard
 	if not LEVELS.has(level):
-		level = "normal"
+		level = "hard" if _war else "normal"
 	P = LEVELS[level]
 	# Optional per-key overrides for experiments/balance sweeps: {"level": "hard", "tune": {"workers": 14}}
 	if typeof(p_config.get("tune")) == TYPE_DICTIONARY:
@@ -110,11 +112,11 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "")
 
 
 func describe() -> String:
-	return "scripted:" + level
+	return "scripted:" + ("warlord" if _war else level)
 
 
 func prompt_meta() -> Dictionary:
-	return {"model": "scripted:" + level, "backend": "scripted", "system_hash": ""}
+	return {"model": describe(), "backend": "scripted", "system_hash": ""}
 
 
 # ---------------------------------------------------------------------------
@@ -274,7 +276,7 @@ func _train(cmds: Array, b: Dictionary, unit_t: String, brass: int, tick: int) -
 func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	if String(obs.get("ruleset", "")) == "v2":
 		if _v2 == null:
-			_v2 = load("res://ai/scripted_bot_v2.gd").new(player, config, faction)
+			_v2 = load("res://ai/scripted_bot_war.gd" if _war else "res://ai/scripted_bot_v2.gd").new(player, config, faction)
 		var d2: Dictionary = _v2.decide(obs, ctx)
 		decision_made.emit(player, d2)
 		return d2

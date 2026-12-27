@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import GAME_DIR, REPO_ROOT, TRACES_DIR, find_godot, map_seed, open_map_set  # noqa: E402
 
 TOOL = "res://ai/dev/profiles_tool.gd"
-SCRIPTED_LEVELS = ("easy", "normal", "hard")
+SCRIPTED_LEVELS = ("easy", "normal", "hard", "warlord")
 FACTION_ORDERS = [["hackers", "suits"], ["suits", "hackers"]]
 FIRST_PORT = 18090
 
