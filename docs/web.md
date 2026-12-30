@@ -138,10 +138,11 @@ a phone. Measure on a copy on your own machine, never on the live address. The f
 finished ones of December 24 with the settings that are now in `films.mjs`; those heavier ones are still on deploy
 `6b2f475dd89b1c053d1266c1`.
 
-**The trailer** is on YouTube (`https://youtu.be/nUp43E0eJHI`). The links with `data-trailer`, in the opening and below the
-flight, open it over the page in a `<dialog>`; without that, or with a key held for a new tab, they lead to YouTube. Nothing is
+**The 73-second trailer** is on YouTube (`https://youtu.be/iW3ofNpNU1U`). The links with `data-trailer`, in the opening and below the
+flight, open it over the page in a `<dialog>`. Without that, or with a key held for a new tab, they lead to YouTube. Nothing is
 asked of YouTube before somebody presses play, and `web/statechange/_headers` allows a frame from `www.youtube-nocookie.com` and
-nowhere else. For another trailer change the address in `index.html` and the cover, `img/trailer-*.webp`.
+nowhere else. For another trailer update both links, the duration in the heading and the play label, and the two
+`img/trailer-*.webp` covers. Use the new video ID in the image URLs so a browser with the previous cover cached for a week gets the new one.
 
 The words are by two language models that judged each other's; pull request 125 keeps both
 versions and the choice.
