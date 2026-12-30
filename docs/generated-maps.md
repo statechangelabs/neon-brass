@@ -136,6 +136,16 @@ The home itself is not the reason: without a bot, the first workers of both star
 
 **How far this goes.** Two equal scripted bots open the same way every time, so a small difference in the ground always falls the same way. People and models vary more, and for them nothing was counted. Three seats, four seats and teams were not counted either.
 
+**In a series: `"fresh_maps": true`.** One setting of `harness/run_batch.py` for training and for comparisons (also `--fresh-maps` on the command line; `"new-large"` or `"new-canals"` instead of `true` narrows the maps down). Every seed is then a map nobody has seen, and it is played once from every start: with two seats twice, with the starts changed. Each of these matches has a seed of its own, because with one seed two equal bots only play the same match again. With both faction orders that makes four matches a map, and then neither a start nor a faction favours anybody.
+
+```json
+{"batch_id": "fresh", "base_config": {"ruleset": "v2"}, "fresh_maps": true, "seeds": {"start": 1, "count": 50},
+ "factions": [["hackers", "suits"], ["suits", "hackers"]],
+ "pairings": [{"name": "hard_easy", "p0": {"type": "scripted", "level": "hard"}, "p1": {"type": "scripted", "level": "easy"}}]}
+```
+
+`stats.json` then has `by_pair`: the score of the first player with its 95 % range, counted by map and not by match, and in how many pairs the same start won both. Held-out map seeds are left out as everywhere.
+
 **What gives both sides the same chance anyway:**
 
 - **Play in pairs.** The same map twice with changed starts, and count the two together: what one start is worth, both get once. With two different factions the map may still suit one of them better, so a comparison that has to be clean takes four matches, both factions from both starts (`harness/profiles.py` plays them so). It costs only matches, and it is the way for anything that counts.

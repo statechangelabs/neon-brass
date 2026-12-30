@@ -37,6 +37,10 @@ line. stats.json then adds by_friction: per level, the matches, draws, seat and 
 Batches without friction_levels and without friction in their summaries keep their exact stats.
 Maps made from a seed (docs/generated-maps.md, v2 only): "map": "new" gives every match a map of its own, from the match's
 seed; "new-large", "new-canals" narrow it down; a full name plays one map. Held-out ones are skipped like eval seeds.
+Fresh maps in pairs (v2 only): "fresh_maps": true, or "new-large", "new-canals", or --fresh-maps on the command line. Every
+seed is then a map nobody has seen, played once from every start (two seats: twice, with the starts changed), so that what a
+start is worth cancels out. Each of these matches has a seed of its own: with one seed two equal bots would only play the
+same match again. stats.json adds by_pair, counted by map and not by match, with how sure the number is.
 Seeds reserved for evaluation (harness/eval_split.json) are skipped unless "purpose" is "eval";
 an eval batch must use only those seeds.
 llama_servers are started before the matches with the game's flags (--jinja, same as
@@ -219,6 +223,23 @@ def with_friction(cfg: dict, level) -> dict:
     return out
 
 
+LEG_SEEDS = 500_000_000      # fresh maps: the match seeds of the second, third .. match on a map lie this far on, clear of every reserved seed
+
+
+def turns(n: int, teams: list) -> list[list[int]]:
+    """Every seating for a fair count on one map: each player once at every start; allies keep their starts side by side."""
+    if n == 4 and any(t is not None for t in teams):
+        order = sorted(range(4), key=lambda i: (str(teams[i]) != str(teams[0]), i))       # who sits at the starts 0 to 3 at first
+        out = []
+        for shift in (0, 2):
+            where = [0] * 4
+            for k, seat in enumerate(order):
+                where[seat] = (k + shift) % 4
+            out.append(where)
+        return out
+    return [[(i + k) % n for i in range(n)] for k in range(n)]
+
+
 def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
     """Batch spec -> list of job dicts, each holding a full §6 match config."""
     base = base_config(batch)
@@ -241,7 +262,15 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
         teams = pairing.get("teams") or [None] * len(ctls)
         if any(len(f) != len(ctls) for f in p_factions) or len(teams) != len(ctls):
             raise ValueError(f"pairing {pname}: {len(ctls)} players need as many factions and teams per entry")
-        for fl, facs, seed, rep, where in itertools.product(levels or [None], p_factions, p_seeds, range(repeats), starts or [None]):
+        fresh = pairing.get("fresh_maps", batch.get("fresh_maps"))
+        if fresh:
+            fresh = "new" if fresh is True else str(fresh)
+            if map_seed(fresh, 0) is None or map_seed(fresh, 1) == map_seed(fresh, 2):
+                raise ValueError(f"pairing {pname}: \"fresh_maps\": \"{fresh}\" is no wish for a new map (true, \"new-large\", \"new-canals\")")
+            if str(p_base.get("ruleset", "v1")) == "v1" or starts:
+                raise ValueError(f"pairing {pname}: \"fresh_maps\" needs ruleset v2 and sets the starts itself")
+        for fl, facs, seed, rep, where in itertools.product(levels or [None], p_factions, p_seeds, range(repeats),
+                                                            turns(len(ctls), teams) if fresh else starts or [None]):
             mid = f"{pname}__" + (f"{friction_label(fl)}__" if levels else "") + "".join(f[0] for f in facs) + f"__s{seed}" + (f"_r{rep}" if repeats > 1 else "") \
                 + ("_at" + "".join(map(str, where)) if where else "")
             cfg = json.loads(json.dumps(p_base)) if not levels else with_friction(p_base, fl)
@@ -255,6 +284,9 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
             })
             for k, at in enumerate(where or []):
                 cfg["players"][k]["start"] = at
+            if fresh:
+                cfg["map"] = f"{fresh}-{seed}"
+                cfg["seed"] = seed + LEG_SEEDS * turns(len(ctls), teams).index(where)
             if batch.get("purpose") != "eval" and is_held_out_map(cfg.get("map"), seed):
                 held_out += 1      # a map kept for testing, asked for by its own name or seed
                 continue
@@ -268,6 +300,8 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
             })
             if levels:
                 jobs[-1]["friction"] = friction_label(fl)
+            if fresh:
+                jobs[-1].update({"seed": cfg["seed"], "map_seed": seed, "starts": where})
     if held_out:
         print(f"skipping {held_out} matches on held-out maps (harness/eval_split.json map_sets)", file=sys.stderr)
     return jobs
@@ -458,6 +492,8 @@ def aggregate(results: list[dict]) -> dict:
     bf = _friction_aggregates(results)
     if bf:
         out["by_friction"] = bf
+    if any("map_seed" in r for r in results):
+        out["by_pair"] = by_pair(results)
     return out
 
 
@@ -494,6 +530,44 @@ def _friction_aggregates(results: list[dict]) -> dict:
         d["by_controller"] = {k: {"matches": m, "wins": wn, "losses": ls, "draws": dr, "win_rate": round(wn / m, 4) if m else 0.0}
                               for k, (m, wn, ls, dr) in sorted(ctl.items())}
         out[lv] = d
+    return out
+
+
+def by_pair(results: list[dict]) -> dict:
+    """Fresh maps ("fresh_maps"): per pairing how the first player does, counted by map. All matches on a map count as one
+    number, because they are not independent: whoever has the better start has it in all of them. Maps with a match
+    missing are left out. "plus_minus" is the 95 % range in points; "same_start_won_both" says what the starts were worth."""
+    maps = defaultdict(list)
+    for r in results:
+        if "map_seed" in r:
+            maps[r["pairing"] + (f" ({r['friction']})" if "friction" in r else ""), r["map_seed"]].append(r)
+    legs = defaultdict(int)
+    for (name, _), rs in maps.items():
+        legs[name] = max(legs[name], len(rs))
+    out = {}
+    for name in sorted(legs):
+        score, same, both, short = [], 0, 0, 0
+        for (n, _), rs in maps.items():
+            if n != name:
+                continue
+            if len(rs) < legs[name] or any(r.get("status") != "ok" for r in rs):
+                short += 1
+                continue
+            got = [outcome(r["summary"], 0, len(r["labels"])) for r in rs]
+            score.append(sum({"wins": 1.0, "draws": 0.5, "losses": 0.0}[g] for g in got) / len(got))
+            pairs = defaultdict(list)      # the two matches that differ in nothing but the starts
+            for r, g in zip(rs, got):
+                if len(r["labels"]) == 2:
+                    pairs[tuple(r["factions"]), r["repeat"]].append(None if g == "draws" else r["starts"][0 if g == "wins" else 1])
+            for p in pairs.values():
+                if len(p) == 2 and None not in p:
+                    both += 1
+                    same += p[0] == p[1]
+        k = len(score)
+        mean = sum(score) / k if k else 0.0
+        sd = (sum((x - mean) ** 2 for x in score) / (k - 1)) ** 0.5 if k > 1 else None
+        out[name] = {"maps": k, "matches_per_map": legs[name], "maps_left_out": short, "first_player_score": round(mean, 4),
+                     "plus_minus": round(1.96 * sd / k ** 0.5, 4) if sd is not None else None, "decided_pairs": both, "same_start_won_both": same}
     return out
 
 
@@ -537,6 +611,12 @@ def format_stats(st: dict) -> str:
         lines.append("end reasons " + ", ".join(f"{k or '-'} {n}" for k, n in st["end_reasons"].items()))
     for k, d in (st.get("by_map") or {}).items():
         lines.append(f"map {k:16s} n={d['matches']} avg {d['avg_minutes']} game-min")
+    for k, d in (st.get("by_pair") or {}).items():
+        lines.append(f"fresh maps, {k}: first player {100 * d['first_player_score']:.1f}%"
+                     + (f" +- {100 * d['plus_minus']:.1f}" if d["plus_minus"] is not None else "")
+                     + f" over {d['maps']} maps, {d['matches_per_map']} matches each"
+                     + (f"; the same start won both in {d['same_start_won_both']} of {d['decided_pairs']} pairs" if d["decided_pairs"] else "")
+                     + (f"; {d['maps_left_out']} maps left out, a match is missing" if d["maps_left_out"] else ""))
     for lv, d in (st.get("by_friction") or {}).items():
         rates = ", ".join(f"{k} {100 * c['win_rate']:.1f}%" for k, c in d["by_controller"].items())
         lines.append(f"friction {lv:7s} n={d['matches']} draws={d['draws']} p0 {100 * d['p0_win_rate']:.1f}% "
@@ -612,6 +692,8 @@ def main(argv=None) -> int:
     ap.add_argument("--resume", action="store_true", help="skip matches whose trace already has match_end")
     ap.add_argument("--hours", type=float, default=None, help="keep running rounds with fresh seeds for N hours")
     ap.add_argument("--until", default=None, metavar="HH:MM", help="keep running rounds until this local time")
+    ap.add_argument("--fresh-maps", nargs="?", const="new", default=None, metavar="new-large",
+                    help="every seed is a new map, played once from every start (v2 only, docs/generated-maps.md); sets fresh_maps")
     ap.add_argument("--friction-levels", default=None, metavar="off,low,medium,high",
                     help="play every pairing at each friction level (v2 only, docs/friction.md); sets friction_levels")
     a = ap.parse_args(argv)
@@ -630,6 +712,8 @@ def main(argv=None) -> int:
         batch["dev_fakes"] = True
     if a.max_ticks:
         batch.setdefault("base_config", {})["max_ticks"] = a.max_ticks
+    if a.fresh_maps:
+        batch["fresh_maps"] = a.fresh_maps
     if a.friction_levels:
         batch["friction_levels"] = [x.strip() for x in a.friction_levels.split(",") if x.strip()]
     batch_id = batch.get("batch_id") or Path(a.batch).stem
