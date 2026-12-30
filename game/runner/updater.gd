@@ -319,6 +319,14 @@ static func install_dir() -> String:
 
 
 static func _retire_previous(dir: String, previous: String) -> void:
+	for saved in InstallFiles.abandoned(dir, previous):
+		await _remove_previous(dir, saved.game)
+		if saved.stage != "":
+			DirAccess.remove_absolute(saved.stage)  # only if empty
+	await _remove_previous(dir, previous)
+
+
+static func _remove_previous(dir: String, previous: String) -> void:
 	var files := []
 	var dirs := []
 	if InstallFiles.game_only(previous, OS.get_name(), files, dirs):
@@ -489,7 +497,12 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 	if launch != "":
 		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
 	# Last, so that the player does not wait for it.
-	return cmd + "if ($swapped) { Clear-Folder $prev }"
+	cmd += "if ($swapped) { Clear-Folder $prev; "
+	for saved in InstallFiles.abandoned(dir, stage, "Windows"):
+		cmd += "Clear-Folder %s; " % _ps(saved.game)
+		if saved.stage != "":
+			cmd += "try { [IO.Directory]::Delete(%s) } catch {}; " % _ps(saved.stage)
+	return cmd + "}"
 
 
 ## The one file that windows_swap cannot delete, and its folder. Neon Brass.console.exe waits until everything started

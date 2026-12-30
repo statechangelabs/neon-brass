@@ -2,12 +2,13 @@ extends RefCounted
 ## Only shipped names may be replaced. Keep these lists in step with desktop_bundle.sh.
 
 const OTHER_FILES := "There are other files in the game's folder. Move the game into a folder of its own, then update."
+## Keep custom icons, AppleDouble resource forks and arbitrary sidecars. Their contents can belong to the player.
 const METADATA := ["desktop.ini", "Thumbs.db", ".DS_Store", ".directory"]
 const FILES := {
 	"Windows": ["Neon Brass.exe", "Neon Brass.console.exe", "Neon Brass.pck", "README.txt"],
 	"Linux": ["neon-brass.x86_64", "neon-brass.pck", "neon-brass.png", "README.txt"],
 	"macOS": ["Contents/MacOS/Neon Brass", "Contents/Resources/Neon Brass.pck", "Contents/Resources/icon.icns",
-		"Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Info.plist", "Contents/PkgInfo", "Contents/_CodeSignature/CodeResources"],
+		"Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Info.plist", "Contents/PkgInfo", "Contents/_CodeSignature/CodeResources", "Contents/CodeResources"],
 }
 const BUNDLE_DIRS := ["Contents", "Contents/MacOS", "Contents/Resources", "Contents/_CodeSignature"]
 const KEPT := "Previous game kept at "
@@ -74,3 +75,41 @@ static func take_notice(dir: String) -> String:
 	var message := FileAccess.get_file_as_string(path)
 	DirAccess.remove_absolute(path)
 	return message
+
+
+## Previous attempts have fixed names, sometimes followed by a process number.
+## Only a complete game at one of those names qualifies. Leave partial or mixed
+## folders for the player. The caller checks again at the moment of removal.
+static func abandoned(dir: String, skip: String, platform: String = OS.get_name()) -> Array:
+	var parent := DirAccess.open(dir.get_base_dir())
+	if parent == null or not FILES.has(platform):
+		return []
+	var top: String = {"macOS": "Neon Brass.app", "Windows": "Neon Brass", "Linux": "neon-brass"}[platform]
+	var prev: String = {"macOS": ".Neon Brass.previous.app", "Windows": dir.get_file() + ".previous", "Linux": ".neon-brass.previous"}[platform]
+	var out := []
+	parent.include_hidden = true
+	for name in parent.get_directories():
+		if parent.is_link(name):
+			continue
+		var path := dir.get_base_dir().path_join(name)
+		if path in [dir, skip]:
+			continue
+		var base := name
+		if name.get_extension().is_valid_int():
+			base = name.get_basename()
+		var staged := base == ".neon-brass-update"
+		if not staged and base != prev:
+			continue
+		if staged:
+			var stage := DirAccess.open(path)
+			if stage == null:
+				continue
+			stage.include_hidden = true
+			if not stage.get_files().is_empty() or stage.get_directories() != PackedStringArray([top]):
+				continue
+		var game := path.path_join(top) if staged else path
+		var executable: String = FILES[platform][0]
+		var pack: String = FILES[platform][2 if platform == "Windows" else 1]
+		if game_only(game, platform) and FileAccess.file_exists(game.path_join(executable)) and FileAccess.file_exists(game.path_join(pack)):
+			out.append({"game": game, "stage": path if staged else ""})
+	return out
