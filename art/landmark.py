@@ -198,10 +198,14 @@ class Form:
         d = (z - a) / np.linalg.norm(z - a)
         u = np.cross(d, [0, 1, 0] if abs(d[1]) < .9 else [1, 0, 0]); u /= np.linalg.norm(u)
         v = np.cross(d, u)
-        k = [(u + v) * w, (u - v) * w, (-u - v) * w, (-u + v) * w]
+        # At normal zoom these stays are a pixel wide. A triangular section keeps them solid from either side.
+        if w < .03:
+            k = [1.4 * w * u, w * (-.7 * u - 1.2 * v), w * (-.7 * u + 1.2 * v)]
+        else:
+            k = [(u + v) * w, (u - v) * w, (-u - v) * w, (-u + v) * w]
         long = min(1.0, np.linalg.norm(z - a) / 3)
-        for i in range(4):
-            j = (i + 1) % 4
+        for i in range(len(k)):
+            j = (i + 1) % len(k)
             Q = [a + k[i], z + k[i], z + k[j], a + k[j]]
             if np.cross(Q[1] - Q[0], Q[2] - Q[0]) @ (k[i] + k[j]) < 0:
                 Q = [Q[3], Q[2], Q[1], Q[0]]
@@ -259,24 +263,22 @@ def clock():
 def gasholder():
     """A bell of red lead that floats in a cage of iron. 6 x 6 tiles."""
     f = Form(6, 6)
-    f.drum(0, 0, 2.94, 0, .42, "brick", 32, 16, 1, None, .6)
-    f.dome(0, 0, 2.94, .42, .0, "stone", 32, 16, 1)
-    f.drum(0, 0, 2.42, .42, 3.35, "drum", 32, 8, 2)
-    f.drum(0, 0, 2.47, 1.80, 1.95, "steel", 32, 8)
-    f.drum(0, 0, 2.47, 3.25, 3.42, "steel", 32, 8)
-    f.dome(0, 0, 2.47, 3.42, .52, "drum", 32, 8, 4)
+    f.drum(0, 0, 2.94, 0, .42, "brick", 24, 12)
+    f.dome(0, 0, 2.94, .42, .0, "stone", 24, 12, 1)
+    f.drum(0, 0, 2.42, .42, 3.35, "drum", 24, 8)
+    f.drum(0, 0, 2.47, 3.25, 3.42, "steel", 24, 8)
+    f.dome(0, 0, 2.47, 3.42, .52, "drum", 24, 8, 2)
     f.drum(0, 0, .22, 3.9, 4.12, "brass", 8, 4); f.dome(0, 0, .22, 4.12, .1, "brass", 8, 4, 1)
     n, r = 12, 2.80
     P = lambda i, y, q=r: (np.sin(2 * np.pi * (i + .5) / n) * q, y, np.cos(2 * np.pi * (i + .5) / n) * q)
     for i in range(n):
         f.beam(P(i, .3), P(i, 5.0), .085)
-        f.beam(P(i, .3, r + .12), P(i, 1.2, r + .02), .06)
-        for y, w in ((2.55, .05), (2.75, .03), (4.70, .05), (4.95, .06)):
-            f.beam(P(i, y), P(i + 1, y), w)
-        for y0, y1 in ((2.55, 2.75), (4.70, 4.95)):              # the lattice of the rings
-            f.beam(P(i, y0), P(i + .5, y1), .022); f.beam(P(i + .5, y1), P(i + 1, y0), .022)
-        f.beam(P(i, .5), P(i + 1, 2.5), .018, ao=.8); f.beam(P(i + 1, .5), P(i, 2.5), .018, ao=.8)
-        f.beam(P(i, 2.8), P(i + 1, 4.65), .018, ao=.9); f.beam(P(i + 1, 2.8), P(i, 4.65), .018, ao=.9)
+        for y in (2.65, 4.95):
+            f.beam(P(i, y), P(i + 1, y), .065)
+        # Zigzag stays between the columns keep the open silhouette above the bell.
+        a, b = (i, i + 1) if i % 2 else (i + 1, i)
+        f.beam(P(a, .5), P(b, 2.65), .025, ao=.8)
+        f.beam(P(b, 2.65), P(a, 4.95), .025, ao=.9)
         f.beam(P(i, 5.0), P(i, 5.22), .03, "brass"); f.lamp(*[P(i, 5.32)[k] for k in range(3)], .085)
     return f
 
@@ -344,7 +346,7 @@ def crane():
         k = lambda p, y: (p[0] * (1 - .28 * (y - .4) / 2.6), y, p[1] * (1 - .28 * (y - .4) / 2.6))
         f.beam(k(a, 1.6), k(e, 1.6), .06); f.beam(k(a, 1.6), k(e, 3.0), .04); f.beam(k(e, 1.6), k(a, 3.0), .04)
     f.box(0, 0, 2.7, 2.7, 3.0, 3.2, "steel", "tar", 2, 1, .8, 0, True)
-    f.drum(0, 0, .78, 3.2, 3.42, "brass", 20, 10)
+    f.drum(0, 0, .78, 3.2, 3.42, "brass", 12, 6)
     turn = np.radians(38)                                          # the house and its arm stand at an angle to the street
     T = lambda x, y, z: (x * np.cos(turn) + z * np.sin(turn), y, -x * np.sin(turn) + z * np.cos(turn))
     w, d, y0, y1 = .78, 1.05, 3.42, 4.75                           # the house: arm toward its +x
@@ -359,7 +361,7 @@ def crane():
         f.b.face([T(s * (d + .1), y1 + .42, 0)] + ([T(d + .1, y1, w + .1), T(d + .1, y1, -w - .1)] if s > 0 else [T(-d - .1, y1, -w - .1), T(-d - .1, y1, w + .1)]), [f.uv("drum", *p) for p in ((.5, 0), (0, 1), (1, 1))])
     f.box(*[T(-1.35, 0, 0)[k] for k in (0, 2)], .8, .8, 3.45, 4.15, "steel", "steel", 1, 1, .8, 0, True)     # the counterweight
     foot, tip = np.array([d, 3.75, 0]), np.array([2.75, 6.5, 0])
-    n = 7
+    n = 4
     R = lambda t, a, b: T(*(foot + (tip - foot) * t + np.array([-.55 * a, .28 * a, 0]) * (1 - .75 * t) + np.array([0, 0, .42 * b]) * (1 - .8 * t)))
     for a, b in ((0, -1), (0, 1), (1, -1), (1, 1)):
         f.beam(R(0, a, b), R(1, a, b), .045, "drum")
