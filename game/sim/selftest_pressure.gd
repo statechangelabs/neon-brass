@@ -201,7 +201,7 @@ func test_vent() -> void:
 	var w := s.debug_spawn(0, "worker", 26.5, 21.5)
 	var e = s.debug_ent(shop)
 	t.check(s.submit(0, {"tool": "use_ability", "unit": w, "ability": "vent", "target": shop}).get("error") == "bad_args", "not from a cold machine")
-	e.press = 800
+	e.press = 600      # below the red, or it may burst while the worker walks, and take it along
 	e.valve = true
 	s.submit(0, {"tool": "train", "building": shop, "unit": "tank"})
 	t.check(s.submit(0, {"tool": "use_ability", "unit": shop, "ability": "vent", "target": shop}).get("error") == "no_ability", "only a worker can")

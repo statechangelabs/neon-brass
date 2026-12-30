@@ -689,6 +689,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_look_for_brass()
 	_scout()
 	_army()
+	if _Rules.pressure_of(obs):   # before the workers are sent to dig: one may be needed at a hot shop
+		_valves()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
 	_build(true)
 	if _brk:
@@ -706,8 +708,6 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_build(false)
 	_research(true)
 	_rallies()
-	if _Rules.pressure_of(obs):
-		_valves()
 	return _finish(obs, ctx)
 
 

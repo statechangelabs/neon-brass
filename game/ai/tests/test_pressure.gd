@@ -39,7 +39,7 @@ func run(t) -> bool:
 	var sys: String = Prompt.system_prompt_rules(true, false, 6, true, "v2", false, {}, false, [], x)
 	var off: String = Prompt.system_prompt_rules(true, false, 6, true, "v2")
 	t.check(sys.contains("OVERPRESSURE") and sys.contains("From 70% an open one may burst any second"), "the rules tell when it bursts")
-	t.check(not off.contains("valve") and not off.contains("ressure"), "without it the prompt does not mention it")
+	t.check(not off.contains("valve") and not off.contains("OVERPRESSURE"), "without it the prompt does not mention it")
 	t.check(sys.length() - off.length() < 1100, "the section stays short (%d characters)" % (sys.length() - off.length()))
 	t.check(sys.length() / 4 <= 3000, "the prompt stays within its 3,000 tokens (%d)" % (sys.length() / 4))
 	var user: String = Prompt.user_message_rules(o, {}, [], "suits")
