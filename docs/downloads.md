@@ -208,33 +208,42 @@ version from `res://build_info.json` (bottom right) and, when `latest.json` name
 with a package for this platform, an "Update available" box with **Update** and **Later**
 (Later hides it until the next launch). A `x.y.z-preview.<sha>` build is older than its own `x.y.z`.
 
-**The update, only after the click.**
-1. Download this platform's package from the manifest's `url`, into the game's user data folder
-   (`user://update/`), after a free-space check (3x the package). Only a path of the form
-   `/download/files/<version>/<name>` on the host the manifest came from is accepted. That host may send the
-   game on to the storage where the package lies: over https, up to three times in a row, and only to a host named in
-   `Updater.PACKAGE_HOSTS`. The manifest itself is not taken from elsewhere.
-2. Verify the size and the SHA-256 against the manifest while it streams. Check the saved size and SHA-256 again before extraction. A mismatch deletes the file.
-3. Install, by platform. The running game unpacks the package
-   with the system's own `unzip`/`ditto` (macOS), `tar` (Linux) or `tar.exe` (Windows), into a
-   staging folder `.neon-brass-update` next to the install, after a listing check that every
-   entry stays inside the package's one top-level folder.
+**After the player clicks Update**, the main scene owns one session for the lifetime of the game.
+Each attempt gets a new directory, an ID, and a record of its process number, boot and process start.
+A second updater leaves a live attempt alone. Ordinary games start without taking a lock.
 
-   | Platform | Swap |
-   |---|---|
-   | macOS | stage the new `Neon Brass.app`, require `codesign --verify --deep --strict` to pass (so the bundle is one macOS will open), rename the old app aside, the new one into place, delete the old, and relaunch with `open -n`. Refused when the app runs from a read-only place (App Translocation, a disk image): the box says to move it to Applications. |
-   | Linux | stage the whole `neon-brass/` folder, keep the executable bit (set explicitly), rename the folders, delete the old, start the new binary |
-   | Windows | a running `.exe` and its `.pck` cannot be replaced, so the game stages the folder, then starts a PowerShell command built from the known paths (none from the download) that waits for the game to exit, swaps the folders, starts the new game and deletes the old folder; if the swap fails it puts the old folder back. Each folder is renamed whole or not at all, tried for twenty seconds while something in it is in use. What an earlier update left there is deleted first. Started through `Neon Brass.console.exe`, the game leaves that one file behind, because the console program waits for the PowerShell command too; the game deletes it when its menu opens the next time |
-4. Any failure before the swap leaves the install as it was, and the box offers to open the
-   download page instead (`https://neonbrass.statechange.ai/#download`). The package is always the full one; a
-   `.pck`-only update was not worth a second code path for 80-110 MB.
+1. Clean up abandoned work for this installation and check space on the download and game volumes.
+   The download goes to a private folder under `user://update/`. Starting a match or clicking **Cancel**
+   while the download is in progress cancels it. **Later** keeps no staged version.
+2. Request the versioned package from the manifest's origin. At most three package redirects may go
+   to listed HTTPS hosts. The manifest request follows none. Verify the byte length and SHA-256 while
+   downloading and read back the finished file before extraction. From here through restart, entry
+   to another match is disabled.
+3. Check the archive listing, unpack it beside the installation and check the resulting layout.
+   macOS uses `unzip` and `ditto` and verifies the app signature. Linux uses `tar` and sets the
+   executable bit. Windows uses the system ZIP API for Unicode paths.
+4. A temporary headless copy of the running engine and its game data handles replacement on all
+   three platforms. The game grants permission only to the helper that acknowledged this attempt.
+   It then quits. The helper waits for that process to exit, rechecks the installation, candidate
+   and saved package, and looks for another running copy. A competing game can start between this
+   last check and the swap. If the helper finds one, the original stays in place.
+5. Exchange the directories in one operation where supported. Otherwise move the old game to
+   **Neon Brass (previous)** before placing the new game. Verify restoration if the second move
+   fails. Record the outcome before starting the new game once. A reporting failure cannot undo
+   a completed replacement.
+6. The new menu checks the installed version and files before removing the previous game file by
+   file. A folder with an unfamiliar entry stays, and the player sees its location. An interrupted
+   session offers a retry once its owner and helper have both exited.
+
+If Neon Brass is missing after an update, look beside its usual location for the folder or app named
+Neon Brass (previous). Rename that copy to its original name and open it.
 
 **Testing without the site.** `NB_UPDATE_URL=<manifest url>` points the check at a local server
 (https anywhere, plain http only to `127.0.0.1`); normal players never set it. With it, the check
-also runs from a source checkout (it can then download and verify but not install),
+also runs from a source checkout (installation requires a desktop export),
 `NB_UPDATE_AUTOPILOT=update` presses Update after 1.5 s, `--version` prints the build's version
-as JSON, and `--update-now` runs the whole flow headless, also without `NB_UPDATE_URL` (exit 0 installed, 3 nothing newer, 1 a
-step failed; `--launch` also starts the new game). `scripts/desktop_update_test.py` uses them:
+as JSON, and `--update-now` runs the whole flow headless, also without `NB_UPDATE_URL` (exit 0 handed over, 3 nothing newer, 1 a
+step failed. With `--launch` the helper starts the replacement). `scripts/desktop_update_test.py` uses them:
 
 ```sh
 python3 scripts/desktop_update_test.py --platform=mac --old=<old.zip> --new=<new.zip> --new-manifest=<manifest.json> [--gui --screenshot=/tmp/notice.png]
@@ -249,8 +258,11 @@ macOS signature valid, Linux executable bit kept, no leftovers, request headers 
 The workflow's Linux and Windows check jobs run it too, with the freshly published package as
 both old and new (the manifest announces a bumped version), proving the swap by a marker file in the old
 folder that the new folder lacks (`--same-package`). `ai/tests/test_updater.gd` covers version order and manifest
-validation; `harness/tests/test_windows_swap.py` runs the Windows swap command on made-up folders. On a Mac
-it needs PowerShell and is skipped without it; what a file in use does shows only on Windows, where the test runs alone (its head says how).
+validation. Run `python3 -m unittest harness.tests.test_update_session` to exercise the reservation
+with two real processes, interrupt an attempt, recover it and start a match during a slow transfer.
+The release check waits for the helper result and starts the new menu before checking cleanup.
+A same-package test deliberately advertises a fictitious version, so the old copy must remain
+available for recovery.
 
 ## Signing
 

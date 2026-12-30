@@ -36,6 +36,13 @@ func _test() -> void:
 	if not offer.update:
 		quit(1)
 		return
+	# Starting a match after checking begins must leave the menu in place.
+	session.state = session.PREPARE
+	_quick()
+	if game._screen != menu:
+		quit(1)
+		return
+	session.state = session.IDLE
 	menu._update = offer
 	menu._show_notice()
 	session.progress.connect(_first_chunk, CONNECT_ONE_SHOT)
@@ -55,8 +62,11 @@ func _test() -> void:
 	quit(0 if playing and clean and site.requests.size() == 2 else 1)
 
 func _first_chunk(_count: int, _total: int) -> void:
+	started = true
+	_quick()
+
+func _quick() -> void:
 	for entry in menu._entries():
 		if entry[0] == "Quick Battle":
-			started = true
 			entry[1].call()
 			return

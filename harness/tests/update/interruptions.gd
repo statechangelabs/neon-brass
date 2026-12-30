@@ -3,6 +3,16 @@ extends SceneTree
 ## from disk with a fresh instance of the transaction, as the next menu does.
 const Attempt = preload("res://runner/update_attempt.gd")
 const Process = preload("res://runner/update_process.gd")
+# Simulate an unavailable exchange. Removing the candidate between the
+# final check and the second rename exercises the real rollback path.
+class Fallback extends "res://runner/update_attempt.gd":
+	var lose_new := false
+
+	func _exchange() -> bool:
+		if lose_new:
+			retire(candidate)
+		return false
+
 var passed := 0
 var failed := 0
 
@@ -30,7 +40,7 @@ func _run() -> void:
 	var identity := Process.owner()
 	check(not identity.is_empty() and Process.alive(identity), "own boot and start time")
 	check(not Process.alive({"pid":OS.get_process_id(), "stamp":"earlier/boot"}), "reused PID")
-	for step in ["download", "prepare", "handoff", "changed", "incomplete", "late", "confirm"]:
+	for step in ["download", "prepare", "handoff", "changed", "incomplete", "rollback", "fallback", "late", "confirm"]:
 		_exercise(step, identity)
 	print("Installer interruptions: %d passed, %d failed" % [passed, failed])
 	quit(0 if failed == 0 else 1)
@@ -40,7 +50,7 @@ func _exercise(step: String, identity: Dictionary) -> void:
 	var area := OS.get_user_data_dir().path_join(step)
 	var game := area.path_join("O’Neil's ‘ ’ ‚ ‛ game.app")
 	mock_game(game, "original")
-	var first := Attempt.new(game)
+	var first := Fallback.new(game) if step in ["fallback", "rollback"] else Attempt.new(game)
 	var second := Attempt.new(game)
 	check(first.reserve("0.1.1").is_empty(), "reserve " + step)
 	check(second.reserve("0.1.1") == Attempt.BUSY, "busy " + step)
@@ -80,6 +90,13 @@ func _exercise(step: String, identity: Dictionary) -> void:
 		first.write("ready", stale)
 		check(second.confirm("0.1.1").get("retry", false), "retry interrupted update")
 		check(not DirAccess.dir_exists_absolute(first.lock), "no stranded reservation")
+		return
+	if step == "rollback":
+		first.lose_new = true
+		check(first.replace(plan, identity).contains("still installed"), "failed second move restores the original")
+		check(first.fingerprint(game) == plan.old and not DirAccess.dir_exists_absolute(first.backup), "restoration verified")
+		first.write("ready", stale)
+		check(second.confirm("0.1.1").get("retry", false), "retry after rollback")
 		return
 	check(first.replace(plan, identity).is_empty(), "successful replacement " + step)
 	var old := first.candidate if DirAccess.dir_exists_absolute(first.candidate) else first.backup
