@@ -75,12 +75,12 @@ func run(t) -> bool:
 	# What swaps the folders on Windows. harness/tests/test_windows_swap.py runs it; the fault behind the first check shows
 	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
 	var swap := Up.windows_swap("C:/A player's games/Neon Brass", "C:/s/Neon Brass", "C:/s", "C:/x/Neon Brass.exe", "C:/l", 7)
-	var wait := swap.find("GetProcessById(7).WaitForExit()")
-	t.check(wait >= 0 and wait < swap.find("Rename-Folder $old") and not swap.contains("-Timeout"), "the old process must exit before the swap")
 	t.check(not swap.contains("Move-Item"), "the swap on Windows moves a folder whole or not at all")
 	t.check(swap.begins_with("$old='C:/A player''s games/Neon Brass'; "), "an apostrophe in a path is doubled")
 	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
 	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
+	var wait := swap.find("GetProcessById(7).WaitForExit()")
+	t.check(wait >= 0 and wait < swap.find("Rename-Folder $old") and not swap.contains("-Timeout"), "the old process must exit before the swap")
 
 	# What the swap could not delete goes with a later start of the game, and nothing else with it.
 	var spot := OS.get_user_data_dir().path_join("test_updater")
