@@ -11,6 +11,9 @@ run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7")
 config/project_settings_override="user://engine_override.cfg"
 
+[autoload]
+WorkerPoolExit="res://runner/worker_pool_exit.gd"
+
 [display]
 window/size/viewport_width=1600
 window/size/viewport_height=900

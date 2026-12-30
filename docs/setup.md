@@ -139,6 +139,8 @@ There is no CI; these are the checks. Timings are from the M3 Max.
 | Audio audit | `godot --headless --path game -s res://ui/dev/audio_audit.gd` | pass |
 | Music in the exported app (opens windows, ~2 min) | `python3 scripts/music_check.py --app="export/Neon Brass.app/Contents/MacOS/Neon Brass"` | pass |
 
+For [shutdown under load](quit.md), run `python3 scripts/quit_check.py`. It checks 100 independent process exits after submitting work to the worker pool.
+
 ## The exported app
 
 ```sh

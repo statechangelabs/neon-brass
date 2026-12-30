@@ -507,7 +507,7 @@ func _start_update() -> void:
 		status.text = "Restarting…"
 		await get_tree().create_timer(0.4).timeout
 		res.restart.call(true)
-		get_tree().quit()
+		GameExit.request(get_tree())
 		return
 	_update_busy = false
 	_show_update_failure(str(res.error))
