@@ -491,7 +491,7 @@ Each decision runs these steps:
 1. Build the prompt: system prompt, then the compacted observation, last cost ("X ms = Y ticks"), rolling notes and the `available` hints.
 2. Call `client.chat`, streaming thinking through `thinking_partial`. The call is aborted at `max_think_ms`.
 3. Extract reasoning and tool calls (`reasoning.gd`).
-4. Repair common mistakes (`repair.gd`). `Repair.VERSION` goes up when the same answer would come out as other commands; a trace names it in `match_start.repair_version` and, per model decision, `raw.repair_version` (0 = switched off; missing = 1).
+4. Repair common mistakes (`repair.gd`). `Repair.VERSION` goes up when the same answer would come out as other commands. Matches with a model seat name it in `match_start.repair_version` and, per model decision, `raw.repair_version` (0 = switched off, missing = 1). Scripted matches have no repair step and keep their trace unchanged.
 5. Validate with `validate_batch`.
 
 The output is at most 12 commands, counting `note` (first) and `wait` (last).
