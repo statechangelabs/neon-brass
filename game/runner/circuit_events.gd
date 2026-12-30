@@ -99,18 +99,33 @@ func world(sim: Variant) -> Array:
 		var what := str(e.type)
 		if not HAPPENINGS.has(what):
 			continue
-		var owner := int(e.get("owner", -1))
 		var seen: Array = range(_factions.size()).filter(func(p): return _sees(sim, p, e))
-		var line: String = HAPPENINGS[what]
-		var who := str(names[owner]) if owner >= 0 and owner < _factions.size() else "Nobody"
-		var thing := _label(str(e.get("tech", e.get("unit_type", ""))), owner)
-		var ev := {"t": _secs(int(e.tick)), "type": "fact", "seat": null, "sees": "all" if seen.size() == _factions.size() else seen, "do": what,
-			"text": line % ([who, thing] if line.count("%s") == 2 else [who]), "data": e.duplicate()}
-		var big := 2 if what == "death" and str(e.get("kind", "")) == "building" else int(BIG.get(what, 0))
-		if big > 0:
-			ev["big"] = big
-		out.append(ev)
+		if e.has("_found_by"):
+			# Both text and structured data are scoped to seats with the same knowledge.
+			var groups := {}
+			for p in seen:
+				var shown: Dictionary = sim.event_for(p, e)
+				if not shown.is_empty():
+					groups.get_or_add(shown.unit_type, [shown, []])[1].append(p)
+			for group in groups.values():
+				out.append(_fact(group[0], group[1]))
+		else:
+			out.append(_fact(e, seen))
 	return out
+
+
+func _fact(e: Dictionary, seen: Array) -> Dictionary:
+	var what := str(e.type)
+	var owner := int(e.get("owner", -1))
+	var line: String = HAPPENINGS[what]
+	var who := str(names[owner]) if owner >= 0 and owner < _factions.size() else "Nobody"
+	var thing := _label(str(e.get("tech", e.get("unit_type", ""))), owner)
+	var ev := {"t": _secs(int(e.tick)), "type": "fact", "seat": null, "sees": "all" if seen.size() == _factions.size() else seen, "do": what,
+		"text": line % ([who, thing] if line.count("%s") == 2 else [who]), "data": e.duplicate()}
+	var big := 2 if what == "death" and str(e.get("kind", "")) == "building" else int(BIG.get(what, 0))
+	if big > 0:
+		ev["big"] = big
+	return ev
 
 
 func close(winners: Array, tick: int, reason: String) -> void:

@@ -20,6 +20,7 @@ const ScenarioScript := preload("res://sim/scenario.gd")
 const MapGen := preload("res://sim/mapgen.gd")   # maps made from a seed (docs/generated-maps.md)
 
 const TICK_MS := 50
+const Decoys := preload("res://sim/decoys.gd")
 const TICKS_PER_SEC := 20
 const REPORT_TICKS := 60 * TICKS_PER_SEC
 const MT := 1000
@@ -57,7 +58,7 @@ const G_TO_DROP := 2
 
 const TYPE_CODES := {"worker": 1, "infantry": 2, "tank": 3, "antiarmor": 4, "siege": 5, "drone": 6, "mech": 7, "raider": 8, "airship": 9, "crawler": 25,
 	"hq": 10, "barracks": 11, "factory": 12, "depot": 13, "turret": 14, "lab": 15, "sensor": 16, "bastion": 17, "refinery": 18, "lamp": 19,
-	"brass_node": 20, "mast": 21, "wreck": 22}
+	"brass_node": 20, "mast": 21, "wreck": 22, "decoy_tank": 26, "decoy_factory": 27}
 const UNIT_TYPES := ["worker", "infantry", "tank"]
 const BUILD_TYPES := ["barracks", "factory"]
 const TOOLS := ["move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally", "use_ability", "group", "wait", "note"]
@@ -93,6 +94,8 @@ class Ent:
 	var kind := 0
 	var type := ""
 	var tcode := 0
+	var guise := ""           # the type shown to an unsuspecting opponent
+	var found_by := 0         # bit per team
 	var faction := ""
 	var alive := true
 	var killer := -1
@@ -411,6 +414,11 @@ func _init(cfg: Dictionary = {}) -> void:
 	if v2:
 		_init_v2_data(cfg)
 		reports_on = bool(cfg.get("false_reports", false)) and not cfg.has("online")
+		if reports_on:
+			bdata = bdata.duplicate()
+			build_types = build_types + Decoys.TYPES
+			for bt in Decoys.TYPES:
+				bdata[bt] = Decoys.building(bt, factions)
 		if bool(cfg.get("mechs", false)):
 			_init_mechs()
 		if bool(cfg.get("airships", false)):
@@ -541,6 +549,7 @@ func step() -> void:
 		_prune_events()
 	tick = t + 1
 	if reports_on:
+		_inspect_decoys()
 		# Units can cross a sight boundary between fog updates. Remember the end of each
 		# step even when no controller asks for an observation.
 		_remember_units()
@@ -676,6 +685,9 @@ func state_hash() -> int:
 		hsh = _mix(hsh, e.id)
 		hsh = _mix(hsh, e.owner)
 		hsh = _mix(hsh, e.tcode)
+		if e.guise != "":
+			hsh = _mix(hsh, TYPE_CODES[e.guise])
+			hsh = _mix(hsh, e.found_by)
 		hsh = _mix(hsh, e.x)
 		hsh = _mix(hsh, e.y)
 		hsh = _mix(hsh, e.hp)
@@ -1196,6 +1208,8 @@ func _walk_error(p: int, b: Ent, tx: int, ty: int) -> String:
 
 
 func _set_block(b: Ent, v: int) -> void:
+	if b.type == Decoys.TANK:
+		return   # a tank does not close a tile to traffic
 	for yy in range(b.ty, b.ty + b.h):
 		for xx in range(b.tx, b.tx + b.w):
 			block[yy * W + xx] = v
@@ -1720,6 +1734,9 @@ func _spawn_building(owner: int, type: String, tx: int, ty: int, complete: bool)
 	b.kind = K_BUILDING
 	b.type = type
 	b.tcode = TYPE_CODES[type]
+	b.guise = Decoys.COVER.get(type, "")
+	if type == Decoys.TANK:
+		b.radius = int(udata.tank[f].radius)
 	b.faction = f
 	b.tx = tx
 	b.ty = ty
@@ -1746,13 +1763,12 @@ func _spawn_building(owner: int, type: String, tx: int, ty: int, complete: bool)
 		b.bprog = 0
 	if v2:
 		_init_building_v2(b, st)
-	for yy in range(ty, ty + b.h):
-		for xx in range(tx, tx + b.w):
-			block[yy * W + xx] = 2
+	_set_block(b, 2)
 	if type == "hq":
 		players[owner].hq_alive += 1
 	_add_ent(b)
-	_evict_units(b)
+	if type != Decoys.TANK:
+		_evict_units(b)
 	if v2 and complete and b.dropoff:
 		_invalidate_drops(owner)
 	return b
@@ -1970,7 +1986,7 @@ func _tile_of(x: int, y: int) -> int:
 
 ## Distance from unit u's centre to entity e (edge distance for buildings/resources, minus radius for units).
 func _dist_to(u: Ent, e: Ent) -> int:
-	if e.kind == K_UNIT:
+	if e.kind == K_UNIT or e.type == Decoys.TANK:
 		var dx := e.ox - u.x
 		var dy := e.oy - u.y
 		return maxi(0, isqrt(dx * dx + dy * dy) - e.radius)
@@ -2005,6 +2021,8 @@ func _err(code: String, detail: String = "") -> Dictionary:
 func _event(type: String, x: int, y: int, extra: Dictionary = {}) -> void:
 	var ev := {"tick": tick, "type": type, "x": float(x) / MT, "y": float(y) / MT}
 	ev.merge(extra)
+	if reports_on and Decoys.COVER.has(ev.get("unit_type", "")) and ents.has(ev.get("to", -1)):
+		ev["_found_by"] = ents[ev.to].found_by   # event-time knowledge, removed in event_for
 	_events.append(ev)
 
 
@@ -2243,7 +2261,7 @@ func _check_units(p: int, ids: Array) -> Dictionary:
 				first_id = id
 			skipped.append(id)
 			continue
-		var u: Ent = ents[id]
+		var u := _appearance(p, ents[id])
 		if u.kind != K_UNIT:
 			return _err("bad_args", "%d is not a unit" % id)
 		if u.owner != p:
@@ -2269,7 +2287,7 @@ func _check_own_building(p: int, id: int) -> Dictionary:
 	var e := _ent_err(id, p)
 	if e != "":
 		return _err(e, "building %d" % id)
-	var b: Ent = ents[id]
+	var b := _appearance(p, ents[id])
 	if b.kind != K_BUILDING:
 		return _err("bad_args", "%d is not a building" % id)
 	if b.owner != p:
@@ -2323,6 +2341,10 @@ func placement_error(p: int, type: String, tx: int, ty: int) -> String:
 	if tx < 0 or ty < 0 or tx + bw > W or ty + bh > H:
 		return "bad_placement"
 	var ex: PackedByteArray = players[p].explored
+	if reports_on:
+		for own: Ent in _order:
+			if own.owner == p and own.alive and own.type == Decoys.TANK and own.tx >= tx and own.tx < tx + bw and own.ty >= ty and own.ty < ty + bh:
+				return "bad_placement"
 	for yy in range(ty, ty + bh):
 		for xx in range(tx, tx + bw):
 			var k := yy * W + xx
@@ -2690,6 +2712,14 @@ func _factions_of(d: Dictionary) -> String:
 	return "/".join(factions.filter(func(f): return d.has(f)))
 
 
+func _decoy_count(p: int, pending: Dictionary) -> int:
+	var n := 0
+	for kind in Decoys.TYPES:
+		n += _count_own(p, kind) + int(pending.get("bcount", {}).get(kind, 0))
+	return n
+
+
+
 func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var pl: Player = players[p]
 	var uid: int = c["unit"]
@@ -2711,6 +2741,8 @@ func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	if req != "" and not _has_done(p, req):
 		return _err("requires_building", "%s requires a finished %s: build a %s first" % [bt, req, req])
 	var pend := {} if ex else _pending(p)
+	if bt in Decoys.TYPES and _decoy_count(p, pend) >= Decoys.LIMIT:
+		return _err("limit_reached", "at most six decoys, including construction and queued orders")
 	var mc := int(bd.get("max_count", 0))
 	if mc > 0:
 		var n := _count_own(p, bt) + int(pend.get("bcount", {}).get(bt, 0))
@@ -2735,7 +2767,7 @@ func _check_build_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 		pl.brass -= cost
 		pl.brass_spent += cost
 		var b := _spawn_building(p, bt, c["x"], c["y"], false)
-		if _fr_var > 0:   # friction: build time drawn when the site is placed
+		if _fr_var > 0 and b.guise == "":   # friction: build time drawn when the site is placed
 			b.btotal = maxi(1, _pct_of(b.btotal, 100 + rng.randi_range(-_fr_var, _fr_var)))
 		_clear_orders(u)
 		u.order = O_BUILD
@@ -2800,7 +2832,9 @@ func _placement_detail(p: int, bt: String, tx: int, ty: int, overlap: bool) -> S
 			return "your %s %d already stands at (%d,%d) (finished)" % [occ.type, occ.id, tx, ty]
 		return "your unfinished %s %d is at (%d,%d): build %s there to resume it" % [occ.type, occ.id, tx, ty, occ.type]
 	if occ != null and _vis(p, occ):
-		return "%s %s stands at (%d,%d)" % ["an enemy" if is_foe(p, occ.owner) else "your ally's", occ.type, tx, ty]
+		var shown := _appearance(p, occ)
+		if shown.kind == K_BUILDING:
+			return "%s %s stands at (%d,%d)" % ["an enemy" if is_foe(p, occ.owner) else "your ally's", shown.type, tx, ty]
 	var foot_ok := tx >= 0 and ty >= 0 and tx + bw <= W and ty + bh <= H
 	if foot_ok:
 		var ex: PackedByteArray = players[p].explored
@@ -3144,7 +3178,7 @@ func _apply_due(t: int) -> void:
 		var c: Dictionary = q[3]
 		if _winner != -1 or players[p].out_tick >= 0:
 			continue    # an order before it this tick ended the match, or this seat's part in it
-		if _fr_lat > 0 and c["tool"] != "surrender":
+		if _fr_lat > 0 and c["tool"] != "surrender" and not (c["tool"] == "build" and c.building in Decoys.TYPES):
 			# friction: the order may arrive late. Logged now (with "late"), applied when it arrives.
 			var d := _fr_delay(p, c)
 			if d < 0:
@@ -3758,7 +3792,7 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 			for e: Ent in _cells[cy * _cw + cx]:
 				if _team[e.owner] == team or not e.alive:
 					continue
-				if units_only and e.kind != K_UNIT and not e.walking:
+				if units_only and e.kind != K_UNIT and e.type != Decoys.TANK and not e.walking:
 					continue
 				if vis[_tile_of_p(e.ox, e.oy, u.owner)] == 0:
 					continue
@@ -3768,8 +3802,8 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 				if d > radius or d < u.min_rng:
 					continue
 				var prio := 2
-				if e.kind == K_UNIT:
-					prio = 0 if e.dmg > 0 else 1
+				if e.kind == K_UNIT or e.type == Decoys.TANK:
+					prio = 0 if e.dmg > 0 or e.type == Decoys.TANK else 1
 				if airships:
 					if u.type == Airships.TYPE:   # bombs are for guns, then for buildings
 						prio = 2 if e.kind == K_UNIT else (0 if e.dmg > 0 else 1)
@@ -3945,7 +3979,7 @@ func _impact(pr: Proj) -> void:
 		for cy in range(cy0, cy1 + 1):
 			for cx in range(cx0, cx1 + 1):
 				for e: Ent in _cells[cy * _cw + cx]:
-					if e.kind != K_UNIT or not e.alive or _team[e.owner] == _team[pr.owner] or e.id == pr.target:
+					if (e.kind != K_UNIT and e.type != Decoys.TANK) or not e.alive or _team[e.owner] == _team[pr.owner] or e.id == pr.target:
 						continue
 					var dx := e.x - ix
 					var dy := e.y - iy
@@ -3966,6 +4000,8 @@ func _dmg_pct(wpn: String, acls: int) -> int:
 func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 	if not e.alive:
 		return 0
+	if e.guise != "" and by_owner >= 0:
+		_find_out(e, by_owner)
 	if e.walking and _tech_done(e.owner, "iron_knees"):
 		raw = raw * (100 - int(tdata["iron_knees"].less_pct)) / 100
 	var d := raw - e.armor
@@ -4003,6 +4039,11 @@ func _cleanup() -> void:
 			ents.erase(e.id)
 			continue
 		if e.kind == K_WRECK:
+			ents.erase(e.id)
+			continue
+		if e.guise != "":
+			_set_block(e, 0)
+			_event("death", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type, "kind": "building"})
 			ents.erase(e.id)
 			continue
 		if breakers and e.cost > 0 and e.type != Airships.TYPE:   # an airship's lies where it crashes
@@ -4591,7 +4632,7 @@ func _construct(u: Ent) -> void:
 		var after := b.max_hp * 9 / 10 * b.bprog / b.btotal
 		b.hp = mini(b.max_hp, b.hp + after - before)
 		if b.bprog >= b.btotal:
-			if _fr_on and _fr_site_failed(b, u):
+			if _fr_on and b.guise == "" and _fr_site_failed(b, u):
 				_set_idle(u)
 				return
 			b.done = true
@@ -4925,7 +4966,7 @@ func _update_fog() -> void:
 		var ex := p.explored
 		var done := {}
 		for e: Ent in _order:
-			if not e.alive or e.owner < 0 or _team[e.owner] != team:
+			if not e.alive or e.owner < 0 or _team[e.owner] != team or e.guise != "":
 				continue
 			var r := e.vision / MT
 			var ct := _tile_of_p(e.x, e.y, e.owner)
@@ -4959,7 +5000,10 @@ func _update_fog() -> void:
 func _remember_buildings(p: Player) -> void:
 	for e: Ent in _order:
 		if e.alive and e.kind == K_BUILDING and is_foe(p.idx, e.owner) and _vis(p.idx, e):
-			var kb := [e.type, e.tx, e.ty, e.w, e.h, tick, e.x, e.y]
+			var shown := _appearance(p.idx, e)
+			if shown.kind != K_BUILDING:
+				continue
+			var kb := [shown.type, e.tx, e.ty, e.w, e.h, tick, e.x, e.y]
 			if v2:
 				kb.append(e.doctrine)    # v2: a lab's doctrine is remembered once seen
 				kb.append(e.owner)
@@ -4974,17 +5018,113 @@ func _remember_buildings(p: Player) -> void:
 		p.known.erase(id)
 
 
+## Only a team's own units or light can inspect a disguise. A sweep supplies vision alone.
+func _inspect_decoys() -> void:
+	for b: Ent in _order:
+		if not b.alive or b.guise == "":
+			continue
+		for lamp in _lights:
+			var lx: int = b.x - lamp[0]
+			var ly: int = b.y - lamp[1]
+			if lamp[3] != _team[b.owner] and lx * lx + ly * ly <= lamp[2]:
+				_find_out(b, lamp[3])
+		for u: Ent in _order:
+			if u.kind != K_UNIT or not u.alive or not is_foe(b.owner, u.owner) or b.found_by & (1 << _team[u.owner]):
+				continue
+			var dx := b.x - u.x
+			var dy := b.y - u.y
+			var reach := mini(Decoys.REVEAL, u.vision)
+			if dx * dx + dy * dy <= reach * reach and _vis(u.owner, b):
+				_find_out(b, u.owner)
+
+
+func _find_out(b: Ent, seat: int) -> void:
+	if not is_foe(b.owner, seat):
+		return
+	var team := _team[seat]
+	if b.found_by & (1 << team):
+		return
+	b.found_by |= 1 << team
+	_event("found_out", b.x, b.y, {"to": b.id, "seat": seat, "owner": seat})
+	for q in _members(team):
+		players[q].sightings.erase(b.id)
+		players[q].known.erase(b.id)
+		_note(q, "found out %s %d at (%d,%d)" % [b.type, b.id, b.x / MT, b.y / MT])
+
+
+## The watcher gets the ordinary unit or factory fields through the very same observation
+## and view writers. This short-lived description is never put in the simulation.
+func _appearance(p: int, b: Ent) -> Ent:
+	if b.guise == "" or (p >= 0 and (p == _omni_p or not is_foe(p, b.owner) or b.found_by & (1 << _team[p]))):
+		return b
+	if p < 0 and _winner >= 0:
+		return b
+	var e := Ent.new()
+	e.id = b.id
+	e.owner = b.owner
+	e.faction = b.faction
+	e.type = b.guise
+	e.kind = K_UNIT if e.type == "tank" else K_BUILDING
+	e.x = b.x
+	e.y = b.y
+	e.ox = b.ox
+	e.oy = b.oy
+	e.tx = b.tx
+	e.ty = b.ty
+	e.w = b.w
+	e.h = b.h
+	var stats := _stats_for(e.owner, e.type)
+	e.radius = int(stats.get("radius", 0))
+	e.fx = W * MT / 2 - e.x
+	e.fy = H * MT / 2 - e.y
+	e.done = b.done or e.kind == K_UNIT
+	e.btotal = int(stats.get("build_ticks", 1))
+	e.bprog = e.btotal if e.done else mini(b.bprog, e.btotal)
+	_recompute(e, false)
+	e.hp = e.max_hp if e.done else maxi(1, e.max_hp / 10) + e.max_hp * 9 / 10 * e.bprog / e.btotal
+	if "valved" in e:    # Overpressure: an idle machine has a cold gauge
+		e.set("valved", bool(get("pressure")))
+	return e
+
+
+## Seat-facing live events. The original stays available to the post-match world recorder.
+## A worker setting up a tank would identify the trick, so that work is private to its side.
+func event_for(p: int, ev: Dictionary) -> Dictionary:
+	if not reports_on:
+		return ev
+	if ev.type == "found_out":
+		return ev if p >= 0 and not is_foe(p, ev.seat) else {}
+	var type := str(ev.get("unit_type", ""))
+	if not Decoys.COVER.has(type):
+		return ev
+	var shown := ev.duplicate()
+	shown.erase("_found_by")
+	if p >= 0 and (not is_foe(p, ev.owner) or int(ev.get("_found_by", 0)) & (1 << _team[p])):
+		return shown
+	if type == Decoys.TANK and ev.type in ["build_start", "build_done"]:
+		return {}
+	shown.unit_type = Decoys.COVER[type]
+	if shown.has("kind") and type == Decoys.TANK:
+		shown.kind = "unit"
+	return shown
+
+
+
 ## Capture only what was seen. Retire hidden ids by time or sight of the last tile,
 ## independently of the current position or survival of the enemy.
 func _remember_units() -> void:
 	for p: Player in players:
 		for e: Ent in _order:
-			if not e.alive or e.kind != K_UNIT:
+			if not e.alive or (e.kind != K_UNIT and e.type != Decoys.TANK):
 				continue
 			if not is_foe(p.idx, e.owner):
 				p.sightings.erase(e.id)   # a hijacked worker now belongs to our side
 			elif _vis(p.idx, e):
-				p.sightings[e.id] = [e.type, e.owner, e.x, e.y, tick]
+				var shown := _appearance(p.idx, e)
+				if shown.kind == K_UNIT:
+					p.sightings[e.id] = [shown.type, e.owner, e.x, e.y, tick]
+				else:
+					p.sightings.erase(e.id)
 		for id in p.sightings.keys():
 			var r: Array = p.sightings[id]
 			if r[4] < tick and (tick - r[4] >= REPORT_TICKS or p.visible[_tile_of_p(r[2], r[3], p.idx)] != 0):
@@ -5174,7 +5314,8 @@ func _mast_dict(m: Mast) -> Dictionary:
 func _view(p: int) -> Dictionary:
 	var out: Array = []
 	var ex: PackedByteArray = _all_visible if p < 0 else players[p].explored
-	for e: Ent in _order:
+	for actual: Ent in _order:
+		var e := _appearance(p, actual)
 		if not e.alive:
 			continue
 		if p < 0 or e.owner == p:
@@ -5184,6 +5325,13 @@ func _view(p: int) -> Dictionary:
 				out.append(_ent_dict(e))
 		elif _vis(p, e):
 			out.append(_ent_dict(e))
+		if reports_on and e.type == "worker" and e.order == O_BUILD and ents.has(e.site) and not out.is_empty() and out[-1].id == e.id:
+			var site: Ent = ents[e.site]
+			if site.type == Decoys.TANK and _appearance(p, site).type == "tank":
+				# A tank has no construction bar or visible builder.
+				out[-1].order = "idle"
+				out[-1].state = "idle"
+				out[-1].target = -1
 	if p >= 0:
 		var pl: Player = players[p]
 		for id in pl.known:
@@ -5346,6 +5494,7 @@ func _observe(p: int) -> Dictionary:
 		elif e.kind == K_WRECK:
 			continue   # _wrecks_obs
 		elif is_foe(p, e.owner) and _vis(p, e):
+			e = _appearance(p, e)
 			var d := {"id": e.id, "type": e.type, "x": _f1(e.x), "y": _f1(e.y), "hp": e.hp, "max_hp": e.max_hp, "owner": e.owner}
 			if e.kind == K_BUILDING:
 				if e.type == Lamplighters.LAMP:
@@ -5685,6 +5834,8 @@ func _can_build_v2(p: int) -> Array:
 		if req != "" and not _has_done(p, req):
 			continue
 		var mc := int(bd.get("max_count", 0))
+		if bt in Decoys.TYPES and _decoy_count(p, {}) >= Decoys.LIMIT:
+			continue
 		if mc > 0 and _count_own(p, bt) >= mc:
 			continue
 		out.append(bt)
@@ -6153,7 +6304,7 @@ func _fr_wear_tick() -> void:
 	for p in players.size():
 		hits.append(PackedStringArray())
 	for e: Ent in _order:
-		if not e.alive or e.kind != K_BUILDING or not e.done or e.owner < 0:
+		if not e.alive or e.kind != K_BUILDING or not e.done or e.owner < 0 or e.guise != "":
 			continue
 		_fr_count(e.owner, "wear_checks")
 		if rng.randi_range(0, 99) >= _fr_wear:

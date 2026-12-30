@@ -1,0 +1,227 @@
+extends SceneTree
+## A watcher must have identical inputs with a real thing or its imitation. Exercise
+## both entire seat views, including the exact order and contents of the model text.
+const S = preload("res://sim/sim.gd")
+const D = preload("res://sim/decoys.gd")
+const Prompt = preload("res://ai/prompt.gd")
+const Clone = preload("res://runner/state_clone.gd")
+const Circuit = preload("res://runner/circuit_events.gd")
+var checks := 0
+var failed := 0
+
+
+func check(ok: bool, why: String) -> void:
+	checks += 1
+	if not ok:
+		failed += 1
+		print("FAIL ", why)
+
+
+func fixture(faction := "suits", teams := false, enabled := true) -> S:
+	var rows := []
+	rows.resize(64)
+	rows.fill(".".repeat(64))
+	var map := {"name": "ruse", "width":64, "height":64, "tiles":rows, "resources":[],
+		"sites":[{"kind":"third","x":30,"y":30}], "masts":[{"x":32,"y":32}],
+		"starts":[{"x":7,"y":7},{"x":57,"y":57},{"x":57,"y":7},{"x":7,"y":57}]}
+	var players := [{"faction":"hackers"}, {"faction":faction}]
+	if teams:
+		players = [{"team":"a"},{"team":"b","faction":faction},{"team":"a"},{"team":"b"}]
+	return S.new({"ruleset":"v2","map":map,"seed":42,"players":players,"false_reports":enabled,
+		"pressure":true,"rules":{"fog_interval":1,"start_brass":4000}})
+
+
+func _init() -> void:
+	for kind in [D.TANK, D.FACTORY]:
+		for faction in ["suits", "hackers", "lamplighters", "breakers", "caravan"]:
+			_twins(kind, faction)
+		_discovery(kind)
+		_build(kind)
+	_cap()
+	_inert()
+	_near_home()
+	_sites()
+	print("DECOY CHECKS ", checks, " failed ", failed)
+	quit(int(failed > 0))
+
+
+func _same(a: S, b: S, label: String) -> void:
+	var obs := a.observe(0)
+	var other := b.observe(0)
+	check(JSON.stringify(obs, "", false) == JSON.stringify(other, "", false), label + " observation")
+	check(Prompt.state_text_v2(obs) == Prompt.state_text_v2(other), label + " model text")
+	check(JSON.stringify(a.view(0), "", false) == JSON.stringify(b.view(0), "", false), label + " human view")
+	if obs != other:
+		for key in obs:
+			if obs[key] != other[key]:
+				print("  ", key, " ", str(obs[key]).left(300), " vs ", str(other[key]).left(300))
+
+
+func _twins(kind: String, faction: String) -> void:
+	var a := fixture(faction)
+	var b := fixture(faction)
+	var gun := a.debug_spawn(0,"infantry",9,11)
+	b.debug_spawn(0,"infantry",9,11)
+	var id := a.debug_spawn(1,D.COVER[kind],30.5,30.5)
+	var fake := b.debug_spawn(1,kind,30,30)
+	check(id == fake, "same stable id")
+	for s: S in [a,b]:
+		# A guarded mast does not change hands. A neutral one's actual progress is tested separately.
+		s.masts[0].owner = 1
+		s.players[0].reveals.append([30500,30500,9000,5])
+		s.step()
+	var title := faction + " " + kind
+	_same(a,b,title)
+	check(b.observe(0).visible_enemies.any(func(e): return e.id == id and e.type == D.COVER[kind]), title + " sweep sees the disguise")
+	check(b.observe_full(0).visible_enemies.any(func(e): return e.id == id and e.type == kind), title + " full observation knows")
+	check(b.view(1).entities.any(func(e): return e.id == id and e.type == kind), title + " owner knows")
+	check(b.ents[id].found_by == 0 and b._pop_used(1) == 4, title + " no inspection or population")
+	if "pressure" in b:
+		var shown: Dictionary = b.view(0).entities.filter(func(e): return e.id == id)[0]
+		check(shown.has("pressure") and shown.pressure == 0 and not shown.valve, "cold public gauge")
+	var worker: int = a.observe(0).own.units[0].id
+	for cmd in [{"tool":"stop","units":[id]}, {"tool":"move","units":[gun,id],"x":28,"y":28},
+			{"tool":"train","building":id,"unit":"tank","count":1}, {"tool":"cancel","building":id},
+			{"tool":"use_ability","unit":id,"ability":"jam","target":gun},
+			{"tool":"build","unit":worker,"building":"barracks","x":30,"y":30}]:
+		check(Clone.copy(a,{}).submit(0,cmd) == Clone.copy(b,{}).submit(0,cmd), title + " answer to " + str(cmd.tool))
+	var attack := {"tool":"attack","units":[gun],"target":id}
+	var result := a.submit(0,attack)
+	check(result.ok and b.submit(0,attack) == result, title + " attack accepted")
+	for i in 7:
+		a.step()
+		b.step()
+	_same(a,b,title + " in fog")
+	var reports: Array = b.observe(0).reports if kind == D.TANK else b.observe(0).known_enemy_buildings
+	check(reports.any(func(r): return r.id == id and r.type == D.COVER[kind]), title + " remembered without a tell")
+	check(b.masts[0].progress == 0 and b.masts[0].owner == 1, title + " guarded mast")
+
+
+func _discovery(kind: String) -> void:
+	var s := fixture("suits",true)
+	var id := s.debug_spawn(1,kind,30,30)
+	var x := 30.5 if kind == D.TANK else 31.5
+	var scout := s.debug_spawn(2,"worker",x-3.0,x)
+	var before := s.state_hash()
+	s._inspect_decoys()
+	check(s.state_hash() != before, "finding one changes the hash")
+	check(s.ents[id].found_by == 1, "only the inspecting team")
+	s.step()
+	for p in [0,2]:
+		check(s.observe(p).visible_enemies.any(func(e): return e.id == id and e.type == kind), "ally knows the truth")
+	check(s.events_since(0).filter(func(e): return e.type == "found_out").size() == 1, "one discovery per team")
+	s.ents[scout].x = 50000
+	s.step()
+	check(s.observe(0).known_enemy_buildings.any(func(e): return e.id == id and e.type == kind), "still known in fog")
+	var hit := fixture("breakers")
+	var target := hit.debug_spawn(1,kind,30,30)
+	hit._damage(hit.ents[target],1,0,1)
+	hit._cleanup()
+	check(not hit.ents.has(target) and hit.events_since(0).any(func(e): return e.type == "found_out" and e.to == target), "first hit discovers and breaks it")
+	check(hit.players[0].kills == 0 and hit.players[0].value_destroyed == 0 and hit.players[1].value_lost == 0, "no credit or value")
+	check(not hit._order.any(func(e): return e.kind == S.K_WRECK), "no wreck")
+	var lamp := fixture()
+	var lit := lamp.debug_spawn(1,kind,30,30)
+	lamp._lights = [[30500,30500,9000000,0]]
+	lamp._inspect_decoys()
+	check(lamp.ents[lit].found_by == 1, "light reveals without a nearby scout")
+
+
+func _build(kind: String) -> void:
+	var s := fixture()
+	var worker := s.debug_spawn(0,"worker",11.5,12.5)
+	s.players[1].reveals.append([12500,12500,9000,300])
+	var cmd := {"tool":"build","unit":worker,"building":kind,"x":12,"y":12}
+	check(not fixture("suits",false,false).submit(0,cmd).ok, "disabled build rejected")
+	var brass: int = s.players[0].brass
+	check(s.submit(0,cmd).ok, "worker can build " + kind)
+	s.step()
+	var b := s._building_at(12,12)
+	check(b != null and b.btotal == D.TICKS[kind] and brass - s.players[0].brass == D.COST[kind], "cost and build time")
+	if b == null:
+		return
+	for i in 250:
+		s.step()
+	check(b.done and b.trains.is_empty() and b.vision == 0 and b.pop_prov == 0 and b.dmg == 0, "inert completed site")
+	for ev in s.events_since(0):
+		var shown := s.event_for(1,ev)
+		check(not JSON.stringify(shown).contains("decoy_"), "event does not name the disguise")
+	var feed := Circuit.new()
+	feed.open({},s.config)
+	for fact in feed.world(s):
+		if fact.sees == "all" or 1 in fact.sees:
+			check(not JSON.stringify(fact).contains("decoy_") and not fact.data.has("_found_by"), "public commentary and structured payload")
+	check(not fixture().observe(0).has("world"), "no truth annotations in the seat record")
+
+
+func _cap() -> void:
+	var s := fixture()
+	var worker: int = s.observe(0).own.units[0].id
+	for i in 5:
+		s.debug_spawn(0,D.TANK,14+i,12)
+	var cmd := {"tool":"build","unit":worker,"building":D.FACTORY,"x":10,"y":10}
+	check(s.submit(0,cmd).ok, "sixth including queued")
+	cmd.building = D.TANK
+	cmd.x = 13
+	check(s.submit(0,cmd).get("error") == "limit_reached", "one shared cap including queued orders")
+	s.step()
+	check(not s.observe(0).available.build.has(D.TANK) and not s.observe(0).available.build.has(D.FACTORY), "cap hides both build choices")
+
+
+func _inert() -> void:
+	var s := fixture("lamplighters")
+	s.debug_spawn(1,D.TANK,30,30)
+	s.debug_spawn(1,D.FACTORY,31,28)
+	s.step()
+	check(s.masts[0].progress == 0 and s.masts[0].owner < 0, "no capture at a neutral mast")
+	check(s.players[1].visible[30*s.W+30] == 0, "zero vision includes the occupied tile")
+	check(not s._lights.any(func(l): return l[0] == 30500), "no light")
+	for e in s._order:
+		if e.owner == 1 and e.kind == S.K_UNIT:
+			e.alive = false
+	s.players[1].brass = 0
+	s._check_elimination()
+	check(s.winner() == 0, "a side with only decoys is eliminated")
+
+
+func _near_home() -> void:
+	var real := fixture()
+	var fake := fixture()
+	real.debug_spawn(1,"tank",15.5,7.5)
+	fake.debug_spawn(1,D.TANK,15,7)
+	real._remember_units()
+	fake._remember_units()
+	_same(real,fake,"threat at the front of the headquarters")
+	check(fake.observe(0).summary.threats_near_hq == 1, "threat count includes a supposed tank")
+	var id: int = fake.next_id - 1
+	var pending := fake.state_hash()
+	fake.ents[id].guise = "factory"
+	check(fake.state_hash() != pending, "the disguise counts in a replay")
+	fake.ents[id].guise = "tank"
+	var scout := fake.debug_spawn(0,"worker",12.49,7.5)
+	fake._inspect_decoys()
+	check(fake.ents[id].found_by == 0, "three tiles plus a hundredth stays unknown")
+	fake.ents[scout].x = 12500
+	fake._inspect_decoys()
+	check(fake.ents[id].found_by == 1, "three tiles reveals")
+
+
+func _sites() -> void:
+	var a := fixture()
+	var b := fixture()
+	var real := a._spawn_building(1,"factory",30,30,false)
+	var fake := b._spawn_building(1,D.FACTORY,30,30,false)
+	for s: S in [a,b]:
+		s.players[0].reveals.append([31500,31500,9000,50])
+		s.step()
+	_same(a,b,"factory construction and bar")
+	check(a._placement_detail(0,"barracks",30,30,false) == b._placement_detail(0,"barracks",30,30,false), "occupied tile detail")
+	var blind := b.event_for(0,{"type":"build_done","unit_type":D.FACTORY,"to":fake.id,"owner":1})
+	check(blind.unit_type == real.type, "event names what the watcher sees")
+	check(b.event_for(0,{"type":"build_start","unit_type":D.TANK,"owner":1}).is_empty(), "a tank site cannot advertise building work")
+	check(b.event_for(0,{"type":"found_out","seat":1,"owner":1}).is_empty(), "other side's discovery is private")
+	for i in 2:
+		var target := b.debug_spawn(1,D.TANK,36+i,30)
+		var event := {"type":"death","unit_type":D.TANK,"kind":"building","owner":1,"to":target,"_found_by":i}
+		var visible := b.event_for(0,event)
+		check(visible.unit_type == ("tank" if i == 0 else D.TANK) and not visible.has("_found_by"), "death at event-time knowledge")
