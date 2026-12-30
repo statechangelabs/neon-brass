@@ -40,6 +40,14 @@ func _run() -> void:
 				check(name != "fall", "second round repeats the first shot")
 			if name == "orders":
 				check(gallery._order != null and gallery._order.get_global_rect().end.y < 510, "model card covers the invitation")
+				menu._update = {"version": "1.2.3"}
+				menu._show_notice()
+				gallery._process(0.01)
+				check(not gallery._order.visible, "order card behind update notice")
+				menu.find_child("LaterButton", true, false).pressed.emit()
+				await process_frame
+				gallery._process(0.01)
+				check(gallery._order.visible, "order card missing after Later")
 			if still:
 				check(item is TextureRect and item.texture != null, name + " still")
 			else:

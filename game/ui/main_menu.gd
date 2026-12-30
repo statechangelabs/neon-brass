@@ -94,6 +94,7 @@ func _build_main() -> void:
 		var gallery := preload("res://ui/menu_gallery.gd").new()
 		gallery.name = "MenuGallery"
 		gallery.city = _art if _art else _backdrop
+		gallery.notice_visible = func(): return is_instance_valid(_notice) and _notice.visible
 		_pages.add_child(gallery)
 		_still = gallery.reduced()
 	if _art:

@@ -17,6 +17,7 @@ const FADE := 0.85
 const SHADE := preload("res://ui/gallery.gdshader")
 
 var city: Variant  # the opening picture or the first look's 3D city
+var notice_visible: Callable
 var _slide := -1
 var _first := 0
 var _elapsed := 0.0
@@ -117,6 +118,7 @@ func _process(delta: float) -> void:
 	else:
 		_caption.modulate.a = 0.0
 	if _order:
+		_order.visible = not notice_visible.call()
 		_order.modulate.a = _caption.modulate.a
 
 func _advance() -> void:
