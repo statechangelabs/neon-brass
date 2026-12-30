@@ -130,11 +130,19 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 | One match with each faction: the same start won both | 25 of 53 | 30 of 49 |
 
 - **By the rule written down beforehand the test settles nothing.** Neither group reached the limit, and that was the case in which "such matches cannot settle the question". So many matches without a winner made it blunter than planned.
-- **Looked at in pairs, the ground does tip the match.** That was not planned but noticed in the results, so it counts as a strong hint and not as a test passed. With the same faction both matches went to the same start 42 times in 55, where luck gives half (about one chance in 10,000 for that many). The seeds are not the reason: with the maps shuffled among the same seeds this many pairs come up in less than 1 % of cases.
+- **Repeat wins suggested a start advantage.** This was noticed after looking at the results. With the same faction both matches went to the same start 42 times in 55, where luck gives half. Shuffling maps among those seeds gave this many pairs in less than 1 % of cases. The [follow-up on new maps](#terrain-result-2026-12-30) did not confirm the rush and timing result.
 - **Which start is the better one depends on the faction.** With the other faction on the same map it was 55 of 102, which is luck. So no map has a good and a bad side as such, and one list of numbers for both factions cannot find it.
 - **The maker's limits do not help against it.** The maps it let through are no better in this than the others.
 
-**What tips them.** A small lead in brass, early, that comes from how the opening of a faction fits the ground at its start. At minute 3 the same start leads in 62 of 66 pairs with the same faction, and in 55 of 129 with the other. The lead is small, 4 % in the middle of all matches at minute 5, but whoever leads in brass at minute 5 wins 66 % of the decided matches, and with the larger army at that minute 74 %. No single number of the map explains it. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three.
+**Two effects, and no cause yet** (corrected on 2026-12-29). This page said that a small lead in brass, early in the match, tips it. Whoever led in brass at minute 3 won only 61 of 109 decided games with a lead. The frequencies of repeated leads and repeated wins differed between bot plans.
+
+| | plans that take a second field early (boom, plain) | plans that do not (timing, rush) |
+|---|---|---|
+| Lead in brass at minute 3, half of the matches above | 5.7 % (one in ten above 19 %) | 2.4 % |
+| Same faction twice on a map: the same start led at minute 3 | 36 of 38 | 26 of 28 |
+| and won both | 14 of 16 (most pairs had an undecided match) | 28 of 39 |
+
+The home itself is not the reason: without a bot, the first workers of both starts mine the same brass in two minutes to within one load for the Hackers and two for the Suits, on all 20 maps that the maker had let through (`game/sim/dev/openings.gd --way=mine`). No single number of the map explains the winner either. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three. What is being tested next is in [What gives a start its edge](#what-gives-a-start-its-edge).
 
 **How far this goes.** Two equal scripted bots open the same way every time, so a small difference in the ground always falls the same way. People and models vary more, and for them nothing was counted. Three seats, four seats and teams were not counted either.
 
@@ -146,6 +154,186 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 So a new map is an **experiment** in the game: last in the list of match setup, never chosen by itself, never in "Pool by seed", not in quick matches, and called an experiment under its picture and beside its name during the match.
 
 `python3 harness/map_fairness.py pairs won.jsonl` counts the pairs, `sweeps` and `groups` the first and third row.
+
+### What gives a start its edge
+
+Two experiments, with their rules written down before the first match (`harness/map_edge.py`, 2026-12-29). Both run on 20 new maps, seeds 4200 to 4219, with scripted bots.
+
+1. **The search for the second field.** Brass has to be found on a made map. Both starts have equally far to walk to their second field, but it lies on another side of each home, and the bot's worker looks at the ground round its home spot by spot. So one start may find it after 40 seconds and the other after two minutes. The test turns the order in which the worker looks. If the lead in brass moves to the other start with it, the search is the reason. On half of the maps the two fields lie on the same side as each home sees it; there the order must not matter.
+2. **What makes the same start win without an early second field.** Play the same matches on whole maps, without the walls and water round the homes, without the city between them, and without both. If the advantage survives all four, the positions of the homes, masts and brass, the bot and the simulation are still possible explanations.
+
+The original counts and thresholds are in `harness/map_edge.py` at commit `3d345d7a`. There are 320 four-minute openings for the search question and 320 matches of up to 15 minutes for the terrain question. The reader also checks two ways these counts can mislead.
+
+- The search test has four observations on the same ground, from two factions and two plans. It keeps the original count (27 of 40 on the maps with different sides) and also adds the four changes on each map to count the direction once per map. A change in the search order can affect the discovery of later fields too. Compare the absolute lead with the second field known in advance to isolate that part.
+- In the terrain test, a version with more draws can lose the signal even when the ground has the same effect. Among pairs decided in both versions, count how many went from two wins for the same start to a split and how many went the other way. The one-sided paired comparison uses just those changes. Its percentages describe each comparison separately, with two factions sharing a map.
+
+```sh
+python3 harness/map_edge.py run look  --out DIR --jobs 8     # and: run parts
+python3 harness/map_edge.py read look --out DIR
+```
+
+#### Search result, 2026-12-29
+
+**The search for the second field did not pass its test.** All 320 openings completed at `3d345d7a`. On the ten maps where the fields lay along different axes, changing the search order moved the minute-four lead in the predicted direction in **24 of 40** cases. The minimum set in advance was 27. The same-side control moved in the designated direction in **19 of 40** cases. Each count covers two plans and two factions on ten maps.
+
+| Search order | Mean absolute brass gap at minute four, 80 openings each |
+|---|---:|
+| Ordinary | 195 |
+| Local x axis first | 196 |
+| Local y axis first | 173 |
+| Second field known from the start | 147 |
+
+Knowing that field reduced the gap by 24.4% using the unrounded totals. The test for a main cause required at least half. The bot keeps its ordinary search and starting knowledge. No change to the maker follows from this result.
+
+#### How to read the terrain test, before the matches
+
+Each of the four versions gets 40 pairs on the same 20 seeds (320 matches in all). A pair must have two winners to count. The original signal is 26 or more same-start wins in 40 pairs, or a one-sided binomial tail at most 5% against one half for fewer decided pairs. Report the denominators and the paired changes described above. A smaller number of decided games alone cannot identify a cause.
+
+| Result | Interpretation |
+|---|---|
+| No signal on whole maps | The December hint fails to replicate. The other arms cannot explain an effect missing from this sample. |
+| Signal on whole maps and with only the home obstacles left | If it disappears both when home obstacles are removed and when both parts are removed, investigate the exits, approaches and bridges at home. |
+| Signal on whole maps and with only the city left | If it disappears both when the city is removed and when both parts are removed, investigate the routes and meeting places between homes. |
+| Signal only on whole maps | The two parts may interact. Neither alone reproduces it. |
+| Signal persists with either part alone, disappears only with both removed | Both may contribute. Removing either alone is insufficient. |
+| Signal survives removal of both | Examine the remaining geography, bot choices and simulation ordering. The test has not isolated an obstacle. |
+
+When the direct paired comparison disagrees with a threshold crossing, leave the cause open. Check when the first damage occurs and which side reaches the fight first separately from who has more brass. Building height in the renderer is cosmetic. The two factions in these runs can fire across obstacles that force a detour on foot.
+
+#### Terrain result, 2026-12-30
+
+**The December hint failed to replicate by the rule above.** On whole maps the same start won both games in 25 of 39 decided pairs. The cutoff was 26. With independent fair pairs the chance of at least 25 repeats is 5.406%, just above 5%. All 320 matches finished at `3d345d7a` on seeds 4200 through 4219. Of these, 314 had a winner.
+
+| Terrain | Repeat wins / decided pairs | One-sided tail | Pairs also decided on whole maps | Repeat to split | Split to repeat | Paired tail for fewer repeats |
+|---|---:|---:|---:|---:|---:|---:|
+| Whole | 25/39 | 5.41% | — | — | — | — |
+| Home obstacles removed | 25/38 | 3.65% | 38 | 7 | 8 | 69.64% |
+| City removed | 25/39 | 5.41% | 38 | 7 | 6 | 50.00% |
+| Both removed | 25/39 | 5.41% | 38 | 9 | 9 | 59.27% |
+
+The home-removal row crossed the threshold with one fewer decided pair. Its matched changes went slightly **toward** repeats. Removing both changed which start won in 36 of 77 individual games decided in both versions. In seven pairs one start won twice on the whole map and the opposite start won twice on bare ground. The identical totals hide substantial changes in both directions. Neither the walls nor the city was shown to cause a repeat advantage. The data also cannot rule out their influence on individual maps.
+
+On whole maps start 0 won 42 of 79 decided games and seat 0 won 36. The 25 repeats split 14 to 11 between starts. The other 14 complete pairs split 5 to 9 between seats winning twice. A fixed seat advantage can actually **reduce** repeats when the seats exchange starts.
+
+**An opening schedule shared across maps.** Reconstructing the first decision ticks with Godot 4.7.2 exposed another complication. The two seats drew (0, 19), (30, 2), (41, 36) and (23, 34) on seeds 5000 to 5003 respectively. After swapping seats, start 0 got the first decision twice in the first pair and start 1 twice in the second, on every map. On whole maps the earlier start swept 15 pairs and the later one 10. Without either set of obstacles the earlier start swept nine and the later one 16. This exploratory check gives no consistent explanation. The next test varies the timing across pairs.
+
+**What could still be hidden?** Under the original independent-pair calculation, the exact two-sided 95% interval for the repeat rate is 47.2% to 78.8%. With independent games on a given map, a fixed win chance `p` for start 0 on that map and no seat effect, the repeat probability is `0.5 + 2 × (p − 0.5)²`. Even a 75% favourite gives only 62.5% repeats. Under that model the upper limit would allow a root-mean-square deviation of about 38 percentage points from even. This illustrates the test's limited resolution. Two factions shared each map and the schedule reused match seeds 5000 through 5003 across maps. The interval has no guarantee for arbitrary maps or bots. The label **experiment** stays.
+
+#### Mirror and hand-made controls, fixed before play
+
+Use **108 pairs on mirrored bare ground first**, then **108 pairs on the hand-made originals**. Each arm has 216 games. Use the three ordinary Depth pool layouts in order (`district_two`, `canal_cross`, `long_haul`), with nine pairs per layout, faction (Hackers, Suits) and plan (rush, timing). Use identical hard scripted opponents in each match, the same decision setting of 60 ticks, initial stagger below 60 ticks, the same 18,000-tick cap and swapped starts. Each arm uses 216 distinct game seeds, 24000 through 24215, matched between arms. No replacements for draws, no stopping early. These layouts are outside the final 400 pairs.
+
+The bare copies have fully open ground. A half turn exchanges the headquarters, every brass node with its amount and yield, every 3×3 depot site and every mast. Use the made-map path with the bot's usual limited field knowledge. On the original maps use the normal map file, including the bot's ordinary field knowledge. Differences between arms can reflect both the obstacles and those code paths. This comparison cannot isolate either.
+
+**Primary test on the mirror.** Count only pairs with two winners. Use the exact two-sided binomial test against one half at 5%. For 108 decided pairs, **65 or more** repeats point to a start or direction effect even on symmetric ground. **43 or fewer** mean the same seat wins twice unusually often. Recompute both tails for the actual denominator. Report numbered starts, seats and first decision times separately. A positive result shows that asymmetric geography is unnecessary for such an effect. It cannot by itself identify the mechanism or clear every generated map.
+
+With all pairs decided this has 82.9% power at a repeat probability of 25/39 under independent pairs. It is the first balanced multiple of 12 reaching 80% at that size. At 96 decided pairs power falls to 74.3%. Report the exact interval and inconclusive outcomes. The hand-made arm is a separate descriptive benchmark. A signal there alone does not rescue a failed primary test. If neither result identifies an edge, leave the maker unchanged and reserve the 400 fresh pairs for the separate decision about the label.
+
+The numbered map files and game results stay in the chosen output directory. The runner resumes by layout, round and turn. The reader checks the saved ground, both turns, all seeds, factions, plans, settings and starting ticks. It reports the earlier decision separately from seat and physical start.
+
+```sh
+python3 harness/map_edge.py run mirror --out DIR --jobs 2
+python3 harness/map_edge.py run hand   --out DIR --jobs 2
+python3 harness/map_edge.py read mirror --out DIR
+python3 harness/map_edge.py read hand   --out DIR
+```
+
+#### Mirror result, 2026-12-30
+
+**The bot that decided earlier won 133 of 213 games (62.4%). A longer head start brought more brass, but no steady rise in wins.** These were identical scripted opponents on three bare half-turn layouts. The timing result alone cannot establish why they won or settle the fairness of generated maps.
+
+All 216 games finished at `3b5917d7`, one per seed from 24000 to 24215. Two draws left 106 complete pairs. The same physical start won both games in **40/106** pairs, below the pre-set cutoff of 42 or fewer. The two-sided binomial tail is 0.0148 and the exact 95% repeat interval is 28.5%–47.7%.
+
+That means the same **seat** won twice unusually often, 66/106. It does not say that one particular seat was favoured. Seat 0 swept 36 pairs and seat 1 swept 30. Start 0 and start 1 swept 20 each. Across all 214 decided games, start 0 won 108 and seat 0 won 114. A seat is a player slot. It moves to the opposite physical start in the second game.
+
+##### How much earlier?
+
+One decided game had simultaneous opening decisions. In the other 213 the median gap was 16 ticks (0.8 seconds). The earlier bot's exact 95% win interval is 55.6%–69.0%. A fair independent coin gives an outcome at least this far from half about once in 2,900 trials of 213 games (two-sided p = 0.00034). This was an exploratory finding after looking at the games. The original test was on repeat wins.
+
+| Opening gap, 20 ticks per second | Earlier bot won | Win rate | Mean brass lead at minute one |
+|---|---:|---:|---:|
+| 1–10 ticks | 42/69 | 60.9% | 3.7 |
+| 11–20 | 32/50 | 64.0% | 7.4 |
+| 21–30 | 32/42 | 76.2% | 11.5 |
+| 31–59 | 27/52 | 51.9% | 18.9 |
+
+The fitted change across all gaps was **−0.67 percentage points per ten ticks** (one-sided test for a positive linear trend, normal approximation p = 0.61). Comparing within each layout, faction and plan gave −0.50 points. The table and trend were specified after seeing the overall win count but before inspecting individual gaps. The shortest gaps alone are inconclusive. The exact 95% interval for 42/69 runs from 48.4% to 72.4%.
+
+- First damage always came after minute one. At that minute the earlier bot won 84/139 games where it had gathered more brass and 49/74 where brass was tied. Its army cost was level in 194 games, of which it won 124. A bigger early economy does not explain this pattern by itself.
+- The earlier bot won from either seat (71/108 and 62/105) and either start (67/106 and 66/107). Hackers had 66/106 and Suits 67/107. Rush had 61/108 and timing 72/105. The three bare layouts gave 46/72 on District Two, 39/71 on Canal Cross and 48/70 on Long Haul.
+- A start won twice in **19/54** complete pairs where the same start acted first both times, and **21/51** where the first decision changed starts. One more complete pair had the tied opening. The low repeat count persists in both groups.
+
+**Could timing account for December?** The old physical start with both first decisions won only 42/79 games, sweeping 15 pairs to the other start's 13. Even if the mirror rate transferred unchanged, independent games with a fixed 62.4% chance for the earlier bot would give `0.624² + 0.376² ≈ 53.1%` repeat wins when the same start acts first twice. That predicts about **21 of 39** pairs, well short of the observed 28. Varying advantages and dependence between games could change that calculation. The old schedule was a poor control. We still cannot assign all the old results to that schedule or to geography.
+
+##### Which clock moves first?
+
+| Where | What happens |
+|---|---|
+| [Map experiment](../game/sim/dev/map_matches.gd) | Only this diagnostic gave each scripted bot an opening tick drawn from 0–59. Both decide from the state before that tick's orders execute. A wait of 60 schedules the next call 61 ticks later. The opening offset persists throughout play. |
+| [Ordinary matches](../game/runner/match_runner.gd) | Every AI is ready at tick 0. Scripted orders cost zero ticks. The Warlord offsets its **second** decision by seat. A model's orders pay the fixed latency in fixed mode or its response time rounded up to 50 ms ticks in fast and realtime modes. A realtime order cannot arrive before the reply. Humans act when they give input. Online orders wait for a free synchronized tick. No random opening delay from this experiment applies to any of them. |
+| [Same-tick orders](../game/sim/sim.gd) | For every controller, the simulation orders commands by due tick and then submission sequence. The local runner queues simultaneous scripted decisions in seat order. A human's input or an asynchronous reply can enter the queue in a different order. Online lockstep submits in seat order. Two legal requests for the same empty site can conflict when applied. In a probe, reversing submission order reversed who got the site. |
+| Inside a step | The same simulation handles all players. Entities act in id order using the other units' starting positions. Projectiles resolve after all have acted. In a probe two infantry with one hit point each killed each other on the same tick. The engine does not simply let one whole seat finish its turn first. |
+
+These clocks can disagree. In all 52 games with gaps over 30 ticks, the **later** opener got the first scheduled call at or after tick 1800, when the rush attack or timing factory can become eligible. Eligibility does not guarantee an order. Also, the experiment seeds the stagger and the separate combat random generator with the same number. The games do not isolate the first call from later decision times or the seed. They give no direct estimate for people or language models.
+
+#### What the hand-made games must show
+
+After seeing the mirror total of 133 early wins in 213 games with a head start and a winner, and before seeing any hand-made results, I expect the earlier bot to win more than half on the originals, with a smaller advantage. Count one result per decided game with unequal opening ticks. A repeat of the direction needs an exact one-sided binomial tail of at most 5% against one half (119 or more wins if 213 qualify). Report the estimate whether it crosses that threshold or not. Compare matched seeds as well. The games share their opening draws with the mirror, so this checks transfer to the original maps. The primary repeat-start test above stays as written.
+
+#### Isolate the first decision
+
+The delay also changes every later decision tick. To test the opening alone, repeat the 216 mirror games once, keeping the same maps, seats, plans, factions and game seeds. Move **only the later bot's first decision** up to the earlier tick. Keep both second decisions on their original ticks, then continue the normal schedule. For example, first decisions at 7 and 24 become 7 and 7. The next decisions stay at 68 and 85. The already tied game on seed 24142 must keep its hash.
+
+Compare the winner on each seed to the archived mirror, omitting the tied opening and games drawn in either run. The prediction is that the original early bot loses more wins than it gains. Use the one-sided exact sign test at 5% on games whose winner changed, and report all exclusions. For example, with 106 changes, 62 or more losses would pass. With that many changes the test has about 83% power if 62.4% of changes are losses. Fewer changes can leave this unresolved. Failure to pass leaves the first decision unproven. Passing would show an opening effect for these bots, with their later decision times fixed. Neither result alone settles map fairness.
+
+For the matched test run `python3 harness/map_edge.py run aligned --out DIR --jobs 2`. Read it with `python3 harness/map_edge.py read aligned --out DIR --mirror MIRROR_DIR`. Use the same `--mirror` argument when reading the hand-made arm for a paired comparison.
+
+#### Before spending the 400 fresh pairs
+
+**Give both hard bots their first decision at tick 0.** The normal batch runner already does this. In a separate paired setup check, both decided and put in orders at ticks 0, 61 and 122 in each seating. For a new series using the diagnostic runner, omit `--stagger` or set it to zero. Keep the recorded control settings for reproducing earlier work. The special `--align-first` test above deliberately leaves the later offset in place. It is only for isolating the first decision.
+
+Use [fresh maps in pairs](https://github.com/statechangelabs/neon-brass/pull/187) on 400 previously unused held-out medium maps. Play each map twice with starts exchanged and independent match seeds, 800 distinct seeds in all. Use identical hard opponents with the same 60-tick wait, ordinary Depth rules and a 24-minute cap. Give each combination of Hackers or Suits and plain, boom, rush or timing 50 maps. Verify both first decisions and applications at tick 0, map identity within each pair, distinct games and matching replay hashes. Report results per plan and faction. No replacement games, selection by outcome or tuning on this set.
+
+I would recommend dropping **experiment** for this two-player setting only if all three checks pass.
+
+1. Among pairs with two winners, the upper end of the exact two-sided 95% interval for repeat wins is below 55%. Recompute with the actual number of complete pairs. With 400 decided pairs, 199 repeats gives 54.76% and 200 gives 55.01%. A borderline result leaves the label in place.
+2. Score a win as one, a draw as half and a loss as zero. Average the two scores for start 0 within each map. Require the 95% interval across the 400 map averages (mean ± 1.96 sample standard errors) to lie inside 45%–55%. Show the corresponding seat 0 interval too.
+3. As a safeguard prompted by the mirror, check for excess same-seat wins too. Require the seat score interval to lie inside 45%–55% and the chance of as few or fewer start repeats under a fair coin to be at least 2.5%. That takes at least 180 start repeats if all 400 pairs are decided. A strong seat bias could mask uneven starts. Missing or invalid games leave the test unresolved.
+
+Even a 55% repeat bound can accommodate about 16 percentage points of root-mean-square per-map advantage under the independent model. A pass would support these aggregate margins for the tested bots. It would give no assurance about every map, human or model play, or larger tables.
+
+#### When did the fighting start in December?
+
+In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.
+
+| At the last whole minute before first damage, 79 decided games | Eventual winner ahead | Level | Behind |
+|---|---:|---:|---:|
+| Brass gathered | 25 | 23 | 31 |
+| Cost of surviving army units | 11 | 61 | 7 |
+
+The time limit cannot account for the repeat wins on its own. In the 23 pairs where both games ended before the limit, the same start won both 18 times. Among the other 16 pairs with two winners it did so 10 times. The limit awards a win for a higher fraction of headquarters health, so reaching it need not mean a draw.
+
+#### Who got to the fight first? (2026-12-30)
+
+**The first side there won 25 of 55 games with a clear arrival order.** Arriving first was a much better indication of whose headquarters was closer than of who would win. These games give little evidence that arrival or decision order explains December's repeat wins.
+
+The 80 openings were reconstructed on their original engine (`2a38680f`) with the contact recorder from `a42db15a`. The two sets of maps matched the originals byte for byte. All 80 first-damage ticks and all 248 brass and 248 army totals at completed minutes matched before joining the openings to the winners.
+
+At the first firing tick, look back at samples taken every half second. For each start count the first time any armed mobile unit came within eight tiles of any first shot's midpoint. A unit already guarding a base can qualify long before the opponent gets there.
+
+| Plan | First arrival won | Median lead when distinct | Same sample | Only one side recorded | First shooter won | First decision won |
+|---|---:|---:|---:|---:|---:|---:|
+| Rush | 13/33 | 5 s | 3 | 4 | 9/26 | 23/40 |
+| Timing | 12/22 | 64 s | 0 | 18 | 20/38 | 19/39 |
+| Both | 25/55 | 20.5 s | 3 | 22 | 29/64 | 42/79 |
+
+The arrival comparison was 15/28 on maps the maker accepted and 10/27 on maps made without its fairness check. All 22 one-sided records were Suits matches. The only side recorded nearby won 11 of 21 decided games, with one draw. Including those as first arrivals gives 36/76. The 15 simultaneous opening exchanges have no sole first shooter.
+
+**Where the first shots fell.** Of the 55 clear arrivals, 49 had one headquarters at least a tile closer to the mean shot midpoint. That side arrived first in 45 of 49. The earlier side also fired first in 37 of 42 cases with a sole shooter. One loose Harbour game on seed 4002 had simultaneous opening shots 85 tiles apart. Their average falls between two fights. Leaving this game out gives 25/54 first-arrival wins.
+
+**Decision order and repeat wins.** The [four reused game seeds](#terrain-result-2026-12-30) gave one physical start the first decision in both turns of every pair. It arrived first in 24 of the 55 clear cases and won 12 of those 24. When the other start arrived first, that start won 13 of 31. In the 28 pairs won twice by one start, the winner got the first decision twice in 15 and the loser in 13. The winner arrived first twice in seven pairs, the loser in eight. Arrival order reversed in four and was unresolved in nine. This is an exploratory comparison of repeated games on the same maps. It gives no basis for changing the maker.
+
+To reproduce the comparison, run `python3 harness/map_fairness.py december-contacts ORIGINALS OPENINGS`. Both directories contain `even.jsonl` and `loose.jsonl`. The first has `won_even` and `won_loose`, the second the `contact-even` and `contact-loose` files split by part. The groups can share map names and must stay separate. For individual rows use `python3 harness/map_fairness.py contact maps.jsonl won.jsonl first.jsonl` once per group.
 
 ## How a map is made
 
