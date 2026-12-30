@@ -24,4 +24,4 @@ game/assets/audio/music/local/
 .graveyard/
 
 # the films of the website's flight: scripts/web_films.py fetches them (docs/web.md)
-web/site/flight/*.mp4
+web/statechange/flight/*.mp4

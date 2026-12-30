@@ -1,4 +1,4 @@
-// Packs what scripts/web_war.gd has filmed into web/site/flight/ (docs/web.md, "The flight"):
+// Packs what scripts/web_war.gd has filmed into web/statechange/flight/ (docs/web.md, "The flight"):
 //   node web/flight/films.mjs <folder with one folder per battle> [--only=<battle>,...] [--part=wide|phone] [--draft]
 // <battle>.avif       the empty place, <battle>_first.avif the film's first picture
 // <battle>.av1.mp4    the film: what one sees, and below it the heights at half the size; .hevc.mp4 the same for Safari
@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url)), to = join(here, "../site/flight");
+const here = dirname(fileURLToPath(import.meta.url)), to = join(here, "../statechange/flight");
 const args = process.argv.slice(2), from = args.find((a) => !a.startsWith("--")), draft = args.includes("--draft");
 const only = (args.find((a) => a.startsWith("--only=")) || "").slice(7).split(",").filter(Boolean);
 if (!from) { console.error("films: name the folder of the filmed battles"); process.exit(2); }

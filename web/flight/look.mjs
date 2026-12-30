@@ -1,9 +1,9 @@
 // Looks at the flight in a browser without a window (docs/web.md, "The flight"):
 //   node web/flight/look.mjs <out folder> [--at=0,0.5,1,...] [--sizes=1600x900,390x844] [--still] [--first] [--url=<address>] [--slow]
-// Serves web/site as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third, 2.5@8 the same with its film at second 8),
+// Serves web/statechange as it is (or looks at a published address), flies to each place on the way (2.5 is halfway from the second stop to the third, 2.5@8 the same with its film at second 8),
 // saves a picture and prints how fast it ran. --still looks at the page for visitors with reduced motion.
 // --slow loads it once at 4 Mbit/s with 80 ms of delay and says when the first words and the flight were there.
-// --first writes the flight's own first view to web/site/img/flight-first-{wide,tall}.webp, the picture
+// --first writes the flight's own first view to web/statechange/img/flight-first-{wide,tall}.webp, the picture
 // that stands in for it until it is ready. Needs Chrome; CHROME names another one.
 import { createServer } from "node:http";
 import { readFileSync, existsSync, mkdirSync, writeFileSync, mkdtempSync, rmSync, statSync } from "node:fs";
@@ -12,7 +12,7 @@ import { join, dirname, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
-const site = join(dirname(fileURLToPath(import.meta.url)), "../site");
+const site = join(dirname(fileURLToPath(import.meta.url)), "../statechange");
 const args = process.argv.slice(2), out = args.find((a) => !a.startsWith("--")) || ".";
 const opt = (n, d) => { const a = args.find((x) => x === "--" + n || x.startsWith(`--${n}=`)); return a ? a.split("=")[1] ?? true : d; };
 const first = opt("first", false), still = opt("still", false);

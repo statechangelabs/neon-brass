@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Deploy neonbrass.rakheja.xyz to Cloudflare Pages: the landing page in web/site/ (#66), the
-# /get-started page that scripts/web_pages.py builds from docs/get-started.md, and the Pages
-# Functions in web/functions/ (/download/*, the desktop downloads of #67). Nothing to build
-# first. Everything is staged in web/.deploy/ and deployed from there.
+# Deploy neonbrass.rakheja.xyz to Cloudflare Pages: the page in web/site/ (#66), finished files as they
+# are, get-started.html too, and the Pages Functions in web/functions/ (/download/*, the desktop
+# downloads of #67). Nothing is built. Everything is staged in web/.deploy/ and deployed from there.
+# The page at neonbrass.statechange.ai is another one: web/statechange/, scripts/web_publish.sh.
 #
 # --game deploys the browser build (#8) instead, as production did before #66: run
 # scripts/web_bundle.sh --export first. It uploads index.wasm and index.pck to R2 and adds the
@@ -46,9 +46,7 @@ if [[ "$game" == 1 ]]; then
 	cp -R web/generated "$out/generated"
 	cp -R web/game/functions/. "$out/functions/"
 else
-	python3 scripts/web_films.py || echo "web_deploy: the flight goes out with still battles where a film is missing" >&2
 	cp -R web/site "$out/dist"
-	python3 scripts/web_pages.py "$out/dist"
 fi
 echo "web_deploy: staged $out ($(du -sh "$out/dist" | cut -f1) of static files; functions: $(cd "$out/functions" && find . -name '*.js' | sed 's|^\./||' | tr '\n' ' '))"
 if [[ "$dry" == 1 ]]; then

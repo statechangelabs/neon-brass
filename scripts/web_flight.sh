@@ -6,7 +6,7 @@
 # match  plays the scripted match of web/flight/cards.json without a window and keeps its replay
 # cards  photographs the game's screen at the moments cards.json names (scripts/web_shots.gd) and packs the pictures
 # war    films the battles of web/flight/war.json and the empty places round them (scripts/web_war.gd)
-# films  packs the films into web/site/flight/ (web/flight/films.mjs)
+# films  packs the films into web/statechange/flight/ (web/flight/films.mjs)
 # first  photographs the flight's first view in Chrome, the picture shown until it is ready (web/flight/look.mjs)
 # No step opens a window on a Mac (scripts/godot_offscreen.py). Work files stay in recordings/war/ (ignored): about
 # a gigabyte for each battle. Needs Godot, Node 22+, Chrome, ffmpeg with SVT-AV1 and x265, avifenc and cwebp.

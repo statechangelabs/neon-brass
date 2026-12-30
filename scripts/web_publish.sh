@@ -19,9 +19,10 @@ for a in "$@"; do case "$a" in
 esac; done
 
 at="$(git rev-parse --short HEAD) on $(git rev-parse --abbrev-ref HEAD)"
-dirty="$(git status --porcelain -- web/site scripts/web_deploy.sh scripts/web_pages.py docs/get-started.md CREDITS.md netlify.toml)"
-scripts/web_deploy.sh --dry-run    # stages web/.deploy/dist and builds /get-started and /credits
-files="$(find web/.deploy/dist -type f | wc -l | tr -d ' ')"; size="$(du -sh web/.deploy/dist | cut -f1)"
+dirty="$(git status --porcelain -- web/statechange scripts/web_pages.py docs/get-started.md CREDITS.md netlify.toml)"
+python3 scripts/web_films.py || echo "web_publish: without a film the flight goes over the first picture of its battle" >&2
+out=web/.publish; rm -rf "$out"; cp -R web/statechange "$out"; python3 scripts/web_pages.py "$out"    # and /get-started and /credits
+files="$(find "$out" -type f | wc -l | tr -d ' ')"; size="$(du -sh "$out" | cut -f1)"
 echo "web_publish: $files files, $size, commit $at${dirty:+, with changes that are not committed}"
 
 if [[ "$MODE" == draft || "$MODE" == live ]]; then python3 scripts/web_films.py || { echo "web_publish: films are missing" >&2; exit 1; }; fi
@@ -36,10 +37,10 @@ check() {
 	local to="${1%/}" bad=0 f path part size
 	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json; do
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
-		cmp -s <(curl -fsSL "$to/$path") "web/.deploy/dist/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
+		cmp -s <(curl -fsSL "$to/$path") "$out/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
 	done
 	part="$(mktemp)"
-	for f in web/.deploy/dist/flight/*.mp4; do
+	for f in "$out"/flight/*.mp4; do
 		size="$(curl -fsSL -r 0-65535 -o "$part" -w '%header{content-range}' "$to/flight/${f##*/}")" || size=none
 		[[ "${size##*/}" == "$(($(wc -c < "$f")))" ]] && cmp -s "$part" <(head -c 65536 "$f") || { echo "web_publish: $to/flight/${f##*/} is not the film that is staged here" >&2; bad=1; }
 	done
@@ -55,7 +56,7 @@ check() {
 	return "$bad"
 }
 publish() { # prints the address of what was published
-	npx --yes netlify-cli@27.33.0 deploy --no-build --json --site "$SITE" --dir web/.deploy/dist "$@" | python3 -c 'import json, sys; print(json.load(sys.stdin)["deploy_url"])'
+	npx --yes netlify-cli@27.33.0 deploy --no-build --json --site "$SITE" --dir "$out" "$@" | python3 -c 'import json, sys; print(json.load(sys.stdin)["deploy_url"])'
 }
 case "$MODE" in
 	dry) echo "web_publish: dry run, nothing was sent. --draft would make a preview; --live would replace $LIVE" ;;

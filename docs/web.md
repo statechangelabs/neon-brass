@@ -1,28 +1,35 @@
 # Website
 
-One landing page and two pages built from documents, `/get-started` ([get-started.md](get-started.md)) and `/credits`
-([CREDITS.md](../CREDITS.md)), served at two addresses from the same files:
+Two addresses, two pages, each with a folder of its own:
 
-| Address | Served by | Built | Downloads |
-|---|---|---|---|
-| <https://neonbrass.statechange.ai> | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
-| <https://neonbrass.rakheja.xyz> | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`; pull requests get no preview by themselves | the R2 bucket ([downloads.md](downloads.md)) |
+| Address | Files | Served by | Published | Downloads |
+|---|---|---|---|---|
+| <https://neonbrass.statechange.ai> | `web/statechange/`, with `/get-started` built from [get-started.md](get-started.md) and `/credits` from [CREDITS.md](../CREDITS.md) | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
+| <https://neonbrass.rakheja.xyz> | `web/site/`, and `web/functions/` for the downloads | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`; pull requests get no preview by themselves | the R2 bucket ([downloads.md](downloads.md)) |
 
-The downloads at both are always the newest release. The page names its version and date when it
+**The older address keeps its page.** `web/site/` holds the page of #66, #82 and #84 as finished files. Its `get-started.html` is
+one of them: whatever the comment in it says, it is no longer built from the document, so that a change for the new page does not
+reach the older one. How that page works and how its clips were taken (`scripts/web_clips.sh`) is in
+[this document as it was](https://github.com/statechangelabs/neon-brass/blob/4f679c65/docs/web.md). The rest of this one is about
+the new page.
+
+The downloads at both are always the newest release. Each page names its version when it
 is opened, from `/download/latest.json`, so a release needs no new publish of the site. The first address needs the second for the files. An installed
 game looks for updates at the second ([downloads.md](downloads.md#the-game-updates-itself)).
 
 ## Quick start
 
 ```sh
-scripts/web_deploy.sh --dry-run                            # stage web/.deploy/ and build the two pages
-cd web/.deploy && npx wrangler@4 pages dev --port 8788     # http://127.0.0.1:8788/, functions included
+scripts/web_publish.sh                                # stage web/.publish/ with the two built pages; sends nothing
+node web/flight/look.mjs /tmp/look                    # look at the page in Chrome without a window
 ```
 
-The page needs no build: edit the files in `web/site/`. `/get-started` and `/credits` change
-with their documents. To deploy to Cloudflare from your own machine (after the one-time setup
-below, with `npx wrangler@4 login` or the two `CLOUDFLARE_*` variables): `scripts/web_deploy.sh`
-for a preview of the current branch, `--branch=main` for production.
+The page needs no build: edit the files in `web/statechange/`. `/get-started` and `/credits` change
+with their documents.
+
+The older address: `scripts/web_deploy.sh --dry-run`, then `cd web/.deploy && npx wrangler@4 pages dev --port 8788` shows it
+with its functions. To deploy it from your own machine (after the one-time setup below, with `npx wrangler@4 login` or the two
+`CLOUDFLARE_*` variables): `scripts/web_deploy.sh` for a preview of the current branch, `--branch=main` for production.
 
 ## Publishing
 
@@ -70,7 +77,8 @@ in the page. A film begins again under a flash of lightning.
 
 **What is on the page is in the released game.** All five sides are in it since 0.1.18, and the pictures at the five stops were
 taken from the code of that release. The films are of December 25, from the branch that brought the new look. The same battles
-played on 0.1.18 end with the same falls and look slightly different (reflections, lamps, the Lamplighters' edge of light). What the page says about each side are the game's own words: `how` in
+played on 0.1.18 end with the same falls and look slightly different (reflections, lamps, the Lamplighters' edge of light).
+What the page says about each side are the game's own words: `how` in
 `game/data/v2/factions.json`, which match setup shows too. The numbers in the text beside a picture (brass, seconds, ticks) are read
 off that picture: whoever takes it again reads them again.
 
@@ -93,18 +101,18 @@ a match (`web_shots.gd --live`); it runs in real time and never twice the same.
 
 | Piece | What |
 |---|---|
-| `web/site/index.html`, `style.css` | the page, written first as a calm one: still pictures with words beside them |
-| `web/site/flight-on.js` | before the first paint: lays the page out for flying, unless the visitor asked for reduced motion or less data, or has no WebGL 2 |
-| `web/site/main.js` | the download buttons, the version and date, and starting the flight; back to the calm page if it fails |
-| `web/site/flight.js` | the flight: camera, films, heights and weather, in WebGL 2 without a library |
-| `web/site/flight/` | the films and places (`films.mjs` wrote them); `war.json` with the way of the camera; `stops.js` |
+| `web/statechange/index.html`, `style.css` | the page, written first as a calm one: still pictures with words beside them |
+| `web/statechange/flight-on.js` | before the first paint: lays the page out for flying, unless the visitor asked for reduced motion or less data, or has no WebGL 2 |
+| `web/statechange/main.js` | the download buttons, the version and date, and starting the flight; back to the calm page if it fails |
+| `web/statechange/flight.js` | the flight: camera, films, heights and weather, in WebGL 2 without a library |
+| `web/statechange/flight/` | the films and places (`films.mjs` wrote them); `war.json` with the way of the camera; `stops.js` |
 | `scripts/web_war.gd` | plays and films the battles, for the page or as clips |
 | `scripts/web_shots.gd` | photographs the game's screen, as the person in a seat sees it, as a coach does, or as a replay |
 | `web/flight/films.mjs`, `cards.mjs` | pack films and pictures for the page |
 | `scripts/godot_offscreen.py` | runs Godot with real rendering and no window, for these and for `scripts/make_video.sh` (`GODOT=scripts/godot_offscreen.py`) |
 
 **The films are not in the repository:** they weigh about 60 MB and are new with every change of the look. `war.json` holds
-their checksums, and `scripts/web_films.py`, which every deploy runs, fetches the right ones from the live site where they
+their checksums, and `scripts/web_films.py`, which `scripts/web_publish.sh` runs, fetches the right ones from the live site where they
 are missing. Without them the page flies over the first picture of each battle.
 
 **How it stays quick and light.** Netlify charges for every gigabyte the site sends, so a visit loads what is looked at and
@@ -128,7 +136,7 @@ finished ones of December 24 with the settings that are now in `films.mjs`; thos
 
 **The trailer** is on YouTube (`https://youtu.be/nUp43E0eJHI`). The links with `data-trailer`, in the opening and below the
 flight, open it over the page in a `<dialog>`; without that, or with a key held for a new tab, they lead to YouTube. Nothing is
-asked of YouTube before somebody presses play, and `web/site/_headers` allows a frame from `www.youtube-nocookie.com` and
+asked of YouTube before somebody presses play, and `web/statechange/_headers` allows a frame from `www.youtube-nocookie.com` and
 nowhere else. For another trailer change the address in `index.html` and the cover, `img/trailer-*.webp`.
 
 The words are by two language models that judged each other's; pull request 125 keeps both
@@ -190,7 +198,7 @@ and phones were never tested with it.
 All within free tiers at current use: Pages allows 500 deployments a month and serves static
 files for free; the download function counts against the Workers free plan's 100,000 requests a
 day (one per visit, for `/download/latest.json`, and two per download: the redirect and the
-file). Netlify serves the new address within the plan its owner already has and builds nothing. One workflow run takes under a minute of GitHub Actions time, since only one small page
+file). Netlify serves the new address within the plan its owner already has and builds nothing. One workflow run takes under a minute of GitHub Actions time, since nothing
 is built. R2 holds the browser builds already uploaded (about 62 MB per changed build) and the
 desktop downloads ([downloads.md](downloads.md)); 10 GB-month is free, then $0.015 per
 GB-month.

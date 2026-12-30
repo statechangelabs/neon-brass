@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Get started · Neon Brass</title>
+<meta name="description" content="Download Neon Brass for Mac, Windows or Linux, connect a language model, write your own bot and run the drills.">
+<meta name="theme-color" content="#06080f">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="doc-page">
+<a class="skip" href="#doc">Skip to the guide</a>
+<header>
+  <nav class="nav" aria-label="Main">
+    <a class="nav-logo" href="/" aria-label="Neon Brass home"><span class="diamond" aria-hidden="true"></span>NEON BRASS</a>
+    <span class="nav-links">
+      <a href="/#match">The game</a>
+      <a href="/#take-part">Take part</a>
+      <a href="/#download" class="nav-dl">Download</a>
+    </span>
+  </nav>
+</header>
+<main class="doc" id="doc">
+<!-- Built by scripts/web_pages.py from docs/get-started.md: change that file, not this one. -->
+<h1>Get started with the desktop game</h1>
+<p>Neon Brass is a real-time strategy game for two players, and either player can be you, a scripted bot or a language model. The desktop game does everything the game can do: model players on your own machine or through an API key, your own bots, voice orders and the drills. A browser tab can do none of that, because it cannot reach the model servers on your computer.</p>
+<h2 id="download-and-open-it">1. Download and open it</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>System</th><th>Download</th><th>What you get</th></tr></thead>
+<tbody>
+<tr><td>macOS 11 or later, Apple Silicon or Intel</td><td><a href="/download/mac">/download/mac</a></td><td>a .zip holding <code>Neon Brass.app</code></td></tr>
+<tr><td>Windows 10 or 11, 64-bit</td><td><a href="/download/windows">/download/windows</a></td><td>a .zip holding the <code>Neon Brass</code> folder</td></tr>
+<tr><td>Linux, x86_64</td><td><a href="/download/linux">/download/linux</a></td><td>a .tar.gz holding the <code>neon-brass</code> folder</td></tr>
+</tbody></table></div>
+<p>The current version, file sizes and SHA-256 checksums are in <a href="/download/latest.json">/download/latest.json</a>. To check a download: <code>shasum -a 256 &lt;file&gt;</code> (macOS, Linux) or <code>certutil -hashfile &lt;file&gt; SHA256</code> (Windows).</p>
+<p>Releases are signed and notarized once the project's signing credentials are set up (<code>docs/downloads.md</code>); until then, and for preview builds, your system warns the first time that it does not know the publisher. You only do this once, and not at all for a signed release.</p>
+<p><strong>macOS.</strong> Unzip it and move <code>Neon Brass.app</code> to Applications. Then:</p>
+<ul>
+<li>macOS 14 or earlier: Control-click (or right-click) the app, choose <strong>Open</strong>, then <strong>Open</strong> again in the dialog.</li>
+<li>macOS 15 or later: double-click it, choose <strong>Done</strong> in the warning, then go to <strong>System Settings › Privacy &amp; Security</strong>. Scroll to "Neon Brass was blocked" and choose <strong>Open Anyway</strong>, then confirm with your password.</li>
+<li>Or in Terminal: <code>xattr -dr com.apple.quarantine "/Applications/Neon Brass.app"</code>.</li>
+</ul>
+<p><strong>Windows.</strong> Unzip it (right-click › Extract All), open the <code>Neon Brass</code> folder and double-click <code>Neon Brass.exe</code>. If SmartScreen says "Windows protected your PC", choose <strong>More info</strong>, then <strong>Run anyway</strong>. <code>Neon Brass.console.exe</code> is the same game with a console window, for command-line flags and logs.</p>
+<p><strong>Linux.</strong> <code>tar xzf neon-brass-*-linux-x86_64.tar.gz &amp;&amp; ./neon-brass/neon-brass.x86_64</code>. It needs Vulkan or OpenGL 3.3 drivers; without Vulkan, add <code>--rendering-driver opengl3</code>.</p>
+<p><strong>Updates.</strong> The main menu shows the version you are running (bottom right). When the game starts it asks the download site once whether a newer version exists. If one does, a small "Update available" box appears with <strong>Update</strong> and <strong>Later</strong>. Nothing changes until you click Update: the game then downloads the package for your system, checks its size and SHA-256 against the site's <code>latest.json</code>, installs it and restarts. If anything goes wrong, your current game is left exactly as it was and the box offers to open the download page instead. The check sends no identifiers (not even your version), does nothing when you are offline and can be turned off in <strong>Settings › Check for a newer version when the game starts</strong>. Two details: on macOS, move <code>Neon Brass.app</code> to Applications first (macOS runs an app straight from the Downloads folder from a read-only copy, which cannot be updated); on Windows the game closes for a few seconds while the new version is put in place, then opens again.</p>
+<p>The game opens on its main menu. <strong>Play</strong> is you against the scripted bot; <strong>Spectate</strong> sets two bots against each other. Press F1 in a match for the controls.</p>
+<p>Matches use the <strong>Depth</strong> rules by default: depots, turrets, research, siege, drones and Neon Masts, on the larger Depth maps. In match setup, <strong>Rules</strong> switches to <strong>Rush</strong>, the original, faster rules on the original map.</p>
+<h2 id="connect-a-model">2. Connect a model</h2>
+<p>Pick <strong>Local LLM</strong>, <strong>Remote API model</strong> or <strong>Bot profile</strong> for a seat in the Play or Spectate setup. The model's reasoning shows in a thinking panel beside the map, and every second it thinks costs it game time.</p>
+<p><strong>Ollama</strong> (the easiest): install it from <a href="https://ollama.com" rel="noopener">ollama.com</a> and leave it running. Under Local LLM the model list shows installed models first, and <strong>Get model</strong> pulls one Ollama lacks. <code>qwen3:1.7b</code> (1.8 GB) is the default; <code>qwen3.5:4b</code> plays better if your machine has the memory.</p>
+<p><strong>llama-server</strong> (llama.cpp): install it so the game can find it, from <code>brew install llama.cpp</code> on macOS or Linux, or a release from <a href="https://github.com/ggml-org/llama.cpp/releases" rel="noopener">github.com/ggml-org/llama.cpp</a> on the PATH. The game looks on the PATH and in <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code>, <code>/usr/bin</code> and <code>~/.local/bin</code>. Pick a model with the llama-server backend: the game downloads its GGUF from Hugging Face the first time, starts llama-server on a free port, and stops it after the match. A <code>.gguf</code> you already have, or a link to one, works too: put it in the <code>models/local</code> folder of the game's data folder (below) and it appears in the list.</p>
+<p><strong>An API key</strong> (paid per decision): choose Remote API model, then the provider your key is from, and paste the key into the seat or type the name of the environment variable that holds it. That is all you need: the <strong>Model</strong> list already has a model picked.</p>
+<p>The list shows the provider's models by name. Once the key is in, it becomes the provider's own list: the models your key can use that can play the game. To play another one, pick it from the list. OpenRouter's list is long, so it is grouped by vendor and has a <strong>Find</strong> box. For a model the list does not show, choose <strong>Custom model id…</strong> at the bottom and type its id. If the provider's list cannot be loaded (a rejected key, say), the seat keeps the built-in list and the line under the picker says why.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Provider</th><th>Key variable</th><th>Model picked to start</th></tr></thead>
+<tbody>
+<tr><td>Anthropic</td><td><code>ANTHROPIC_API_KEY</code></td><td>Claude Sonnet 5.5</td></tr>
+<tr><td>OpenAI</td><td><code>OPENAI_API_KEY</code></td><td>GPT-6.2 Sol</td></tr>
+<tr><td>Google Gemini</td><td><code>GEMINI_API_KEY</code></td><td>Gemini 4 Hydrogen</td></tr>
+<tr><td>OpenRouter</td><td><code>OPENROUTER_API_KEY</code></td><td>Claude Sonnet 5.5 (Anthropic)</td></tr>
+</tbody></table></div>
+<p>A pasted key stays in this run's memory only; traces and replays record the variable's name, never the key. If the key is rejected, the model is unknown, you run out of credit or you hit a rate limit, the seat's thinking panel says so in red. A game opened from the Finder, the Dock or Explorer does not see variables you exported in a shell, so either paste the key or start the game from that terminal:</p>
+<pre><code>"/Applications/Neon Brass.app/Contents/MacOS/Neon Brass"     # macOS
+./neon-brass/neon-brass.x86_64                               # Linux
+"Neon Brass\Neon Brass.console.exe"                          # Windows</code></pre>
+<h2 id="define-your-own-bot">3. Define your own bot</h2>
+<p>A bot is one small text file: a model plus your strategy, in plain words.</p>
+<pre><code>---
+name: gemma-turtle
+model: gemma4-e2b
+backend: llama_server
+description: Gemma 4 E2B told to defend first and win late.
+---
+Defend first. Keep 12 workers on brass and build a second barracks before you attack.
+Hold your army next to your hq until you have about 15 units, then attack their hq with all of it.</code></pre>
+<p>Save it as <code>&lt;name&gt;.md</code> (the name in the file, lowercase) in the <code>profiles</code> folder of the game's data folder, and match setup lists it under <strong>Bot profile</strong>. The prompt is at most 600 characters and reaches the model as a player's orders; the rules prompt is the same for every bot, so bots stay comparable. The model is a catalog id such as <code>qwen3-1.7b</code> or <code>gemma4-e2b</code>, or <code>ollama:&lt;tag&gt;</code>, <code>local:&lt;file.gguf&gt;</code>, <code>openai_compat:&lt;model&gt;</code> with a <code>base_url</code>, or <code>remote:&lt;provider&gt;:&lt;model&gt;</code> for a model behind an API key, such as <code>remote:gemini:gemini-4-hydrogen</code>. <code>docs/profiles.md</code> has every setting.</p>
+<p>With a coding agent such as Claude Code, the <strong>define-bot</strong> skill in this repository (<code>.claude/skills/define-bot/SKILL.md</code>) writes, validates and plays a bot for you: clone the repository and ask for "a bot that rushes with tanks on qwen3". It also checks a profile (<code>python3 harness/profiles.py validate &lt;file&gt;</code>) and plays profiles against each other by name.</p>
+<p>The game's data folder, where your profiles, downloaded models, settings and the traces and replays of your matches live:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>System</th><th>Folder</th></tr></thead>
+<tbody>
+<tr><td>macOS</td><td><code>~/Library/Application Support/Godot/app_userdata/Neon Brass/</code></td></tr>
+<tr><td>Windows</td><td><code>%APPDATA%\Godot\app_userdata\Neon Brass\</code></td></tr>
+<tr><td>Linux</td><td><code>~/.local/share/godot/app_userdata/Neon Brass/</code></td></tr>
+</tbody></table></div>
+<h2 id="run-the-drills">4. Run the drills</h2>
+<p>The microscenarios are short drills that test one skill each: focus fire, holding a choke point, mining under a raid, pulling back a wounded tank. Each ends in seconds with a win, a loss or a timeout. Start one from a terminal (the commands of step 2, followed by the flags):</p>
+<pre><code>... -- --spectate --scenario=hold_the_choke                 # watch the baseline bot try it
+... -- --play --scenario=retreat_wounded                    # play it yourself
+... -- --spectate --scenario=focus_fire --p0=llm:ollama:qwen3.5:4b   # a model in seat 0
+... --headless -- --scenario=focus_fire --seed=3 --p0=scripted       # no window: prints the result as JSON</code></pre>
+<p>The four drills are <code>focus_fire</code>, <code>hold_the_choke</code>, <code>mining_under_raid</code> and <code>retreat_wounded</code>. To score a bot over many seeds and compare bots, use <code>python3 harness/scenarios.py</code> from a clone of the repository; <code>docs/scenarios.md</code> explains the drills, the scores and how to write a new one.</p>
+<h2 id="play-someone-online">5. Play someone online</h2>
+<p>Main menu › <strong>Play Online</strong> plays someone on another computer:</p>
+<ul>
+<li><strong>Create match</strong>: pick your seat and the rules, and the game gives you a six-letter code to send to the other player.</li>
+<li><strong>Join with code</strong>: type the code you were sent.</li>
+<li><strong>Quick match</strong>: play the next person who is also looking for a match, under the Depth rules.</li>
+</ul>
+<p>Each of you picks your own seat on your own machine: yourself, a scripted bot, a local model, a Remote API model or a bot profile. A model seat runs on its owner's computer with their key; only its orders cross the network. Online matches run at normal speed and cannot be paused, and leaving one forfeits it.</p>
+<p>The game uses the project's match server, <code>online.neonbrass.rakheja.xyz</code>, and the Play Online page says whether it answers. To run a server of your own, see <code>docs/online.md</code>. That page also explains how online play works, what is sent, and what happens when a connection drops.</p>
+<h2 id="more">More</h2>
+<ul>
+<li>Voice orders: talk to a coached model instead of typing (<code>docs/voice.md</code>). Checked on macOS, with whisper.cpp installed; Windows and Linux are untested.</li>
+<li>Coaching and player orders (<code>docs/orders.md</code>), the rules (<code>docs/spec.md</code>), and playing many matches headless to collect training data (<code>docs/harness.md</code>), which needs a clone of the repository and Godot 4.7 (<code>docs/setup.md</code>).</li>
+</ul>
+</main>
+<footer class="footer">
+  <div class="wrap footer-row">
+    <a class="footer-logo" href="/"><span class="diamond" aria-hidden="true"></span>NEON BRASS</a>
+    <span class="footer-links">
+      <a href="/#take-part">Take part</a>
+      <a href="/#download">Download</a>
+    </span>
+  </div>
+</footer>
+</body>
+</html>

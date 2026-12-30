@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the website's /get-started and /credits pages from docs/get-started.md and CREDITS.md (#66).
+"""Build the /get-started and /credits pages of neonbrass.statechange.ai from docs/get-started.md and CREDITS.md (#66).
 
     python3 scripts/web_pages.py <dist>     writes <dist>/get-started.html (served at /get-started) and credits.html
 
-scripts/web_deploy.sh runs it while staging, so the page always matches the doc. It reads the
+scripts/web_publish.sh runs it while staging, so the page always matches the doc. It reads the
 Markdown that doc uses and stops on anything else: headings, paragraphs, lists, tables,
 fenced code, inline code, bold and links. Links to the site itself become site-relative, so
 a preview links its own downloads; links to other files in the repository lead to GitHub.

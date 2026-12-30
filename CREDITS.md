@@ -121,10 +121,10 @@ see the rows in [ASSETS.md](ASSETS.md).
 | Share Tech Mono | Carrois Type Design, Ralph du Carrois | <https://github.com/google/fonts/tree/main/ofl/sharetechmono> | SIL OFL 1.1 |
 | Kenney Future | Kenney | <https://kenney.nl/assets/ui-pack-sci-fi> | CC0 1.0 |
 
-The game uses these under `game/assets/fonts/`, each with its `OFL.txt`. The landing page serves
-copies under `web/site/fonts/`: Audiowide byte for byte (its name is a Reserved Font Name), and
+The game uses these under `game/assets/fonts/`, each with its `OFL.txt`. The two websites serve
+copies under `web/statechange/fonts/` and `web/site/fonts/`: Audiowide byte for byte (its name is a Reserved Font Name), and
 Chakra Petch (Medium, SemiBold) and JetBrains Mono as WOFF2 subsets for size. Their license
-texts are `web/site/fonts/OFL-audiowide.txt`, `OFL-chakrapetch.txt` and `OFL-jetbrainsmono.txt`.
+texts are `OFL-audiowide.txt`, `OFL-chakrapetch.txt` and `OFL-jetbrainsmono.txt` beside them.
 
 ## Code from other projects
 
@@ -157,7 +157,7 @@ portraits made from it, and the Blender models (first two bullets below) are rel
 - The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
   `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
   sounds" is off in the settings.
-- **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
+- **License not confirmed:** captures of the game, the films, clips and pictures under `web/statechange/` and `web/site/` and the
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.
 
