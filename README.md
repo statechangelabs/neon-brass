@@ -8,7 +8,7 @@ A steampunk-neon real-time strategy game for two to four players, where humans, 
 
 ## Play it
 
-**Download the desktop game** for macOS, Windows or Linux at **<https://neonbrass.rakheja.xyz>**.
+**Download the desktop game** for macOS, Windows or Linux at **<https://neonbrass.statechange.ai>**.
 The builds are not signed yet, so your system warns about an unknown publisher the first time;
 [docs/get-started.md](docs/get-started.md) shows how to open it.
 

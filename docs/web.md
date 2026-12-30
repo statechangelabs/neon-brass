@@ -4,7 +4,7 @@ Two addresses, two pages, each with a folder of its own:
 
 | Address | Files | Served by | Published | Downloads |
 |---|---|---|---|---|
-| <https://neonbrass.statechange.ai> | `web/statechange/`, with `/get-started` built from [get-started.md](get-started.md) and `/credits` from [CREDITS.md](../CREDITS.md) | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
+| <https://neonbrass.statechange.ai> | `web/statechange/`, with `/get-started` built from [get-started.md](get-started.md) and `/credits` from [CREDITS.md](../CREDITS.md) | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | a storage of ours (`netlify.toml`, [release-command.md](release-command.md#where-it-goes)) |
 | <https://neonbrass.rakheja.xyz> | `web/site/`, and `web/functions/` for the downloads | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`; pull requests get no preview by themselves | the R2 bucket ([downloads.md](downloads.md)) |
 
 **The older address keeps its page.** `web/site/` holds the page of #66, #82 and #84 as finished files. Its `get-started.html` is
@@ -13,9 +13,10 @@ reach the older one. How that page works and how its clips were taken (`scripts/
 [this document as it was](https://github.com/statechangelabs/neon-brass/blob/4f679c65/docs/web.md). The rest of this one is about
 the new page.
 
-The downloads at both are always the newest release. Each page names its version when it
-is opened, from `/download/latest.json`, so a release needs no new publish of the site. The first address needs the second for the files. An installed
-game looks for updates at the second ([downloads.md](downloads.md#the-game-updates-itself)).
+The downloads at the first are always the newest release. The page names its version when it is opened, from
+`/download/latest.json`, and its buttons lead to files whose names stay, so a release needs no new publish of the site. The second
+keeps the last version that GitHub made, for installed games of 0.1.18 and before, which look for updates only there; newer ones look
+at the first ([downloads.md](downloads.md#the-game-updates-itself)).
 
 ## Quick start
 
