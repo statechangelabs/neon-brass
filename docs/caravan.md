@@ -54,7 +54,13 @@ under it when it settles.
 
 `scripted_bot_v2.gd`, section "Caravan". When the field around a drop-off is nearly dug out, that building walks to the next
 free field, one at a time and only when no enemy waits there. A Hold built at home for its population has no field at all, so
-it walks out to one as well. A field no wide street leads to is left alone for two minutes, and the next one is tried. Everything else it plays like the others.
+it walks out to one as well. The bot checks a street wide enough for that particular building before giving the order.
+It tries a nearby spot or the next field if the way is blocked. The Warlord makes the same check for shops and guns going
+to the front. A base on the road cannot anchor a new turret or accept deliveries until it settles.
+
+The bot plans from public terrain, known brass, its own buildings and building orders, and remembered enemy buildings.
+An unseen obstruction can still cause a refusal. When that happens on a trip to a field, the bot leaves that destination
+alone for two minutes.
 
 ## Checks
 

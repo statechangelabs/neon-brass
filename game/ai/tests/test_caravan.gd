@@ -5,6 +5,7 @@ const Tools = preload("res://ai/tools.gd")
 const Prompt = preload("res://ai/prompt.gd")
 const Rules = preload("res://ai/game_rules.gd")
 const BotV2 = preload("res://ai/scripted_bot_v2.gd")
+const War = preload("res://ai/scripted_bot_war.gd")
 const SimScript = preload("res://sim/sim.gd")
 
 
@@ -13,6 +14,7 @@ func sim() -> SimScript:
 
 
 func run(t) -> bool:
+	_streets(t)
 	var x := ["caravan"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("aravan"), "plain v2 tools do not mention them")
@@ -31,6 +33,10 @@ func run(t) -> bool:
 		s.step()
 	var user: String = Prompt.user_message_rules(s.observe(0), {}, [], "caravan")
 	t.check(user.begins_with("You play the CARAVAN.") and user.contains("Walking: hq %d" % hq.id), "the state says what is on its legs")
+
+	var walking := BotV2.new(0, {"level": "hard"}, "caravan")
+	walking._begin(s.observe(0), {})
+	t.check(walking._defence_base("turret", 1).is_empty(), "a walking Flagship cannot anchor a turret")
 
 	# the bot: when its field is dug out, the base goes to the next
 	var bot = BotV2.new(0, {"level": "hard"}, "caravan")
@@ -84,3 +90,55 @@ func run(t) -> bool:
 	t.check(asked.size() >= 2, "refused one field, it tries another: %s" % [asked])
 	t.check(range(asked.size()).all(func(a): return asked.find(asked[a]) == a), "and never the same one again soon: %s" % [asked])
 	return true
+
+
+## Both sides of the wall are explored. A house fits at the post in every
+## case. Only the gap and the size of the house decide whether it can go.
+func _streets(t) -> void:
+	for test in [["turret",1,false], ["turret",2,true], ["factory",2,false], ["factory",3,true], ["hq",3,false], ["hq",4,true]]:
+		var rows := []
+		for y in 64:
+			var gap: bool = y >= 9 and y < 9 + test[1]
+			rows.append(".".repeat(17) + ("." if gap else "#") + ".".repeat(46))
+		var map := {"name":"street_test","width":64,"height":64,"tiles":rows,"resources":[],
+			"starts":[{"x":7,"y":12},{"x":57,"y":52}]}
+		var s := SimScript.new({"ruleset":"v2","seed":7,"map":map,"players":[{"faction":"caravan"},{"faction":"suits"}]})
+		var base: bool = test[0] == "hq"
+		var bot = BotV2.new(0, {}, "caravan") if base else War.new(0, {}, "caravan")
+		var lead := s.debug_spawn(0, "infantry", 42, 12)
+		if not base:
+			s.debug_spawn(0, test[0], 10, 16)
+			if test[0] == "factory":
+				s.debug_spawn(0, "factory", 5, 20)
+		s.players[0].explored.fill(1)
+		var obs := s.observe(0)
+		obs.tick = 2105
+		obs.available.expansions = [{"x":23,"y":12,"kind":"natural"}, {"x":7,"y":26,"kind":"third"}]
+		bot._begin(obs, {})
+		bot._terrain = {"w":64,"h":64,"tiles":PackedStringArray(rows)}
+		bot._explored.fill(1)
+		if test[0] == "turret":
+			var gun: Dictionary = bot._bld.filter(func(b): return b.type == "turret")[0]
+			var post := {"x":34, "y":12}
+			if test[1] == 2:
+				bot._pending.append({"type":"turret", "tl":Vector2i(16,9)})
+				t.check(bot._settle_at(post, gun).x < 0, "a queued site closes the way")
+				bot._pending.clear()
+				bot._map_nodes.append(Vector2i(17,9))
+				t.check(bot._settle_at(post, gun).x < 0, "one known brass tile closes the way")
+				bot._map_nodes.clear()
+			else:
+				var nearby: Vector2i = bot._settle_at({"x":18,"y":12}, gun)
+				t.check(nearby.x >= 0 and nearby.x < 17, "choose a nearby reachable spot on this side of the wall")
+		if not base:
+			bot._defending = true   # exercise the Warlord's front, not the base move
+			bot._fronts = [{"ids":[lead]}]
+			bot._staging = Vector2(42,12)
+		bot._travel()
+		var walks: Array = bot._cmds.filter(func(row): return row.c.get("ability") == "walk")
+		t.eq(walks.size(), 1 if base or test[2] else 0, "walk orders for %s with gap %d" % [test[0], test[1]])
+		for row in walks:
+			var answer := s.submit(0,row.c)
+			t.check(answer.ok, "the simulation accepts %s via gap %d: %s" % [test[0], test[1], answer])
+			if base:
+				t.eq(row.c.x > 17, test[2], "the flagship chooses a reachable field")

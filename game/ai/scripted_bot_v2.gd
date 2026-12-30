@@ -1145,7 +1145,8 @@ func _compute_bases() -> void:
 	_bases = []
 	for b in _bld:
 		var bt := String(b.type)
-		if (bt == "hq" or bt == "depot") and bool(b.get("done", true)):
+		# A walking Caravan base cannot receive brass or anchor a turret until it settles.
+		if (bt == "hq" or bt == "depot") and bool(b.get("done", true)) and not b.get("walking", false):
 			_bases.append({"id": int(b.id), "type": bt, "pos": _v(b), "nodes": [], "miners": 0, "waiting": 0})
 	for ob in _o.get("bases", []):
 		for B in _bases:
@@ -3656,7 +3657,7 @@ func _travel() -> void:
 			var key := "%s to %d,%d" % [String(B.type), int(site.x), int(site.y)]
 			if not bool(site.get("explored", false)) or _t < int(_no_way.get(key, 0)):
 				continue
-			var tl := _settle_at(site, _fp(String(B.type)))
+			var tl := _settle_at(site, b)
 			if tl.x < 0:
 				continue
 			_walk_at = _t
@@ -3666,8 +3667,37 @@ func _travel() -> void:
 			return
 
 
-## Where a building of size fp can settle at a site, as near to its middle as it goes; (-1,-1) when nowhere.
-func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
+## Each grid point is the top-left tile of the walking building. An obstacle
+## rules out every placement that overlaps it. Only use what this seat knows.
+func _streets_for(b: Dictionary, fp: Vector2i) -> AStarGrid2D:
+	var streets := AStarGrid2D.new()
+	var pad := fp - Vector2i.ONE
+	streets.region = Rect2i(Vector2i.ZERO, Vector2i(_mw, _mh) - pad)
+	# The sim allows a diagonal only if both cardinal steps fit. That gives
+	# the same reachable places as cardinal steps alone.
+	streets.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	streets.update()
+	if not _terrain.is_empty():
+		for y in _mh:
+			for x in _mw:
+				if _Rules.tile_blocked(_terrain, x, y):
+					streets.fill_solid_region(Rect2i(Vector2i(x, y) - pad, fp))
+	for node: Vector2i in _map_nodes:
+		streets.fill_solid_region(Rect2i(node - pad, fp))
+	for other in _bld + _o.get("known_enemy_buildings", []):
+		if other.id == b.id or other.get("walking", false):
+			continue   # the house lifts off its own ground
+		streets.fill_solid_region(Rect2i(_tile_of(other) - pad, _fp(other.type) + pad))
+	for site in _pending:
+		streets.fill_solid_region(Rect2i(site.tl - pad, _fp(site.type) + pad))
+	return streets
+
+
+## Nearest explored spot at the site that this building can walk to.
+func _settle_at(site: Dictionary, b: Dictionary) -> Vector2i:
+	var fp := _fp(b.type)
+	var start := _tile_of(b)
+	var streets: AStarGrid2D
 	var best := Vector2i(-1, -1)
 	var bd := INF
 	for dy in range(-3, 4):
@@ -3675,6 +3705,10 @@ func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
 			var tl := Vector2i(int(site.x) + dx, int(site.y) + dy)
 			var d := Vector2(dx, dy).length()
 			if d < bd and _drop_spot_ok(tl, fp) and range(fp.y).all(func(y): return range(fp.x).all(func(x): return _is_explored(tl.x + x, tl.y + y))):
+				if streets == null:
+					streets = _streets_for(b, fp)
+				if streets.get_id_path(start, tl).is_empty():
+					continue
 				bd = d
 				best = tl
 	return best
