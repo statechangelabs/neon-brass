@@ -32,6 +32,12 @@ func fixture(faction := "suits", teams := false, enabled := true, airships := fa
 
 
 func _init() -> void:
+	_idle_tanks()
+	_recorded_traffic()
+	if OS.get_cmdline_user_args().has("--idle"):
+		print("DECOY CHECKS ", checks, " failed ", failed)
+		quit(int(failed > 0))
+		return
 	for kind in [D.TANK, D.FACTORY]:
 		for faction in ["suits", "hackers", "lamplighters", "breakers", "caravan"]:
 			_twins(kind, faction)
@@ -319,3 +325,105 @@ func _attack_routes() -> void:
 		s._crash(fall)
 		check(s.ents[tank].hp < s.ents[tank].max_hp, "crash reaches the tank silhouette")
 	check(targets[0] == targets[1], "same airship target before discovery")
+
+
+## Watch, lose sight, wait for the report to expire, then watch again. The tank
+## has no orders. The observer's distant worker is in sight but outside aggro.
+func _idle_tanks() -> void:
+	var real := fixture()
+	var fake := fixture()
+	var id := real.debug_spawn(1, "tank", 22.5, 20.5)
+	var scout := real.debug_spawn(0, "worker", 30.5, 20.5)
+	fake.debug_spawn(1, D.TANK, 22, 20)
+	fake.debug_spawn(0, "worker", 30.5, 20.5)
+	for s: S in [real, fake]:
+		s.rules.fog_interval = 10
+		s.players[0].reveals.append([22500,20500,9000,400])
+	var tank: S.Ent = real.ents[id]
+	var shell: S.Ent = fake.ents[id]
+	var heading := Vector2i(tank.fx, tank.fy)
+	check(real._vis(1, real.ents[scout]), "the idle tank can see the distant worker")
+	for i in 2400:
+		if i == 100 or i == 1800:
+			for s: S in [real, fake]:
+				check(s.submit(0, {"tool":"move","units":[scout],"x":36.5 if i == 100 else 30.5,"y":20.5}).ok,
+					"the distant worker passes in and out of sight")
+		if i == 1900:
+			for s: S in [real, fake]:
+				s.players[0].reveals.append([22500,20500,9000,3000])
+		real.step()
+		fake.step()
+		if i % 100 == 0 or i == 2399:
+			_same(real, fake, "idle tick %d" % real.tick)
+		if i == 500:
+			check(fake.observe(0).reports.any(func(r): return r.id == id), "last sight in the fog")
+			check(not real.is_visible_to(1, scout), "the distant worker left the tank's sight")
+		if i == 1700:
+			check(fake.observe(0).reports.is_empty(), "the report expires before the second look")
+	check(real.tick == 2400 and fake.tick == 2400 and real.is_visible_to(0,id) and real.is_visible_to(1,scout),
+		"two minutes and back in sight")
+	check(tank.x == 22500 and tank.y == 20500 and tank.target == -1 and Vector2i(tank.fx,tank.fy) == heading,
+		"no idle creep or turret target outside acquisition range")
+	var far := fixture()
+	var other := far.debug_spawn(1,D.TANK,42,12)
+	check(far._appearance(0,far.ents[other]).fx < 0 and fake._appearance(0,shell).fx > 0, "ground changes the heading")
+
+	# A friendly worker crossing the bow nudges both things and is nudged in return.
+	var friend := -1
+	for s: S in [real, fake]:
+		friend = s.debug_spawn(1,"worker",19.5,20.75)
+		check(s.submit(1,{"tool":"move","units":[friend],"x":26,"y":20.75}).ok, "walk past a friendly tank")
+	var different := -1
+	for i in 80:
+		real.step()
+		fake.step()
+		var a: S.Ent = real.ents[friend]
+		var b: S.Ent = fake.ents[friend]
+		if different < 0 and [tank.x,tank.y,a.x,a.y] != [shell.x,shell.y,b.x,b.y]:
+			different = real.tick
+	check(different == -1, "both the worker and the tank follow the same path, first difference %d" % different)
+	check(tank.y != 20500 and real.ents[friend].x > tank.x, "contact actually pushed the tank and the worker passed")
+	_same(real, fake, "after a friendly crossing")
+	check(Vector2i(tank.fx,tank.fy) == heading, "jostling does not turn a parked tank")
+	print("IDLE after crossing ", Vector2i(tank.x,tank.y), " / ", Vector2i(shell.x,shell.y))
+
+	# The real tank now has a reason to aim and fire. The shell cannot.
+	for s: S in [real, fake]:
+		check(s.submit(0,{"tool":"move","units":[scout],"x":27.5,"y":20.5}).ok, "move into cannon range")
+		for i in 40:
+			s.step()
+	check(real.events_since(2480).any(func(e): return e.type == "shot" and e.from == id)
+		and Vector2i(tank.fx,tank.fy) != heading, "the live tank turns and fires")
+	check(shell.found_by == 0 and shell.target == -1 and not fake.events_since(2480).any(func(e): return e.type == "shot"),
+		"failure to engage is a clue, not a discovery")
+
+	# A site is fixed while a worker builds it. Once nudged over a tile edge,
+	# the shell's own placement checks must use the new tile.
+	var site := fake._spawn_building(1, D.TANK, 35, 21, false)
+	fake.debug_spawn(1,"worker",35.5,21.5)
+	fake._separate()
+	check(site.x == 35500 and site.y == 21500, "an unfinished site stays put")
+	fake.players[1].explored.fill(1)
+	for i in 6:
+		fake._nudge(shell, 100, 0)
+	check(shell.tx == 23 and shell.ty == 20 and fake._building_at(23,20) == shell
+		and fake.placement_error(1,D.TANK,22,20) == "" and fake.placement_error(1,D.TANK,23,20) == "bad_placement",
+		"the shell's footprint follows it across a tile edge")
+	fake.debug_spawn(0,"barracks",23,20)
+	check(fake._building_at(shell.tx,shell.ty) == shell and fake.block[shell.ty*fake.W+shell.tx] == 0,
+		"new construction pushes the shell clear of the site")
+
+
+func _recorded_traffic() -> void:
+	var cfg := fixture().config
+	for version in [1, D.VERSION]:
+		var saved := cfg.duplicate()
+		if version > 1:
+			saved.false_reports_version = version
+		var s: S = RunnerFactory.make_sim(saved)
+		var id := s.debug_spawn(1,D.TANK,22,20)
+		s.debug_spawn(1,"worker",22.5,20.5)
+		s.step()
+		check((s.ents[id].x == 22500) == (version == 1), "recorded tank traffic version %d" % version)
+		check(saved.has("false_reports_version") == (version > 1), "replay input is unchanged")
+	check(D.recorded_config({"ruleset":"v2"}) == {"ruleset":"v2"}, "no version field in an ordinary game")

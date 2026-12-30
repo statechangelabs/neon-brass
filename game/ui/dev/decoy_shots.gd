@@ -43,6 +43,21 @@ func _pick(id: int) -> String:
 	return " ".join(labels)
 
 
+## Two minutes of idle animation at the simulation cadence. The camera can see
+## both models. Neither has an aim target or damage to produce smoke.
+func _idle(v: EntityVisual) -> void:
+	var want := -atan2(36.0 - float(v.data.y), 36.0 - float(v.data.x))
+	check(is_equal_approx(-v._facing, want), "heading from placement on district_two")
+	var turret := v._turret.rotation.y if v._turret else 0.0
+	var steady := true
+	for i in 2400:
+		v.interpolate(1.0, 0.05, null)
+		if v._fire[0] != -1 or v._recoil > 0 or (v._turret and not is_equal_approx(turret, v._turret.rotation.y)):
+			steady = false
+	check(steady and v.data.target == -1 and v.data.state == "idle", "idle turret, no damage smoke or recoil")
+	check(absf(angle_difference(v._model_root.rotation.y, want)) < 0.001, "parked hull holds its angle")
+
+
 func _run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
@@ -75,6 +90,9 @@ func _run() -> void:
 	g._refresh_view()
 	await _frames(24)
 	check(g.hud.thinking.cards.is_empty(), "opponent build orders are private")
+	_idle(g.world.visuals[real])
+	_idle(g.world.visuals[fake])
+	var direction: float = g.world.visuals[fake]._facing
 	for pair in [[real,fake],[factory,shell]]:
 		var a: EntityVisual = g.world.visuals[pair[0]]
 		var b: EntityVisual = g.world.visuals[pair[1]]
@@ -96,6 +114,7 @@ func _run() -> void:
 	g._refresh_view()
 	await _frames(4)
 	check(g.world.visuals[fake].type == D.TANK and g.world.visuals[shell].type == D.FACTORY, "rebuild both models after inspection")
+	check(absf(angle_difference(g.world.visuals[fake]._model_root.rotation.y, PI - direction)) < 0.001, "exposed barrel keeps its heading")
 	await _pick(fake)
 	await _shot("after")
 	g._set_selection([scout], false)

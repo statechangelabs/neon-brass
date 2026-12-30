@@ -32,7 +32,9 @@ Here the real machines stand on the left. A sweep shows what looks like another 
 | [![Two Brassbacks and two factories in Foundry](decoys/foundry-before.webp)](decoys/foundry-before.webp) | [![The right pair exposed by a worker](decoys/foundry-after.webp)](decoys/foundry-after.webp) |
 | [![The same pair in the first look](decoys/first-before.webp)](decoys/first-before.webp) | [![The metal shells and amber crosses in the first look](decoys/first-after.webp)](decoys/first-after.webp) |
 
-Lamplighter light also exposes a disguise. One hit reveals it to the attacker and knocks it down. A shell cannot move, fire, train, grant population or vision, light territory, capture a mast or keep a defeated side in play. It leaves no wreck and gives no kill or value credit. A neutral mast staying neutral beside an apparent tank is a clue.
+Lamplighter light also exposes a disguise. One hit reveals it to the attacker and knocks it down. A shell cannot drive, fire, train, grant population or vision, light territory, capture a mast or keep a defeated side in play. It leaves no wreck and gives no kill or value credit. A neutral mast staying neutral beside an apparent tank is a clue.
+
+New tanks and tank shells face the map centre from their starting ground. A passing unit can push either one aside without changing its heading. Watch for a tank turning to engage, chasing or firing. Those are [fair tells](false-reports.md#fair-tells).
 
 Your worker can leave the factory shell after eight seconds. Until the other side inspects it, the health, construction bar and completion cue they see follow the ordinary factory's build time. A worker still standing idle at the site appears to finish that job.
 

@@ -865,7 +865,7 @@ func set_last_decision(player: int, d: Dictionary) -> void:
 
 ## Rebuild a match from a config + action log and return the final hash (replays / tests).
 static func replay_hash(cfg: Dictionary, actions: Array, ticks: int) -> int:
-	var s := Sim.new(cfg)
+	var s := Sim.new(Decoys.recorded_config(cfg))
 	s.run_actions(actions, ticks)
 	return s.state_hash()
 
@@ -1662,6 +1662,13 @@ func _stats_for(owner: int, type: String) -> Dictionary:
 	return bdata[type][f]
 
 
+## New units and sheet-metal tanks face the centre from their original ground.
+## A push changes their position, not their heading.
+func _face_centre(e: Ent) -> void:
+	e.fx = W * MT / 2 - e.x
+	e.fy = H * MT / 2 - e.y
+
+
 func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "", parts: Array = []) -> Ent:
 	var f := faction if faction != "" else String(players[owner].faction)
 	var st: Dictionary = udata[type][f]
@@ -1703,9 +1710,7 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 	u.ab_pcd = int(st.get("ability_player_cooldown", 0))
 	u.last_x = x
 	u.last_y = y
-	# face toward map centre initially
-	u.fx = W * MT / 2 - x
-	u.fy = H * MT / 2 - y
+	_face_centre(u)
 	if mech:
 		u.parts = parts.duplicate()
 		u.base = st
@@ -1750,6 +1755,8 @@ func _spawn_building(owner: int, type: String, tx: int, ty: int, complete: bool)
 	b.h = int(bdata[type]["h"])
 	b.x = tx * MT + b.w * MT / 2
 	b.y = ty * MT + b.h * MT / 2
+	if type == Decoys.TANK:
+		_face_centre(b)
 	b.max_hp = int(st["hp"])
 	b.armor = int(st.get("armor", 0))
 	b.vision = int(st.get("vision", 6000))
@@ -1835,7 +1842,7 @@ func _spawn_point(b: Ent, px: int, py: int, k: int = 0) -> Vector2i:
 ## Move units out of a freshly blocked footprint to the nearest open tile.
 func _evict_units(b: Ent) -> void:
 	for e: Ent in _order:
-		if not e.alive or e.kind != K_UNIT or e.flying:
+		if not e.alive or not _can_be_pushed(e) or e.flying:
 			continue
 		var t := _tile_of_p(e.x, e.y, e.owner)
 		if block[t] == 0:
@@ -1846,6 +1853,9 @@ func _evict_units(b: Ent) -> void:
 			e.y = np.y * MT + MT / 2
 			e.ox = e.x
 			e.oy = e.y
+			if e.type == Decoys.TANK:
+				e.tx = np.x
+				e.ty = np.y
 			if e.order != O_IDLE:
 				e.need_path = true
 
@@ -4872,12 +4882,18 @@ func _build_cells() -> void:
 			_cells[clampi(e.y / 8000, 0, _ch - 1) * _cw + clampi(e.x / 8000, 0, _cw - 1)].append(e)
 
 
+## The worker needs a fixed site during construction. Once finished the shell
+## has no engine, but passing traffic can push it just like a parked tank.
+func _can_be_pushed(e: Ent) -> bool:
+	return e.kind == K_UNIT or (e.type == Decoys.TANK and e.done and int(config.get("false_reports_version", Decoys.VERSION)) >= 2)
+
+
 ## Light local avoidance: push overlapping units apart (gathering workers ghost through).
 func _separate() -> void:
 	var keys := PackedInt64Array()
 	var list: Array = []
 	for e: Ent in _order:
-		if e.alive and e.kind == K_UNIT and e.order != O_GATHER and e.state != S_BUILDING and not e.flying:
+		if e.alive and _can_be_pushed(e) and e.order != O_GATHER and e.state != S_BUILDING and not e.flying:
 			keys.append((e.x << 20) | list.size())
 			list.append(e)
 	var n := keys.size()
@@ -4951,9 +4967,13 @@ func _nudge(e: Ent, dx: int, dy: int) -> void:
 		return
 	var nx := clampi(e.x + dx, 1, W * MT - 1)
 	var ny := clampi(e.y + dy, 1, H * MT - 1)
-	if block[_tile_of_p(nx, ny, e.owner)] == 0:
+	var tile := _tile_of_p(nx, ny, e.owner)
+	if block[tile] == 0:
 		e.x = nx
 		e.y = ny
+		if e.type == Decoys.TANK:
+			e.tx = tile % W
+			e.ty = tile / W
 
 
 # ---------------------------------------------------------------- fog
@@ -5104,8 +5124,8 @@ func _appearance(p: int, b: Ent) -> Ent:
 	e.h = b.h
 	var stats := _stats_for(e.owner, e.type)
 	e.radius = int(stats.get("radius", 0))
-	e.fx = W * MT / 2 - e.x
-	e.fy = H * MT / 2 - e.y
+	e.fx = b.fx
+	e.fy = b.fy
 	e.done = b.done or e.kind == K_UNIT
 	e.btotal = int(stats.get("build_ticks", 1))
 	e.bprog = e.btotal if e.done else mini(b.bprog, e.btotal)
@@ -5251,7 +5271,7 @@ func _vis(p: int, e: Ent) -> bool:
 	if lamplighters and airships and e.type == Airships.TYPE and _searched(p, e):
 		return true
 	var v: PackedByteArray = players[p].visible
-	if e.kind == K_UNIT:
+	if _unit_target(e):
 		return v[_tile_of_p(e.ox, e.oy, p)] != 0
 	if v[_tile_of_p(e.x, e.y, p)] != 0:
 		return true
@@ -5277,7 +5297,7 @@ func _ent_dict(e: Ent) -> Dictionary:
 	var d := {
 		"id": e.id, "owner": e.owner, "kind": KIND_NAMES[e.kind], "type": e.type,
 		"x": float(e.x) / MT, "y": float(e.y) / MT, "hp": e.hp, "max_hp": e.max_hp,
-		"facing": atan2(float(e.fy), float(e.fx)) if e.kind == K_UNIT else 0.0,
+		"facing": atan2(float(e.fy), float(e.fx)) if _unit_target(e) else 0.0,
 		"state": STATE_NAMES[e.state], "target": e.target, "progress": 1.0, "carrying": e.carrying,
 		"faction": e.faction,
 	}

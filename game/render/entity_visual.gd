@@ -120,6 +120,9 @@ func update_from(e: Dictionary) -> void:
 		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
+	elif type == GameData.Decoys.TANK:
+		# The exposed shell's barrel was modelled along -X.
+		_model_root.rotation.y = PI - float(e.facing)
 	if _light or lit_radius > 0.0:
 		var on := bool(e.get("lit", true)) and float(e.get("progress", 1.0)) >= 1.0 and not last_known
 		lit_on = on
