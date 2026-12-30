@@ -159,6 +159,7 @@ static func neon(c: Color, intensity: float = 2.5, flicker: float = 0.0, seed: f
 	return _cache[key]
 
 const SIGN_SHADER := preload("res://render/shaders/sign.gdshader")
+const SIGN_FADE_SHADER := preload("res://render/shaders/sign_fade.gdshader")
 const SIGN_DIR := "res://assets/props/neon_brass_concept/"
 ## Painted street signs cut from the concept art (#49, ASSETS.md "AI-generated"):
 ## [file, light colour, light energy scale, neon?]. Plates get a dim warm pool.
@@ -186,6 +187,19 @@ static func sign_mat(i: int, flicker: float, seed: float) -> ShaderMaterial:
 	m.set_shader_parameter("flicker", flicker)
 	m.set_shader_parameter("seed", seed)
 	return m
+
+## The see-through twin of a sign or of the iron it hangs on, for when its house turns see-through.
+static func faded(m: Material) -> Material:
+	if m is ShaderMaterial:
+		var f := ShaderMaterial.new()
+		f.shader = SIGN_FADE_SHADER
+		for p in ["tex", "plate", "glow", "flicker", "seed"]:
+			f.set_shader_parameter(p, (m as ShaderMaterial).get_shader_parameter(p))
+		return f
+	var s := m.duplicate() as StandardMaterial3D
+	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.albedo_color.a = 0.30
+	return s
 
 const RIM_SHADER := preload("res://render/shaders/rim.gdshader")
 

@@ -81,6 +81,39 @@ func _shot(vfx: Vfx) -> void:
 			print("the streak of a shot is %.1f tiles away from it, or lies across its way" % streak.global_position.distance_to(a))
 		shot.free()
 
+## A house that hides somebody turns see-through, and the shop sign on its roof with it (#172). A sign that a battle has torn
+## off lies in the street and stays as it is.
+func _sign(world: WorldView) -> void:
+	var with_sign := world._blocks.filter(func(b: Dictionary) -> bool: return b.has("sign"))
+	if with_sign.is_empty():
+		bad += 1
+		print("no house on this map has a shop sign")
+		return
+	var b: Dictionary = with_sign[0]
+	var box: AABB = b.box
+	var who: EntityVisual = world.visuals.values().filter(func(v: EntityVisual) -> bool: return v.kind == "unit")[0]
+	var was := who.global_position
+	var behind := Vector3(box.get_center().x, 0, box.position.z - 0.4)
+	world.cam.focus(Vector2(behind.x, behind.z))
+	var faded := func() -> Array: return b.sign.map(func(m: MeshInstance3D) -> bool: return m.material_override in world._fade_mats.values())
+	for torn in [false, true]:
+		if torn:
+			b.sign[0].reparent(world.vfx)
+		who.global_position = behind
+		world._update_tower_fade(0.1)
+		var want := [not torn, true, true]
+		if not b.faded or faded.call() != want:
+			bad += 1
+			print("a house turned see-through (%s): its sign and the two posts are see-through %s instead of %s" % [b.faded, faded.call(), want])
+		who.global_position = Vector3(-50, 0, -50)
+		world._update_tower_fade(WorldView.FADE_HOLD + 0.1)
+		if b.faded or faded.call() != [false, false, false]:
+			bad += 1
+			print("the house stands again (%s), and its sign and posts are still see-through: %s" % [not b.faded, faded.call()])
+	b.sign[0].reparent(world)
+	who.global_position = was
+	world.cam.focus(Vector2(19.0, 9.0))
+
 func _next() -> void:
 	if not worlds.is_empty():
 		worlds[-1].queue_free()
@@ -133,6 +166,7 @@ func _process(_d: float) -> bool:
 	frames += 1
 	if frames == 2:
 		_shot((worlds[-1] as WorldView).vfx)
+		_sign(worlds[-1])
 	if frames == (50 if out != "" else 3):
 		if out != "":
 			DirAccess.make_dir_recursive_absolute(out)

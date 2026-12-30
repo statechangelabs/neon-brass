@@ -499,8 +499,14 @@ func _prewarm_spawn() -> void:
 					v.set_cloak(t == "sensor")
 					_warm_nodes.append(v)
 	var faded := {}
+	var sign_seen := false
 	for b in _blocks:
-		for part: MeshInstance3D in b.meshes:
+		var parts: Array = []
+		parts.append_array(b.meshes)
+		if b.has("sign") and not sign_seen:            # one stands for all: they share their shaders
+			sign_seen = true
+			parts.append_array(b.sign)
+		for part: MeshInstance3D in parts:
 			var twin := [part.mesh, _fade_mats.get(part.material_override)]
 			if twin[1] and not faded.has(twin):
 				faded[twin] = true
@@ -942,6 +948,14 @@ func _tower(box: BoxMesh, mat: Material, corner: Vector3, size: Vector3) -> Mesh
 	add_child(mi)
 	return mi
 
+func _see_through(mi: MeshInstance3D, on: bool) -> void:
+	var m := mi.material_override
+	if on:
+		mi.set_meta("opaque_mat", m)
+		mi.material_override = _fade_mats.get(m, m)
+	else:
+		mi.material_override = mi.get_meta("opaque_mat", m)
+
 ## Fade the blocks that hide units/buildings from the camera (#33). For each entity, walk the
 ## ground track of its sight line toward the camera until the line is above every tower, and
 ## test only the blocks on those tiles. The FADE_MAX blocks hiding the most entities fade;
@@ -997,12 +1011,10 @@ func _update_tower_fade(dt: float) -> void:
 		if on != bool(b.faded):
 			b.faded = on
 			for mi in b.meshes:
-				var m: Material = (mi as MeshInstance3D).material_override
-				if on:
-					mi.set_meta("opaque_mat", m)
-					mi.material_override = _fade_mats.get(m, m)
-				else:
-					mi.material_override = mi.get_meta("opaque_mat", m)
+				_see_through(mi, on)
+			for part in b.get("sign", []):      # what a battle has torn off is no longer on the house
+				if is_instance_valid(part) and (not on or part.get_parent() == self):
+					_see_through(part, on)
 			if b.tank:
 				(b.tank as Node3D).visible = not on
 	tower_hidden.clear()
