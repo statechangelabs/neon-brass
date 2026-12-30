@@ -13,7 +13,8 @@
    {
     "when": "left barracks",
     "text": "The frame’s standing idle. Pick a {name:worker} and right-click the frame.",
-    "mark": "barracks"
+    "mark": "barracks",
+    "later": "Pick a {name:worker} and right-click the unfinished shop. The brass is already paid."
    },
    {
     "when": "site barracks",
@@ -30,12 +31,14 @@
    },
    {
     "when": "picked worker",
-    "text": "Press {key:barracks}, then click clear ground near the {name:hq}."
+    "text": "Press {key:barracks}, then click clear ground near the {name:hq}.",
+    "later": "Press {key:barracks} for the {name:barracks}. Click when it turns green. Help arrives in {help_in}s."
    },
    {
     "when": "",
     "text": "Click a {name:worker}.",
-    "mark": "worker"
+    "mark": "worker",
+    "later": "Pick a {name:worker}, press {key:barracks}, then click clear ground. The crew can help in {help_in}s."
    }
   ],
   "hire": [
@@ -171,7 +174,8 @@
     {
      "when": "few_miners",
      "text": "Some hands are idle. Drag a box around them and right-click brass.",
-     "mark": "idle_workers"
+     "mark": "idle_workers",
+     "later": "One worker can dig alone. Put the others on a marked seam for more brass."
     },
     {
      "when": "digging",
@@ -186,7 +190,8 @@
     {
      "when": "",
      "text": "Drag a box around the {name:worker}s with the left mouse button.",
-     "mark": "worker"
+     "mark": "worker",
+     "later": "Try one. Left-click a {name:worker} under a gold arrow, then right-click brass."
     }
    ],
    "help": "The crew got cold. They started digging.",
@@ -353,8 +358,9 @@
    "now": [
     {
      "when": "last_stand",
-     "text": "The {name:hq} still has its gun. Pull back under it.",
-     "mark": "hq"
+     "text": "No crew or shop left. The {name:hq} fires on sight.",
+     "mark": "hq",
+     "later": "Keep the {name:worker}s behind the {name:hq}. Its gun covers them."
     },
     {
      "when": "none army",
@@ -456,9 +462,16 @@
      "mark": "barracks"
     },
     {
+     "when": "guarded",
+     "text": "The {name:turret} and the {name:hq} are firing. Keep the {name:worker}s behind them.",
+     "mark": "turret",
+     "later": "Drag a box around the {name:worker}s and right-click behind the {name:turret}."
+    },
+    {
      "when": "none army",
-     "text": "The {name:hq} has a gun. It’s all we have left.",
-     "mark": "hq"
+     "text": "The crew’s gone. The {name:hq} fires on sight.",
+     "mark": "hq",
+     "later": "Drag a box around the {name:worker}s and right-click behind the {name:hq}."
     },
     {
      "when": "",
@@ -564,8 +577,9 @@
    "now": [
     {
      "when": "last_stand",
-     "text": "The {name:hq} still has its gun. Pull back under it.",
-     "mark": "hq"
+     "text": "No crew or shop left. The {name:hq} fires on sight.",
+     "mark": "hq",
+     "later": "Keep the {name:worker}s behind the {name:hq}. Its gun covers them."
     },
     {
      "when": "none army",
@@ -575,7 +589,8 @@
     {
      "when": "",
      "text": "Keep them off the {name:hq}. If it stands, we win.",
-     "mark": "wave last"
+     "mark": "wave last",
+     "later": "Keep the crew together near the {name:hq}. Let its gun help."
     }
    ],
    "help": "It is too light for them. They go.",
