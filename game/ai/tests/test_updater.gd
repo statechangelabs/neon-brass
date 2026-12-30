@@ -75,9 +75,16 @@ func run(t) -> bool:
 
 	# What swaps the folders on Windows. harness/tests/test_windows_swap.py runs it; the fault behind the first check shows
 	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
-	var swap := Up.windows_swap("C:/A player's games/Neon Brass", "C:/s/Neon Brass", "C:/s", "C:/x/Neon Brass.exe", "C:/l", 7)
+	var folder := "C:/A player's ‘ ’ ‚ ‛ games"
+	var paths := {"old": folder + "/Neon Brass", "new": folder + "/stage/Neon Brass", "stage": folder + "/stage",
+		"log": folder + "/helper.log", "notice": "C:/Users/O’Neil/kept.txt", "launch": folder + "/Neon Brass/Neon Brass.exe"}
+	var swap := Up.windows_swap(paths.old, paths.new, paths.stage, paths.launch, paths.log, 7, paths.notice)
 	t.check(not swap.contains("Move-Item"), "the swap on Windows moves a folder whole or not at all")
-	t.check(swap.begins_with("$old='C:/A player''s games/Neon Brass'; "), "an apostrophe in a path is doubled")
+	for key in paths:
+		var data := Marshalls.raw_to_base64(str(paths[key]).to_utf8_buffer())
+		t.check(not swap.contains(paths[key]) and swap.contains("$%s=" % key + Up._ps(paths[key])) and swap.contains(data),
+			"Windows receives the %s path as data" % key)
+	t.check(swap.contains("Start-Process -FilePath $launch -WorkingDirectory $old"), "restart uses the decoded executable")
 	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
 	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
 

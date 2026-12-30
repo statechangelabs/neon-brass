@@ -7,6 +7,7 @@ so what matters most shows only on Windows itself, where this file runs alone, w
     python3 harness/tests/test_windows_swap.py --write=swap.txt        on any machine with Godot: writes the command
     set NB_SWAP_COMMAND=swap.txt && python test_windows_swap.py -v     on Windows, with TEMP on the drive to try it on
 """
+import base64
 import os
 import shutil
 import stat
@@ -24,7 +25,7 @@ CONSOLE = "Neon Brass.console.exe"
 PID = "424242"
 PRINT = """extends SceneTree
 func _init() -> void:
-	print("SWAP " + load("res://runner/updater.gd").windows_swap("@GAME@", "@NEW@", "@STAGE@", "", "@LOG@", %s))
+	print("SWAP " + load("res://runner/updater.gd").windows_swap("@GAME@", "@NEW@", "@STAGE@", "", "@LOG@", %s, "@NOTICE@"))
 	quit()
 """ % PID
 
@@ -67,7 +68,9 @@ class Swap(unittest.TestCase):
     def setUp(self):
         self.top = os.path.realpath(tempfile.mkdtemp(prefix="nb-swap-"))
         self.addCleanup(self.clean)
-        self.parent = os.path.join(self.top, "A player's games")
+        self.parent = os.path.join(self.top, "A player's ‘ ’ ‚ ‛ games")
+        self.notice = os.path.join(self.top, "O’Neil", "kept.txt")
+        os.makedirs(os.path.dirname(self.notice))
         self.game, self.stage = os.path.join(self.parent, "Neon Brass"), os.path.join(self.parent, ".neon-brass-update")
         self.new, self.prev, self.log = os.path.join(self.stage, "Neon Brass"), self.game + ".previous", self.stage + ".log"
         for folder, version in ((self.game, "old"), (self.new, "new")):
@@ -84,10 +87,16 @@ class Swap(unittest.TestCase):
         ended = subprocess.Popen([sys.executable, "-c", "pass"])
         ended.wait()
         cmd = self.command.replace(PID, str(ended.pid))
-        for mark, path in (("@GAME@", self.game), ("@NEW@", self.new), ("@STAGE@", self.stage), ("@LOG@", self.log)):
-            cmd = cmd.replace(mark, path.replace("'", "''"))
+        def encoded(value):
+            return "'" + base64.b64encode(value.encode("utf-8")).decode("ascii") + "'"
+
+        for mark, path in (("@GAME@", self.game), ("@NEW@", self.new), ("@STAGE@", self.stage),
+                           ("@LOG@", self.log), ("@NOTICE@", self.notice)):
+            self.assertIn(encoded(mark), cmd)
+            cmd = cmd.replace(encoded(mark), encoded(path))
         p = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         self.assertEqual(p.stderr, "")
+        self.assertEqual(p.returncode, 0)
 
     def there(self):
         """What lies in the player's folder, as {path: version}, without the helper's log."""
@@ -115,6 +124,13 @@ class Swap(unittest.TestCase):
     def test_the_new_version_takes_the_place_of_the_old_one(self):
         self.swap()
         self.only(self.NEW)
+
+    def test_a_late_file_keeps_the_game_and_writes_the_notice_in_the_profile(self):
+        write(os.path.join(self.game, "note.txt"), "hello")
+        self.swap()
+        self.only(dict(self.OLD, **{"Neon Brass/note.txt": "hello"}))
+        with open(self.notice, encoding="utf-8-sig") as f:
+            self.assertEqual(f.read(), "Previous game kept at " + self.game)
 
     def test_a_program_that_ends_later_leaves_nothing_behind(self):
         console, moved, held = os.path.join(self.game, CONSOLE), os.path.join(self.prev, CONSOLE), []
