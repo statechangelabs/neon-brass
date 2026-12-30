@@ -8,6 +8,7 @@ game/sim/dev/map_matches.gd (one JSON line each: which start won).
     python3 harness/map_fairness.py check maps.jsonl won.jsonl            # does the measure name the winner?
     python3 harness/map_fairness.py copies won.jsonl                      # first of all: are these different matches?
     python3 harness/map_fairness.py pairs won.jsonl                       # does the ground decide, for one faction and for two?
+    python3 harness/map_fairness.py contact maps.jsonl won.jsonl first.jsonl    # join --contact openings to their original outcomes
     python3 harness/map_fairness.py sweeps won.jsonl fair=a.jsonl uneven=b.jsonl    # on how many maps did one start win every match?
     python3 harness/map_fairness.py groups won.jsonl fair=a.jsonl unfair=b.jsonl    # how lopsided is each group of maps?
 
@@ -53,6 +54,45 @@ def load_lines(path: str) -> list[dict]:
     for p in sorted(glob.glob(path) + glob.glob(path + ".[0-9]*")):
         out += [json.loads(x) for x in Path(p).read_text().splitlines() if x.strip()]
     return out
+
+
+def contacts(maps: list[dict], won: list[dict], first: list[dict]) -> list[dict]:
+    """Rejoin an opening to a two-start game only if it reached the same first damage with the same history.
+    Run separately for each set of maps. A loose and an accepted map can have the same name."""
+    def key(row):
+        return row["map"], row["k"], row["turn"]
+
+    ground = {m["map"]["name"]: m["map"] for m in maps}
+    games = {key(w): w for w in won}
+    if len(ground) != len(maps) or len(games) != len(won) or len({key(c) for c in first}) != len(first):
+        raise ValueError("repeated maps or games: keep each set separate")
+    if not first:
+        raise ValueError("no contact records")
+    result = []
+    for c in first:
+        w = games[key(c)]
+        if w["starts"] != 2 or any(c[k] != w[k] for k in ("faction", "preset", "met")):
+            raise ValueError(f"{key(c)}: wrong game or first damage tick")
+        for field in ("made", "army"):
+            history = [v[:w["met"] // 1200] if w["met"] >= 0 else v for v in w[field]]
+            if history != c[field]:
+                raise ValueError(f"{key(c)}: different {field} before contact")
+        f = c["first"]
+        if not f:
+            if w["met"] >= 0:
+                raise ValueError(f"{key(c)}: missing first shot")
+            continue
+        shots = f["shots"]
+        # A simultaneous volley has no unique shooter. Describe its midpoint without picking an entity by id.
+        fired = {s["start"] for s in shots}
+        xy = [_mean([(s["from"][i] + s["to"][i]) / 2 for s in shots]) for i in (0, 1)]
+        dist = [math.dist(xy, (h["x"], h["y"])) for h in ground[w["map"]]["starts"]]
+        a, b = f["arrived"]
+        result.append({"map": w["map"], "k": w["k"], "turn": w["turn"], "won": w["won"], "tick": f["tick"],
+                       "xy": xy, "distance_to_hq": dist, "arrived": [a, b],
+                       "first_arrival": None if min(a, b) < 0 or a == b else int(b < a),
+                       "first_shooter": next(iter(fired)) if len(fired) == 1 else None})
+    return result
 
 
 def sides(m: dict) -> list[dict]:
@@ -267,6 +307,10 @@ def sweeps(won: list[dict], names: set) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("contact")
+    s.add_argument("maps")
+    s.add_argument("won")
+    s.add_argument("first")
     for c in ("fit", "check"):
         s = sub.add_parser(c)
         s.add_argument("maps")
@@ -281,6 +325,10 @@ def main(argv=None) -> int:
         s.add_argument("won")
     a = ap.parse_args(argv)
     won = load_lines(a.won)
+    if a.cmd == "contact":
+        for row in contacts(load_lines(a.maps), won, load_lines(a.first)):
+            print(json.dumps(row))
+        return 0
     if a.cmd == "copies":
         copies(won)
         return 0

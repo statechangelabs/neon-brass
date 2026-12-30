@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import helpers  # noqa: F401
 import map_edge as edge
+import map_fairness
 
 
 def write(path, rows):
@@ -18,6 +19,21 @@ class EdgeTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.out = Path(tmp.name)
+
+    def test_contact_requires_reproduced_opening(self):
+        maps = [{"map": {"name": "a", "starts": [{"x": 0, "y": 5}, {"x": 40, "y": 5}]}}]
+        game = {"map": "a", "k": 0, "turn": 1, "starts": 2, "preset": "rush", "faction": "suits",
+                "won": 0, "met": 1720, "army": [[10, 20], [10, 30]], "made": [[30, 72], [30, 69]]}
+        shot = {"start": 0, "from": [10, 5], "to": [16, 5]}
+        opening = {**game, "army": [[10], [10]], "made": [[30], [30]],
+                   "first": {"tick": 1710, "shots": [shot, {**shot, "start": 1}], "arrived": [1650, 1600]}}
+        first = map_fairness.contacts(maps, [game], [opening])[0]
+        self.assertEqual((first["first_arrival"], first["first_shooter"], first["distance_to_hq"]), (1, None, [13, 27]))
+        for change in ({"met": 1721}, {"made": [[30], [31]]}, {"army": [[10], [11]]}, {"first": {}}):
+            with self.assertRaises(ValueError):
+                map_fairness.contacts(maps, [game], [{**opening, **change}])
+        with self.assertRaises(ValueError):
+            map_fairness.contacts(maps + maps, [game], [opening])
 
     @patch.object(edge, "MAPS", 3)
     def test_search_order_and_control(self):

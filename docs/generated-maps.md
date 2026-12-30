@@ -186,7 +186,20 @@ Each of the four versions gets 40 pairs on the same 20 seeds (320 matches in all
 
 When the direct paired comparison disagrees with a threshold crossing, leave the cause open. Check when the first damage occurs and which side reaches the fight first separately from who has more brass. Building height in the renderer is cosmetic. The two factions in these runs can fire across obstacles that force a detour on foot.
 
-The December records give the first damage tick but no position. To recover it, replay only the openings of the 80 rush and timing matches of that test on their original engine (`2a38680`), using `map_matches.gd --contact`. Require the original first-damage tick and every earlier minute's brass and army totals to match. Record all shots on the first firing tick. The first arrival is the first armed mobile unit within eight tiles of a shot's midpoint, sampled every half second. Count tied arrivals separately. Compare the early side to the eventual winner and locate the fight relative to both headquarters. This is an exploratory reading of old games. Arriving first could reflect a defensive position or a shorter approach and cannot by itself distinguish them.
+#### When did the fighting start in December?
+
+In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.
+
+| At the last whole minute before first damage, 79 decided games | Eventual winner ahead | Level | Behind |
+|---|---:|---:|---:|
+| Brass gathered | 25 | 23 | 31 |
+| Cost of surviving army units | 11 | 61 | 7 |
+
+The time limit cannot account for the repeat wins on its own. In the 23 pairs where both games ended before the limit, the same start won both 18 times. Among the other 16 pairs with two winners it did so 10 times. The limit awards a win for a higher fraction of headquarters health, so reaching it need not mean a draw.
+
+The records give the first damage tick but no position. To recover it, replay only the openings of those 80 games on their original engine (`2a38680`), using `map_matches.gd --contact`. Require the original first-damage tick and every earlier minute's brass and army totals to match. Record all shots on the first firing tick. The first arrival is the first armed mobile unit within eight tiles of a shot's midpoint, sampled every half second. Count tied arrivals separately. Compare the early side to the eventual winner and locate the fight relative to both headquarters. This is an exploratory reading of old games. Arriving first could reflect a defensive position or a shorter approach and cannot by itself distinguish them.
+
+Use a separate output file for the shortened run. To join its first shots to the original results, run `python3 harness/map_fairness.py contact maps.jsonl won.jsonl first.jsonl` once per group. Keep the ordinary and loose maps separate because both can have the same name. The output gives the firing tick, the midpoint between shooter and target, the distance to each headquarters, and the first arrival and first shooter by start. Simultaneous shots have no sole first shooter.
 
 ## How a map is made
 
