@@ -41,6 +41,8 @@ var allow_rematch := true
 var _speed_btns: Array = []
 ## After a guided shift (docs/first-shift.md): the button into a real match, and what playing it again is called.
 var end_next := ""
+var end_shift := ""
+var shift_crate := false
 var end_again := "Rematch"
 var _net: Label
 
@@ -708,9 +710,13 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
+	if end_shift != "":
+		var night := UiTheme.button(end_shift, func(): action.emit("next_shift", null))
+		BrassPlate.dress(night, true)
+		hb.add_child(night)
 	if end_next != "":
 		var on := UiTheme.button(end_next, func(): action.emit("next_match", null))
-		BrassPlate.dress(on, true)
+		BrassPlate.dress(on, end_shift == "")
 		hb.add_child(on)
 	var again := UiTheme.button(end_again, func(): action.emit("rematch", null)) if allow_rematch else null
 	if again:                              # what most want next is the largest, and stands first on the painted page

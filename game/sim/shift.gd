@@ -11,8 +11,8 @@ extends RefCounted
 ## like any match. Only scenarios with that goal make one of these.
 
 const MT := 1000
-const NEEDS := ["gathered", "have", "built", "in_zone", "gone", "wait"]
-const EFFECTS := ["wave", "leave", "dig", "raise", "hire", "strain", "burst"]
+const NEEDS := ["gathered", "have", "built", "in_zone", "gone", "wait", "lit"]
+const EFFECTS := ["wave", "leave", "dig", "raise", "hire", "strain", "burst", "cut"]
 const MIN_TICKS := 40
 const MARCH_EVERY := 40          # how often raiders who stand about are sent on
 const NEAR := 3 * MT             # a raider this close to where it was sent has arrived
@@ -61,13 +61,21 @@ static func validate(list: Variant, zones: Dictionary, units: Dictionary, buildi
 			continue
 		if int(s.get("end", 0)) <= int(late.get("ticks", 0)):
 			e.append("step %s: end must be later than late.ticks, so that nobody gets stuck" % id)
-		for f in (s.get("do", []) as Array) + (late.get("do", []) as Array):
+		var during: Variant = s.get("during", [])
+		if not during is Array or not during.all(func(f): return f is Dictionary and int(f.get("tick", 0)) > 0 and int(f.tick) < int(s.end)):
+			e.append("step %s: timed effects must fall inside the step" % id)
+			continue
+		for f in (s.get("do", []) as Array) + during + (late.get("do", []) as Array):
 			if not f is Dictionary:
 				e.append("step %s: effect must be an object" % id)
 				continue
 			var t := str(f.get("type", ""))
 			if not t in EFFECTS:
 				e.append("step %s: effect must be one of %s" % [id, ", ".join(EFFECTS)])
+			if (t == "cut" or (t == "raise" and f.has("zone"))) and not zones.has(str(f.get("zone", ""))):
+				e.append("step %s: a local effect needs a zone" % id)
+			if t == "cut" and ours != "lamplighters":
+				e.append("step %s: only a Lamplighter line can be cut" % id)
 			if t in ["strain", "raise", "burst"] and not buildings.get(f.get("building", ""), {}).has(ours):
 				e.append("step %s: unknown building" % id)
 			if t == "strain" and not int(f.get("pct", 0)) in range(1, 101):
@@ -105,8 +113,10 @@ static func validate(list: Variant, zones: Dictionary, units: Dictionary, buildi
 				e.append("step %s: need must be positive" % id)
 			if not t in NEEDS:
 				e.append("step %s: need must be one of %s" % [id, ", ".join(NEEDS)])
-			if t == "in_zone" and not zones.has(str(n.get("zone", ""))):
-				e.append("step %s: in_zone needs a zone" % id)
+			if t in ["in_zone", "lit"] and not zones.has(str(n.get("zone", ""))):
+				e.append("step %s: %s needs a zone" % [id, t])
+			if t == "lit" and ours != "lamplighters":
+				e.append("step %s: light needs Lamplighters" % id)
 			if t == "gone" and not sent.has(str(n.get("wave", ""))):
 				e.append("step %s: nobody has sent the wave %s" % [id, str(n.get("wave", ""))])
 	return e
@@ -123,8 +133,12 @@ func update(sim: Object, run: Object, t: int) -> bool:
 		_help(sim)
 	var s: Dictionary = steps[at]
 	var age := t - since
+	for f in s.get("during", []):
+		if int(f.tick) == age:
+			_do(sim, run, f, t)
 	var late: Dictionary = s.get("late", {})
-	if not is_late and not late.is_empty() and age >= int(late.get("ticks", 0)):
+	if not is_late and not late.is_empty() and age >= int(late.get("ticks", 0)) \
+			and (not late.get("idle_only", false) or _own(sim, "worker").any(func(w): return w.order == sim.O_IDLE)):
 		is_late = true
 		last_help = at
 		if late.get("assist", false):
@@ -169,6 +183,15 @@ func count(sim: Object, run: Object, n: Dictionary, t: int) -> Array:
 			return [_own(sim, str(n.building)).filter(func(e): return e.done).size(), int(n.get("n", 1))]
 		"in_zone":
 			return [run._units_in(sim, run.zones[str(n.zone)], 0, true), int(n.get("n", 1))]
+		"lit":
+			# The same light discs that give the army its damage and healing bonus.
+			var z: Array = run.zones[str(n.zone)]
+			for l in sim._lights:
+				var dx := int(z[0]) - int(l[0])
+				var dy := int(z[1]) - int(l[1])
+				if int(l[3]) == sim.team_of(0) and dx * dx + dy * dy <= int(l[2]):
+					return [1, 1]
+			return [0, 1]
 		"gone":
 			var w: Dictionary = waves.get(str(n.wave), {})
 			return [int(w.get("size", 0)) - left(sim, str(n.wave)), int(w.get("size", 1))]
@@ -222,7 +245,12 @@ func _do(sim: Object, run: Object, f: Dictionary, t: int) -> void:
 					if nd != null:
 						sim._start_gather(u, nd.id)
 		"raise":
-			_raise(sim, str(f.building), f.get("at", []))
+			_raise(sim, str(f.building), f.get("at", []), run.zones.get(str(f.get("zone", "")), []))
+		"cut":
+			var zone: Array = run.zones[str(f.zone)]
+			for lamp in _own(sim, "lamp"):
+				if _near(lamp, zone):
+					sim._damage(lamp, lamp.hp + lamp.armor, -1, -1)
 		"hire":
 			var hq := _own(sim, "hq")
 			var short := int(f.n) - _own(sim, str(f.unit)).size()
@@ -240,9 +268,17 @@ func _do(sim: Object, run: Object, f: Dictionary, t: int) -> void:
 			_burst(sim, str(f.building))
 
 
+func _near(e: Object, zone: Array) -> bool:
+	var dx := int(e.x) - int(zone[0])
+	var dy := int(e.y) - int(zone[1])
+	return dx * dx + dy * dy <= int(zone[2]) * int(zone[2])
+
+
 ## The crew puts a building up by itself: it finishes the site there is, or builds on the first free of the places.
-func _raise(sim: Object, type: String, places: Array) -> void:
+func _raise(sim: Object, type: String, places: Array, zone: Array) -> void:
 	var have := _own(sim, type)
+	if not zone.is_empty():
+		have = have.filter(func(b): return _near(b, zone))
 	if have.any(func(b): return b.done):
 		return
 	var pl: Object = sim.players[0]
@@ -348,6 +384,8 @@ func block(sim: Object, run: Object, t: int) -> Dictionary:
 	for name in waves:
 		w[name] = {"left": left(sim, name), "size": int(waves[name].size), "home": int(waves[name].home) >= 0}
 	d["waves"] = w
+	if run.spec.has("quay"):
+		d["quay_lit"] = count(sim, run, {"type": "lit", "zone": run.spec.quay}, t)[0] == 1
 	if at < steps.size():
 		var s: Dictionary = steps[at]
 		d["id"] = str(s.id)

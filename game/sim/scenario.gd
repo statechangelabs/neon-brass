@@ -183,13 +183,18 @@ static func validate(s: Dictionary) -> Array:
 	var btypes: Array = BUILD_TYPES_V2 if v2 else BUILD_TYPES_V1
 	var udata := _data(v2, "units")
 	var bdata := _data(v2, "buildings")
+	# Guided shifts use the Lamplighters' actual buildings. Existing drill rosters stay the same.
+	var lamps: bool = v2 and s.get("goal", {}).get("type") == "steps"
+	if lamps:
+		bdata["lamp"] = preload("res://sim/lamplighters.gd").lamp()
+		btypes = btypes + ["lamp"]
 	for i in sides.size():
 		var sd: Variant = sides[i]
 		if not (sd is Dictionary):
 			e.append("side %d must be an object" % i)
 			continue
-		if sd.has("faction") and not str(sd["faction"]) in FACTIONS:
-			e.append("side %d: faction must be hackers or suits" % i)
+		if sd.has("faction") and not str(sd["faction"]) in FACTIONS and not (lamps and sd.faction == "lamplighters"):
+			e.append("side %d: unsupported faction" % i)
 		var fac := str(sd.get("faction", "hackers" if i == 0 else "suits"))
 		var n := 0
 		for u in sd.get("units", []):
@@ -245,6 +250,8 @@ static func validate(s: Dictionary) -> Array:
 	if gt == "steps":
 		if not v2:
 			e.append("steps require ruleset v2")
+		if s.has("quay") and not zones.has(s.quay):
+			e.append("quay must name a zone")
 		e.append_array(Shift.validate(s.get("steps"), zones, udata, bdata, sides, W, H))
 	# fail
 	for f in s.get("fail", []):

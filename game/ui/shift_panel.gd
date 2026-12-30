@@ -6,6 +6,7 @@ extends Control
 ## keys in them are {tokens}, filled here from the rules and the key tables. It only reads the match and never writes to it.
 
 const FIRST := "res://data/shifts/first_shift.json"
+const FERRY := "res://data/shifts/last_ferry.json"
 const WIDE := 470.0
 const SECOND_CUE := 20 * Sim.TICKS_PER_SEC
 const SAID_SECS := 7.0           # how long the word on the last step stays
@@ -15,6 +16,7 @@ var gs: GameScreen
 var _box: PanelContainer
 var _said: Label
 var _title: Label
+var _quay: Label
 var _say: Label
 var _do: Label
 var _bar: ProgressBar
@@ -30,21 +32,25 @@ var _again := 0.0
 var _map_mark := Control.new()
 
 
-## The config of the guided first match, for a human in seat 0.
-static func config() -> Dictionary:
-	var c := MatchSetup.quick_config("hackers", "suits", {"type": "human"}, {})
-	c["scenario"] = FIRST
-	# Choose the rules once, at launch. Replays use their saved config even after installing Overpressure.
-	if ResourceLoader.exists("res://sim/pressure.gd"):
-		c["pressure"] = true
+## A guided match with the human in seat 0. Both use the valve rules in this build.
+static func config(night := FIRST, crate := false) -> Dictionary:
+	var c := MatchSetup.quick_config("lamplighters" if night == FERRY else "hackers", "suits", {"type": "human"}, {})
+	c["scenario"] = night
+	# Put the actual favor in the saved spec. Neither the simulation nor replay consults local progress.
+	if night == FERRY and crate:
+		var spec: Dictionary = preload("res://sim/scenario.gd").load_spec(night).spec
+		spec.sides[0].brass += int(preload("res://sim/lamplighters.gd").lamp().lamplighters.cost)
+		spec.steps[0].say = spec.crate
+		c["scenario"] = spec
+	c["pressure"] = true
 	c.erase("map")
 	c["trace_path"] = str(c.trace_path).replace("/ui_", "/shift_")
 	c["replay_path"] = str(c.replay_path).replace("/ui_", "/shift_")
 	return c
 
 ## The match that is offered after it.
-static func next_match() -> Dictionary:
-	return MatchSetup.default_quick_config("hackers", "suits", {"type": "human"}, {"type": "scripted", "level": "easy"})
+static func next_match(side := "hackers") -> Dictionary:
+	return MatchSetup.default_quick_config(side, "suits", {"type": "human"}, {"type": "scripted", "level": "easy"})
 
 func setup(p_gs: GameScreen) -> void:
 	gs = p_gs
@@ -69,7 +75,17 @@ func setup(p_gs: GameScreen) -> void:
 	if f:
 		_title.add_theme_font_override("font", f)
 		_title.add_theme_font_size_override("font_size", 32)
-	v.add_child(_title)
+	if _spec().has("quay"):
+		var heading := HBoxContainer.new()
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(heading)
+		_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.add_child(_title)
+		_quay = UiTheme.label("", 16)
+		_quay.add_theme_font_override("font", UiTheme.bold_font())
+		heading.add_child(_quay)
+	else:
+		v.add_child(_title)
 	_say = _line(v, 17, Color(0.80, 0.80, 0.78))
 	_do = _line(v, 20, Color(1.0, 0.93, 0.80))
 	_do.add_theme_font_override("font", UiTheme.bold_font())
@@ -109,6 +125,9 @@ func refresh() -> void:
 	if not visible:
 		return
 	var s: Dictionary = steps[i]
+	if _quay:
+		_quay.text = "QUAY LIT" if b.quay_lit else "QUAY DARK"
+		_quay.add_theme_color_override("font_color", Art.LIME if b.quay_lit else Color("ff8363"))
 	if i != _step:
 		_step = i
 		_hint = {}
@@ -161,6 +180,11 @@ func holds(when: String, b: Dictionary) -> bool:
 	var what := when.get_slice(" ", 1) if " " in when else ""
 	match when.get_slice(" ", 0):
 		"": return true
+		"lit": return int(b.get("have", 0)) > 0
+		"island":
+			var pier: Dictionary = _spec().zones.pier
+			return _mine("depot").any(func(v: EntityVisual) -> bool:
+				return float(v.data.progress) >= 1.0 and Vector2(v.data.x, v.data.y).distance_to(Vector2(pier.x, pier.y)) <= GameData.light_radius("depot", _side()))
 		"placing": return gs.mode == "build" and gs.build_type == what
 		"few_miners": return holds("digging", b) and not _mine("idle_workers").is_empty()
 		"guarded": return holds("none army", b) and holds("covered", b)
@@ -227,7 +251,7 @@ static func last_words(spec: Dictionary, result: Dictionary) -> Array:
 	var sh: Dictionary = result.get("shift", {})
 	var how := "lost" if str(result.get("result", "")) != "win" else ("carried" if int(sh.get("ran_out", 0)) + int(sh.get("helped", 0)) >= 3 else "won")
 	var w: Array = e.get(how, ["", ""])
-	return [str(w[0]), tokens(str(w[1]), "hackers"), str(e.get("next", "")), str(e.get("again", ""))]
+	return [str(w[0]), tokens(str(w[1]), str(spec.sides[0].faction)), str(e.get("next", "")), str(e.get("again", ""))]
 
 func fill(text: String, s: Dictionary, b: Dictionary) -> String:
 	var left := maxi(0, int(b.get("need", 0)) - int(b.get("have", 0))) / Sim.TICKS_PER_SEC
@@ -349,6 +373,11 @@ func _arrow(tip: Vector2, dir: Vector2, k := 1.0) -> void:
 func _draw_ring(cam: Camera3D) -> void:
 	var c := Vector3(float(_ring.x), 0.06, float(_ring.y))
 	var r := float(_ring.r)
+	if r < 2.0:
+		# A lamp is one tile. The pin is the actual click point, even in a foreshortened view.
+		var pin := cam.unproject_position(c)
+		draw_circle(pin, 8, Color.BLACK)
+		draw_circle(pin, 5, AMBER)
 	var glow := 0.82 + 0.18 * sin(_t * 2.5)
 	for i in range(0, 64, 2):
 		var a := c + Vector3(cos(TAU * i / 64.0) * r, 0, sin(TAU * i / 64.0) * r)

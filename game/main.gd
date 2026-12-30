@@ -15,7 +15,7 @@ extends Node
 ##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
-##   --shift                   the guided first match (docs/first-shift.md)
+##   --shift[=ferry]           the guided first or second match (docs/first-shift.md)
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
 ##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
@@ -86,7 +86,7 @@ func _ready() -> void:
 		if opts.has("close-after"):
 			_close_after(float(opts["close-after"]))
 	elif opts.has("shift"):
-		_start_match(ShiftPanel.config(), _args)
+		_start_match(ShiftPanel.config(ShiftPanel.FERRY if opts.shift == "ferry" else ShiftPanel.FIRST), _args)
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
@@ -301,6 +301,7 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	_clear()
 	var g := GameScreen.new()
 	add_child(g)
+	g.first_shift_finished.connect(func(crate: bool): Settings.save_value("shift", "crate", crate))
 	g.start(cfg, args)
 	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
 	g.rematch_requested.connect(_rematch)

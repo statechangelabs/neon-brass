@@ -151,7 +151,7 @@ func _entries() -> Array:
 	var all := [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
-		["First Shift", _start_shift, "A guided first match. Hold the street until morning."],
+		["Night shifts", _night_shifts, "A street to hold and a ferry to light. Pick either night."],
 		["Quick Battle", func(): start.emit(MatchSetup.default_quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
@@ -198,6 +198,48 @@ func _answer_shift() -> void:
 	if offer_shift:
 		offer_shift = false
 		shift_answered.emit()
+
+## Opened on demand. Leaving the title page also releases the gallery and its movie.
+func _night_shifts() -> void:
+	_clear_page()
+	var panel := PanelContainer.new()
+	panel.name = "NightPicker"
+	panel.add_theme_stylebox_override("panel", BrassPlate.panel(Art.BRASS))
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pages.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 20)
+	panel.add_child(v)
+	v.add_child(BrassPlate.heading("Night shifts", 42, Art.BRASS))
+	v.add_child(UiTheme.label("About ten minutes on the canal. Pick either night.", 19, Art.TEXT))
+	var crate := bool(Settings.get_value("shift", "crate", false))
+	for night in [
+		["Monday   ·   Hackers", "Hold the street until morning.", "First Shift", "hq_hackers", _start_shift],
+		["Tuesday   ·   Lamplighters", "Light the quay for the last ferry.", "Last Ferry", "lamp_lamplighters",
+			func(): start.emit(ShiftPanel.config(ShiftPanel.FERRY, crate))]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		v.add_child(row)
+		if MatchPanels.there():
+			var icon := MatchPanels.portrait(night[3], Art.CYAN, 92)
+			if icon:
+				row.add_child(icon)
+		var lines := VBoxContainer.new()
+		lines.custom_minimum_size.x = 380
+		lines.alignment = BoxContainer.ALIGNMENT_CENTER
+		lines.add_child(UiTheme.label(night[0], 22, Art.CYAN))
+		lines.add_child(UiTheme.label(night[1], 18, Art.TEXT))
+		if crate and night[2] == "Last Ferry":
+			lines.add_child(UiTheme.label("The shop sent brass for a lamp.", 16, Art.BRASS))
+		row.add_child(lines)
+		var b := UiTheme.button(night[2], night[4])
+		BrassPlate.dress(b, true)
+		b.custom_minimum_size = Vector2(220, 52)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(b)
+	v.add_child(_back_button())
 
 func _start_shift() -> void:
 	start.emit(ShiftPanel.config())
