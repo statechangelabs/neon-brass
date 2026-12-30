@@ -126,6 +126,43 @@ pictures, all pages are as they were.
 The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
 (`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
 
+### The start screen gallery
+
+The first thing drawn is the usual city. The menu takes input immediately. After 2.6 seconds the gallery
+dissolves into an airship going down. A Breakers base rises, the Lamplighters fight the Caravan, a language
+model gives orders, the Caravan walks its headquarters down the street and the Breakers swarm a wreck.
+The city returns after about half a minute. Captions are live text. The pictures ignore clicks.
+
+The source is game footage from 0.1.19. The construction shot replays a Breakers–Suits Warlord match on
+district_two, seed 3, ticks 455–937 at 4× speed with the camera at 12,11,14. The model panel shows the
+orders from a recorded match, slowed down to make them legible, with the model identifier covered.
+The other shots use the same battles as the trailer. No game is running behind the menu.
+
+Settings → Reduce motion on the start screen substitutes stills from those shots. The browser, a machine
+already flagged by SlowCard and a menu sustaining less than 22 fps over a two-second sample use stills too.
+The live frame-rate choice lasts for that visit. Headless runs skip the gallery. Opening a subpage or starting
+a game frees its images and players along with the entries.
+
+The clips are silent Ogg Theora, played by Godot. Each has a WebP still by the same name. Use a shot
+about 5.6 seconds long to leave enough overlap for the 0.85-second dissolve. Keep the subject near the
+centre of a 1.41:1 crop. The shader puts that centre to the right of the entries and shades the type.
+
+**Why clips.** A live world can draw at the full window resolution and would cost less to download.
+A filmed shot can start at the instant an airship is hit, without loading a second world, seeking a
+replay or competing with the next match for the renderer. The five battle and building clips are
+880 × 624 at 18 fps. The order panel needs sharper text, so it gets 1216 × 864 at 20 fps.
+The six films take 5.63 MB. With stills and code the Mac pack grew by about 6.3 MB.
+
+In one comparison at 1600 × 900 on a busy M3 Max, the menu opened with zero video players.
+Starting the first film took 8 ms. Setting up the hundred-unit scene from `fight_cost.gd` took 2.1 s.
+Alternating the city, clip and live scene in the same run with forced draws gave median frame times
+of 11.1, 16.3 and 26.8 ms respectively (50 samples each). These are comparisons on one machine.
+Only the incoming and outgoing shots overlap. Leaving for Settings released the player and the
+movie resource was no longer cached.
+
+Run `scripts/godot_offscreen.py --audio-driver Dummy --path game -s res://ui/dev/gallery_test.gd`
+with `-- --look=foundry` and again with `-- --look=first` to check the players, stills and cleanup.
+
 ## Panels
 
 The panels of a running match (`game/ui/foundry/match_panels.gd`) are iron and brass, no larger than what they hold, so that the
