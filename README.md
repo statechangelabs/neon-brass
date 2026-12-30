@@ -9,8 +9,7 @@ A steampunk-neon real-time strategy game for two to four players, where humans, 
 ## Play it
 
 **Download the desktop game** for macOS, Windows or Linux at **<https://neonbrass.statechange.ai>**.
-The builds are not signed yet, so your system warns about an unknown publisher the first time;
-[docs/get-started.md](docs/get-started.md) shows how to open it.
+The [setup guide](docs/get-started.md) shows how to open the game and install updates.
 
 **Your first match.** Open the game and choose **Play**: you against the scripted bot. Drag to
 select, right-click to command, and press F1 for the controls. Build workers and a barracks,
@@ -130,7 +129,7 @@ data already collected stays comparable. [docs/harness.md](docs/harness.md) has 
   ([docs/seats.md](docs/seats.md)), on hand-made maps or, as an
   experiment, on a new one made for the match ([docs/generated-maps.md](docs/generated-maps.md)). **Rush** (ruleset v1: three units, three buildings, one map) is the original
   game, frozen so earlier data stays comparable; pick it in match setup or with `--ruleset=v1`.
-- **Unfinished:** the desktop builds are unsigned, the browser build is not on the website, and the
+- **Unfinished:** the browser build is not on the website, and the
   models we trained cannot yet beat the scripted hard bot. [docs/status.md](docs/status.md) and the
   [issues](https://github.com/statechangelabs/neon-brass/issues) track the rest.
 

@@ -36,7 +36,9 @@ fetch("/download/latest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json
 		const f = m.files[p];
 		if (f && f.size) document.querySelector(`.dl[data-os="${p}"] .dl-meta`).textContent = Math.round(f.size / 1e6) + " MB";
 	}
-	if (m.signed && m.signed.mac && m.signed.windows) document.getElementById("unsigned").hidden = true;
+	// The Mac and Windows packages can be signed independently.
+	for (const note of document.querySelectorAll("[data-unsigned]"))
+		note.hidden = m.signed?.[note.dataset.unsigned] !== false;
 }).catch(() => { /* the buttons work all the same */ });
 
 // --- The trailer ----------------------------------------------------------------------------------

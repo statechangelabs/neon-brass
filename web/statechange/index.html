@@ -45,7 +45,7 @@
 		<p class="lede">Free, open-source real-time strategy for two to four players on Mac, Windows and Linux. Play bots, friends online or a language model, which sends the same orders you do and shows its reasoning on screen.</p>
 		<div class="cta">
 			<a class="btn btn-primary" id="hero-dl" href="#download">Download free</a>
-			<a class="fly" href="https://youtu.be/nUp43E0eJHI" data-trailer><span class="play" aria-hidden="true"></span>Watch the trailer</a>
+			<a class="fly" href="https://youtu.be/iW3ofNpNU1U" data-trailer><span class="play" aria-hidden="true"></span>Watch the trailer</a>
 			<a class="fly" href="#build">Fly over the battles</a>
 		</div>
 		<p class="phone-note" hidden>Runs on Mac, Windows and Linux only. Opens your share sheet to send yourself the link.</p>
@@ -109,11 +109,11 @@
 <section class="trailer" id="trailer" aria-labelledby="trailer-h">
 	<div class="wrap online-row">
 		<div>
-			<h2 id="trailer-h" class="section-title">The trailer, in 59 seconds</h2>
-			<p class="section-lede">Burning airships fall on the city, tanks break through the guns, and the match goes on while a model thinks. The game played every battle itself; we set them up for the camera.</p>
-			<p class="source-note">Its small print still says that airships and the new look are being built; both are out. Press play and it loads from YouTube.</p>
+			<h2 id="trailer-h" class="section-title">Trailer (73 seconds)</h2>
+			<p class="section-lede">A gunship catches fire. The Caravan’s whole base walks. While a language model types its next order, the battle goes on.</p>
+			<p class="source-note">The game played the battles we set up for the camera. Press play and the trailer loads from YouTube.</p>
 		</div>
-		<a class="trailer-shot" href="https://youtu.be/nUp43E0eJHI" data-trailer aria-label="Play the trailer, 59 seconds"><img class="online-shot" src="/img/trailer-800.webp" srcset="/img/trailer-800.webp 800w, /img/trailer-1280.webp 1280w" sizes="(min-width: 1000px) 46vw, 92vw" width="800" height="450" alt="A burning airship over a Hacker base at night, and the name Neon Brass." loading="lazy" decoding="async"><span class="play" aria-hidden="true"></span></a>
+		<a class="trailer-shot" href="https://youtu.be/iW3ofNpNU1U" data-trailer aria-label="Play the trailer, 73 seconds"><img class="online-shot" src="/img/trailer-800.webp?v=iW3ofNpNU1U" srcset="/img/trailer-800.webp?v=iW3ofNpNU1U 800w, /img/trailer-1280.webp?v=iW3ofNpNU1U 1280w" sizes="(min-width: 1000px) 46vw, 92vw" width="800" height="450" alt="A burning gunship falls between two armies above the words Neon Brass." loading="lazy" decoding="async"><span class="play" aria-hidden="true"></span></a>
 	</div>
 </section>
 <section class="seats" aria-labelledby="seats-h">
@@ -187,14 +187,19 @@ you have 6 infantry.</code></pre></article>
 		<h2 id="download-h" class="title-sm neon-magenta">Download Neon Brass</h2>
 		<p class="section-lede">Play the scripted bot right away; you need no model for that. Two to four can play, each alone or two against two.</p>
 		<p class="release" hidden></p>
-		<p class="first-start" id="unsigned">Mac and Windows warn you once, at the first start: we have no paid certificate from Apple or Microsoft yet. A Mac says it cannot check the app for malware; choose Done, not Move to Trash. <a href="/get-started#download-and-open-it">Here is how to open it</a>.</p>
+		<p class="first-start">
+			<span data-unsigned="mac" hidden>This Mac download has no publisher signature. If macOS cannot verify the app, choose Done.</span>
+			<span data-unsigned="windows" hidden>Windows may show an unknown publisher warning the first time you open this download.</span>
+			<a href="/get-started#download-and-open-it">How to open the game</a>
+		</p>
+		<p class="update-note" id="update-note"><strong>Windows and Linux</strong> Keep the game in a folder of its own. If other files lie in that folder, do not press Update in versions up to 0.1.20: download the game again into a new folder, and leave your files where they are.</p>
 		<div class="dl-grid">
 			<a class="dl" data-os="mac" href="https://neon-brass-releases.nyc3.digitaloceanspaces.com/newest/neon-brass-mac.zip"><span class="dl-you">Your system</span><span class="dl-os">Mac</span><span class="dl-act">Download for Mac</span><span class="dl-need">macOS 11 or later</span><span class="dl-meta"></span></a>
-			<a class="dl" data-os="windows" href="https://neon-brass-releases.nyc3.digitaloceanspaces.com/newest/neon-brass-windows.zip"><span class="dl-you">Your system</span><span class="dl-os">Windows</span><span class="dl-act">Download for Windows</span><span class="dl-need">Windows 10 or 11, 64-bit</span><span class="dl-meta"></span></a>
-			<a class="dl" data-os="linux" href="https://neon-brass-releases.nyc3.digitaloceanspaces.com/newest/neon-brass-linux.tar.gz"><span class="dl-you">Your system</span><span class="dl-os">Linux</span><span class="dl-act">Download for Linux</span><span class="dl-need">x86_64</span><span class="dl-meta"></span></a>
+			<a class="dl" data-os="windows" href="https://neon-brass-releases.nyc3.digitaloceanspaces.com/newest/neon-brass-windows.zip" aria-describedby="update-note"><span class="dl-you">Your system</span><span class="dl-os">Windows</span><span class="dl-act">Download for Windows</span><span class="dl-need">Windows 10 or 11, 64-bit</span><span class="dl-meta"></span></a>
+			<a class="dl" data-os="linux" href="https://neon-brass-releases.nyc3.digitaloceanspaces.com/newest/neon-brass-linux.tar.gz" aria-describedby="update-note"><span class="dl-you">Your system</span><span class="dl-os">Linux</span><span class="dl-act">Download for Linux</span><span class="dl-need">x86_64</span><span class="dl-meta"></span></a>
 		</div>
 		<p class="mobile-note" hidden>Open this page on a Mac, Windows PC or Linux computer to download Neon Brass.</p>
-		<p class="source-note">Neon Brass looks for a new version when it starts and installs it only when you click Update. On a Mac, move it to Applications first: only there can it update itself.</p>
+		<p class="source-note">On a Mac, move Neon Brass.app to Applications so it can update itself. Neon Brass checks for a new version at startup and installs it only when you click Update.</p>
 	</div>
 </section>
 </div>

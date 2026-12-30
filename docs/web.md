@@ -13,10 +13,13 @@ reach the older one. How that page works and how its clips were taken (`scripts/
 [this document as it was](https://github.com/statechangelabs/neon-brass/blob/4f679c65/docs/web.md). The rest of this one is about
 the new page.
 
-The downloads at the first are always the newest release. The page names its version when it is opened, from
-`/download/latest.json`, and its buttons lead to files whose names stay, so a release needs no new publish of the site. The second
-keeps the last version that GitHub made, for installed games of 0.1.18 and before, which look for updates only there; newer ones look
-at the first ([downloads.md](downloads.md#the-game-updates-itself)).
+The new page reads `/download/latest.json` on each visit. It shows the current version, date and sizes, and checks
+`signed.mac` and `signed.windows` separately for first-launch notices. Its download buttons use stable package URLs
+so the next release needs no site change.
+
+Installed games use the update address they shipped with. Keep the older address serving the manifest and packages
+directly for copies that still ask it, including 0.1.19. They need an update to a build that asks the new address
+before they can follow releases there. See [the updater](downloads.md#the-game-updates-itself).
 
 ## Quick start
 
@@ -93,7 +96,11 @@ scripts/godot_offscreen.py --fixed-fps 30 --path game -s "$PWD/scripts/web_war.g
     --war="$PWD/web/flight/war.json" --battle=tower --out=/tmp/tower --clip     # the same battle as a clip of its own, 1920 by 1080
 ```
 
-`web/flight/trailer.json` holds four more battles in the same form, for the trailer only: `fall`, `wrecks`, `chain` and `walk`.
+`web/flight/trailer.json` holds four more battles for the trailer. Use `fall` for the burning airship, `wrecks` for the
+Breakers, `chain` for the Lamplighters and `walk` for the Caravan. Each battle has two camera paths. `--clip` follows
+`clip` at 1920 by 1080. `--clip=upright` follows `upright` at 1080 by 1920. Each path gives the start and end as
+`[x, y, distance]`. Film the two views into separate directories. The `said` arrays in their `battle.json` files
+should match, down to the time and place of each fall.
 
 `web/flight/cards.json` says which matches and which moments the pictures of the interface show, and which part of each phones
 get. The three with a model come from one match, kept as `web/flight/coached.replay.json`: a local model decided it, a scripted
@@ -135,10 +142,11 @@ a phone. Measure on a copy on your own machine, never on the live address. The f
 finished ones of December 24 with the settings that are now in `films.mjs`; those heavier ones are still on deploy
 `6b2f475dd89b1c053d1266c1`.
 
-**The trailer** is on YouTube (`https://youtu.be/nUp43E0eJHI`). The links with `data-trailer`, in the opening and below the
-flight, open it over the page in a `<dialog>`; without that, or with a key held for a new tab, they lead to YouTube. Nothing is
+**The 73-second trailer** is on YouTube (`https://youtu.be/iW3ofNpNU1U`). The links with `data-trailer`, in the opening and below the
+flight, open it over the page in a `<dialog>`. Without that, or with a key held for a new tab, they lead to YouTube. Nothing is
 asked of YouTube before somebody presses play, and `web/statechange/_headers` allows a frame from `www.youtube-nocookie.com` and
-nowhere else. For another trailer change the address in `index.html` and the cover, `img/trailer-*.webp`.
+nowhere else. For another trailer update both links, the duration in the heading and the play label, and the two
+`img/trailer-*.webp` covers. Use the new video ID in the image URLs so a browser with the previous cover cached for a week gets the new one.
 
 The words are by two language models that judged each other's; pull request 125 keeps both
 versions and the choice.
