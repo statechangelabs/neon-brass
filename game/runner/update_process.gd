@@ -31,11 +31,16 @@ if (!$p) { '-' } else {
     "$boot/$($p.StartTime.ToUniversalTime().Ticks)"
 }""" % pid)
 		"macOS":
-			var started := _read("/bin/ps", ["-p", str(pid), "-o", "lstart="])
-			if started.is_empty():
+			# A parent may not have collected the exit status yet. Like a
+			# Linux zombie, that game has exited and holds no open files.
+			var row := _read("/bin/ps", ["-p", str(pid), "-o", "stat=,lstart="])
+			if row.begins_with("Z"):
+				return "-"
+			if row.is_empty():
 				return "-" if _read("/bin/ps", ["-p", str(OS.get_process_id()), "-o", "pid="]) != "" else ""
 			var boot := _read("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
-			return boot + "/" + started if boot != "" else ""
+			var started := row.substr(row.find(" ") + 1).strip_edges()
+			return boot + "/" + started if boot != "" and row.contains(" ") else ""
 		"Linux":
 			# Field 22 follows a parenthesized name which may contain spaces.
 			var proc := "/proc/%d" % pid

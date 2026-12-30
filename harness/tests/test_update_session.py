@@ -58,6 +58,18 @@ class UpdateSession(unittest.TestCase):
                     time.sleep(0.1)
                 self.check("owner", "BUSY true", NB_TEST_ACTION="busy")
                 self.assertIsNone(holder.poll())
+                if sys.platform == "darwin":
+                    # The launcher's wait may lag behind actual exit. Leave the
+                    # status uncollected while a different game reclaims it.
+                    holder.kill()
+                    status = ["/bin/ps", "-p", str(holder.pid), "-o", "stat="]
+                    until = time.monotonic() + 10
+                    while not subprocess.run(status, capture_output=True, text=True).stdout.strip().startswith("Z"):
+                        if time.monotonic() >= until:
+                            self.fail("did not observe the exited test process")
+                        time.sleep(0.05)
+                    self.check("owner", "CLAIMED", NB_TEST_ACTION="retry")
+                    self.assertFalse(list(self.home.rglob("archive.part")))
             finally:
                 if holder.poll() is None:
                     holder.terminate()
