@@ -42,6 +42,20 @@ Homes come in four kinds, the same for all sides of one map: walled with gates (
 
 Streets, houses, water, walls, masts and where the others start are known from the first second, to people, bots and models alike, as on a city plan. **Brass has to be found**: a field is shown, listed and told once somebody of the side has seen it. The scripted bot follows this rule too: on the hand-made maps it knows every field from the map file, here it sends a worker to look.
 
+## Places
+
+An alert can now say “Under attack at the clock tower!” or “Under attack in Tallow Row!” The name above the minimap follows the centre of the view. Point at the minimap to read another place's name. The brass rectangles mark landmarks, including in the fog.
+
+In the Foundry look, a clock tower, a station, a crane or a gasholder stands on its own block. Districts have their own mix of buildings and signs. Look for rows of shops in the market, glass roofs in the works and fewer signs in the yards.
+
+| [Clock tower on the avenue, seed 104](generated-maps/clock.webp) | [Station in the rail yard, seed 102](generated-maps/station.webp) |
+|---|---|
+| ![A clock tower with lit dials and an alert in Tarpaulin Row](generated-maps/clock.webp) | ![The glass roof and lit platforms of the station](generated-maps/station.webp) |
+| [Crane by the canals, seed 105](generated-maps/crane.webp) | [Gasholder on the same map](generated-maps/gasholder.webp) |
+| ![A hoist above a canal-side block](generated-maps/crane.webp) | ![Ring of lights on the gasholder beside a mast](generated-maps/gasholder.webp) |
+
+`game/sim/places.gd` derives names from the seed and the district and landmark rectangles already in the map. Older replays with this information get the same names. The map record, simulation, bot decisions and model observations do not change. Hand-made maps keep their existing labels.
+
 ## What "fair" is taken to mean
 
 A map is fair when two equal players win equally often from either side of it. That cannot be read off a map, so the maker reads numbers that should decide it, compares them between the sides, and throws a map away when they are too far apart. On a mirrored map these numbers are equal by themselves; here each side has its own, and what one lacks in one place it may have in another, within limits.

@@ -39,6 +39,7 @@ var _agent_wait_t := -1.0       # >= 0: the clock is held until the agent looks 
 const AGENT_WAIT_S := 120.0
 const _AgentSession := preload("res://ui/webmcp/webmcp_session.gd")
 const _AgentBridge := preload("res://ui/webmcp/webmcp_bridge.gd")
+const Places := preload("res://sim/places.gd")
 var factions: Array = ["hackers", "suits"]
 var selection: Array = []
 var groups: Dictionary = {}
@@ -419,6 +420,9 @@ func _process(delta: float) -> void:
 		var pt := Perf.t0()
 		_refresh_view()
 		Perf.add("view_sync", pt)
+	if Engine.get_process_frames() % 12 == 0 and world.map.has("gen"):
+		var look := world.cam.focus_tile()
+		hud.show_place(Places.name_at(world.map, look.x, look.y))
 	world.alpha = driver.alpha if not driver.paused else 1.0
 	AudioManager.rain(world.raining())
 	hud.overlay.selection = selection
@@ -503,7 +507,10 @@ func _on_events(evs: Array) -> void:
 				if owner == local_player or spectate:
 					if not spectate and hud.alert_is_new("Under attack!"):
 						AudioManager.sfx("ack.under_attack", -2.0, 0.0)
-					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2))
+					var who := "P%d " % (owner + 1) if spectate else ""
+					var place := Places.at(world.map, pos.x, pos.y)
+					hud.alert(who + ("Under attack!" if place == "" else "Under attack %s!" % place),
+						Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2), 3.0, who + "Under attack!")
 					hud.minimap.ping(pos, Color(1, 0.3, 0.3))
 					_last_alert_pos = pos
 			"build_done":
