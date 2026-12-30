@@ -224,6 +224,44 @@ python3 harness/map_edge.py read mirror --out DIR
 python3 harness/map_edge.py read hand   --out DIR
 ```
 
+#### Mirror result, 2026-12-30
+
+**The bot that decided earlier won 133 of 213 games (62.4%). A longer head start brought more brass, but no steady rise in wins.** These were identical scripted opponents on three bare half-turn layouts. The timing result alone cannot establish why they won or settle the fairness of generated maps.
+
+All 216 games finished at `3b5917d7`, one per seed from 24000 to 24215. Two draws left 106 complete pairs. The same physical start won both games in **40/106** pairs, below the pre-set cutoff of 42 or fewer. The two-sided binomial tail is 0.0148 and the exact 95% repeat interval is 28.5%–47.7%.
+
+That means the same **seat** won twice unusually often, 66/106. It does not say that one particular seat was favoured. Seat 0 swept 36 pairs and seat 1 swept 30. Start 0 and start 1 swept 20 each. Across all 214 decided games, start 0 won 108 and seat 0 won 114. A seat is a player slot. It moves to the opposite physical start in the second game.
+
+##### How much earlier?
+
+One decided game had simultaneous opening decisions. In the other 213 the median gap was 16 ticks (0.8 seconds). The earlier bot's exact 95% win interval is 55.6%–69.0%. A fair independent coin gives an outcome at least this far from half about once in 2,900 trials of 213 games (two-sided p = 0.00034). This was an exploratory finding after looking at the games. The original test was on repeat wins.
+
+| Opening gap, 20 ticks per second | Earlier bot won | Win rate | Mean brass lead at minute one |
+|---|---:|---:|---:|
+| 1–10 ticks | 42/69 | 60.9% | 3.7 |
+| 11–20 | 32/50 | 64.0% | 7.4 |
+| 21–30 | 32/42 | 76.2% | 11.5 |
+| 31–59 | 27/52 | 51.9% | 18.9 |
+
+The fitted change across all gaps was **−0.67 percentage points per ten ticks** (one-sided test for a positive linear trend, normal approximation p = 0.61). Comparing within each layout, faction and plan gave −0.50 points. The table and trend were specified after seeing the overall win count but before inspecting individual gaps. The shortest gaps alone are inconclusive. The exact 95% interval for 42/69 runs from 48.4% to 72.4%.
+
+- First damage always came after minute one. At that minute the earlier bot won 84/139 games where it had gathered more brass and 49/74 where brass was tied. Its army cost was level in 194 games, of which it won 124. A bigger early economy does not explain this pattern by itself.
+- The earlier bot won from either seat (71/108 and 62/105) and either start (67/106 and 66/107). Hackers had 66/106 and Suits 67/107. Rush had 61/108 and timing 72/105. The three bare layouts gave 46/72 on District Two, 39/71 on Canal Cross and 48/70 on Long Haul.
+- A start won twice in **19/54** complete pairs where the same start acted first both times, and **21/51** where the first decision changed starts. One more complete pair had the tied opening. The low repeat count persists in both groups.
+
+**Could timing account for December?** The old physical start with both first decisions won only 42/79 games, sweeping 15 pairs to the other start's 13. Even if the mirror rate transferred unchanged, independent games with a fixed 62.4% chance for the earlier bot would give `0.624² + 0.376² ≈ 53.1%` repeat wins when the same start acts first twice. That predicts about **21 of 39** pairs, well short of the observed 28. Varying advantages and dependence between games could change that calculation. The old schedule was a poor control. We still cannot assign all the old results to that schedule or to geography.
+
+##### Which clock moves first?
+
+| Where | What happens |
+|---|---|
+| [Map experiment](../game/sim/dev/map_matches.gd) | Only this diagnostic gave each scripted bot an opening tick drawn from 0–59. Both decide from the state before that tick's orders execute. A wait of 60 schedules the next call 61 ticks later. The opening offset persists throughout play. |
+| [Ordinary matches](../game/runner/match_runner.gd) | Every AI is ready at tick 0. Scripted orders cost zero ticks. The Warlord offsets its **second** decision by seat. A model's orders pay the fixed latency in fixed mode or its response time rounded up to 50 ms ticks in fast and realtime modes. A realtime order cannot arrive before the reply. Humans act when they give input. Online orders wait for a free synchronized tick. No random opening delay from this experiment applies to any of them. |
+| [Same-tick orders](../game/sim/sim.gd) | For every controller, the simulation orders commands by due tick and then submission sequence. The local runner queues simultaneous scripted decisions in seat order. A human's input or an asynchronous reply can enter the queue in a different order. Online lockstep submits in seat order. Two legal requests for the same empty site can conflict when applied. In a probe, reversing submission order reversed who got the site. |
+| Inside a step | The same simulation handles all players. Entities act in id order using the other units' starting positions. Projectiles resolve after all have acted. In a probe two infantry with one hit point each killed each other on the same tick. The engine does not simply let one whole seat finish its turn first. |
+
+These clocks can disagree. In all 52 games with gaps over 30 ticks, the **later** opener got the first scheduled call at or after tick 1800, when the rush attack or timing factory can become eligible. Eligibility does not guarantee an order. Also, the experiment seeds the stagger and the separate combat random generator with the same number. The games do not isolate the first call from later decision times or the seed. They give no direct estimate for people or language models.
+
 #### What the hand-made games must show
 
 After seeing the mirror total of 133 early wins in 213 games with a head start and a winner, and before seeing any hand-made results, I expect the earlier bot to win more than half on the originals, with a smaller advantage. Count one result per decided game with unequal opening ticks. A repeat of the direction needs an exact one-sided binomial tail of at most 5% against one half (119 or more wins if 213 qualify). Report the estimate whether it crosses that threshold or not. Compare matched seeds as well. The games share their opening draws with the mirror, so this checks transfer to the original maps. The primary repeat-start test above stays as written.
@@ -233,6 +271,22 @@ After seeing the mirror total of 133 early wins in 213 games with a head start a
 The delay also changes every later decision tick. To test the opening alone, repeat the 216 mirror games once, keeping the same maps, seats, plans, factions and game seeds. Move **only the later bot's first decision** up to the earlier tick. Keep both second decisions on their original ticks, then continue the normal schedule. For example, first decisions at 7 and 24 become 7 and 7. The next decisions stay at 68 and 85. The already tied game on seed 24142 must keep its hash.
 
 Compare the winner on each seed to the archived mirror, omitting the tied opening and games drawn in either run. The prediction is that the original early bot loses more wins than it gains. Use the one-sided exact sign test at 5% on games whose winner changed, and report all exclusions. For example, with 106 changes, 62 or more losses would pass. With that many changes the test has about 83% power if 62.4% of changes are losses. Fewer changes can leave this unresolved. Failure to pass leaves the first decision unproven. Passing would show an opening effect for these bots, with their later decision times fixed. Neither result alone settles map fairness.
+
+For the matched test run `python3 harness/map_edge.py run aligned --out DIR --jobs 2`. Read it with `python3 harness/map_edge.py read aligned --out DIR --mirror MIRROR_DIR`. Use the same `--mirror` argument when reading the hand-made arm for a paired comparison.
+
+#### Before spending the 400 fresh pairs
+
+**Give both hard bots their first decision at tick 0.** The normal batch runner already does this. In a separate paired setup check, both decided and put in orders at ticks 0, 61 and 122 in each seating. For a new series using the diagnostic runner, omit `--stagger` or set it to zero. Keep the recorded control settings for reproducing earlier work. The special `--align-first` test above deliberately leaves the later offset in place. It is only for isolating the first decision.
+
+Use [fresh maps in pairs](https://github.com/statechangelabs/neon-brass/pull/187) on 400 previously unused held-out medium maps. Play each map twice with starts exchanged and independent match seeds, 800 distinct seeds in all. Use identical hard opponents with the same 60-tick wait, ordinary Depth rules and a 24-minute cap. Give each combination of Hackers or Suits and plain, boom, rush or timing 50 maps. Verify both first decisions and applications at tick 0, map identity within each pair, distinct games and matching replay hashes. Report results per plan and faction. No replacement games, selection by outcome or tuning on this set.
+
+I would recommend dropping **experiment** for this two-player setting only if all three checks pass.
+
+1. Among pairs with two winners, the upper end of the exact two-sided 95% interval for repeat wins is below 55%. Recompute with the actual number of complete pairs. With 400 decided pairs, 199 repeats gives 54.76% and 200 gives 55.01%. A borderline result leaves the label in place.
+2. Score a win as one, a draw as half and a loss as zero. Average the two scores for start 0 within each map. Require the 95% interval across the 400 map averages (mean ± 1.96 sample standard errors) to lie inside 45%–55%. Show the corresponding seat 0 interval too.
+3. As a safeguard prompted by the mirror, check for excess same-seat wins too. Require the seat score interval to lie inside 45%–55% and the chance of as few or fewer start repeats under a fair coin to be at least 2.5%. That takes at least 180 start repeats if all 400 pairs are decided. A strong seat bias could mask uneven starts. Missing or invalid games leave the test unresolved.
+
+Even a 55% repeat bound can accommodate about 16 percentage points of root-mean-square per-map advantage under the independent model. A pass would support these aggregate margins for the tested bots. It would give no assurance about every map, human or model play, or larger tables.
 
 #### When did the fighting start in December?
 
