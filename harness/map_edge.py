@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Why is one start of a made map better than the other? Two experiments (docs/generated-maps.md, "What gives a start its edge").
+"""Why is one start of a made map better than the other? See docs/generated-maps.md, "What gives a start its edge".
 
     python3 harness/map_edge.py run  look  --out DIR --jobs 8     # 320 openings of four minutes
     python3 harness/map_edge.py run  parts --out DIR --jobs 8     # 320 matches of 15 minutes at most
     python3 harness/map_edge.py read look  --out DIR              # what came out, by the rules below
+    python3 harness/map_edge.py run  mirror --out DIR --jobs 8    # 108 pairs on bare, symmetric ground
+    python3 harness/map_edge.py run  hand   --out DIR --jobs 8    # the same 108 pairs on the originals
 
-Both use the 20 maps of the seeds 4200 to 4219 (normal size, two players), which no earlier test has seen, and scripted
+The first two use the 20 maps of the seeds 4200 to 4219 (normal size, two players), which no earlier test has seen, and scripted
 bots only. A run that was stopped goes on where it was. The rules were written before the first match, on 2026-12-29.
 
 look: does the lead in brass come from the search for the second field? The bot's worker looks at the ground round its home
@@ -43,6 +45,10 @@ SEEDS = "4200..4219"
 MAPS = 20
 LOOK = {"as it is": "", "x first": "look_first:1", "y first": "look_first:2", "known": "look_knows:1"}
 PARTS = {"whole": "", "without homes' walls": "homes", "without the city": "city", "without both": "all"}
+CONTROLS = ("mirror", "hand")
+LAYOUTS = ("district_two", "canal_cross", "long_haul")
+ROUNDS = 36  # nine cycles of two factions by two plans per layout
+SEED_BASE = 24000
 
 
 def tail(k: int, n: int) -> float:
@@ -50,14 +56,31 @@ def tail(k: int, n: int) -> float:
     return sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n
 
 
+def interval(k: int, n: int) -> tuple[float, float]:
+    """Equal-tail 95% Clopper-Pearson interval assuming independent pairs."""
+    def lower(successes: int) -> float:
+        if not successes:
+            return 0.0
+        lo, hi = 0.0, 1.0
+        for _ in range(55):
+            p = (lo + hi) / 2
+            if sum(math.comb(n, j) * p**j * (1 - p)**(n - j) for j in range(successes, n + 1)) < .025:
+                lo = p
+            else:
+                hi = p
+        return hi
+
+    return lower(k), 1 - lower(n - k)
+
+
 def lines(path: Path) -> list[dict]:
     return [json.loads(l) for l in path.read_text().splitlines() if l.strip()] if path.exists() else []
 
 
 def godot(script: str, *args: str) -> None:
-    r = subprocess.run([GODOT, "--headless", "--path", str(ROOT / "game"), "-s", f"res://sim/dev/{script}.gd", "--", *args],
+    r = subprocess.run([GODOT, "--headless", "--audio-driver", "Dummy", "--path", str(ROOT / "game"), "-s", f"res://sim/dev/{script}.gd", "--", *args],
                        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    if r.returncode != 0:
+    if r.returncode != 0 or "SCRIPT ERROR" in r.stderr:
         raise SystemExit(f"{script} {' '.join(args)}: exit {r.returncode}\n{r.stderr[-800:]}")
 
 
@@ -74,6 +97,48 @@ def make(out: Path, strip: str) -> Path:
     return p
 
 
+def check_mirror(m: dict) -> None:
+    """A half turn exchanges every playable item, including node amounts and yields."""
+    w, h = m["width"], m["height"]
+    rows = m["tiles"]
+    if len(rows) != h or any(len(row) != w or row != rows[-1-i][::-1] for i, row in enumerate(rows)):
+        raise ValueError(f"{m['name']}: asymmetric tiles")
+    if len(m["starts"]) != 2 or m.get("frames", [[0, 0, 0], [0, 1, 1]]) != [[0, 0, 0], [0, 1, 1]]:
+        raise ValueError(f"{m['name']}: wrong starts or frames")
+    for field, size in (("starts", 0), ("resources", 1), ("masts", 1), ("sites", 3)):
+        points = m[field]
+        if not points or len(points) % 2 or any(
+                dict(a, x=w - size - a["x"], y=h - size - a["y"]) != b
+                for a, b in zip(points[::2], points[1::2])):
+            raise ValueError(f"{m['name']}: asymmetric {field}")
+
+
+def control_maps(arm: str) -> list[dict]:
+    """Diagnostic layouts. The gen marker selects normal made-map discovery and pathfinding."""
+    maps = []
+    for i, name in enumerate(LAYOUTS):
+        m = json.loads((ROOT / "game/data/maps" / f"{name}.json").read_text())
+        check_mirror(m)
+        if arm == "mirror":
+            m.update(name="mirror-" + name, tiles=["." * m["width"]] * m["height"],
+                     frames=[[0, 0, 0], [0, 1, 1]], base="open", exits=[[], []],
+                     gen={"control": name, "seed": i, "seats": 2, "teams": False})
+            check_mirror(m)
+        maps.append(m)
+    return maps
+
+
+def prepare_control(out: Path, arm: str) -> Path:
+    path = out / f"maps-{arm}.jsonl"
+    maps = control_maps(arm)
+    if path.exists():
+        if lines(path) != maps:
+            raise ValueError(f"{path}: changed control layouts, use a new directory")
+    else:
+        path.write_text("".join(json.dumps(m) + "\n" for m in maps))
+    return path
+
+
 def run(what: str, out: Path, jobs: int) -> None:
     out.mkdir(parents=True, exist_ok=True)
     todo = []
@@ -87,10 +152,13 @@ def run(what: str, out: Path, jobs: int) -> None:
                         todo.append(("openings", f"--maps={maps}", "--way=both", "--minutes=4", "--every=60", f"--factions={fac}",
                                      f"--preset={preset}", f"--tune={tune}", f"--out={p}"))
     else:
-        for arm, strip in PARTS.items():
-            maps = make(out, strip)
+        arms = [what] if what in CONTROLS else list(PARTS)
+        for arm in arms:
+            control = arm in CONTROLS
+            maps = prepare_control(out, arm) if control else make(out, PARTS[arm])
+            seeds = [f"--seeds={ROUNDS}", f"--seed-base={SEED_BASE}"] if control else ["--seeds=2"]
             for i in range(8):       # each part takes up its own file where it stopped
-                todo.append(("map_matches", f"--maps={maps}", f"--out={out / ('won-' + slug(arm))}", f"--part={i}/8", "--seeds=2", "--max=18000",
+                todo.append(("map_matches", f"--maps={maps}", f"--out={out / ('won-' + slug(arm))}", f"--part={i}/8", *seeds, "--max=18000",
                              "--every=60", "--stagger=60", "--presets=rush,timing"))
     with ThreadPoolExecutor(jobs) as pool:
         for n, _ in enumerate(pool.map(lambda t: godot(*t), todo), 1):
@@ -167,6 +235,7 @@ def read_look(out: Path) -> str:
 def read_parts(out: Path) -> str:
     text = []
     whole = {}
+    original = {}
     for arm, strip in PARTS.items():
         by = defaultdict(dict)
         suffix = "-without-" + strip if strip else ""
@@ -183,28 +252,104 @@ def read_parts(out: Path) -> str:
         pairs = {key: v[0] == v[1] if min(v.values()) >= 0 else None for key, v in by.items()}
         same, decided = sum(x is True for x in pairs.values()), sum(x is not None for x in pairs.values())
         text.append(f"{arm}: the same start won both in {same} of {decided} pairs (one-sided {100 * tail(same, decided):.1f}%), "
-                    f"{len(pairs) - decided} pairs with an undecided match")
+                    f"pairs without two winners: {len(pairs) - decided}")
+        text.append(pair_counts(by))
         if not strip:
             whole = pairs
+            original = by
             continue
         # Losing significance in one arm alone need not mean a difference between the arms.
         common = [(whole[k], x) for k, x in pairs.items() if x is not None and whole[k] is not None]
         lost, gained = common.count((True, False)), common.count((False, True))
         text.append(f"  of {len(common)} pairs decided in both versions, {lost} went from same to split and {gained} from split to same "
                     f"(paired one-sided {100 * tail(lost, lost + gained):.1f}%)")
+        games = [(original[k][t], w) for k, v in by.items() for t, w in v.items() if min(original[k][t], w) >= 0]
+        flipped = sum(bool(whole[k] and pairs[k] and original[k][0] != v[0]) for k, v in by.items())
+        text.append(f"  winner changed in {sum(a != b for a, b in games)} of {len(games)} comparable games, "
+                    f"opposite start swept both in {flipped} pairs")
     return "\n".join(text)
+
+
+def pair_counts(by: dict) -> str:
+    """Each row is indexed by turn. The seat winning a two-seat game is start XOR turn."""
+    winners = [(turn, w) for pair in by.values() for turn, w in pair.items() if w >= 0]
+    complete = [(v[0], v[1]) for v in by.values() if min(v.values()) >= 0]
+    n = len(complete)
+    k = sum(a == b for a, b in complete)
+    lo, hi = interval(k, n)
+    return (f"  start 0 won {sum(w == 0 for _, w in winners)}/{len(winners)}, "
+            f"seat 0 won {sum(t == w for t, w in winners)}/{len(winners)}. "
+            f"Both wins by start 0/1: {complete.count((0, 0))}/{complete.count((1, 1))}, "
+            f"by seat 0/1: {complete.count((0, 1))}/{complete.count((1, 0))}. "
+            f"Repeat rate, exact 95% interval assuming independent pairs: {lo:.1%} to {hi:.1%}")
+
+
+def read_control(out: Path, arm: str) -> str:
+    maps = control_maps(arm)
+    if lines(out / f"maps-{arm}.jsonl") != maps:
+        raise ValueError(f"{arm}: missing or changed control layouts")
+    expected = {}
+    for k in range(ROUNDS):
+        for i, m in enumerate(maps):
+            for turn in range(2):
+                expected[m["name"], k, turn] = (SEED_BASE + 2 * (k * len(maps) + i) + turn,
+                                                ("rush", "timing")[(i + k // 2) % 2],
+                                                ("hackers", "suits")[(k + i // 2) % 2])
+    pairs = defaultdict(dict)
+    early_starts = defaultdict(list)
+    first_wins = first_games = simultaneous = draws = 0
+    for path in sorted(out.glob(f"won-{arm}.[0-9]*")):
+        for w in lines(path):
+            key = w["map"], w["k"], w["turn"]
+            if expected.pop(key, None) != (w["seed"], w["preset"], w["faction"]):
+                raise ValueError(f"{path}: duplicate or unexpected control game {key}")
+            won, ready = w["won"], w["first_ready"]
+            if ((w["level"], w["every"], w["stagger"], w["cap"]) != ("hard", 60, 60, 18000)
+                    or w["starts"] != 2 or w["teams"] or won not in (-1, 0, 1) or len(ready) != 2
+                    or not all(0 <= t < 60 for t in ready) or not 0 < w["ticks"] <= 18000
+                    or (w["reason"] == "tick_cap" and w["ticks"] != 18000)):
+                raise ValueError(f"{path}: invalid control result {key}")
+            pairs[key[:2]][key[2]] = won
+            if ready[0] != ready[1]:
+                early_starts[key[:2]].append(w["turn"] ^ int(ready[1] < ready[0]))
+            if won < 0:
+                draws += 1
+            elif ready[0] == ready[1]:
+                simultaneous += 1
+            else:
+                first_games += 1
+                first_wins += (won ^ w["turn"]) == int(ready[1] < ready[0])
+    if expected:
+        raise ValueError(f"{arm}: missing {len(expected)} games")
+    complete = [p for p in pairs.values() if min(p.values()) >= 0]
+    n = len(complete)
+    k = sum(p[0] == p[1] for p in complete)
+    p = min(1., 2 * tail(max(k, n - k), n))
+    same_early = sum(a[0] == a[1] for a in early_starts.values() if len(a) == 2)
+    staggered = sum(len(a) == 2 for a in early_starts.values())
+    cutoff = next((j for j in range(n + 1) if 2 * tail(j, n) <= .05), None)
+    limits = f"at most {n - cutoff} or at least {cutoff}" if cutoff else "too few pairs"
+    return "\n".join([f"{arm}: {k} of {n} complete pairs repeated the start ({draws} drawn games in {len(pairs)} pairs). "
+                      f"Two-sided p={p:.5f}, 5% cutoffs: {limits}.",
+                      pair_counts(pairs),
+                      f"  Earlier seat won {first_wins}/{first_games} decided games with a head start, "
+                      f"{simultaneous} simultaneous starts in decided games.",
+                      f"  Same start got the first decision twice in {same_early}/{staggered} pairs with no tied opening tick."])
 
 
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("do", choices=["run", "read"])
-    a.add_argument("what", choices=["look", "parts"])
+    a.add_argument("what", choices=["look", "parts", *CONTROLS])
     a.add_argument("--out", type=Path, required=True)
     a.add_argument("--jobs", type=int, default=2)
     o = a.parse_args()
     if o.do == "run":
         run(o.what, o.out.resolve(), o.jobs)
-    print({"look": read_look, "parts": read_parts}[o.what](o.out.resolve()))
+    if o.what in CONTROLS:
+        print(read_control(o.out, o.what))
+    else:
+        print({"look": read_look, "parts": read_parts}[o.what](o.out))
     return 0
 
 

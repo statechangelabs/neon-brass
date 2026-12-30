@@ -201,6 +201,8 @@ The home-removal row crossed the threshold with one fewer decided pair. Its matc
 
 On whole maps start 0 won 42 of 79 decided games and seat 0 won 36. The 25 repeats split 14 to 11 between starts. The other 14 complete pairs split 5 to 9 between seats winning twice. A fixed seat advantage can actually **reduce** repeats when the seats exchange starts.
 
+**An opening schedule shared across maps.** Reconstructing the first decision ticks with Godot 4.7.2 exposed another complication. The two seats drew (0, 19), (30, 2), (41, 36) and (23, 34) on seeds 5000 to 5003 respectively. After swapping seats, start 0 got the first decision twice in the first pair and start 1 twice in the second, on every map. On whole maps the earlier start swept 15 pairs and the later one 10. Without either set of obstacles the earlier start swept nine and the later one 16. This exploratory check gives no consistent explanation. The next test varies the timing across pairs.
+
 **What could still be hidden?** Under the original independent-pair calculation, the exact two-sided 95% interval for the repeat rate is 47.2% to 78.8%. With independent games on a given map, a fixed win chance `p` for start 0 on that map and no seat effect, the repeat probability is `0.5 + 2 × (p − 0.5)²`. Even a 75% favourite gives only 62.5% repeats. Under that model the upper limit would allow a root-mean-square deviation of about 38 percentage points from even. This illustrates the test's limited resolution. Two factions shared each map and the schedule reused match seeds 5000 through 5003 across maps. The interval has no guarantee for arbitrary maps or bots. The label **experiment** stays.
 
 #### Mirror and hand-made controls, fixed before play
@@ -212,6 +214,15 @@ The bare copies have fully open ground. A half turn exchanges the headquarters, 
 **Primary test on the mirror.** Count only pairs with two winners. Use the exact two-sided binomial test against one half at 5%. For 108 decided pairs, **65 or more** repeats point to a start or direction effect even on symmetric ground. **43 or fewer** mean the same seat wins twice unusually often. Recompute both tails for the actual denominator. Report numbered starts, seats and first decision times separately. A positive result shows that asymmetric geography is unnecessary for such an effect. It cannot by itself identify the mechanism or clear every generated map.
 
 With all pairs decided this has 82.9% power at a repeat probability of 25/39 under independent pairs. It is the first balanced multiple of 12 reaching 80% at that size. At 96 decided pairs power falls to 74.3%. Report the exact interval and inconclusive outcomes. The hand-made arm is a separate descriptive benchmark. A signal there alone does not rescue a failed primary test. If neither result identifies an edge, leave the maker unchanged and reserve the 400 fresh pairs for the separate decision about the label.
+
+The numbered map files and game results stay in the chosen output directory. The runner resumes by layout, round and turn. The reader checks the saved ground, both turns, all seeds, factions, plans, settings and starting ticks. It reports the earlier decision separately from seat and physical start.
+
+```sh
+python3 harness/map_edge.py run mirror --out DIR --jobs 2
+python3 harness/map_edge.py run hand   --out DIR --jobs 2
+python3 harness/map_edge.py read mirror --out DIR
+python3 harness/map_edge.py read hand   --out DIR
+```
 
 #### When did the fighting start in December?
 
