@@ -6,7 +6,7 @@
 plays the finished match again (game/runner/world_record.gd) and writes two files beside the trace, which stays as it is:
 
     x.world.ndjson    what was true: events, fights, and the whole map at every decision of a model
-    x.orders.ndjson   one line per command: its id, what the model wrote, and what came of it, as facts with ids and times
+    x.orders.ndjson   one line per command, linked by decision id to the original answer in the trace
 
 The third file, x.talk.ndjson, is written by the match itself (game/runner/talk_writer.gd). For older matches talk() reads
 the conversation out of the prompts, as far as they show it.
@@ -46,8 +46,8 @@ def beside(trace: str | Path, kind: str) -> Path:
 
 
 def recorded(d: dict) -> bool:
-    """A decision somebody can learn from: a model's, or a scripted teacher's that recorded the prompt."""
-    return d.get("controller") in LLM_TYPES or "system_prompt" in (d.get("prompt_meta") or {})
+    """All seats with observations, plus model and teacher prompts even in lean traces."""
+    return bool(d.get("obs")) or d.get("controller") in LLM_TYPES or "system_prompt" in (d.get("prompt_meta") or {})
 
 
 # ------------------------------------------------------------------ the general part: any game could fill this
@@ -63,44 +63,76 @@ def decisions(trace: list[dict]) -> list[dict]:
     return out
 
 
-def talk(trace: str | Path, decs: list[dict]) -> list[dict]:
-    """What was said: [{id, tick, from, to, heard_by, kind, text, first_seen: {decision, tick, apply_tick} | None}].
-
-    From the talk file when the match wrote one. Else from the words in the prompts ("source": "prompts"): then an order
-    that was replaced before any decision saw it is missing. prompt_meta.order is not used, because before December 30,
-    2026 it could name an order the model had not seen (#177)."""
+def talk(trace: str | Path, decs: list[dict], rows: list[dict] | None = None) -> list[dict]:
+    """Keep each utterance, even if superseded. The old stamp could be newer than the prompt (#177)."""
     f = beside(trace, "talk")
-    if f.exists():
-        out = {}
-        for r in read_jsonl(f):
-            if r["type"] == "say":
-                out[r["id"]] = {k: r[k] for k in ("id", "tick", "from", "to", "heard_by", "kind", "text")} | {"first_seen": None}
-            elif r["type"] == "seen":
-                out[r["say"]]["first_seen"] = {k: r[k] for k in ("decision", "tick", "apply_tick")}
-        return list(out.values())
-    said: list[dict] = []
-    known: dict[int, tuple] = {}
-    for d in decs:
+    if not f.exists():
+        return from_prompts(decs)
+    events = list(read_jsonl(f))
+    if (not events or events[0].get("type") != "talk_start" or events[0].get("talk_v") != VERSION
+            or events[-1].get("type") != "talk_end"):
+        raise SystemExit("incomplete or unsupported conversation")
+    if rows and (events[0]["match_id"] != rows[0]["match_id"] or events[-1]["tick"] != rows[-1]["ticks"]
+                 or events[-1].get("final_hash_hex") != rows[-1].get("final_hash_hex")):
+        raise SystemExit("conversation belongs to a different match")
+    index = {d["id"]: d for d in decs}
+    out = {}
+    for r in events[1:-1]:
+        if r["type"] == "say":
+            if r["id"] in out:
+                raise SystemExit("duplicate conversation id")
+            msg = {k: r[k] for k in ("id", "tick", "from", "to", "heard_by", "kind", "text")}
+            out[r["id"]] = dict(msg, seen_by={})
+        elif r["type"] == "seen":
+            d = index.get(r["decision"])
+            s = out.get(r["say"])
+            if (not d or not s or r["seat"] not in s["heard_by"] or r["seat"] != d["seat"]
+                    or r["tick"] < s["tick"] or r["tick"] != d["rec"]["tick"] or r["apply_tick"] != d["rec"]["apply_tick"]
+                    or str(r["seat"]) in s["seen_by"]):
+                raise SystemExit("inconsistent conversation receipt")
+            s["seen_by"][str(r["seat"])] = {k: r[k] for k in ("decision", "tick", "apply_tick")}
+        else:
+            raise SystemExit("unrecognised conversation event")
+    for m in out.values():
+        m["first_seen"] = min(m["seen_by"].values(), key=lambda x: x["tick"], default=None)
+    return list(out.values())
+
+
+def from_prompts(decs: list[dict]) -> list[dict]:
+    """An old trace may only retain words that reached a prompt. A missing order need not mean a withdrawal."""
+    said = {}
+    for d in sorted(decs, key=lambda d: d["rec"]["tick"]):
         r, p = d["rec"], d["seat"]
-        m = SAID.search(str((r.get("prompt_meta") or {}).get("user_prompt") or ""))
-        words = (int(m[1]), m[2]) if m else None
-        if words and words != known.get(p):
-            known[p] = words
-            said.append({"id": f"t{len(said)}", "tick": words[0], "from": f"coach:{p}", "to": [p], "heard_by": [p], "kind": "order",
-                         "text": words[1], "source": "prompts",
-                         "first_seen": {"decision": d["id"], "tick": r["tick"], "apply_tick": r["apply_tick"]}})
-    return said
+        pm = r.get("prompt_meta") or {}
+        block = pm.get("orders_block") or pm.get("user_prompt") or ""
+        strategy = re.search(r"^- Strategy: (.*)$", block, re.M)
+        order = SAID.search(block)
+        for kind, tick, text in (("strategy", 0, strategy[1] if strategy else ""),
+                                 ("order", int(order[1]) if order else 0, order[2] if order else "")):
+            key = (p, kind, tick, text)
+            if not text or key in said:
+                continue
+            seen = {"decision": d["id"], "tick": r["tick"], "apply_tick": r["apply_tick"]}
+            said[key] = {"id": f"t{len(said)}", "tick": tick, "from": f"coach:{p}", "to": [p], "heard_by": [p],
+                         "kind": kind, "text": text, "source": "prompts", "first_seen": seen, "seen_by": {str(p): seen}}
+    return sorted(said.values(), key=lambda s: s["tick"])
 
 
 # ------------------------------------------------------------------ what is Neon Brass's own
 def key(tick: int, seat: int, cmd: dict) -> tuple:
     """The same command in trace and replay: one writes 28.0 where the other writes 28."""
-    whole = {k: int(v) if isinstance(v, float) and v.is_integer() else v for k, v in cmd.items()}
-    return tick, seat, json.dumps(whole, sort_keys=True)
+    def whole(v):
+        if isinstance(v, dict):
+            return {k: whole(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [whole(x) for x in v]
+        return int(v) if isinstance(v, float) and v.is_integer() else v
+
+    return tick, seat, json.dumps(whole(cmd), sort_keys=True)
 
 
 def units_of(cmd: dict) -> list[int]:
-    if "units" in cmd:
+    if cmd["tool"] in ("move", "attack", "attack_move", "stop", "gather") and "units" in cmd:
         return [int(u) for u in cmd["units"]]
     return [int(cmd["unit"])] if cmd["tool"] in ("build", "use_ability") and "unit" in cmd else []
 
@@ -111,9 +143,11 @@ def commands(decs: list[dict]) -> list[dict]:
     for d in decs:
         r = d["rec"]
         raw = r.get("raw") if isinstance(r.get("raw"), dict) else {}
-        for i, (c, res) in enumerate(zip(r["commands"], r["results"])):
+        for i, (c, res) in enumerate(zip(r["commands"], r["results"], strict=True)):
             o = {"type": "order", "scope": "world", "id": f"{d['id']}.c{i}", "decision": d["id"], "seat": d["seat"], "decided_tick": r["tick"],
                  "tick": r.get("applied_tick", r["apply_tick"]), "cmd": c, "ok": bool(res.get("ok")), "facts": []}
+            if res.get("skipped"):
+                o["skipped"] = res["skipped"]
             if not o["ok"]:
                 o["error"] = res.get("error", "")
             if i == 0 and raw.get("repairs"):
@@ -127,18 +161,23 @@ def orders(decs: list[dict], world: list[dict]) -> list[dict]:
     out = commands(decs)
     waiting: dict = defaultdict(list)
     for o in out:
-        if o["cmd"]["tool"] not in ("wait", "note"):
+        if o["cmd"]["tool"] not in ("wait", "note") and o.get("error") not in ("not_applied", "dropped_over_limit", "pending"):
             waiting[key(o["tick"], o["seat"], o["cmd"])].append(o)
     strangers = 0
     for w in world:
         if w["type"] == "action":
             q = waiting.get(key(w["tick"], w["seat"], w["cmd"]))
             if q:
-                q.pop(0)["n"] = w["n"]
+                o = q.pop(0)
+                if (o["ok"] != w["ok"] or o.get("error") != w.get("error")
+                        or ("skipped" in w and o.get("skipped") != w["skipped"])):
+                    raise SystemExit(f"{o['id']}: command result differs between replay and trace")
+                o["n"] = w["n"]
             else:
                 strangers += 1
-    if strangers:
-        raise SystemExit(f"{strangers} commands of the replay are not in the trace: do these two belong together?")
+    missing = sum(map(len, waiting.values()))
+    if strangers or missing:
+        raise SystemExit(f"unmatched commands ({strangers} replay only, {missing} trace only): do these two belong together?")
 
     by_tick = defaultdict(list)
     for o in sorted((o for o in out if o["ok"] and "n" in o), key=lambda o: o["n"]):
@@ -149,6 +188,7 @@ def orders(decs: list[dict], world: list[dict]) -> list[dict]:
     tech: dict = {}
     mast: dict[int, list] = {}                 # mast -> the orders under which it was taken
     done_ticks: set = set()
+    builds: dict = defaultdict(list)
 
     def fact(o, tick, what, link, **kw):
         o["facts"].append({"tick": tick, "what": what, "link": link, **kw})
@@ -156,12 +196,16 @@ def orders(decs: list[dict], world: list[dict]) -> list[dict]:
     def hand_over(tick):
         for o in by_tick.get(tick, []):
             c = o["cmd"]
-            for u in units_of(c):
+            for u in dict.fromkeys(units_of(c)):
+                if u in o.get("skipped", []):
+                    continue
                 old = standing.get(u)
                 if old is not None and old is not o:
                     fact(old, tick, "replaced", "id", unit=u, by_order=o["id"])
                 standing[u] = o
-            if c["tool"] == "train":
+            if c["tool"] == "build":
+                builds[tick, o["seat"], int(c["unit"]), c["building"]].append(o)
+            elif c["tool"] == "train":
                 queues[int(c["building"])] += [o] * int(c.get("count", 1))
             elif c["tool"] == "cancel":
                 q, i = queues[int(c["building"])], int(c.get("index", 0))
@@ -185,8 +229,9 @@ def orders(decs: list[dict], world: list[dict]) -> list[dict]:
             continue
         e, a, b = w["event"], w.get("from"), w.get("to")
         if e == "build_start":
-            o = next((o for o in by_tick.get(t, []) if o["cmd"]["tool"] == "build" and int(o["cmd"]["unit"]) == a), None)
-            if o:
+            pending = builds[t, w["owner"], a, w["unit_type"]]
+            if pending:
+                o = pending.pop(0)
                 fact(o, t, "resumed" if w.get("resume") else "site_placed", "id", entity=b, entity_type=w["unit_type"])
                 made[b].append(o)
         elif e == "build_done":
@@ -224,15 +269,19 @@ def orders(decs: list[dict], world: list[dict]) -> list[dict]:
             for o in made.get(b, []):
                 fact(o, t, "fell", "id", entity=b, entity_type=w["unit_type"], **by)
             if b in standing:
-                fact(standing[b], t, "fell", "while", entity=b, entity_type=w["unit_type"], **by)
+                fact(standing.pop(b), t, "fell", "while", entity=b, entity_type=w["unit_type"], **by)
             for u in by["by_units"]:
                 part = dict(unit=u, entity=b, entity_type=w["unit_type"], of_seat=w["owner"], shared_by=len(by["by_units"]))
                 if u in standing:
-                    fact(standing[u], t, "destroyed", "while", **part)
+                    fact(standing[u], t, "hit_on_death", "while", **part)
                 for o in made.get(u, []):
-                    fact(o, t, "destroyed", "id", **part)
+                    fact(o, t, "hit_on_death", "id", **part)
         elif e in ("ability", "jam", "sweep") and a in standing:
             fact(standing[a], t, e, "while", unit=a, target=b)
+    for m in next((w.get("masts", []) for w in reversed(world) if w["type"] == "state"), []):
+        for o in mast.get(m["id"], []):
+            if m["seat"] == o["seat"]:
+                fact(o, world[-1]["tick"], "mast_held", "id", mast=m["id"])
     for o in out:
         o["facts"].sort(key=lambda f: f["tick"])
     return out
@@ -262,29 +311,89 @@ def play_again(replay: Path, out: Path, ticks: list[int], game: Path, godot: str
         f.flush()
         p = subprocess.run([godot, "--headless", "--path", str(game), "-s", "res://runner/world_record.gd", "--",
                             f"--replay={Path(replay).resolve()}", f"--out={Path(out).resolve()}", f"--at={f.name}"], capture_output=True, text=True)
-    if not out.exists() or p.returncode not in (0, 3):
+    if not out.exists() or p.returncode not in (0, 3) or "SCRIPT ERROR" in p.stderr:
         raise SystemExit(f"the match could not be played again:\n{p.stdout[-800:]}{p.stderr[-800:]}")
     return list(read_jsonl(out))
 
 
+def compare_reports(obs: dict, state: dict) -> list[dict]:
+    """Compare sightings and last-known reports by stable id, including reports of dead entities (#185)."""
+    actual = {e["id"]: e for e in state["entities"]}
+    result = []
+    for field in ("visible_enemies", "known_enemy_buildings", "reports"):
+        for seen in obs.get(field, []):
+            entity = actual.get(seen["id"])
+            if entity is None:
+                status = "gone"
+            elif entity["type"].startswith("decoy_") and entity["type"] != seen["type"]:
+                status = "decoy"
+            elif any(seen.get(k) != entity.get(k) for k in ("x", "y")):
+                status = "moved"
+            else:
+                status = "as_told"
+            result.append({"field": field, "id": seen["id"], "status": status})
+    return result
+
+
+def check_pair(rows: list[dict], world: list[dict]) -> None:
+    check(world)
+    if (world[0].get("world_v") != VERSION or world[0].get("type") != "world_start"
+            or any(w.get("scope") != "world" for w in world)):
+        raise SystemExit("bad world version or scope")
+    start, end = rows[0], rows[-1]
+    if (world[0].get("match_id") not in (None, "", start["match_id"]) or world[0]["seed"] != start["seed"]
+            or world[-1]["tick"] != end["ticks"] or world[-1]["final_hash_hex"] != end["final_hash_hex"]):
+        raise SystemExit("trace and world describe different matches")
+
+
+def complete(rows: list[dict]) -> None:
+    if (not rows or rows[0].get("type") != "match_start" or rows[-1].get("type") != "match_end"
+            or any(r.get("match_id") != rows[0]["match_id"] for r in rows)):
+        raise SystemExit("expected one complete match trace")
+
+
+def write_rows(path: Path, rows) -> None:
+    with path.open("w", encoding="utf-8") as f:
+        for row in rows:
+            f.write(json.dumps(row, separators=(",", ":"), ensure_ascii=False) + "\n")
+
+
 def make(trace: Path, replay: Path | None, game: Path = GAME_DIR, godot: str | None = None) -> dict:
     rows = list(read_jsonl(trace))
+    complete(rows)
     decs = decisions(rows)
+    messages = talk(trace, decs, rows)
     out = beside(trace, "world")
     if replay is None and not out.exists():
         raise SystemExit("--replay is needed: there is no world file beside this trace yet")
-    if replay is not None:
-        ticks = [d["rec"][k] for d in decs if recorded(d["rec"]) for k in ("tick", "apply_tick")]
-        world = play_again(Path(replay), out, ticks, game, godot or find_godot() or "godot")
-    else:
-        world = list(read_jsonl(out))
-    check(world)
-    found = orders(decs, world)
-    with open(beside(trace, "orders"), "w") as f:
-        head = {"type": "orders_start", "scope": "world", "orders_v": VERSION, "match_id": rows[0]["match_id"], "watched_until": world[-1]["tick"]}
-        for row in [head, *found]:
-            f.write(json.dumps(row, separators=(",", ":"), ensure_ascii=False) + "\n")
-    return {"trace": rows, "world": world, "decisions": decs, "orders": found, "talk": talk(trace, decs)}
+    # Only replace the previous record after the replay and the links have both checked out.
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        tmp_world = Path(tmp) / out.name
+        if replay is not None:
+            ticks = [d["rec"][k] for d in decs if recorded(d["rec"]) for k in ("tick", "apply_tick")]
+            world = play_again(Path(replay), tmp_world, ticks, game, godot or find_godot() or "godot")
+        else:
+            world = list(read_jsonl(out))
+        check_pair(rows, world)
+        snapshots = states(world)
+        if replay is not None:
+            for d in decs:
+                r = d["rec"]
+                if r.get("obs"):
+                    w = snapshots[r["tick"]]
+                    reports = compare_reports(r["obs"], w)
+                    if reports:
+                        w.setdefault("reports", {})[d["id"]] = reports
+            write_rows(tmp_world, world)
+        found = orders(decs, world)
+        head = {"type": "orders_start", "scope": "world", "orders_v": VERSION, "match_id": rows[0]["match_id"],
+                "watched_until": world[-1]["tick"], "final_hash_hex": world[-1]["final_hash_hex"]}
+        tmp_orders = Path(tmp) / "orders.ndjson"
+        write_rows(tmp_orders, [head, *found])
+        if replay is not None:
+            tmp_world.replace(out)
+        tmp_orders.replace(beside(trace, "orders"))
+    return {"trace": rows, "world": world, "decisions": decs, "orders": found, "talk": messages}
 
 
 def main() -> None:

@@ -149,14 +149,26 @@ func run(t) -> bool:
 	t.check(res.get("ok", false) and int(res.get("tick", -1)) == int(r.sim.tick), "live order accepted at the current tick")
 	await r.tick_once()
 	t.eq(ticks.back(), 60, "a live order wakes the seat on the next tick")
+	r.submit_order(0, "Retreat.")
+	r.submit_order(0, "Retreat.")
+	await r.tick_once()
+	r.submit_order(0, "")
+	r.submit_order(0, "Wait.")
+	await r.tick_once()
+	r.submit_order(0, "")
+	await r.tick_once()
+	r.submit_order(0, "Too late.")
 	var summ: Dictionary = r.finish()
-	t.eq(summ.players[0].get("orders", -1), 2, "summary counts the coached seat's orders")
+	t.eq(summ.players[0].get("orders", -1), 8, "summary counts the coached seat's orders")
 	t.check(not summ.players[1].has("orders"), "benchmark seat summary keeps its shape")
 	# --- the conversation beside the trace (docs/training-record.md) -----------------------------------------------------
 	var talk: Array = []
 	for l in FileAccess.get_file_as_string(talk_dir + "talk.talk.ndjson").strip_edges().split("\n"):
 		talk.append(JSON.parse_string(l))
-	t.eq(talk.map(func(x): return x.type), ["talk_start", "say", "seen", "say", "seen", "say", "seen", "talk_end"], "each thing said, and seen once")
+	t.eq(talk.filter(func(x): return x.type == "say").size(), 9, "keep even the words superseded or never seen")
+	t.eq(talk.filter(func(x): return x.type == "seen").map(func(x): return x.say),
+		["t0", "t1", "t2", "t4", "t6", "t7"], "only the last revision reaches each prompt, including withdrawals")
+	t.eq(talk.back().final_hash_hex, summ.final_hash_hex, "talk is bound to this match")
 	t.eq([talk[1].kind, talk[1].text, talk[2].decision], ["strategy", "Rush.", "s0.d0"], "the strategy is seen by the first decision")
 	t.eq([talk[3].text, int(talk[3].tick), talk[4].say, talk[4].decision], ["Attack now.", 50, talk[3].id, "s0.d1"], "an order, and the decision that saw it")
 	t.eq([talk[3].heard_by, talk[3].from], [[0.0], "coach:0"], "who spoke and who could hear it")

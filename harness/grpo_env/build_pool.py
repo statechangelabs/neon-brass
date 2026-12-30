@@ -48,7 +48,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "halo_task"))
 sys.path.insert(0, str(HERE.parent))
 import items as items_mod  # noqa: E402
-from common import eval_seed_range, has_omniscient_seat, iter_trace_files, trace_ruleset  # noqa: E402
+from common import eval_seed_range, has_omniscient_seat, iter_trace_files, trace_ruleset, under_a_models_name  # noqa: E402
 
 WAIT_SHARE = 0.15
 
@@ -242,6 +242,9 @@ def build(paths: list[Path], out_dir: Path, per_match: int = 40, n: int = 0, see
         rs = trace_ruleset(start)
         if ruleset and rs != ruleset:
             skipped["other_ruleset"] += 1
+            continue
+        if any(under_a_models_name(d) for d in decs):
+            skipped["mislabeled_matches"] += 1
             continue
         if has_omniscient_seat(start):
             skipped["omniscient_seat"] += 1   # spec-v2 §10: unfogged seats are never training data

@@ -212,7 +212,9 @@ func setup(cfg: Dictionary) -> String:
 	if omni_flags.has(true):
 		start_extra["omniscient"] = omni_flags
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
-	_open_talk()
+	if not _open_talk():
+		trace.close()
+		return "cannot open conversation for trace %s" % trace_path
 	replay = ReplayIOScript.new()
 	replay.open(replay_path)
 	if config.has("circuit"):
@@ -241,19 +243,20 @@ func _make_agent(p: int, ccfg: Dictionary, ctl: Variant) -> Dictionary:
 
 
 ## The conversation gets a file of its own when somebody can speak to a seat (docs/orders.md: strategy or coached mode).
-func _open_talk() -> void:
+func _open_talk() -> bool:
 	if trace_path == "" or not agents.any(func(a): return a["orders_mode"] != OrdersScript.DEFAULT_MODE):
-		return
+		return true
 	talk = TalkWriterScript.new()
 	if not talk.open(trace_path, match_id):
 		talk = null
-		return
+		return false
 	for a in agents:
 		var ctl: Variant = a["controller"]
 		if a["orders_mode"] != OrdersScript.DEFAULT_MODE and ctl != null and ctl.has_method("strategy_text"):
 			var s := str(ctl.strategy_text(ruleset))
 			if s != "":
 				talk.say("coach:%d" % a["player"], a["player"], "strategy", s, 0)
+	return true
 
 
 ## Somebody else plays seat `p` from now on, a scripted bot for a while or the model again: its decisions are recorded
@@ -712,7 +715,7 @@ func submit_order(p: int, text: String) -> Dictionary:
 		return {"ok": false, "error": "rejected"}
 	a["n_orders"] += 1
 	if talk != null:
-		talk.say("coach:%d" % p, p, "order", str(ctl.order_text), t)
+		talk.say("coach:%d" % p, p, "order", str(ctl.order_text), t, ctl.order_revision)
 	if circuit != null:
 		circuit.coached(p, t, text)
 	if a["in_flight"]:
@@ -829,7 +832,7 @@ func finish() -> Dictionary:
 		range(agents.size()).map(func(p): return _snapshot(p)), end_extra)
 	trace.close()
 	if talk != null:
-		talk.close(ticks)
+		talk.close(ticks, end_extra["final_hash_hex"])
 	var rep_extra := {"map_name": map_name}
 	rep_extra.merge(sides)
 	if friction != "off":

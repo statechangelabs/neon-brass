@@ -43,6 +43,7 @@ Each takes under a minute, unless it says otherwise.
 | Sim v1 | `godot --headless --path game -s res://sim/selftest.gd` |
 | Sim v2 | `godot --headless --path game -s res://sim/selftest_v2.gd` |
 | Seats and teams | `godot --headless --path game -s res://sim/selftest_seats.gd` |
+| Maps made from a seed | `godot --headless --path game -s res://sim/selftest_maps.gd` |
 | Microscenarios | `godot --headless --path game -s res://sim/selftest_scenarios.gd` |
 | AI (bots, prompts, tool schema, mock model servers) | `godot --headless --path game -s res://ai/tests/run_all.gd` |
 | v1 unchanged | `python3 harness/v1_lock.py check` |
@@ -100,18 +101,20 @@ change the other in the same pull request.
 |---|---|
 | `game/sim/` | the simulation (`sim.gd`), pathfinding, self-tests |
 | `game/data/` | unit, building and rule numbers, maps; `v2/` for ruleset v2 |
+| `game/sim/mapgen.gd` | makes a map from a seed ([docs/generated-maps.md](docs/generated-maps.md)); any change to what comes out needs a new `VERSION` |
 | `game/ai/` | controllers: scripted bots, model clients (Ollama, OpenAI-compatible, Anthropic), prompts, model catalog and downloader |
 | `game/ai/profiles/` | bot profiles: one text file per bot, its model plus its strategy prompt ([docs/profiles.md](docs/profiles.md)); the `define-bot` skill in `.claude/skills/` tells an agent how to write and run one |
 | `game/runner/` | match scheduling, think-time charging, traces, replays, CLI |
 | `game/render/`, `game/ui/` | 3D view, effects, HUD, menus, thinking panels |
 | `harness/` | Python: batches, trace validation, Halo export, evals, cloud runs |
+| `harness/training_record.py` | [Training record](docs/training-record.md) of conversations, orders and consequences, with hidden state kept apart |
 | `circuit.json`, `circuit/`, `harness/circuit.py` | the game's side of The Circuit, a league of AI players: one match file in, events, result and replay out ([docs/circuit.md](docs/circuit.md)) |
 | `web/online/` | the online match server, a Cloudflare Worker ([docs/online.md](docs/online.md)); `game/runner/online_*.gd` is the game's side |
 | `scripts/` | `play.sh`, `make_video.sh`, `export_mac.sh` |
 
 Each area has its own doc: [sim](docs/sim.md), [seats and teams](docs/seats.md), [ai](docs/ai.md),
 [harness](docs/harness.md), [rendering](docs/rendering.md), [video](docs/video.md),
-[maps](docs/maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md),
+[maps](docs/maps.md), [maps made from a seed](docs/generated-maps.md), [assets](docs/assets.md), [Halo export](docs/halo.md),
 [microscenarios](docs/scenarios.md), [website](docs/web.md). What is
 unfinished is in [docs/status.md](docs/status.md) and the GitHub issues, which are where
 work is tracked: comment and label when you start and finish

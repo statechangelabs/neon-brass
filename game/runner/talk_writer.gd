@@ -19,7 +19,7 @@ const VERSION := 1
 
 var _f: FileAccess
 var _n := 0
-var _open: Array = []   # [{id, seat, kind, text, tick}]: said and not seen yet
+var _open := {}   # seat -> {revision -> say id}. Strategy has revision -1.
 
 
 static func path_for(trace_path: String) -> String:
@@ -33,35 +33,31 @@ func open(trace_path: String, match_id: String) -> bool:
 	return _f != null
 
 
-func say(from: String, seat: int, kind: String, text: String, tick: int) -> void:
+func say(from: String, seat: int, kind: String, text: String, tick: int, revision: int = -1) -> void:
 	var id := "t%d" % _n
 	_n += 1
-	_open.append({"id": id, "seat": seat, "kind": kind, "text": text, "tick": tick})
+	_open.get_or_add(seat, {})[revision] = id
 	_line({"type": "say", "id": id, "tick": tick, "from": from, "to": [seat], "heard_by": [seat], "kind": kind, "text": text})
 
 
-## A decision was made on a prompt that held `told` ({"strategy", "order", "order_tick"}: LlmController.told).
+## A new order may arrive while the prompt is in flight. Only retire revisions through the
+## one actually present in this prompt, including a withdrawal with no text.
 func seen(seat: int, decision: String, tick: int, apply_tick: int, told: Dictionary) -> void:
-	var rest: Array = []
-	for i in _open.size():
-		var s: Dictionary = _open[i]
-		var there: bool = int(s.seat) == seat
-		if there and s.kind == "strategy":
-			there = String(told.get("strategy", "")) == s.text
-		elif there and s.text == "":   # taken back: the prompt held no order, and nothing newer has been said since
-			there = int(told.get("order_tick", -1)) < 0 and int(s.tick) <= tick
-		elif there:
-			there = String(told.get("order", "")) == s.text and int(told.get("order_tick", -1)) == int(s.tick)
-		if there:
-			_line({"type": "seen", "say": s.id, "seat": seat, "decision": decision, "tick": tick, "apply_tick": apply_tick})
-		else:
-			rest.append(s)
-	_open = rest
+	if told.get("tick", -1) != tick or not _open.has(seat):
+		return
+	var pending: Dictionary = _open[seat]
+	var current: int = told.revision
+	for rev in pending.keys():
+		if rev > current:
+			continue
+		if rev == current or (rev == -1 and told.strategy != ""):
+			_line({"type": "seen", "say": pending[rev], "seat": seat, "decision": decision, "tick": tick, "apply_tick": apply_tick})
+		pending.erase(rev)
 
 
-func close(tick: int) -> void:
+func close(tick: int, final_hash_hex: String) -> void:
 	if _f != null:
-		_line({"type": "talk_end", "tick": tick})
+		_line({"type": "talk_end", "tick": tick, "final_hash_hex": final_hash_hex})
 		_f.close()
 		_f = null
 
@@ -69,4 +65,3 @@ func close(tick: int) -> void:
 func _line(d: Dictionary) -> void:
 	if _f != null:
 		_f.store_line(JSON.stringify(d, "", false))
-		_f.flush()

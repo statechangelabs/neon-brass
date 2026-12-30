@@ -3,6 +3,8 @@
 HARNESS lane. Code: `game/runner/` (GDScript) and `harness/` (Python 3, stdlib only).
 Run all commands from the repo root. `godot` means `/opt/homebrew/bin/godot` (4.7.2).
 
+For conversations, hidden state and the consequences of each order, see the [training record](training-record.md).
+
 ## Quick start
 
 ```sh

@@ -1,5 +1,7 @@
 # Halo export: what we found and what we assume
 
+The exporter reads traces alone. It ignores [training record](training-record.md) files, excludes matches with scripted turns mislabeled as model responses and omits hosted responses unless you pass `--include-hosted`.
+
 *HARNESS lane, 2026-12-06. Code: `harness/halo_export.py` (trace → neutral records) and `harness/halo_adapter.py` (neutral → Halo rows; the only Halo-specific file).*
 
 ## What Halo is
