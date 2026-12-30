@@ -20,6 +20,19 @@ exchanged. The aim is 40 to 60 percent for every pairing, and 45 to 55 for a sid
 stop early is fixed before its first match and counted into the uncertainty. The table says how these bots play the
 sides, not how people or models would. `harness/faction_table.py` writes the plan, plays it and prints the table.
 
+**The first whole table, its rules written before its first match** (2026-12-30). All ten pairings, the hard scripted bot on both
+sides, the five hand-made maps for two, airships on as in a new Depth match, 24,000 ticks (20 minutes) at most; a match
+nobody has won by then goes to the higher share of headquarters strength, as always at the limit.
+
+- **Before:** `harness/batches/sides_before.json`, seeds 50000 to 50019. At most 200 matches for each pairing in four looks of
+  50; a pairing stops early only by the bounds in that file.
+- **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
+  trial has touched, with a plan of its own.
+- **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
+  45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
+  others are reported as open, with their interval.
+- At most three rounds of changes. After the third the table stands as it is, and what is still off is said.
+
 ## Airships
 
 ![The Dividend over a Hackers base: alight, and still flying](concept/look2/dividend_alight.jpg)
