@@ -124,7 +124,12 @@ func hire(n: int) -> void:
 func check_words() -> void:
 	var spec: Dictionary = game.config.scenario
 	for s: Dictionary in spec.steps + [{"now": spec.hints.build + spec.hints.hire}]:
-		for line in [s.get("title", ""), s.get("say", ""), s.get("say_hq", ""), s.get("say_stall", ""), s.get("help", "")] + s.now.map(func(h): return h.text):
+		var lines := [s.get("title", ""), s.get("say", ""), s.get("say_hq", ""), s.get("say_stall", ""), s.get("help", "")]
+		for n in s.now:
+			lines.append(n.text)
+			if n.has("later"):
+				lines.append(n.later)
+		for line in lines:
 			if "{key:valve}" in line and not game.config.get("pressure", false):
 				continue
 			var text := game.shift.fill(line, s, {})

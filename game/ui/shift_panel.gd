@@ -7,6 +7,7 @@ extends Control
 
 const FIRST := "res://data/shifts/first_shift.json"
 const WIDE := 470.0
+const SECOND_CUE := 20 * Sim.TICKS_PER_SEC
 const SAID_SECS := 7.0           # how long the word on the last step stays
 const AMBER := Color(1.0, 0.78, 0.40)
 
@@ -18,6 +19,8 @@ var _say: Label
 var _do: Label
 var _bar: ProgressBar
 var _step := -1
+var _hint := {}
+var _hint_since := 0
 var _last_help := -1
 var _said_at := -1
 var _t := 0.0
@@ -108,6 +111,7 @@ func refresh() -> void:
 	var s: Dictionary = steps[i]
 	if i != _step:
 		_step = i
+		_hint = {}
 		_title.text = fill(str(s.title), s, b)
 		var line := "say_hq" if b.burst == "hq" else ("say_stall" if gs.config.get("pressure", false) else "say")
 		_say.text = fill(str(s.get(line, s.say)), s, b)
@@ -122,7 +126,11 @@ func refresh() -> void:
 		_said_at = gs.sim.tick
 	_said.visible = _said.text != "" and gs.sim.tick - _said_at < SAID_SECS * Sim.TICKS_PER_SEC
 	var n := pick(s, b)
-	_do.text = fill(str(n.get("text", "")), s, b)
+	if n != _hint:
+		_hint = n
+		_hint_since = gs.sim.tick
+	var second: bool = n.has("later") and gs.sim.tick - _hint_since >= SECOND_CUE
+	_do.text = fill(str(n.later if second else n.get("text", "")), s, b)
 	_do.visible = _do.text != ""
 	_find_marks(str(n.get("mark", "")))
 	_map_mark.queue_redraw()
@@ -155,6 +163,7 @@ func holds(when: String, b: Dictionary) -> bool:
 		"": return true
 		"placing": return gs.mode == "build" and gs.build_type == what
 		"few_miners": return holds("digging", b) and not _mine("idle_workers").is_empty()
+		"guarded": return holds("none army", b) and holds("covered", b)
 		"covered": return not holds("none turret", b)
 		"last_stand": return holds("none army", b) and holds("none barracks", b)
 		"reinforce": return holds("none army", b) and _mine("barracks").any(func(v: EntityVisual) -> bool:
@@ -224,6 +233,9 @@ func fill(text: String, s: Dictionary, b: Dictionary) -> String:
 	var left := maxi(0, int(b.get("need", 0)) - int(b.get("have", 0))) / Sim.TICKS_PER_SEC
 	var needs: Array = s.get("need", [])
 	var t := text.replace("{brass}", str(_brass())).replace("{left}", str(left))
+	if "{help_in}" in t:
+		var ticks := int(s.get("late", {}).get("ticks", 0)) - int(b.get("ticks", 0))
+		t = t.replace("{help_in}", str(maxi(0, gs._secs(ticks))))
 	if "{missing}" in t:
 		t = t.replace("{missing}", str(_missing(b)))
 	for i in needs.size():
