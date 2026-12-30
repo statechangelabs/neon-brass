@@ -16,6 +16,7 @@ extends RefCounted
 ##     Any failure before the swap leaves the install exactly as it was.
 ##   * NB_UPDATE_URL (tests only; normal players never set it) points the check at a local server.
 
+const InstallFiles = preload("res://runner/install_files.gd")
 const _Http = preload("res://ai/net/ai_http.gd")
 
 const MANIFEST_URL := "https://neonbrass.rakheja.xyz/download/latest.json"
@@ -312,10 +313,30 @@ static func listing_ok(listing: String, top: String) -> bool:
 	return n > 0
 
 
+static func install_dir() -> String:
+	var dir := OS.get_executable_path().get_base_dir()
+	return dir.get_base_dir().get_base_dir() if OS.get_name() == "macOS" else dir
+
+
+static func _retire_previous(dir: String, previous: String) -> void:
+	var files := []
+	var dirs := []
+	if InstallFiles.game_only(previous, OS.get_name(), files, dirs):
+		# Remove only the listed files. A later arrival will keep the folder nonempty.
+		for path in files:
+			DirAccess.remove_absolute(path)
+		var removed: Dictionary = await _run("/bin/rmdir", dirs + [previous])
+		if removed.code == 0:
+			return
+	InstallFiles.remember(dir, previous)
+
+
 ## Install the verified package at `pkg` over the running game. Returns {"ok", "error", "restart"}: on success
 ## `restart` is a Callable(launch: bool) that starts the new game (or, on Windows, the helper that finishes
 ## the swap once this process has exited); the caller then quits. On failure nothing was changed.
 static func install(pkg: String) -> Dictionary:
+	if not InstallFiles.game_only(install_dir()):
+		return _fail(InstallFiles.OTHER_FILES)
 	match OS.get_name():
 		"macOS":
 			return await _install_mac(pkg)
@@ -336,7 +357,7 @@ static func _rm_tree(path: String) -> void:
 static func _prepare_stage(parent: String) -> Dictionary:
 	var stage := parent.path_join(STAGE_NAME)
 	if DirAccess.dir_exists_absolute(stage):
-		await _rm_tree(stage)
+		stage += "." + str(OS.get_process_id())
 	if DirAccess.make_dir_absolute(stage) != OK:
 		return {"ok": false, "stage": ""}
 	return {"ok": true, "stage": stage}
@@ -370,9 +391,12 @@ static func _install_mac(pkg: String) -> Dictionary:
 		await _rm_tree(stage)
 		return _fail("The update did not pass the signature check.")
 	var old := parent.path_join(".Neon Brass.previous.app")
+	if not InstallFiles.game_only(app):
+		await _rm_tree(stage)
+		return _fail(InstallFiles.OTHER_FILES)
 	if DirAccess.dir_exists_absolute(old):
-		await _rm_tree(old)
-	if DirAccess.rename_absolute(app, old) != OK:
+		old += "." + str(OS.get_process_id())
+	if DirAccess.dir_exists_absolute(old) or DirAccess.rename_absolute(app, old) != OK:
 		await _rm_tree(stage)
 		return _fail("The installed app could not be replaced.")
 	if DirAccess.rename_absolute(new_app, app) != OK:
@@ -380,7 +404,7 @@ static func _install_mac(pkg: String) -> Dictionary:
 		await _rm_tree(stage)
 		return _fail("The installed app could not be replaced.")
 	await _rm_tree(stage)
-	await _rm_tree(old)
+	await _retire_previous(app, old)
 	var restart := func(launch: bool) -> void:
 		if launch:
 			# -n: a new instance, even though this one has not quit yet.
@@ -411,9 +435,12 @@ static func _install_linux(pkg: String) -> Dictionary:
 		return _fail("The update package could not be unpacked.")
 	FileAccess.set_unix_permissions(new_exe, 493)   # the executable bit survives, whatever the archive said
 	var old := parent.path_join(".neon-brass.previous")
+	if not InstallFiles.game_only(dir):
+		await _rm_tree(stage)
+		return _fail(InstallFiles.OTHER_FILES)
 	if DirAccess.dir_exists_absolute(old):
-		await _rm_tree(old)
-	if DirAccess.rename_absolute(dir, old) != OK:
+		old += "." + str(OS.get_process_id())
+	if DirAccess.dir_exists_absolute(old) or DirAccess.rename_absolute(dir, old) != OK:
 		await _rm_tree(stage)
 		return _fail("The installed game could not be replaced.")
 	if DirAccess.rename_absolute(new_dir, dir) != OK:
@@ -421,7 +448,7 @@ static func _install_linux(pkg: String) -> Dictionary:
 		await _rm_tree(stage)
 		return _fail("The installed game could not be replaced.")
 	await _rm_tree(stage)
-	await _rm_tree(old)
+	await _retire_previous(dir, old)
 	var target := dir.path_join(exe_name)
 	var restart := func(launch: bool) -> void:
 		if launch:
@@ -437,10 +464,12 @@ static func _ps(s: String) -> String:
 ## A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from known paths
 ## (nothing from the download), waits for this process to exit, then swaps the folders and starts the new game.
 ## If the swap fails, the old folder is put back. `launch` is the program to start afterwards, "" for none.
-static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int) -> String:
+static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int, notice := "") -> String:
 	var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(dir + ".previous"), _ps(stage), _ps(log)]
-	# Deletes a folder, trying again for ten seconds, since something can still be reading a file in it.
-	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; if (Test-Path -LiteralPath $p) { Start-Sleep -Milliseconds 250 } } }; "
+	cmd += InstallFiles.windows_guard()
+	cmd += "$notice=%s; " % _ps(notice if notice != "" else log)
+	cmd += "function Keep-Game($p) { [IO.File]::WriteAllText($notice,'Previous game kept at '+$p) }; "
+	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; if (-not (Test-Game $p)) { Keep-Game $p; return }; foreach ($n in $names) { try { [IO.File]::Delete((Join-Path $p $n)) } catch {} }; try { [IO.Directory]::Delete($p); return } catch {}; Start-Sleep -Milliseconds 250 } }; "
 	# Renames a folder, trying again for twenty seconds while something in it is in use. Not with Move-Item: when
 	# Windows refuses to rename the folder, that moves its files one by one and leaves the game in two halves.
 	cmd += "function Rename-Folder($from, $to) { for ($i=0; ; $i++) { try { [System.IO.Directory]::Move($from, $to); return } catch { if ($i -ge 40 -or -not (Test-Path -LiteralPath $from)) { throw }; Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } } }; "
@@ -450,11 +479,13 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 	cmd += "Add-Content -LiteralPath $log -Value 'helper started'; $moved=$false; $swapped=$false; "
 	cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
 	# The folder can be there from an earlier update, and it may hold something that cannot be deleted.
-	cmd += "Clear-Folder $prev; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
+	cmd += "if ((Test-Path -LiteralPath $prev) -and (Test-Game $prev)) { Clear-Folder $prev }; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
+	cmd += "if (-not (Test-Game $old)) { Keep-Game $old; throw 'Folder contents changed' }; "
 	cmd += "Rename-Folder $old $prev; $moved=$true; Rename-Folder $new $old; $swapped=$true; "
 	cmd += "Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue } "
 	cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ($moved) { try { Rename-Folder $prev $old } catch { Add-Content -LiteralPath $log -Value ('the old folder could not be put back: ' + $_.Exception.Message) } } }; "
 	cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
+	cmd += "if ($swapped -and -not (Test-Game $prev)) { Keep-Game $prev; $swapped=$false }; "
 	if launch != "":
 		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
 	# Last, so that the player does not wait for it.
@@ -466,7 +497,7 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 ## Only that file goes: the folder stays when it holds anything else.
 static func clear_leftover(dir: String) -> void:
 	var prev := dir + ".previous"
-	if DirAccess.dir_exists_absolute(prev):
+	if DirAccess.dir_exists_absolute(prev) and InstallFiles.game_only(prev, "Windows"):
 		DirAccess.remove_absolute(prev.path_join("Neon Brass.console.exe"))
 		DirAccess.remove_absolute(prev)
 
@@ -496,7 +527,7 @@ static func _install_windows(pkg: String) -> Dictionary:
 		return _fail("The update package could not be unpacked.")
 	var pid := OS.get_process_id()
 	var restart := func(launch: bool) -> void:
-		var cmd := windows_swap(dir, new_dir, stage, dir.path_join(exe.get_file()) if launch else "", parent.path_join(".neon-brass-update.log"), pid)
+		var cmd := windows_swap(dir, new_dir, stage, dir.path_join(exe.get_file()) if launch else "", parent.path_join(".neon-brass-update.log"), pid, InstallFiles.note_path(dir))
 		OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", cmd])
 	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
 
