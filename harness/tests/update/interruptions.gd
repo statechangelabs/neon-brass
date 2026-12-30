@@ -40,7 +40,7 @@ func _run() -> void:
 	var identity := Process.owner()
 	check(not identity.is_empty() and Process.alive(identity), "own boot and start time")
 	check(not Process.alive({"pid":OS.get_process_id(), "stamp":"earlier/boot"}), "reused PID")
-	for step in ["download", "prepare", "handoff", "changed", "incomplete", "rollback", "fallback", "late", "confirm"]:
+	for step in ["download", "prepare", "handoff", "changed", "incomplete", "rollback", "manual", "fallback", "late", "confirm"]:
 		_exercise(step, identity)
 	print("Installer interruptions: %d passed, %d failed" % [passed, failed])
 	quit(0 if failed == 0 else 1)
@@ -92,6 +92,15 @@ func _exercise(step: String, identity: Dictionary) -> void:
 		first.write("ready", stale)
 		check(second.confirm("0.1.1").get("retry", false), "retry interrupted update")
 		check(not DirAccess.dir_exists_absolute(first.lock), "no stranded reservation")
+		return
+	if step == "manual":
+		check(DirAccess.rename_absolute(game, first.backup) == OK, "first move complete")
+		first.write("result", {"error":"Your previous game is at " + first.backup})
+		first.write("ready", stale)
+		check(DirAccess.rename_absolute(first.backup, game) == OK, "player restored the original")
+		var resumed := second.confirm("0.1.1")
+		check(resumed.get("retry", false) and resumed.message == "The update stopped. Version 0.1.1 is still installed.",
+			"do not direct the player to a backup they already restored")
 		return
 	if step == "rollback":
 		first.lose_new = true

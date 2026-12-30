@@ -83,11 +83,16 @@ foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='Neon Brass.exe' OR 
 }
 'free'""" % data) == "free"
 		"macOS":
-			# An idle path gives exit 1 and no output. Diagnostics mean
-			# that we could not be sure, even when the exit code is 1.
-			var out := []
-			var code := OS.execute("/usr/sbin/lsof", ["-a", "-d", "txt", "-F", "p", "--", exe], out, true)
-			return code == 1 and "".join(out).strip_edges() == "" and FileAccess.file_exists(exe)
+			# Ask for executable names only. An open file (e.g. a scanner)
+			# is not necessarily a game running from this installation.
+			var names := _read("/bin/ps", ["-axww", "-o", "comm="])
+			if names.is_empty() or not FileAccess.file_exists(exe):
+				return false
+			for name in names.split("\n", false):
+				var path := name.strip_edges()
+				if path == exe.get_file() or path.nocasecmp_to(exe) == 0:
+					return false
+			return true
 		"Linux":
 			var proc := DirAccess.open("/proc")
 			if proc == null or not proc.dir_exists("self") or not FileAccess.file_exists(exe):

@@ -7,6 +7,7 @@ const BUSY := "An update is already running."
 const IN_USE := "Close the other copies of Neon Brass, then try again."
 const CHANGED := "The game changed during the update. Check for updates again."
 const FAILED := "The update could not finish. Please download a fresh copy."
+const KEPT := "Your previous game is at "
 const INVALID := "The update could not be verified. Please try again."
 
 var game: String
@@ -95,7 +96,7 @@ func reserve(version: String) -> String:
 	if not Files.game_only(game):
 		return Files.OTHER_FILES
 	if DirAccess.dir_exists_absolute(backup) or FileAccess.file_exists(backup):
-		return "Your previous game is at " + backup
+		return KEPT + backup
 	var owner := Processes.owner()
 	if owner.is_empty():
 		return FAILED
@@ -252,7 +253,7 @@ func replace(plan: Dictionary, me: Dictionary) -> String:
 		return ""
 	if not DirAccess.dir_exists_absolute(game) and DirAccess.rename_absolute(backup, game) == OK and fingerprint(game) == plan.old:
 		return "The update stopped. Version %s is still installed." % read("owner").version
-	return "Your previous game is at " + backup
+	return KEPT + backup
 
 
 func _exchange() -> bool:
@@ -280,8 +281,9 @@ func confirm(version: String) -> Dictionary:
 		message = "Updated to %s." % version
 		var old := candidate if DirAccess.dir_exists_absolute(candidate) else backup
 		if DirAccess.dir_exists_absolute(old) and (fingerprint(old) != plan.old or not retire(old)):
-			message = "Your previous game is at " + old
-	elif why != "":
+			message = KEPT + old
+	elif why != "" and (why != KEPT + backup or DirAccess.dir_exists_absolute(backup)):
+		# A player may already have restored the visible backup by hand.
 		message = why
 	discard()
 	return {"message":message, "retry":retry}
