@@ -248,7 +248,6 @@ var _no_try: Dictionary = {}   # tech / unit / ability -> tick until which we st
 var _sensor_off := false
 var _enemy_hq: Dictionary = {}
 var _e_seen: Dictionary = {}   # enemy unit id -> [type, last tick seen]
-var _reports: Array = []      # only for estimating strength, never live targets
 var _e_val_est := 0.0
 var _e_doctrine := ""
 var _e_first: Dictionary = {}  # "expand" / "turret" / "lab" / "rush" / "army" -> first tick seen
@@ -758,9 +757,6 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 	_workers = _units.filter(func(u): return String(u.type) == "worker")
 	_army_all = _units.filter(func(u): return ARMY.has(String(u.type)))
 	_enemies = obs.get("visible_enemies", [])
-	_reports = obs.get("reports", [])
-	if _mech_on and not _reports.is_empty():
-		_reports = _reports.map(_as_tank)
 	if _mech_on:
 		_enemies = _enemies.map(_as_tank)
 	_nodes = obs.get("visible_resources", []).filter(func(r): return int(r.get("amount", 1)) > 0)
@@ -806,10 +802,9 @@ func _begin_seats(obs: Dictionary) -> void:
 		_seat_fac[int(s.seat)] = String(s.faction)
 	if obs.has("reports"):
 		_seen_by.clear()
-		for r in _reports:
-			if ARMY.has(String(r.type)):
-				var worth := float(_Rules.cost(String(r.type), _fac_of(r), RS)) * _report_weight(int(r.last_seen_tick))
-				_seen_by[int(r.id)] = [int(r.owner), worth, int(r.last_seen_tick)]
+		for r in _reported_army():
+			var worth := float(_Rules.cost(String(r.type), _fac_of(r), RS)) * _report_weight(int(r.last_seen_tick))
+			_seen_by[int(r.id)] = [int(r.owner), worth, int(r.last_seen_tick)]
 	for e in _enemies:
 		if ARMY.has(String(e.get("type", ""))) and String(e.get("kind", "unit")) != "building":
 			_seen_by[int(e.id)] = [int(e.owner), float(_Rules.cost(String(e.type), _fac_of(e), RS)), _t]
@@ -1248,6 +1243,14 @@ func _learn(results: Variant) -> void:
 # Intel and adaptation
 # ---------------------------------------------------------------------------
 
+## These sightings affect the strength estimate only. Target selection uses _enemies.
+func _reported_army() -> Array:
+	var reports: Array = _o.reports
+	if _mech_on:
+		reports = reports.map(_as_tank)
+	return reports.filter(func(r): return ARMY.has(String(r.type)))
+
+
 func _report_weight(last_seen: int) -> float:
 	return 1.0 if _t - last_seen < 400 else 0.5    # first 20 seconds
 
@@ -1255,8 +1258,8 @@ func _report_weight(last_seen: int) -> float:
 func _update_intel() -> void:
 	if _o.has("reports"):
 		_e_seen.clear()
-		for r in _reports:
-			if (not _multi or int(r.owner) == _foe) and ARMY.has(String(r.type)):
+		for r in _reported_army():
+			if not _multi or int(r.owner) == _foe:
 				_e_seen[int(r.id)] = [String(r.type), int(r.last_seen_tick)]
 	var dt := maxi(0, _t - _last_tick)
 	_last_tick = _t

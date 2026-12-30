@@ -4979,7 +4979,11 @@ func _remember_buildings(p: Player) -> void:
 func _remember_units() -> void:
 	for p: Player in players:
 		for e: Ent in _order:
-			if e.alive and e.kind == K_UNIT and is_foe(p.idx, e.owner) and _vis(p.idx, e):
+			if not e.alive or e.kind != K_UNIT:
+				continue
+			if not is_foe(p.idx, e.owner):
+				p.sightings.erase(e.id)   # a hijacked worker now belongs to our side
+			elif _vis(p.idx, e):
 				p.sightings[e.id] = [e.type, e.owner, e.x, e.y, tick]
 		for id in p.sightings.keys():
 			var r: Array = p.sightings[id]
