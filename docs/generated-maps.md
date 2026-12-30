@@ -116,11 +116,11 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 | One match with each faction: the same start won both | 25 of 53 | 30 of 49 |
 
 - **By the rule written down beforehand the test settles nothing.** Neither group reached the limit, and that was the case in which "such matches cannot settle the question". So many matches without a winner made it blunter than planned.
-- **Looked at in pairs, the ground does tip the match.** That was not planned but noticed in the results, so it counts as a strong hint and not as a test passed. With the same faction both matches went to the same start 42 times in 55, where luck gives half (about one chance in 10,000 for that many). The seeds are not the reason: with the maps shuffled among the same seeds this many pairs come up in less than 1 % of cases.
+- **Repeat wins suggested a start advantage.** This was noticed after looking at the results. With the same faction both matches went to the same start 42 times in 55, where luck gives half. Shuffling maps among those seeds gave this many pairs in less than 1 % of cases. The [follow-up on new maps](#terrain-result-2026-12-30) did not confirm the rush and timing result.
 - **Which start is the better one depends on the faction.** With the other faction on the same map it was 55 of 102, which is luck. So no map has a good and a bad side as such, and one list of numbers for both factions cannot find it.
 - **The maker's limits do not help against it.** The maps it let through are no better in this than the others.
 
-**Two effects, and no cause yet** (corrected on 2026-12-29). This page said that a small lead in brass, early in the match, tips it. The same 160 matches do not carry that: whoever led in brass at minute 3 won 61 of 109 decided matches, which is about luck. The ground decides who leads and the ground decides who wins, but the one need not be the reason of the other, and the two look different for different plans of the bot:
+**Two effects, and no cause yet** (corrected on 2026-12-29). This page said that a small lead in brass, early in the match, tips it. Whoever led in brass at minute 3 won only 61 of 109 decided games with a lead. The frequencies of repeated leads and repeated wins differed between bot plans.
 
 | | plans that take a second field early (boom, plain) | plans that do not (timing, rush) |
 |---|---|---|
@@ -185,6 +185,33 @@ Each of the four versions gets 40 pairs on the same 20 seeds (320 matches in all
 | Signal survives removal of both | Examine the remaining geography, bot choices and simulation ordering. The test has not isolated an obstacle. |
 
 When the direct paired comparison disagrees with a threshold crossing, leave the cause open. Check when the first damage occurs and which side reaches the fight first separately from who has more brass. Building height in the renderer is cosmetic. The two factions in these runs can fire across obstacles that force a detour on foot.
+
+#### Terrain result, 2026-12-30
+
+**The December hint failed to replicate by the rule above.** On whole maps the same start won both games in 25 of 39 decided pairs. The cutoff was 26. With independent fair pairs the chance of at least 25 repeats is 5.406%, just above 5%. All 320 matches finished at `3d345d7a` on seeds 4200 through 4219. Of these, 314 had a winner.
+
+| Terrain | Repeat wins / decided pairs | One-sided tail | Pairs also decided on whole maps | Repeat to split | Split to repeat | Paired tail for fewer repeats |
+|---|---:|---:|---:|---:|---:|---:|
+| Whole | 25/39 | 5.41% | — | — | — | — |
+| Home obstacles removed | 25/38 | 3.65% | 38 | 7 | 8 | 69.64% |
+| City removed | 25/39 | 5.41% | 38 | 7 | 6 | 50.00% |
+| Both removed | 25/39 | 5.41% | 38 | 9 | 9 | 59.27% |
+
+The home-removal row crossed the threshold with one fewer decided pair. Its matched changes went slightly **toward** repeats. Removing both changed which start won in 36 of 77 individual games decided in both versions. In seven pairs one start won twice on the whole map and the opposite start won twice on bare ground. The identical totals hide substantial changes in both directions. Neither the walls nor the city was shown to cause a repeat advantage. The data also cannot rule out their influence on individual maps.
+
+On whole maps start 0 won 42 of 79 decided games and seat 0 won 36. The 25 repeats split 14 to 11 between starts. The other 14 complete pairs split 5 to 9 between seats winning twice. A fixed seat advantage can actually **reduce** repeats when the seats exchange starts.
+
+**What could still be hidden?** Under the original independent-pair calculation, the exact two-sided 95% interval for the repeat rate is 47.2% to 78.8%. With independent games on a given map, a fixed win chance `p` for start 0 on that map and no seat effect, the repeat probability is `0.5 + 2 × (p − 0.5)²`. Even a 75% favourite gives only 62.5% repeats. Under that model the upper limit would allow a root-mean-square deviation of about 38 percentage points from even. This illustrates the test's limited resolution. Two factions shared each map and the schedule reused match seeds 5000 through 5003 across maps. The interval has no guarantee for arbitrary maps or bots. The label **experiment** stays.
+
+#### Mirror and hand-made controls, fixed before play
+
+Use **108 pairs on mirrored bare ground first**, then **108 pairs on the hand-made originals**. Each arm has 216 games. Use the three ordinary Depth pool layouts in order (`district_two`, `canal_cross`, `long_haul`), with nine pairs per layout, faction (Hackers, Suits) and plan (rush, timing). Use identical hard scripted opponents in each match, the same decision setting of 60 ticks, initial stagger below 60 ticks, the same 18,000-tick cap and swapped starts. Each arm uses 216 distinct game seeds, 24000 through 24215, matched between arms. No replacements for draws, no stopping early. These layouts are outside the final 400 pairs.
+
+The bare copies have fully open ground. A half turn exchanges the headquarters, every brass node with its amount and yield, every 3×3 depot site and every mast. Use the made-map path with the bot's usual limited field knowledge. On the original maps use the normal map file, including the bot's ordinary field knowledge. Differences between arms can reflect both the obstacles and those code paths. This comparison cannot isolate either.
+
+**Primary test on the mirror.** Count only pairs with two winners. Use the exact two-sided binomial test against one half at 5%. For 108 decided pairs, **65 or more** repeats point to a start or direction effect even on symmetric ground. **43 or fewer** mean the same seat wins twice unusually often. Recompute both tails for the actual denominator. Report numbered starts, seats and first decision times separately. A positive result shows that asymmetric geography is unnecessary for such an effect. It cannot by itself identify the mechanism or clear every generated map.
+
+With all pairs decided this has 82.9% power at a repeat probability of 25/39 under independent pairs. It is the first balanced multiple of 12 reaching 80% at that size. At 96 decided pairs power falls to 74.3%. Report the exact interval and inconclusive outcomes. The hand-made arm is a separate descriptive benchmark. A signal there alone does not rescue a failed primary test. If neither result identifies an edge, leave the maker unchanged and reserve the 400 fresh pairs for the separate decision about the label.
 
 #### When did the fighting start in December?
 
