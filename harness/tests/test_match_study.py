@@ -1,6 +1,7 @@
 """Study boundaries, clustered uncertainty, grouping and import checks without running the game."""
 import io
 import json
+from contextlib import redirect_stdout
 import tempfile
 import unittest
 import zipfile
@@ -46,6 +47,49 @@ class StudyTest(unittest.TestCase):
                 for p in j["config"]["players"]:
                     self.assertEqual(p["controller"]["type"], "scripted")
                     self.assertTrue(p["controller"]["record_prompt"]["native_tools"])
+
+    def test_collect_keeps_failed_game_tail_and_runs_later_matches(self):
+        out = self.root / "collect"
+        failed_id = "b3_2_mast_turtle__hs__s58132_at10"
+        attempted = []
+
+        def fake_play(job, _godot, sha):
+            attempted.append(job["match_id"])
+            if job["match_id"] == failed_id:
+                log = Path(job["log_path"])
+                log.parent.mkdir(parents=True, exist_ok=True)
+                log.write_bytes(b"EARLY OUTPUT\n" + b"x" * full_matches.FAILURE_TAIL_BYTES + b"\nLAST GAME OUTPUT")
+                raise RuntimeError(f"match failed: {job['match_id']} (failed)")
+            trace, replay, _ = dataset.sources(job)
+            trace.parent.mkdir(parents=True, exist_ok=True)
+            replay.parent.mkdir(parents=True, exist_ok=True)
+            trace.write_text('{"match_end":true}\n', encoding="utf-8")
+            replay.write_text("{}\n", encoding="utf-8")
+            return {"id": job["match_id"], "git_sha": sha, "verified": True}
+
+        output = io.StringIO()
+        with (patch.object(full_matches, "find_godot", return_value="godot"),
+              patch.object(full_matches, "play", side_effect=fake_play),
+              patch.object(dataset, "recorded", return_value=True),
+              redirect_stdout(output)):
+            report = full_matches.collect(out, godot="godot")
+
+        self.assertEqual(len(attempted), 24)
+        self.assertEqual(report["expected"], 24)
+        self.assertEqual(report["verified"], 23)
+        self.assertEqual([f["id"] for f in report["failed"]], [failed_id])
+        self.assertIn("RuntimeError: match failed", report["failed"][0]["error"])
+        self.assertIn("23 of 24", output.getvalue())
+        self.assertIn(failed_id, output.getvalue())
+        self.assertFalse((out / "full-matches.zip").exists())
+        saved_plan = json.loads((out / "plan.json").read_text())
+        self.assertEqual(saved_plan, {"git_sha": full_matches.GAME_SHA, "batch": full_matches.design()})
+        self.assertEqual(saved_plan["git_sha"], "b9c80bf0f467d3293f8dd2e1e89fd40e0772a1d8")
+        tail = (out / report["failed"][0]["output_tail"]).read_bytes()
+        self.assertEqual(len(tail), full_matches.FAILURE_TAIL_BYTES)
+        self.assertTrue(tail.endswith(b"LAST GAME OUTPUT"))
+        self.assertNotIn(b"EARLY OUTPUT", tail)
+        self.assertEqual(json.loads((out / "result.json").read_text()), report)
 
     def test_only_new_nonhome_depot_and_its_deposits(self):
         cmd = dict(tool="build", building="depot", x=5, y=7)

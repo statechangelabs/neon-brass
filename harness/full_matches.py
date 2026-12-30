@@ -12,12 +12,13 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import zipfile
 
 import dataset
 import run_batch
-from common import find_godot, git_sha
+from common import find_godot
 
 # Each row fixes a hand-made map, two opposing styles and a separate fresh-map pair.
 # The second hand-made match exchanges styles between factions. The fresh pair
@@ -33,6 +34,10 @@ BLOCKS = (
 CAP = 72000
 MILLION = 1000000
 PACK_LIMIT = 190 * MILLION
+# The fixed study was run against this game tree. Collector-only commits must
+# keep using that provenance so the existing plan and shards still match.
+GAME_SHA = "b9c80bf0f467d3293f8dd2e1e89fd40e0772a1d8"
+FAILURE_TAIL_BYTES = 64 * 1024
 
 
 def bot(style):
@@ -64,8 +69,11 @@ def play(job, godot, sha):
     dataset.save(Path(job["config_path"]), cfg)
     cmd = lambda j: run_batch.godot_cmd(godot, [f"--match={j['config_path']}"])
     result, = run_batch.Scheduler(cmd, 1, timeout_s=7200).run([job], dict(os.environ, NB_GIT_SHA=sha))
-    if result["status"] != "ok" or result["summary"].get("fake_sim"):
-        raise RuntimeError(f"match failed: {job['match_id']} ({result['status']})")
+    if result["status"] != "ok" or (result.get("summary") or {}).get("fake_sim"):
+        summary = result.get("summary")
+        why = (f"{result['status']}, exit_code={result.get('exit_code')}, "
+               f"summary={'present' if summary else 'missing'}")
+        raise RuntimeError(f"match failed: {job['match_id']} ({why})")
     trace, replay, _ = dataset.sources(job)
     if not dataset.recorded(job, sha):
         raise ValueError("incomplete recording")
@@ -82,11 +90,35 @@ def play(job, godot, sha):
             "map_seed": job.get("map_seed"), "starts": job.get("starts"), "verified": True}
 
 
+def keep_failure_tail(out: Path, job: dict, error: Exception) -> dict:
+    """Preserve the final game output before the per-match scratch directory is removed."""
+    result = {"id": job["match_id"], "error": f"{type(error).__name__}: {error}", "output_tail": None}
+    source = Path(job["log_path"])
+    if not source.is_file():
+        return result
+    size = source.stat().st_size
+    with source.open("rb") as stream:
+        stream.seek(max(0, size - FAILURE_TAIL_BYTES))
+        tail = stream.read(FAILURE_TAIL_BYTES)
+    relative = Path("failures") / f"{job['match_id']}.log"
+    target = out / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(tail)
+    result.update(output_tail=str(relative), output_tail_bytes=len(tail), output_truncated=size > len(tail))
+    return result
+
+
+def require_fixed_game_tree() -> None:
+    root = Path(__file__).resolve().parent.parent
+    same = subprocess.run(["git", "diff", "--quiet", GAME_SHA, "--", "game"], cwd=root).returncode == 0
+    if not same:
+        raise ValueError(f"the fixed study requires game/ from {GAME_SHA}")
+
+
 def collect(out: Path, smoke=False, godot=None):
     import resource  # Unix collector only
-    sha = git_sha()
-    if sha == "unknown":
-        raise ValueError("run in a pinned checkout or supply its NB_GIT_SHA")
+    require_fixed_game_tree()
+    sha = GAME_SHA
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     spec = design(smoke)
@@ -106,6 +138,7 @@ def collect(out: Path, smoke=False, godot=None):
     if not godot:
         raise ValueError("Godot not found")
     shards = []
+    failures = []
     # Cap each of trace, replay, thinking and log at 105 MB. A shard is
     # separately bounded; no job is allowed to start with stale scratch.
     soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
@@ -126,7 +159,14 @@ def collect(out: Path, smoke=False, godot=None):
                 part = tmp / "part.zip"
                 try:
                     resource.setrlimit(resource.RLIMIT_FSIZE, (cap, hard))
-                    receipt = play(live, godot, sha)
+                    try:
+                        receipt = play(live, godot, sha)
+                    except Exception as exc:
+                        failure = keep_failure_tail(out, live, exc)
+                        failures.append(failure)
+                        tail = failure.get("output_tail") or "no game log was written"
+                        print(f"Game {i+1}/{expected} FAILED {job['match_id']}: {failure['error']} (last output: {tail})", flush=True)
+                        continue
                     resource.setrlimit(resource.RLIMIT_FSIZE, (min(cap, 48*MILLION), hard))
                     with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5) as z:
                         z.writestr("receipt.json", json.dumps(receipt))
@@ -144,17 +184,24 @@ def collect(out: Path, smoke=False, godot=None):
                 raise ValueError(f"bad receipt: {path}")
         shards.append(path)
     bundle = out / "full-matches.zip"
-    if not bundle.exists():
+    if not failures and not bundle.exists():
         part = out / "packing.part"
         with zipfile.ZipFile(part, "w") as z:
             for path in [ledger, *shards]:
                 z.write(path, path.name)
         part.replace(bundle)
-    with zipfile.ZipFile(bundle) as z:
-        if z.testzip() or set(z.namelist()) != {p.name for p in [ledger, *shards]}:
-            raise ValueError("invalid bundle")
-    print(json.dumps({"file": str(bundle), "bytes": bundle.stat().st_size, "sha256": dataset.digest(bundle),
-                      "verified": len(shards), "revision": sha}), flush=True)
+    report = {"expected": expected, "verified": len(shards), "failed": failures, "revision": sha}
+    if failures:
+        why = "; ".join(f"{f['id']}: {f['error']} (last output: {f.get('output_tail') or 'unavailable'})" for f in failures)
+        print(f"result: {len(shards)} of {expected}; {len(failures)} failed: {why}", flush=True)
+    else:
+        with zipfile.ZipFile(bundle) as z:
+            if z.testzip() or set(z.namelist()) != {p.name for p in [ledger, *shards]}:
+                raise ValueError("invalid bundle")
+        report.update(file=str(bundle), bytes=bundle.stat().st_size, sha256=dataset.digest(bundle))
+        print(json.dumps(report), flush=True)
+    dataset.save(out / "result.json", report)
+    return report
 
 
 if __name__ == "__main__":
