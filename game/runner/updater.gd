@@ -442,7 +442,7 @@ static func listing_ok(listing: String, top: String) -> bool:
 ## Keep path arguments out of program text. The Mac system bridge calls renamex_np with
 ## RENAME_SWAP. GNU mv uses the same exchange operation on Linux where supported.
 const MAC_EXCHANGE := """ObjC.bindFunction("renamex_np", ["int", ["char *","char *","int"]]);
-function run(a) { return $.renamex_np(a[0], a[1], 2); }"""
+function run(a) { if ($.renamex_np(a[0], a[1], 2) !== 0) throw Error("exchange unavailable"); }"""
 
 
 ## A separate process finishes both moves even if the game closes. Where an exchange
@@ -461,20 +461,33 @@ exit 2
 """
 
 
+## Pass the program and paths as separate process arguments. No shell quoting is
+## applied to either the source text or the player's choice of installation folder.
+static func _process(exe: String, args: Array) -> int:
+	var pid := OS.create_process(exe, PackedStringArray(args))
+	if pid <= 0:
+		return -1
+	while OS.is_process_running(pid):
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	return OS.get_process_exit_code(pid)
+
+
+static func _move_pair(old: String, new_dir: String, backup: String, program: String, lock: String) -> int:
+	return await _process("/bin/sh", ["-c", UNIX_SWAP, "update", old, new_dir, backup, program, lock])
+
+
 static func _replace_unix(old: String, new_dir: String, program: String, lock: String) -> Dictionary:
 	var mac := OS.get_name() == "macOS"
 	var swapped := false
 	if mac:
-		var result: Dictionary = await _run("/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_EXCHANGE, old, new_dir])
-		swapped = result.code == 0 and str(result.out).strip_edges() == "0"
+		swapped = await _process("/usr/bin/osascript", ["-l", "JavaScript", "-e", MAC_EXCHANGE, old, new_dir]) == 0
 	else:
-		var result: Dictionary = await _run("/bin/mv", ["--exchange", "--no-copy", "-T", old, new_dir])
-		swapped = result.code == 0
+		swapped = await _process("/bin/mv", ["--exchange", "--no-copy", "-T", old, new_dir]) == 0
 	var backup := old.get_base_dir().path_join("Neon Brass (previous %s)" % _token()) + (".app" if mac else "")
 	if not swapped:
-		var result: Dictionary = await _run("/bin/sh", ["-c", UNIX_SWAP, "update", old, new_dir, backup, program, lock])
-		if result.code != 0:
-			if result.code == 1 and FileAccess.file_exists(old.path_join(program)):
+		var code := await _move_pair(old, new_dir, backup, program, lock)
+		if code != 0:
+			if code == 1 and FileAccess.file_exists(old.path_join(program)):
 				return _fail("The update failed. The original game is in place.")
 			return _fail("The update could not be completed. Look for the previous game at " + backup)
 		_discard(backup)
