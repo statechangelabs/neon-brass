@@ -42,6 +42,12 @@ machine of one's own lets the steam off. The gauge beside a machine shows its pr
 open: that lamp only its own side sees. Steam thickens with the pressure and glows in the red, a whistle blows when a machine
 gets there, and a boiler is heard near one that is hot.
 
+![A factory in the red: its gauge, the steam, the line in the panel and the button that shuts the valve](screens/pressure/red.jpg)
+
+![The same factory bursts](screens/pressure/burst.jpg)
+
+[Ten seconds of film](screens/pressure/burst.mp4), staged with `game/ui/dev/pressure_show.gd`: from half full to the burst.
+
 ## For code that reads a match
 
 | Where | What |
@@ -65,4 +71,5 @@ earlier and opens none.
 
 ## Tests
 
-`game/sim/selftest_pressure.gd` (run by `selftest_v2.gd`) and `game/ai/tests/test_pressure.gd`.
+`game/sim/selftest_pressure.gd` (run by `selftest_v2.gd`) and `game/ai/tests/test_pressure.gd`; by keys and clicks
+`game/ui/dev/new_sides_check.gd -- --only=pressure`, the box in `game/ui/dev/seats_ui_check.gd -- --only=setup`.
