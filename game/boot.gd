@@ -12,13 +12,18 @@ func _ready() -> void:
 	var painting := city()
 	add_child(painting)
 	await RenderingServer.frame_post_draw
+	var painted := Time.get_ticks_msec()
 
 	# Main reuses this same mixer. Asking for the same playlist keeps its position.
 	var audio = load("res://ui/audio_manager.gd")
 	audio.install(self)
 	audio.music("menu")
+	var log_start := "--audio-log" in OS.get_cmdline_user_args()
+	var playing := -1
 	ResourceLoader.load_threaded_request(MAIN)
 	while ResourceLoader.load_threaded_get_status(MAIN) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		if log_start and playing < 0 and audio.is_live() and audio._inst._music_a.playing:
+			playing = Time.get_ticks_msec()
 		await get_tree().process_frame
 	var scene := ResourceLoader.load_threaded_get(MAIN) as PackedScene
 	if scene == null:
@@ -27,6 +32,9 @@ func _ready() -> void:
 		return
 	painting.queue_free()
 	add_child(scene.instantiate())
+	if log_start:
+		await RenderingServer.frame_post_draw
+		print(JSON.stringify({"opening_ms": {"painting": painted, "player": playing, "menu": Time.get_ticks_msec()}}))
 
 ## Only a normal desktop launch takes the painted entrance. Let Main handle
 ## every command line mode directly, without playing any menu music first.
@@ -34,7 +42,7 @@ func _opening() -> bool:
 	if DisplayServer.get_name() == "headless" or OS.has_feature("web"):
 		return false
 	for arg in OS.get_cmdline_user_args():
-		if arg != "--audio-log" and not arg.begins_with("--look="):
+		if arg != "--audio-log" and not arg.get_slice("=", 0) in ["--look", "--screenshot", "--shot-after"]:
 			return false
 	return true
 

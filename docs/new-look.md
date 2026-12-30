@@ -120,10 +120,10 @@ can be changed and translated), and **a page never stands still**.
 | The last page: comes in `END_WAIT` seconds after the last headquarters falls, so that one sees it fall | `Hud.show_end` |
 
 The town is drawn a second time in front of the ship, cut out by a mask of the sky (`*_sky.webp`), so the ship goes behind the
-roofs. `art/page.py` cuts pictures and masks from `art/sources`. In the first look, and in the browser, which does not load these
-pictures, all pages are as they were.
+roofs. `art/page.py` cuts pictures and masks from `art/sources`. The desktop first look puts its original controls over the still city painting.
+The browser omits the paintings and keeps the drifting city.
 
-The start page asks less of a graphics card than the one of the first look, which draws a whole city behind the menu
+The painted start page asks less of a graphics card than the original 3D city behind the menu
 (`game/ui/dev/page_cost.gd`: at 7680 by 4320 pixels 8 to 11 ms against 20 to 25 on an M3 Max).
 
 ## Panels
