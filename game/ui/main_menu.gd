@@ -179,40 +179,7 @@ func _build_sign() -> void:
 		i += 1
 	_show_version()
 
-func _music_switch() -> void:
-	var b := UiTheme.button("", Callable())
-	b.name = "MusicSwitch"
-	BrassPlate.dress(b, false)
-	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	b.offset_left = -246
-	b.offset_right = -24
-	b.offset_top = 22
-	b.offset_bottom = 76
-	b.focus_mode = Control.FOCUS_ALL
-	b.disabled = "--no-music" in OS.get_cmdline_user_args()
-	b.pressed.connect(func():
-		var bus := "Master" if AudioManager.get_volume("Master") == 0.0 else "Music"
-		var level := 1.0 if bus == "Master" else AudioManager.MUSIC_DEFAULT
-		var restore := float(Settings.get_value("audio", bus + "_before_mute", level))
-		AudioManager.save_volume(bus, restore if AudioManager.get_volume(bus) == 0.0 else 0.0)
-		_music_label(b))
-	_pages.add_child(b)
-	_music_label(b)
-
-func _music_label(b: Button) -> void:
-	if b.disabled:
-		b.text = "Music off"
-		b.tooltip_text = "Started with --no-music"
-	elif AudioManager.get_volume("Master") == 0.0:
-		b.text = "Sound off · Unmute"
-		b.tooltip_text = "Restore the master volume for all sounds. Music keeps its own setting."
-	else:
-		var on := AudioManager.get_volume("Music") > 0.001
-		b.text = "Music on" if on else "Music off"
-		b.tooltip_text = "Mute music" if on else "Turn music on"
-
 func _show_version() -> void:
-	_music_switch()
 	var ver := UiTheme.label("%s · Godot %s" % [Updater.version_label(), Engine.get_version_info().string], UiTheme.FS_SMALL, Art.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.offset_left = -360
@@ -220,6 +187,7 @@ func _show_version() -> void:
 	ver.offset_right = -16
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pages.add_child(ver)
+	_music_switch()
 	if _notice != null:
 		_notice.visible = true
 
@@ -486,3 +454,35 @@ func _show_update_failure(why: String) -> void:
 	ok.custom_minimum_size = Vector2(110, 40)
 	h.add_child(ok)
 	v.add_child(h)
+
+func _music_switch() -> void:
+	var b := UiTheme.button("", Callable())
+	b.name = "MusicSwitch"
+	BrassPlate.dress(b, false)
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -246
+	b.offset_right = -24
+	b.offset_top = 22
+	b.offset_bottom = 76
+	b.focus_mode = Control.FOCUS_ALL
+	b.disabled = "--no-music" in OS.get_cmdline_user_args()
+	b.pressed.connect(func():
+		var bus := "Master" if AudioManager.get_volume("Master") == 0.0 else "Music"
+		var level := 1.0 if bus == "Master" else AudioManager.MUSIC_DEFAULT
+		var restore := float(Settings.get_value("audio", bus + "_before_mute", level))
+		AudioManager.save_volume(bus, restore if AudioManager.get_volume(bus) == 0.0 else 0.0)
+		_music_label(b))
+	_pages.add_child(b)
+	_music_label(b)
+
+func _music_label(b: Button) -> void:
+	if b.disabled:
+		b.text = "Music off"
+		b.tooltip_text = "Started with --no-music"
+	elif AudioManager.get_volume("Master") == 0.0:
+		b.text = "Sound off · Unmute"
+		b.tooltip_text = "Restore the master volume for all sounds. Music keeps its own setting."
+	else:
+		var on := AudioManager.get_volume("Music") > 0.001
+		b.text = "Music on" if on else "Music off"
+		b.tooltip_text = "Mute music" if on else "Turn music on"
