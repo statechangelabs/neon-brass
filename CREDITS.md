@@ -14,6 +14,33 @@ exact attribution text. This page is the summary. Licenses used:
 - MIT: <https://opensource.org/license/mit>
 - Apache License 2.0: <https://www.apache.org/licenses/LICENSE-2.0>
 
+## Built with gratitude with Godot
+
+Neon Brass runs on [Godot Engine](https://godotengine.org), under this license:
+
+```
+Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Attribution required (CC BY)
 
 These five need a full credit. The game shows the same lines on its Credits screen.
@@ -88,15 +115,16 @@ see the rows in [ASSETS.md](ASSETS.md).
 |---|---|---|---|
 | Orbitron | Matt McInerney and The Orbitron Project Authors | <https://github.com/theleagueof/orbitron> | SIL OFL 1.1 |
 | Audiowide | Brian J. Bonislawsky DBA Astigmatic | <https://github.com/google/fonts/tree/main/ofl/audiowide> | SIL OFL 1.1 |
+| Staatliches | Brian LaRossa, Erica Carras and The Staatliches Authors | <https://github.com/google/fonts/tree/main/ofl/staatliches> | SIL OFL 1.1 |
 | Chakra Petch | Cadson Demak and The Chakra Petch Project Authors | <https://github.com/m4rc1e/Chakra-Petch> | SIL OFL 1.1 |
 | JetBrains Mono | JetBrains and The JetBrains Mono Project Authors | <https://github.com/JetBrains/JetBrainsMono> | SIL OFL 1.1 |
 | Share Tech Mono | Carrois Type Design, Ralph du Carrois | <https://github.com/google/fonts/tree/main/ofl/sharetechmono> | SIL OFL 1.1 |
 | Kenney Future | Kenney | <https://kenney.nl/assets/ui-pack-sci-fi> | CC0 1.0 |
 
-The game uses these under `game/assets/fonts/`, each with its `OFL.txt`. The landing page serves
-copies under `web/site/fonts/`: Audiowide byte for byte (its name is a Reserved Font Name), and
+The game uses these under `game/assets/fonts/`, each with its `OFL.txt`. The two websites serve
+copies under `web/statechange/fonts/` and `web/site/fonts/`: Audiowide byte for byte (its name is a Reserved Font Name), and
 Chakra Petch (Medium, SemiBold) and JetBrains Mono as WOFF2 subsets for size. Their license
-texts are `web/site/fonts/OFL-audiowide.txt`, `OFL-chakrapetch.txt` and `OFL-jetbrainsmono.txt`.
+texts are `OFL-audiowide.txt`, `OFL-chakrapetch.txt` and `OFL-jetbrainsmono.txt` beside them.
 
 ## Code from other projects
 
@@ -129,7 +157,7 @@ portraits made from it, and the Blender models (first two bullets below) are rel
 - The battle sounds in `game/assets/audio/sfx/neon_brass_generated/`, generated with OpenAI's sound model from the prompts in
   `game/assets/tools/sound/PROMPTS.md`. Nobody recorded or performed them. The earlier sounds, credited above, play when "New battle
   sounds" is off in the settings.
-- **License not confirmed:** captures of the game, the clips and posters under `web/site/` and the
+- **License not confirmed:** captures of the game, the films, clips and pictures under `web/statechange/` and `web/site/` and the
   screenshots in `docs/screens/`. They show the game running, so they include the third-party assets
   above, and the repository does not yet say under which license they are released.
 
