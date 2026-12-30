@@ -158,6 +158,36 @@ python3 harness/map_edge.py run look  --out DIR --jobs 8     # and: run parts
 python3 harness/map_edge.py read look --out DIR
 ```
 
+#### Search result, 2026-12-29
+
+**The search for the second field did not pass its test.** All 320 openings completed at `3d345d7a`. On the ten maps where the fields lay along different axes, changing the search order moved the minute-four lead in the predicted direction in **24 of 40** cases. The minimum set in advance was 27. The same-side control moved in the designated direction in **19 of 40** cases. Each count covers two plans and two factions on ten maps.
+
+| Search order | Mean absolute brass gap at minute four, 80 openings each |
+|---|---:|
+| Ordinary | 195 |
+| Local x axis first | 196 |
+| Local y axis first | 173 |
+| Second field known from the start | 147 |
+
+Knowing that field reduced the gap by 24.4% using the unrounded totals. The test for a main cause required at least half. The bot keeps its ordinary search and starting knowledge. No change to the maker follows from this result.
+
+#### How to read the terrain test, before the matches
+
+Each of the four versions gets 40 pairs on the same 20 seeds (320 matches in all). A pair must have two winners to count. The original signal is 26 or more same-start wins in 40 pairs, or a one-sided binomial tail at most 5% against one half for fewer decided pairs. Report the denominators and the paired changes described above. A smaller number of decided games alone cannot identify a cause.
+
+| Result | Interpretation |
+|---|---|
+| No signal on whole maps | The December hint fails to replicate. The other arms cannot explain an effect missing from this sample. |
+| Signal on whole maps and with only the home obstacles left | If it disappears both when home obstacles are removed and when both parts are removed, investigate the exits, approaches and bridges at home. |
+| Signal on whole maps and with only the city left | If it disappears both when the city is removed and when both parts are removed, investigate the routes and meeting places between homes. |
+| Signal only on whole maps | The two parts may interact. Neither alone reproduces it. |
+| Signal persists with either part alone, disappears only with both removed | Both may contribute. Removing either alone is insufficient. |
+| Signal survives removal of both | Examine the remaining geography, bot choices and simulation ordering. The test has not isolated an obstacle. |
+
+When the direct paired comparison disagrees with a threshold crossing, leave the cause open. Check when the first damage occurs and which side reaches the fight first separately from who has more brass. Building height in the renderer is cosmetic. The two factions in these runs can fire across obstacles that force a detour on foot.
+
+The December records give the first damage tick but no position. To recover it, replay only the openings of the 80 rush and timing matches of that test on their original engine (`2a38680`), using `map_matches.gd --contact`. Require the original first-damage tick and every earlier minute's brass and army totals to match. Record all shots on the first firing tick. The first arrival is the first armed mobile unit within eight tiles of a shot's midpoint, sampled every half second. Count tied arrivals separately. Compare the early side to the eventual winner and locate the fight relative to both headquarters. This is an exploratory reading of old games. Arriving first could reflect a defensive position or a shorter approach and cannot by itself distinguish them.
+
 ## How a map is made
 
 `MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers, no clock and no files:

@@ -12,8 +12,10 @@ extends SceneTree
 ## --every: ticks between two decisions of a bot, for all alike (default: the level's own). Their thinking is most of the
 ## cost of a match, so 60 makes one about half as dear.
 ## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
-## A line out: {map, k, turn, faction, preset, won: start or -1, starts, ticks, reason, met: tick of the first shot at an
-## enemy, made: [[brass gathered by the start at minute 1, 2, ..] per start], army: the same for what its army cost}
+## --contact: reproduce an opening up to first damage, recording where the shooting started and who was in reach.
+## Use a separate output path. Compare met and made with the original run before joining a contact to its winner.
+## A line out: {map, k, turn, faction, preset, won: start or -1, starts, ticks, reason, met: first tick after damage,
+## made: [[brass gathered by the start at minute 1, 2, ..] per start], army: the same for what its army cost}
 
 const Sim := preload("res://sim/sim.gd")
 const Factory := preload("res://runner/factory.gd")
@@ -59,14 +61,14 @@ func _main() -> void:
 				if Time.get_ticks_msec() > stop:
 					quit()
 					return
-				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), int(o.get("stagger", "0")), facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")))
+				var r: Dictionary = await _play(m, n, k, turn, int(o.get("every", "0")), int(o.get("stagger", "0")), facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()], str(o.get("level", "hard")), int(o.get("max", "28800")), o.has("contact"))
 				r.merge({"map": name, "k": k, "turn": turn})
 				f.store_line(JSON.stringify(r))
 				f.flush()
 	quit()
 
 
-func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac: String, preset: String, level: String, most: int) -> Dictionary:
+func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac: String, preset: String, level: String, most: int, contact := false) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var teams := n == 4 and m is Dictionary and bool(m.get("gen", {}).get("teams", false))
 	var pl := []
@@ -97,6 +99,8 @@ func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac:
 		made.append([])
 		army.append([])
 	var met := -1
+	var first := {}
+	var approach := []
 	while sim.winner() == -1 and sim.tick < most:
 		var t: int = sim.tick
 		var todo := []
@@ -122,6 +126,14 @@ func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac:
 				last[i].append({"cmd": c, "result": ok})
 			ready[i] = maxi(t + 1 + wait, t + 10)
 		sim.step()
+		if contact and first.is_empty():
+			if t % 10 == 0:   # where each side's armed units were, every half second
+				for e in sim._order:
+					if e.alive and e.owner >= 0 and e.kind == Sim.K_UNIT and e.dmg > 0:
+						approach.append([t, pl[e.owner].start, Vector2(e.x, e.y) / 1000.0])
+			var shots: Array = sim.events_since(t).filter(func(ev): return ev.type == "shot")
+			if not shots.is_empty():
+				first = _contact(sim, pl, shots, approach)
 		if met < 0:
 			for i in n:
 				if sim.players[i].last_alert > 0:
@@ -134,8 +146,36 @@ func _play(m: Variant, n: int, k: int, turn: int, every: int, stagger: int, fac:
 						w += e.cost
 				made[pl[i].start].append(sim.players[i].resources_gathered)
 				army[pl[i].start].append(w)
+		if contact and met >= 0:
+			break
+	if contact:
+		return {"faction": fac, "preset": preset, "met": met, "made": made, "army": army, "first": first}
 	var won := -1
 	if sim.winner() >= 0 and sim.winner() < n:
 		won = pl[sim.winner()].start
 	return {"faction": fac, "preset": preset, "won": won, "starts": n, "teams": teams, "ticks": sim.tick, "reason": sim.win_reason(), "met": met, "made": made, "army": army,
 		"ms": Time.get_ticks_msec() - t0}
+
+
+## Keep simultaneous shots together. The shooter, target and nearby armed units are in map coordinates,
+## so a later reading can measure distance from the front or the nearest choke without replaying the game.
+func _contact(sim, pl: Array, shots: Array, approach: Array) -> Dictionary:
+	var fired := []
+	var nearby := []
+	var arrived := []
+	arrived.resize(pl.size())
+	arrived.fill(-1)
+	var centres := []
+	for ev in shots:
+		fired.append({"start": pl[ev.owner].start, "from": [ev.x, ev.y], "to": [ev.tx, ev.ty], "unit": ev.unit_type})
+		centres.append(Vector2(ev.x + ev.tx, ev.y + ev.ty) * 0.5)
+	for sample in approach:
+		if arrived[sample[1]] < 0 and centres.any(func(c): return c.distance_to(sample[2]) <= 8.0):
+			arrived[sample[1]] = sample[0]
+	for e in sim._order:
+		if not e.alive or e.owner < 0 or e.dmg <= 0:
+			continue
+		var pos := Vector2(e.x, e.y) / 1000.0
+		if shots.any(func(ev): return pos.distance_to(Vector2(ev.x, ev.y)) <= 12.0 or pos.distance_to(Vector2(ev.tx, ev.ty)) <= 12.0):
+			nearby.append({"start": pl[e.owner].start, "unit": e.type, "pos": [pos.x, pos.y], "range": e.rng / 1000.0, "cost": e.cost})
+	return {"tick": shots[0].tick, "shots": fired, "nearby": nearby, "arrived": arrived}
