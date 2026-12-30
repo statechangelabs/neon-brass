@@ -147,8 +147,13 @@ func _initialize() -> void:
 	if not Art.entry("music.spectate").is_empty():
 		bad.append("music.spectate must not exist: spectate matches use music.battle")
 	var gs := FileAccess.get_file_as_string("res://ui/game_screen.gd")
-	if gs.count('AudioManager.music("menu")') != 2 or gs.count('AudioManager.music("battle")') != 1:
-		bad.append('every match starts with battle music and both results return to the menu song')
+	var screens := {"_begin": "battle", "_on_game_over": "menu", "_scenario_over": "menu"}
+	if gs.contains("func _shift_over("):
+		screens["_shift_over"] = "menu"
+	for method in screens:
+		var body := gs.get_slice("func " + method + "(", 1).get_slice("\nfunc ", 0)
+		if not body.contains('AudioManager.music("%s")' % screens[method]):
+			bad.append("GameScreen.%s should play %s" % [method, screens[method]])
 	var manifest_text := FileAccess.get_file_as_string("res://ui/art_manifest.json")
 	for n in ["neon_brass_b", "clockwork_brass"]:
 		if not manifest_text.contains("ray_deck/" + n + ".ogg"):
