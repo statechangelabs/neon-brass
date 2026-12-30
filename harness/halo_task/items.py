@@ -451,11 +451,15 @@ def build_pool(paths: list[Path], eval_seeds: tuple[int, int] | None, data_dir: 
                placements: dict | None = None) -> list[dict]:
     """Items from every recorded decision of the traces. data_dir: the v2 game data (default: game/data/v2).
     placements: load_placements() of placements.py run on the same traces (required for v2 games)."""
+    if str(HERE.parent) not in sys.path:
+        sys.path.insert(0, str(HERE.parent))
+    from common import under_a_models_name
+
     files = [q for p in paths for q in trace_files(p)]
     pool, rules = [], (load_rules_v2(data_dir) if data_dir else None)
     for f in files:
         start, decs = _decisions(f)
-        if start is None:
+        if start is None or any(under_a_models_name(d) for d in decs):
             continue
         seed = int(start.get("seed", 0))
         if eval_seeds and not (eval_seeds[0] <= seed <= eval_seeds[1]):
