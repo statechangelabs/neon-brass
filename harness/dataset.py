@@ -22,7 +22,7 @@ from common import (DEFAULT_ENDPOINTS, controller_label, find_godot, git_sha, ho
                     is_eval_seed, is_held_out_map, read_jsonl)
 
 PRIVATE = "private-not-for-prompts"
-FORMATS = ("sft", "neutral", "kto", "grpo")
+FORMATS = ("sft", "actions-sft", "neutral", "kto", "grpo")
 VERSION = 1
 
 
@@ -172,12 +172,20 @@ def export_formats(root: Path, traces: list[Path], allow: bool) -> dict:
     counts = {}
     for fmt in FORMATS:
         out = root / "training" / f"{fmt}.jsonl"
-        opts = [str(p) for p in traces] + ["--out", str(out), "--format", fmt]
+        kind = "sft" if fmt == "actions-sft" else fmt
+        opts = [str(p) for p in traces] + ["--out", str(out), "--format", kind]
+        if fmt == "actions-sft":
+            opts.append("--skip-wait-only")
         if allow:
             opts.append("--include-hosted")
         args = halo_export.make_parser().parse_args(opts)
         info = halo_export.export(traces, args)
         counts[fmt] = {k: v for k, v in info.items() if k not in ("out", "config_snippet")}
+    groups = counts["grpo"]
+    groups.update(distinct_choices=0, distinct_returns=0)
+    for group in read_jsonl(root / "training" / "grpo.jsonl"):
+        groups["distinct_choices"] += len({json.dumps(c, sort_keys=True) for c in group["completions"]}) > 1
+        groups["distinct_returns"] += len(set(group["rewards"])) > 1
     return counts
 
 
@@ -286,6 +294,8 @@ def page(recipe, summary):
     n = len(games)
     count = summary["decisions"]
     rows = formats["sft"]["rows"]
+    actions = formats["actions-sft"]["rows"]
+    groups = formats["grpo"]
     cap = recipe.get("max_ticks", 72000)
     capped = sum(g["reason"] == "tick_cap" for g in games)
     pairs = len({g["map_seed"] for g in games if g["map_seed"] is not None})
@@ -316,7 +326,8 @@ def page(recipe, summary):
     if pairs:
         omissions.append(f"{pairs} fresh maps were played twice with the starts exchanged. Keep both games of a pair in the same split.")
     repair = sorted({g["repair"] for g in games if g["repair"] is not None})
-    descriptions = {"sft": "Imitate the recorded answers with their tool calls.",
+    descriptions = {"sft": "Imitate all eligible answers, including when the player waited.",
+                    "actions-sft": "Keep answers with at least one accepted command other than wait or note.",
                     "neutral": "Inspect the messages, step reward, return and player metadata.",
                     "kto": "Learn preferences. A positive return gives a positive label.",
                     "grpo": "Compare completions for an identical prompt. The count is groups."}
@@ -344,14 +355,18 @@ thead th,small{{color:var(--sub)}}div{{overflow:auto}}li{{margin:8px 0}}code{{ov
 <h1>{n:,} matches · {count:,} decisions</h1>
 <p>All {n} replays reached the recorded final state and passed their checkpoints. The game linked {summary["orders"]:,} commands to their results.</p>
 <aside><strong>Where should I start?</strong>
-<p>For imitation training, use <a href="training/sft.jsonl">training/sft.jsonl</a> ({rows:,} examples).
-Each decision is a fresh call. Use its system and user messages as input and its assistant message and tool calls as the target.</p>
+<p>For imitation, <a href="training/sft.jsonl">sft.jsonl</a> keeps all {rows:,} eligible decisions.
+Only {actions:,} contain a game action. To study those first, open
+<a href="training/actions-sft.jsonl">actions-sft.jsonl</a>. The other {rows-actions:,} have no accepted action beyond waiting or taking a note.</p>
+<p>Each decision is a fresh call. Give the model the tools, system and user messages. Train on the assistant answer and tool calls. Keep rewards, returns and metadata out of the input.</p>
 <p>For a sequence, choose one seat in an ATIF file below. Do not concatenate both players’ views or feed later answers into earlier turns.</p></aside>
 <h2>What the games show</h2>
 <p>{summary["draws"]} draws. {caution}</p>
 <div><table><thead><tr><th>Faction</th><th>Player</th><th>Decisions</th><th>Wins</th></tr></thead><tbody>{"".join(players)}</tbody></table></div>
 <h2>Which file fits the job?</h2>
 <div><table><thead><tr><th>Halo export</th><th>Rows</th><th>Use</th></tr></thead><tbody>{links}</tbody></table></div>
+<p>Of {groups["rows"]:,} GRPO groups, {groups["distinct_choices"]:,} have different completions
+and {groups["distinct_returns"]:,} have different returns. A group with equal returns gives no ranking signal.</p>
 <p>Scripted players act on their own observations. Their recorded prompts show what a model in that seat would receive.
 Halo uses the commands after repair. ATIF also preserves recorded model calls and command results.</p>
 <h2>What stayed out</h2><ul>{"".join(f"<li>{esc(line)}</li>" for line in omissions)}</ul>

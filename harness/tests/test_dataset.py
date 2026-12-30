@@ -71,6 +71,7 @@ class DatasetTest(unittest.TestCase):
                            controllers=[p["controller"] for p in job["config"]["players"]])
             for d in rows[1:-1]:
                 d["controller"] = "scripted"
+            rows[1].update(commands=[{"tool": "wait", "ticks": 10}], results=[{"ok": True}])
             rows[-1].update(final_hash_hex="abc", end_reason="hq")
             write_rows(trace, rows)
             dataset.save(replay, {"config": job["config"], "final_hash_hex": "abc"})
@@ -83,7 +84,9 @@ class DatasetTest(unittest.TestCase):
         events = [dict(type="world_start", tick=0, world_v=1, seed=cfg["seed"], match_id=cfg["match_id"])]
         for d in rows[1:-1]:
             events.append(dict(type="state", tick=d["tick"], entities=[]))
-            events.append(dict(type="action", tick=d["apply_tick"], n=len(events), ok=True, seat=d["player"], cmd=d["commands"][0]))
+            for cmd in d["commands"]:
+                if cmd["tool"] not in ("note", "wait"):
+                    events.append(dict(type="action", tick=d["apply_tick"], n=len(events), ok=True, seat=d["player"], cmd=cmd))
         events.append(dict(type="world_end", tick=rows[-1]["ticks"], final_hash_hex="abc", ok=True, first_divergence=-1))
         return [dict(e, scope="world") for e in events]
 
@@ -117,6 +120,8 @@ class DatasetTest(unittest.TestCase):
         (outputs / "sft.jsonl").write_text("partial")
         self._build()
         self.assertEqual(len(list(read_jsonl(outputs / "sft.jsonl"))), 12)
+        self.assertEqual(len(list(read_jsonl(outputs / "actions-sft.jsonl"))), 10)
+        self.assertEqual(summary["formats"]["grpo"]["distinct_returns"], 0)
         self.assertEqual((len(self.played), len(self.linked)), (2, 2))
         self.plan["max_ticks"] += 1
         with self.assertRaisesRegex(ValueError, "changed"):
