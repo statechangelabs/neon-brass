@@ -131,11 +131,14 @@ The start page asks less of a graphics card than the one of the first look, whic
 The first thing drawn is the usual city. The menu takes input immediately. After 2.6 seconds the gallery
 dissolves into an airship going down. A Breakers base rises, the Lamplighters fight the Caravan, a language
 model gives orders, the Caravan walks its headquarters down the street and the Breakers swarm a wreck.
-The city returns after about half a minute. Captions are live text. The pictures ignore clicks.
+The city returns after about half a minute. The next round opens on the model. Captions are live text. The pictures ignore clicks.
 
 The source is game footage from 0.1.19. The construction shot replays a Breakers–Suits Warlord match on
-district_two, seed 3, ticks 455–937 at 4× speed with the camera at 12,11,14. The model panel shows the
-orders from a recorded match, slowed down to make them legible, with the model identifier covered.
+district_two, seed 3, ticks 455–937 at 4× speed with the camera at 12,11,14. The model shot is a
+Qwen3.5:4B mirror match after a scripted opening. At tick 7178 the Suits issued an attack move toward
+the Hackers’ headquarters at (10, 10) with units 97, 114 and 120. The shot follows the fight from
+tick 7194 at 2×. Unit 97 opens fire at tick 7226 and 120 joins in at 7342. The card summarizes
+that order in plain language alongside the actual model name and target.
 The other shots use the same battles as the trailer. No game is running behind the menu.
 
 Settings → Reduce motion on the start screen substitutes stills from those shots. The browser, a machine
@@ -149,9 +152,9 @@ centre of a 1.41:1 crop. The shader puts that centre to the right of the entries
 
 **Why clips.** A live world can draw at the full window resolution and would cost less to download.
 A filmed shot can start at the instant an airship is hit, without loading a second world, seeking a
-replay or competing with the next match for the renderer. The five battle and building clips are
-880 × 624 at 18 fps. The order panel needs sharper text, so it gets 1216 × 864 at 20 fps.
-The six films take 5.63 MB. With stills and code the Mac pack grew by about 6.3 MB.
+replay or competing with the next match for the renderer. The six clips are 880 × 624 at 18 fps.
+The model card stays sharp at the window resolution. Convert full-range source pictures to the
+video range expected by Theora. Sending the original values straight through crushed the shadows.
 
 In one comparison at 1600 × 900 on a busy M3 Max, the menu opened with zero video players.
 Starting the first film took 8 ms. Setting up the hundred-unit scene from `fight_cost.gd` took 2.1 s.

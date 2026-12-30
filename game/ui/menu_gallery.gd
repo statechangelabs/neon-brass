@@ -18,10 +18,12 @@ const SHADE := preload("res://ui/gallery.gdshader")
 
 var city: Variant  # the opening picture or the first look's 3D city
 var _slide := -1
+var _first := 0
 var _elapsed := 0.0
 var _current: Control
 var _outgoing: Control
 var _caption: VBoxContainer
+var _order: PanelContainer
 var _stills := false
 var _painting: TextureRect
 var _sample := 0.0
@@ -65,6 +67,28 @@ func _ready() -> void:
 		l.add_theme_color_override("font_outline_color", Color("070c14"))
 		_caption.add_child(l)
 
+# The replay is filmed without a HUD. Typeset one recorded decision in the free
+# corner so it stays legible even on a small screen. Plain-language summary
+# of the Suits’ attack_move at tick 7178, targeting the Hackers’ HQ.
+func _order_card() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UiTheme.panel(Art.MAGENTA))
+	panel.position = Vector2(1040, 125)
+	panel.size = Vector2(490, 0)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var heading := UiTheme.label("P2  Suits     ·     qwen3.5:4b", 26, Art.MAGENTA.lightened(0.35))
+	v.add_child(heading)
+	var plan := UiTheme.label("Fight through to the enemy headquarters.", 28, Art.TEXT)
+	plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	plan.custom_minimum_size.x = 450
+	v.add_child(plan)
+	v.add_child(UiTheme.label("Attack move    (10, 10)", 24, Art.CYAN))
+	return panel
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	# Ignore startup and occasional bad frames. A slow stretch switches the next shot to stills.
@@ -92,18 +116,24 @@ func _process(delta: float) -> void:
 		_caption.modulate.a = smoothstep(0.15, FADE, _elapsed) * smoothstep(0.0, 0.42, HOLD - _elapsed)
 	else:
 		_caption.modulate.a = 0.0
+	if _order:
+		_order.modulate.a = _caption.modulate.a
 
 func _advance() -> void:
 	_elapsed = 0.0
 	_outgoing = _current
 	_current = null
+	if _order:
+		_order.queue_free()
+		_order = null
 	_slide += 1
 	if _slide == SHOTS.size():
 		if not _painting:
 			city.show()
 		_slide = -1
+		_first = (_first + 3) % SHOTS.size()
 		return
-	var shot: Array = SHOTS[_slide]
+	var shot: Array = SHOTS[(_first + _slide) % SHOTS.size()]
 	var path := DIR + str(shot[0])
 	if _stills or not ResourceLoader.exists(path + ".ogv"):
 		var picture := TextureRect.new()
@@ -122,6 +152,8 @@ func _advance() -> void:
 	shade.shader = SHADE
 	_current.material = shade
 	add_child(_current)
-	move_child(_caption, -1)
+	if shot[0] == "orders":
+		_order = _order_card()
+		add_child(_order)
 	for i in 2:
 		(_caption.get_child(i) as Label).text = shot[i + 1]

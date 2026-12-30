@@ -35,7 +35,11 @@ func _run() -> void:
 			await process_frame
 			await process_frame
 			var item = gallery._current
-			var name: String = gallery.SHOTS[i][0]
+			var name: String = gallery.SHOTS[(gallery._first + i) % gallery.SHOTS.size()][0]
+			if i == 0 and still:
+				check(name != "fall", "second round repeats the first shot")
+			if name == "orders":
+				check(gallery._order != null and gallery._order.get_global_rect().end.y < 510, "model card covers the invitation")
 			if still:
 				check(item is TextureRect and item.texture != null, name + " still")
 			else:
