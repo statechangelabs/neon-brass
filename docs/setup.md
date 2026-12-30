@@ -42,6 +42,34 @@ pause. Add `--speed=4` to start faster. `game/main.gd` lists every flag at its t
 Rendered matches write their trace and replay to `traces/ui/` and `recordings/ui/` when
 they end. Both directories are ignored by git.
 
+## Timing the opening
+
+On desktop, `boot.tscn` draws the city painting before it loads the main scene. The mixer starts
+with the saved settings and keeps playing through the handoff. Main loads in the background.
+The desktop first look keeps the painting behind its controls, saving the work of starting a
+second 3D world. The browser keeps its original scene. Launches into matches, replays and
+command-line tools go straight to Main.
+
+To time an opening, start at the configured entry scene. Loading `main.tscn` directly skips the
+early picture and sound. The probe reports milliseconds since engine startup and checks the
+order of the first picture, the song and the controls. It does not change volume settings.
+
+```sh
+scripts/godot_offscreen.py --audio-driver Dummy --path game -s res://ui/dev/startup_test.gd -- --audio-log
+scripts/godot_offscreen.py --audio-driver Dummy --path game -s res://ui/dev/startup_test.gd -- --audio-log --look=first
+```
+
+GDScript resolves typed dependencies when it loads the script. A reference to the camera from a
+sound calculation was enough to pull the world renderer into startup. The lens constants now
+live in `render/lens.gd`. Settings receive the resolution label from the menu so that reading
+a saved volume does not require loading the menu theme. Desktop exports store GDScript as
+compressed tokens (`script_export_mode=2`) to reduce the time Godot spends parsing scripts on
+launch. The web preset stays unchanged.
+
+On an exported desktop game, `-- --audio-log` prints `opening_ms` with the first paint, the
+first observation of the player running and the first menu frame. The player clock runs even
+when music is muted. To test sound output, check the bus meter as well.
+
 ## A local model player
 
 1. Start Ollama. `curl -s http://127.0.0.1:11434/api/version` answers when it is up.
