@@ -33,8 +33,53 @@ class EdgeTest(unittest.TestCase):
         for change in ({"met": 1721}, {"made": [[30], [31]]}, {"army": [[10], [11]]}, {"first": {}}):
             with self.assertRaises(ValueError):
                 map_fairness.contacts(maps, [game], [{**opening, **change}])
+        for change in ({"shots": []}, {"tick": 1720}, {"arrived": [1500, 1800]}, {"arrived": [-2, 1600]}):
+            with self.assertRaises(ValueError):
+                map_fairness.contacts(maps, [game], [dict(opening, first={**opening["first"], **change})])
+        # Matching an equally truncated history in the original must not pass.
+        with self.assertRaisesRegex(ValueError, "different made"):
+            map_fairness.contacts(maps, [dict(game, made=[[], []])], [dict(opening, made=[[], []])])
         with self.assertRaises(ValueError):
             map_fairness.contacts(maps + maps, [game], [opening])
+
+    def test_december_contacts_keep_groups_distinct_and_swap_seats(self):
+        source = self.out / "original"
+        source.mkdir()
+        for group in ("even", "loose"):
+            # Same names in both groups, different ground and opposite winners.
+            maps = [{"map": {"name": str(i), "starts": [{"x": 0, "y": 0}, {"x": 40, "y": 0}],
+                             "base": group}} for i in range(20)]
+            for path in (source, self.out):
+                write(path / f"{group}.jsonl", maps)
+            games, openings = [], []
+            for i in [2, 3, 6, 7, 10, 11, 14, 15, 18, 19]:
+                for k in range(2):
+                    for turn in range(2):
+                        row = dict(map=str(i), k=k, turn=turn, starts=2, preset="timing" if i % 2 == 0 else "rush",
+                                   faction=("hackers", "suits")[(k + i // 4) % 2], met=1750, made=[[5], [5]], army=[[1], [1]])
+                        games.append(dict(row, won=k if group == "even" else 1 - k))
+                        times = [1500, 1510] if k == 0 else [1510, 1500]
+                        shot = {"start": k, "from": [10, 0], "to": [14, 0]}
+                        openings.append(dict(row, first=dict(tick=1749, arrived=times, shots=[shot])))
+            if group == "loose":
+                openings[0]["first"]["arrived"] = [-1, 1500]
+                openings[1]["first"]["arrived"] = [1500, 1500]
+                games[0]["won"] = -1
+            write(source / f"won_{group}", games)
+            write(self.out / f"contact-{group}.4", openings[::-1])
+        rows = map_fairness.december_contacts(source, self.out)
+        self.assertEqual(len(rows), 80)
+        self.assertTrue(all(r["first_decision"] == r["k"] for r in rows))
+        report = map_fairness.contact_summary(rows)
+        self.assertIn("78 clear leads, 1 tied, 1 one side only", report)
+        self.assertIn("first_decision 40/79, first_arrival 40/78, only_arrival 0/0", report)
+        self.assertIn("first_arrival in 39 sweeps: winner first twice 20, loser first twice 19", report)
+        write(self.out / "contact-loose.4", openings[:-1])
+        with self.assertRaisesRegex(ValueError, "40 reproduced"):
+            map_fairness.december_contacts(source, self.out)
+        write(self.out / "loose.jsonl", map_fairness.load_lines(str(source / "even.jsonl")))
+        with self.assertRaisesRegex(ValueError, "maps differ"):
+            map_fairness.december_contacts(source, self.out)
 
     @patch.object(edge, "MAPS", 3)
     def test_search_order_and_control(self):

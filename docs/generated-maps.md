@@ -235,9 +235,27 @@ In **75 of the 80** rush and timing games the first damage came before the three
 
 The time limit cannot account for the repeat wins on its own. In the 23 pairs where both games ended before the limit, the same start won both 18 times. Among the other 16 pairs with two winners it did so 10 times. The limit awards a win for a higher fraction of headquarters health, so reaching it need not mean a draw.
 
-The records give the first damage tick but no position. To recover it, replay only the openings of those 80 games on their original engine (`2a38680`), using `map_matches.gd --contact`. Require the original first-damage tick and every earlier minute's brass and army totals to match. Record all shots on the first firing tick. The first arrival is the first armed mobile unit within eight tiles of a shot's midpoint, sampled every half second. Count tied arrivals separately. Compare the early side to the eventual winner and locate the fight relative to both headquarters. This is an exploratory reading of old games. Arriving first could reflect a defensive position or a shorter approach and cannot by itself distinguish them.
+#### Who got to the fight first? (2026-12-30)
 
-Use a separate output file for the shortened run. To join its first shots to the original results, run `python3 harness/map_fairness.py contact maps.jsonl won.jsonl first.jsonl` once per group. Keep the ordinary and loose maps separate because both can have the same name. The output gives the firing tick, the midpoint between shooter and target, the distance to each headquarters, and the first arrival and first shooter by start. Simultaneous shots have no sole first shooter.
+**The first side there won 25 of 55 games with a clear arrival order.** Arriving first was a much better indication of whose headquarters was closer than of who would win. These games give little evidence that arrival or decision order explains December's repeat wins.
+
+The 80 openings were reconstructed on their original engine (`2a38680f`) with the contact recorder from `a42db15a`. The two sets of maps matched the originals byte for byte. All 80 first-damage ticks and all 248 brass and 248 army totals at completed minutes matched before joining the openings to the winners.
+
+At the first firing tick, look back at samples taken every half second. For each start count the first time any armed mobile unit came within eight tiles of any first shot's midpoint. A unit already guarding a base can qualify long before the opponent gets there.
+
+| Plan | First arrival won | Median lead when distinct | Same sample | Only one side recorded | First shooter won | First decision won |
+|---|---:|---:|---:|---:|---:|---:|
+| Rush | 13/33 | 5 s | 3 | 4 | 9/26 | 23/40 |
+| Timing | 12/22 | 64 s | 0 | 18 | 20/38 | 19/39 |
+| Both | 25/55 | 20.5 s | 3 | 22 | 29/64 | 42/79 |
+
+The arrival comparison was 15/28 on maps the maker accepted and 10/27 on maps made without its fairness check. All 22 one-sided records were Suits matches. The only side recorded nearby won 11 of 21 decided games, with one draw. Including those as first arrivals gives 36/76. The 15 simultaneous opening exchanges have no sole first shooter.
+
+**Where the first shots fell.** Of the 55 clear arrivals, 49 had one headquarters at least a tile closer to the mean shot midpoint. That side arrived first in 45 of 49. The earlier side also fired first in 37 of 42 cases with a sole shooter. One loose Harbour game on seed 4002 had simultaneous opening shots 85 tiles apart. Their average falls between two fights. Leaving this game out gives 25/54 first-arrival wins.
+
+**Decision order and repeat wins.** The [four reused game seeds](#terrain-result-2026-12-30) gave one physical start the first decision in both turns of every pair. It arrived first in 24 of the 55 clear cases and won 12 of those 24. When the other start arrived first, that start won 13 of 31. In the 28 pairs won twice by one start, the winner got the first decision twice in 15 and the loser in 13. The winner arrived first twice in seven pairs, the loser in eight. Arrival order reversed in four and was unresolved in nine. This is an exploratory comparison of repeated games on the same maps. It gives no basis for changing the maker.
+
+To reproduce the comparison, run `python3 harness/map_fairness.py december-contacts ORIGINALS OPENINGS`. Both directories contain `even.jsonl` and `loose.jsonl`. The first has `won_even` and `won_loose`, the second the `contact-even` and `contact-loose` files split by part. The groups can share map names and must stay separate. For individual rows use `python3 harness/map_fairness.py contact maps.jsonl won.jsonl first.jsonl` once per group.
 
 ## How a map is made
 
