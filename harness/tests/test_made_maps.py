@@ -71,6 +71,61 @@ class HeldOut(unittest.TestCase):
         self.assertEqual(common.EVAL_SPLIT.read_text(), keep)
 
 
+class FreshMaps(unittest.TestCase):
+    BATCH = {"base_config": {"ruleset": "v2"}, "fresh_maps": True, "seeds": [5, 6, 900001], "factions": [["hackers", "suits"], ["suits", "hackers"]],
+             "pairings": [{"name": "ab", "p0": {"type": "scripted"}, "p1": {"type": "scripted", "level": "easy"}}]}
+
+    def test_every_map_from_every_start(self):
+        jobs = run_batch.expand_jobs(self.BATCH, Path("/tmp/x"))
+        self.assertEqual(len(jobs), 2 * 2 * 2, "two maps (one of the three is held out), both factions, both starts")
+        self.assertEqual(len({j["match_id"] for j in jobs}), 8)
+        one = [j["config"] for j in jobs if j["map_seed"] == 5 and j["factions"] == ["hackers", "suits"]]
+        self.assertEqual([c["map"] for c in one], ["new-5", "new-5"], "the same map")
+        self.assertNotEqual(one[0]["seed"], one[1]["seed"], "but not the same match")
+        self.assertEqual([[p["start"] for p in c["players"]] for c in one], [[0, 1], [1, 0]])
+        self.assertEqual(len({j["seed"] for j in jobs}), len(jobs))
+        for where in run_batch.turns(4, ["a", "b", "a", "b"]):
+            self.assertEqual(where[0] // 2, where[2] // 2, "allies stay side by side")
+        for teams in (["a", "b", "a", "b"], ["a", "b", "c", "d"], [None] * 4):
+            for starts in zip(*run_batch.turns(4, teams)):
+                self.assertEqual(sorted(starts), list(range(4)))
+        self.assertEqual(sorted(map(tuple, run_batch.turns(3, [None] * 3))), [(0, 1, 2), (1, 2, 0), (2, 0, 1)])
+
+    def test_one_switch_gives_one_pair(self):
+        batch = {"base_config": {"ruleset": "v2"}, "fresh_maps": True, "seeds": [7]}
+        jobs = run_batch.expand_jobs(batch, Path("/tmp/x"))
+        self.assertEqual([j["starts"] for j in jobs], [[0, 1], [1, 0]])
+        self.assertEqual(jobs[0]["factions"], jobs[1]["factions"])
+        self.assertEqual(len(run_batch.expand_jobs({**batch, "fresh_maps": False}, Path("/tmp/x"))), 4)
+
+    def test_incomplete_first_map_is_not_a_result(self):
+        j = run_batch.expand_jobs(self.BATCH, Path("/tmp/x"))[0]
+        d = run_batch.by_pair([{**j, "status": "ok", "summary": {"winner": 0}}])["ab"]
+        self.assertEqual((d["maps"], d["matches_per_map"], d["maps_left_out"]), (0, 4, 1))
+        self.assertIsNone(d["first_player_score"])
+
+    def test_eval_match_seeds_stay_reserved(self):
+        batch = {**self.BATCH, "seeds": [900001], "purpose": "eval", "repeats": 2}
+        jobs = run_batch.expand_jobs(batch, Path("/tmp/x"))
+        self.assertEqual(len({j["seed"] for j in jobs}), 8)
+        self.assertTrue(all(common.is_eval_seed(j["seed"]) and j["config"]["map"] == "new-900001" for j in jobs))
+
+    def test_refusals(self):
+        for bad in ({"fresh_maps": "district_two"}, {"fresh_maps": "new-canals-7"}, {"base_config": {}}, {"starts": [[0, 1]]}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                run_batch.expand_jobs({**self.BATCH, **bad}, Path("/tmp/x"))
+
+    def test_counted_by_map(self):
+        """Start 0 wins every match: nobody is better, and the number says so without any doubt."""
+        results = [{**j, "status": "ok", "summary": {"winner": j["starts"].index(0), "ticks": 1200}} for j in run_batch.expand_jobs(self.BATCH, Path("/tmp/x"))]
+        d = run_batch.by_pair(results)["ab"]
+        self.assertEqual((d["maps"], d["matches_per_map"], d["first_player_score"], d["plus_minus"]), (2, 4, 0.5, 0.0))
+        self.assertEqual((d["same_start_won_both"], d["decided_pairs"]), (4, 4))
+        results[0]["status"] = "failed"
+        self.assertEqual(run_batch.by_pair(results)["ab"]["maps_left_out"], 1)
+        self.assertIn("fresh maps, ab: first player 50.0%", run_batch.format_stats(run_batch.aggregate(results)))
+
+
 class Fit(unittest.TestCase):
     def test_pairs(self):
         """Hackers always win from start 0 and suits from start 1: the ground decides with one faction, never across two."""
@@ -100,6 +155,21 @@ class Fit(unittest.TestCase):
 
 @unittest.skipUnless(GODOT, "Godot not found or NB_SKIP_GODOT=1")
 class InTheGame(unittest.TestCase):
+    def test_fresh_pair_and_replays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            batch = Path(tmp) / "fresh.json"
+            batch.write_text(json.dumps({"base_config": {"ruleset": "v2", "max_ticks": 300}, "seeds": [12]}))
+            self.assertEqual(run_batch.main([str(batch), "--fresh-maps", "--out", tmp, "--verify", "--parallel", "1"]), 0)
+            out = Path(tmp) / "fresh"
+            records = [next(iter(common.read_jsonl(p)))["config"] for p in sorted(out.glob("*.jsonl"))]
+            self.assertEqual([[p["start"] for p in c["players"]] for c in records], [[0, 1], [1, 0]])
+            self.assertNotEqual(records[0]["seed"], records[1]["seed"])
+            self.assertEqual(records[0]["map"]["gen"]["seed"], 12)
+            self.assertEqual(records[0]["map"], records[1]["map"])
+            stats = json.loads((out / "stats.json").read_text())
+            self.assertEqual(stats["verify"]["passed"], 2)
+            self.assertEqual(stats["by_pair"]["scripted_vs_scripted"]["maps"], 1)
+
     def test_match_and_record(self):
         run_batch.ensure_imported(GODOT)
         with tempfile.TemporaryDirectory() as tmp:
