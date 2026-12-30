@@ -332,19 +332,12 @@ func _check_for_update() -> void:
 	if OS.has_feature("template") and not OS.has_feature("web"):
 		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
 		if kept != "":
-			var notice := _notice_box()
-			notice.add_child(_notice_text(kept))
-			notice.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			var box := _notice_box()
+			box.add_child(_notice_text(kept))
+			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
 			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
-		var outcome := Updater.take_result()
-		if outcome != "":
-			var box := _notice_box()
-			var msg := "The update installed successfully." if outcome == "installed" else "The last update did not finish: " + outcome
-			box.add_child(_notice_text(msg))
-			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
-			return
 	if not Updater.should_check():
 		return
 	var r: Dictionary = await Updater.check()
@@ -432,17 +425,20 @@ func _start_update() -> void:
 			status.text = "Downloading… %d of %d MB" % [done >> 20, total >> 20]
 			bar.value = 100.0 * float(done) / float(maxi(1, total))
 	var cb_cancel := func() -> bool: return _update_cancel
-	var installing := func() -> void:
-		if is_instance_valid(status):
-			status.text = "Installing…"
-			cancel.disabled = true
-	var res: Dictionary = await Updater.apply(_update.file, on_progress, cb_cancel, true, installing)
-	if res.ok:
-		if is_instance_valid(status):
-			status.text = "Handed over to the update helper…" if res.get("pending", false) else "Restarting…"
-		get_tree().quit()
-		return
+	var d: Dictionary = await Updater.download(_update.file, on_progress, cb_cancel)
 	if not is_inside_tree():
+		return
+	var res: Dictionary = d
+	if d.ok:
+		status.text = "Installing…"
+		cancel.disabled = true
+		res = await Updater.install(d.path, _update.file)
+		DirAccess.remove_absolute(d.path)
+	if res.ok:
+		status.text = "Restarting…"
+		await get_tree().create_timer(0.4).timeout
+		res.restart.call(true)
+		get_tree().quit()
 		return
 	_update_busy = false
 	_show_update_failure(str(res.error))
