@@ -126,6 +126,7 @@ static func _verify_async(path: String) -> void:
 static func _version_async() -> void:
 	await _tree().process_frame
 	var info := {"version": Updater.current_version(), "commit": U.git_sha(), "godot": Engine.get_version_info().string}
+	info["install_folder_ok"] = OS.has_feature("template") and Updater.InstallFiles.game_only(Updater.install_dir())
 	var outcome := Updater.take_result()
 	if outcome != "":
 		info["last_update"] = outcome

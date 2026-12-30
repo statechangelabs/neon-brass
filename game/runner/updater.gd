@@ -18,6 +18,7 @@ extends RefCounted
 ##     Any failure before the swap leaves the install exactly as it was.
 ##   * NB_UPDATE_URL (tests only; normal players never set it) points the check at a local server.
 
+const InstallFiles = preload("res://runner/install_files.gd")
 const _Http = preload("res://ai/net/ai_http.gd")
 
 ## Every copy keeps the address it was built with, so an address given up strands the copies that ask it.
@@ -314,7 +315,7 @@ static func _token() -> String:
 	return "%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
 
 
-static func _installed_dir() -> String:
+static func install_dir() -> String:
 	var dir := OS.get_executable_path().get_base_dir()
 	return dir.get_base_dir().get_base_dir() if OS.get_name() == "macOS" else dir
 
@@ -342,6 +343,10 @@ static func _owner_alive(pid: int) -> bool:
 
 ## Publish an already populated directory. Two nonempty directories cannot replace one
 ## another by simple rename. Only remove a dead owner's exact marker, then an empty lock.
+static func _expired(written: int, now: int) -> bool:
+	return written > 0 and now - written >= 3600
+
+
 static func _claim(dir: String) -> Dictionary:
 	var prefix := dir.get_base_dir().path_join(STAGE_NAME + _key(dir))
 	var lock := prefix + ".lock"
@@ -360,7 +365,8 @@ static func _claim(dir: String) -> Dictionary:
 		for entry in existing.get_files():
 			if entry.begins_with("owner-") or entry.begins_with("approved-"):
 				var pid := entry.get_slice("-", 1).to_int()
-				if pid > 0 and not await _owner_alive(pid):
+				var stale := _expired(FileAccess.get_modified_time(lock.path_join(entry)), int(Time.get_unix_time_from_system()))
+				if pid > 0 and (stale or not await _owner_alive(pid)):
 					DirAccess.remove_absolute(lock.path_join(entry))
 		existing = null
 		DirAccess.remove_absolute(lock)
@@ -368,7 +374,7 @@ static func _claim(dir: String) -> Dictionary:
 		DirAccess.remove_absolute(candidate.path_join(marker))
 		DirAccess.remove_absolute(candidate)
 		return _fail("Another update is already using this installation.")
-	return {"ok": true, "lock": lock, "owner": lock.path_join(marker), "stage": prefix + ".stage",
+	return {"ok": true, "lock": lock, "owner": lock.path_join(marker), "stage": dir.get_base_dir().path_join(".neon-brass-update." + str(OS.get_process_id())),
 		"downloads": staging_root().path_join(_key(dir)), "id": id, "dir": dir}
 
 
@@ -406,7 +412,8 @@ static func _space_ok(bytes: int, download_free: int, install_free: int) -> bool
 
 
 static func _prepare(attempt: Dictionary, size: int) -> Dictionary:
-	_discard(attempt.stage)
+	if DirAccess.dir_exists_absolute(attempt.stage):
+		attempt.stage += str(Time.get_ticks_usec())
 	_discard(attempt.downloads)
 	if not _space_ok(size, _free_bytes(attempt.downloads), _free_bytes(attempt.dir.get_base_dir())):
 		return _fail("There is not enough space to download and install the update.")
@@ -510,18 +517,35 @@ static func _replace_unix(old: String, new_dir: String, program: String, lock: S
 	return {"ok": true, "error": "", "install_dir": old, "exchange": swapped, "backup": "" if swapped else backup}
 
 
-## The running binary can still have its working directory inside the old copy.
-## Give it a unique name and retire only that copy after this process exits.
+## The old game may still have a working directory inside its bundle. Check the
+## contents at retirement, remove only recognized files, and leave empty-directory
+## removal to a helper once the old process exits.
+static func _retire_previous(dir: String, previous: String, stage := "") -> void:
+	var files := []
+	var dirs := []
+	if not InstallFiles.game_only(previous, OS.get_name(), files, dirs):
+		InstallFiles.remember(dir, previous)
+		return
+	for name in files:
+		if DirAccess.remove_absolute(name) != OK:
+			InstallFiles.remember(dir, previous)
+			return
+	dirs.append(previous)
+	if stage != "":
+		dirs.append(stage)
+	var cleanup := "cd / || exit 1; while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; shift; exec /bin/rmdir -- \"$@\""
+	OS.create_process("/bin/sh", ["-c", cleanup, "retire", str(OS.get_process_id())] + dirs)
+
+
 static func _retire(attempt: Dictionary, result: Dictionary) -> void:
-	var old: String = result.backup
+	for saved in InstallFiles.abandoned(attempt.dir, attempt.stage):
+		_retire_previous(attempt.dir, saved.game, saved.stage)
 	if result.exchange:
-		old = attempt.stage + "-" + attempt.id
-		if DirAccess.rename_absolute(attempt.stage, old) != OK:
-			return  # the next attempt can reclaim the normal staging name
+		var top := "Neon Brass.app" if OS.get_name() == "macOS" else "neon-brass"
+		_retire_previous(attempt.dir, attempt.stage.path_join(top), attempt.stage)
 	else:
 		DirAccess.remove_absolute(attempt.stage)
-	var cleanup := "cd / || exit 1; while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /bin/rm -rf -- \"$2\""
-	OS.create_process("/bin/sh", ["-c", cleanup, "retire", str(OS.get_process_id()), old])
+		_retire_previous(attempt.dir, result.backup)
 
 
 static func _system_tool(name: String) -> String:
@@ -548,7 +572,7 @@ static func _result_file(dir: String) -> String:
 static func take_result() -> String:
 	if OS.get_name() != "Windows" or not OS.has_feature("template"):
 		return ""
-	var path := _result_file(_installed_dir())
+	var path := _result_file(install_dir())
 	if not FileAccess.file_exists(path):
 		return ""
 	var status := FileAccess.get_file_as_string(path).strip_edges()
@@ -561,9 +585,18 @@ static func take_result() -> String:
 static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int, lock := "") -> String:
 	var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $log=%s; $lock=%s; " % [
 		_ps(dir), _ps(new_dir), _ps(dir + ".previous"), _ps(stage), _ps(log), _ps(lock)]
+	cmd += InstallFiles.windows_guard()
 	cmd += """
 $ErrorActionPreference='Stop'
 function Clear-Folder($p) {
+    for ($i=0; $i -lt 40 -and (Test-Path -LiteralPath $p); $i++) {
+        if (-not (Test-Game $p)) { [IO.File]::WriteAllText($log,'Previous game kept at '+$p); return }
+        foreach ($n in $names) { try { [IO.File]::Delete((Join-Path $p $n)) } catch {} }
+        try { [IO.Directory]::Delete($p); return } catch {}
+        Start-Sleep -Milliseconds 250
+    }
+}
+function Clear-Stage($p) {
     for ($i=0; $i -lt 40 -and (Test-Path -LiteralPath $p); $i++) {
         Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $p) { Start-Sleep -Milliseconds 250 }
@@ -590,12 +623,19 @@ $moved=$false
 try {
     Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue
     if ($lock -and -not [IO.File]::Exists($approved)) { return }
-    if (Get-Process -Id %d -ErrorAction SilentlyContinue) { throw 'game still open' }
+    if (Get-Process -Id %d -ErrorAction SilentlyContinue) {
+        [IO.File]::WriteAllText($log,'the running game did not close')
+        return
+    }
+    if (-not (Test-Game $old)) {
+        [IO.File]::WriteAllText($log,'other files in the game folder')
+        return
+    }
     if (Test-Path -LiteralPath $prev) {
-        if ([IO.File]::Exists((Join-Path $prev 'Neon Brass.console.exe'))) {
+        if ((Test-Game $prev) -and [IO.File]::Exists((Join-Path $prev 'Neon Brass.console.exe'))) {
             Remove-Item -LiteralPath (Join-Path $prev 'Neon Brass.console.exe') -Force -ErrorAction SilentlyContinue
         }
-        if ([IO.Directory]::GetFileSystemEntries($prev).Length -eq 0) { [IO.Directory]::Delete($prev) }
+        if ((Test-Game $prev) -and [IO.Directory]::GetFileSystemEntries($prev).Length -eq 0) { [IO.Directory]::Delete($prev) }
         if (Test-Path -LiteralPath $prev) { $prev += '.'+$PID }
     }
     Rename-Folder $old $prev
@@ -603,7 +643,8 @@ try {
     Rename-Folder $new $old
     if (-not [IO.File]::Exists((Join-Path $old 'Neon Brass.pck'))) { throw 'incomplete game' }
     $swapped=$true
-    [IO.File]::WriteAllText($log,'installed')
+    if (Test-Game $prev) { [IO.File]::WriteAllText($log,'installed') }
+    else { [IO.File]::WriteAllText($log,'Previous game kept at '+$prev) }
 } catch {
     $outcome='failed'
     if ($moved) {
@@ -614,7 +655,7 @@ try {
     }
     [IO.File]::WriteAllText($log,$outcome)
 } finally {
-    Clear-Folder $stage
+    Clear-Stage $stage
     if ($lock) {
         [IO.File]::Delete($approved)
         [IO.File]::Delete($owner)
@@ -624,7 +665,12 @@ try {
 """ % [pid, pid]
 	if launch != "":
 		cmd += "if ([IO.File]::Exists(%s)) { Start-Process -FilePath %s -WorkingDirectory $old }; " % [_ps(launch), _ps(launch)]
-	return cmd + "if ($swapped) { Clear-Folder $prev }"
+	cmd += "if ($swapped) { Clear-Folder $prev; "
+	for saved in InstallFiles.abandoned(dir, stage, "Windows"):
+		cmd += "Clear-Folder (%s); " % _ps(saved.game)
+		if saved.stage != "":
+			cmd += "try { [IO.Directory]::Delete(%s) } catch {}; " % _ps(saved.stage)
+	return cmd + "}"
 
 
 static func _handoff(attempt: Dictionary, new_dir: String, launch: bool) -> Dictionary:
@@ -683,6 +729,8 @@ static func _install(attempt: Dictionary, path: String, file: Dictionary, launch
 			return _fail("The update did not pass the signature check.")
 	elif not FileAccess.file_exists(new_dir.path_join(top + ".pck")):
 		return _fail("The update package is missing game data.")
+	if not InstallFiles.game_only(attempt.dir):
+		return _fail(InstallFiles.OTHER_FILES)
 	if win:
 		return await _handoff(attempt, new_dir, launch)
 	if not mac and FileAccess.set_unix_permissions(new_dir.path_join(program), 493) != OK:
@@ -699,7 +747,7 @@ static func _install(attempt: Dictionary, path: String, file: Dictionary, launch
 static func apply(file: Dictionary, progress := Callable(), abort := Callable(), launch := false, installing := Callable()) -> Dictionary:
 	if not OS.has_feature("template"):
 		return _fail("This is not an installed copy of Neon Brass, so it cannot update itself.")
-	var dir := _installed_dir()
+	var dir := install_dir()
 	match OS.get_name():
 		"macOS":
 			if not dir.ends_with(".app") or dir.contains("/AppTranslocation/") or dir.begins_with("/Volumes/"):
@@ -710,6 +758,8 @@ static func apply(file: Dictionary, progress := Callable(), abort := Callable(),
 				return _fail("This copy of Neon Brass is not an installed download.")
 		_:
 			return _fail("Updating in place is not available on this system.")
+	if not InstallFiles.game_only(dir):
+		return _fail(InstallFiles.OTHER_FILES)
 	var attempt := await _claim(dir)
 	if not attempt.ok:
 		return attempt
@@ -735,6 +785,6 @@ static func apply(file: Dictionary, progress := Callable(), abort := Callable(),
 ## Only that file goes: the folder stays when it holds anything else.
 static func clear_leftover(dir: String) -> void:
 	var prev := dir + ".previous"
-	if DirAccess.dir_exists_absolute(prev):
+	if DirAccess.dir_exists_absolute(prev) and InstallFiles.game_only(prev, "Windows"):
 		DirAccess.remove_absolute(prev.path_join("Neon Brass.console.exe"))
 		DirAccess.remove_absolute(prev)

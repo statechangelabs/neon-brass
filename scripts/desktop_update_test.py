@@ -19,7 +19,7 @@ game's headless `--update-now` flow, which is the menu's Update button without t
 
 With --same-package the NEW package may be the same file as the OLD one (the CI check jobs have only one
 package): the manifest then claims a bumped version, so the flow runs end to end and the replaced folder is
-proved by a marker file that the swap removes. Exit 0 when every scenario passed. Standard library only.
+proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. Standard library only.
 """
 import argparse
 import hashlib
@@ -187,7 +187,7 @@ def test(a, work):
 
     for scenario in [s for s in a.scenarios.split(",") if s]:
         root, exe, install_dir = fresh_install(scenario)
-        marker = os.path.join(install_dir, "OLD_INSTALL_MARKER")
+        marker = os.path.join(install_dir, "desktop.ini")
         if a.platform != "mac":  # a file inside a signed .app would break its signature
             open(marker, "w").write("old")
         before = tree_digest(install_dir)

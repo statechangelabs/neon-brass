@@ -18,7 +18,7 @@ GAME = """#!/bin/sh
 echo $$ >> "$FAKE/pids"
 if [ -e "$FAKE/hang" ]; then exec sleep 300; fi
 case "$*" in
-  *--version*) echo '{"version": "0.0.1"}';;
+  *--version*) if [ -f "$FAKE/extra" ]; then echo '{"version":"0.0.1","install_folder_ok":false}'; else echo '{"version":"0.0.1","install_folder_ok":true}'; fi;;
   *--update-now*) exit 3;;
   *--match*) echo "{\\"final_hash_hex\\": \\"aa\\", \\"trace\\": \\"$FAKE/trace\\", \\"replay\\": \\"$FAKE/trace\\"}";;
 esac
@@ -79,6 +79,12 @@ class Folders(unittest.TestCase):
         for script in ("check", "update_test"):
             p = self.start(script)
             self.assertEqual((p.wait(60), self.folders()), (0, []), p.stdout.read())
+
+    def test_a_fresh_package_its_own_updater_refuses_fails_the_release_check(self):
+        (self.top / "extra").touch()
+        p = self.start("check")
+        self.assertEqual(p.wait(60), 1)
+        self.assertIn("did not accept its own fresh installation", p.stdout.read())
 
     def test_failed(self):
         for script, how in (("check", "--expect-hash=bb"), ("update_test", "--scenarios=ok")):

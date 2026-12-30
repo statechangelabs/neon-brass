@@ -329,6 +329,13 @@ func _open_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func _check_for_update() -> void:
+	if OS.has_feature("template") and not OS.has_feature("web"):
+		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
+		if kept != "":
+			var notice := _notice_box()
+			notice.add_child(_notice_text(kept))
+			notice.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
 		var outcome := Updater.take_result()
