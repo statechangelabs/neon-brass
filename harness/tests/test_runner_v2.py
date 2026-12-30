@@ -66,6 +66,14 @@ class RunnerV2Test(unittest.TestCase):
         self.assertTrue(v["ok"], v)
         self.assertEqual((v["ruleset"], v["map_name"], v["end_reason"]), ("v2", "dev_pool_b", "tick_cap"))
 
+    def test_repair_marker_only_for_model_matches(self):
+        _, _, bots, _ = run(self.tmp, "bots", "--ruleset=v2", "--max-ticks=2", "--p0=scripted", "--p1=scripted")
+        self.assertNotIn("repair_version", next(read_jsonl(bots)))
+        # Dev controllers exercise the trace header without contacting a model.
+        _, _, mixed, _ = run(self.tmp, "mixed", "--dev", "--ruleset=v2", "--max-ticks=2",
+                             "--p0=scripted", '--p1={"type":"llm","model":"stub"}')
+        self.assertGreaterEqual(next(read_jsonl(mixed))["repair_version"], 2)
+
     def test_ruleset_override(self):
         cfg = self.tmp / "v2cfg.json"
         cfg.write_text(json.dumps({"seed": 3, "max_ticks": 300, "ruleset": "v2", "dev_fakes": True, "map": "pool",
