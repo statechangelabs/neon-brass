@@ -73,8 +73,11 @@ foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='Neon Brass.exe' OR 
 }
 'free'""" % data) == "free"
 		"macOS":
-			var names := _read("/bin/ps", ["-axww", "-o", "comm="])
-			return names != "" and exe not in names.split("\n")
+			# An idle path gives exit 1 and no output. Diagnostics mean
+			# that we could not be sure, even when the exit code is 1.
+			var out := []
+			var code := OS.execute("/usr/sbin/lsof", ["-a", "-d", "txt", "-F", "p", "--", exe], out, true)
+			return code == 1 and "".join(out).strip_edges() == "" and FileAccess.file_exists(exe)
 		"Linux":
 			return _read("/bin/sh", ["-c", """
 [ -e /proc/self/exe ] && [ -f "$1" ] || exit 1
@@ -84,3 +87,15 @@ done
 echo free
 """, "using", exe]) == "free"
 	return false
+
+
+static func start_helper(executable: String, token: String) -> int:
+	if OS.get_name() != "Windows":
+		return OS.create_process(executable, ["--headless", "--audio-driver", "Dummy", "--", "--finish-update=" + token])
+	# A process inheriting the game's working directory would prevent its
+	# replacement. Pass filenames as data and launch from the helper's own directory.
+	var exe := Marshalls.raw_to_base64(executable.to_utf8_buffer())
+	return _powershell("""
+$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%s'))
+(Start-Process -FilePath $p -WorkingDirectory ([IO.Path]::GetDirectoryName($p)) -PassThru -WindowStyle Hidden -ArgumentList '--headless --audio-driver Dummy -- --finish-update=%s').Id
+""" % [exe, token]).to_int()

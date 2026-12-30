@@ -135,8 +135,10 @@ func discard() -> void:
 	# Once approved, a directory in the stage might be the player's old game.
 	var approved := not read("go").is_empty()
 	var workspace := DirAccess.open(work)
-	if workspace and not workspace.is_link("stage") and not approved and DirAccess.dir_exists_absolute(candidate):
-		retire(candidate)
+	if workspace and not workspace.is_link("stage") and DirAccess.dir_exists_absolute(candidate):
+		var plan := read("plan")
+		if not approved or (not plan.is_empty() and fingerprint(game) == plan.old and fingerprint(candidate) == plan.new):
+			retire(candidate)
 	DirAccess.remove_absolute(stage)
 	DirAccess.remove_absolute(helper)
 	DirAccess.remove_absolute(work.path_join("update.pck"))
@@ -162,13 +164,15 @@ func fingerprint(folder: String) -> String:
 func handoff(version: String, digest: String, launch: bool) -> String:
 	var original := fingerprint(game)
 	var next := fingerprint(candidate)
-	if original.is_empty() or next.is_empty() or DirAccess.dir_exists_absolute(backup):
+	if DirAccess.dir_exists_absolute(backup):
+		return "Your previous game is at " + backup
+	if original.is_empty() or next.is_empty():
 		return CHANGED
 	if DirAccess.copy_absolute(game.path_join(program), helper, 493) != OK or DirAccess.copy_absolute(game.path_join(pack), work.path_join("update.pck")) != OK:
 		return FAILED
 	if not write("plan", {"old":original, "new":next, "version":version, "digest":digest, "launch":launch}):
 		return FAILED
-	var pid := OS.create_process(helper, ["--path", work, "--headless", "--audio-driver", "Dummy", "--", "--finish-update=" + id])
+	var pid := Processes.start_helper(helper, id)
 	if pid <= 0:
 		return FAILED
 	var until := Time.get_ticks_msec() + 30000
@@ -176,7 +180,7 @@ func handoff(version: String, digest: String, launch: bool) -> String:
 		var ready := read("ready")
 		if int(ready.get("pid", 0)) == pid and ready.get("id") == id:
 			return "" if write("go", ready) else FAILED
-		if not OS.is_process_running(pid):
+		if OS.get_name() != "Windows" and not OS.is_process_running(pid):
 			break
 		await (Engine.get_main_loop() as SceneTree).create_timer(0.1).timeout
 	return FAILED
@@ -213,7 +217,8 @@ func finish(token: String) -> void:
 	# Reporting and launch are outside replacement. Neither can roll it back.
 	write("result", {"error":error})
 	if error == "" and plan.launch:
-		if OS.create_process(game.path_join(program), []) <= 0:
+		var pid := OS.create_process("/usr/bin/open", ["-n", game]) if OS.get_name() == "macOS" else OS.create_process(game.path_join(program), [])
+		if pid <= 0:
 			write("result", {"error":"Open Neon Brass to finish the update."})
 
 
@@ -227,6 +232,10 @@ func replace(plan: Dictionary, me: Dictionary) -> String:
 	if not Processes.is_unused(game.path_join(program)):
 		return IN_USE
 	if _exchange():
+		# Do not undo the exchange if giving the previous copy its visible
+		# name fails. Confirmation can also find it in the exchange slot.
+		if not DirAccess.dir_exists_absolute(backup) and not FileAccess.file_exists(backup):
+			DirAccess.rename_absolute(candidate, backup)
 		return ""
 	# Where exchange is unavailable, keep a visible, runnable previous copy
 	# across the gap. Never replace an earlier backup or retry a failed launch.

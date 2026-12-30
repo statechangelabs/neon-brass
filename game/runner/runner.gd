@@ -134,8 +134,8 @@ static func _version_async() -> void:
 
 
 ## `--update-now`: the update flow without the menu, at the address the menu asks (NB_UPDATE_URL names another for a test).
-## Checks, downloads, verifies and installs, printing one JSON line per step; `--launch` also starts the new game
-## afterwards. Exit 0 when installed, 3 when there is nothing newer, 1 when a step failed (the install is untouched then).
+## Exit 0 means the helper accepted the handoff, 3 means nothing newer and 1 means failure.
+## Only the new menu confirms installation. With --launch the helper starts the new game after the swap.
 static func _update_now_async(opts: Dictionary) -> void:
 	await _tree().process_frame
 	var r: Dictionary = await Updater.check()
@@ -148,7 +148,8 @@ static func _update_now_async(opts: Dictionary) -> void:
 		return
 	var session := preload("res://runner/update_session.gd").new()
 	var res: Dictionary = await session.begin(r, opts.has("launch"))
-	_emit({"step": "handed over" if res.ok else "install", "ok": res.ok, "error": res.error,
+	_emit({"step": "handed over" if res.ok else "install", "ok": res.ok,
+		"error": session.download_error if session.download_error != "" else res.error,
 		"install_dir": res.get("install_dir", "")})
 	if not res.ok:
 		_tree().quit(1)
