@@ -21,7 +21,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import RULESETS, iter_trace_files, trace_ruleset  # noqa: E402
+from run_batch import outcome  # noqa: E402
 
+# TraceWriter.write_human logs local actions and remote peers immediately, without a reward interval.
+IMMEDIATE = ("human", "online")
 NUM = (int, float)
 TOOLS = {"move", "attack", "attack_move", "stop", "gather", "build", "train", "cancel", "set_rally",
          "use_ability", "group", "wait", "note"}
@@ -111,7 +114,7 @@ def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks:
             elif r.get("error") == "pending":
                 errs.append(f"{where}: results[{i}] still pending (never applied/closed)")
     obs = d.get("obs", {})
-    if d.get("controller") != "human" and isinstance(obs, dict) and not obs_dropped:
+    if d.get("controller") not in IMMEDIATE and isinstance(obs, dict) and not obs_dropped:
         for k in OBS_KEYS:
             if k not in obs:
                 warns.append(f"{where}: obs missing '{k}'")
@@ -119,6 +122,8 @@ def validate_decision(d: dict, where: str, errs: list, warns: list, match_ticks:
             errs.append(f"{where}: obs.last_decision missing (runner must inject it)")
     rw = d.get("reward", {})
     if isinstance(rw, dict):
+        if d.get("controller") in IMMEDIATE and (rw.get("step") != 0 or "terminal" in rw):
+            errs.append(f"{where}: immediate commands must have zero step reward and no terminal reward")
         if not _isnum(rw.get("step")):
             errs.append(f"{where}: reward.step must be a finite number")
         if not isinstance(rw.get("shaping"), dict):
@@ -162,6 +167,9 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
         errs.append(f"{path}:{rows[0][0]}: unknown ruleset {ruleset!r}")
     mid = None
     n_seats = len(first["factions"]) if isinstance(first.get("factions"), list) and first.get("teams") else 2
+    controllers = first.get("controllers")
+    immediate = {p for p, seat in enumerate(controllers if isinstance(controllers, list) else [])
+                 if isinstance(seat, dict) and seat.get("type") in IMMEDIATE}
     decisions_per_player = [0] * n_seats
     sum_rewards = [0.0] * n_seats
     for idx, (n, d) in enumerate(rows):
@@ -195,6 +203,8 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
             info["decisions"] += 1
             validate_decision(d, where, errs, warns, end_ticks, ruleset, lean, mechs, n_seats, extras)
             if d.get("player") in range(n_seats):
+                if d["player"] in immediate and d.get("controller") not in IMMEDIATE:
+                    errs.append(f"{where}: immediate seat has a non-human decision")
                 decisions_per_player[d["player"]] += 1
                 if isinstance(d.get("reward"), dict) and _isnum(d["reward"].get("step")):
                     sum_rewards[d["player"]] += d["reward"]["step"] + float(d["reward"].get("terminal", 0) or 0)
@@ -215,7 +225,16 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
                 errs.append(f"{where}: returns must be one number per seat")
             else:
                 for p in range(n_seats):
-                    if decisions_per_player[p] and abs(rets[p] - sum_rewards[p]) > 1e-6 * max(1.0, abs(rets[p])):
+                    if p in immediate:
+                        # No open decision to close. TraceWriter.write_end puts the outcome in returns alone.
+                        try:
+                            expected = {"wins": 1, "losses": -1, "draws": 0}[outcome(d, p, n_seats)]
+                        except (TypeError, ValueError, KeyError, OverflowError):
+                            errs.append(f"{where}: invalid winner or places for seat {p}")
+                            continue
+                        if rets[p] != expected:
+                            errs.append(f"{where}: returns[{p}]={rets[p]} != terminal reward {expected}")
+                    elif decisions_per_player[p] and abs(rets[p] - sum_rewards[p]) > 1e-6 * max(1.0, abs(rets[p])):
                         errs.append(f"{where}: returns[{p}]={rets[p]} != sum of step+terminal rewards {sum_rewards[p]}")
             info["winner"] = d.get("winner")
         else:
