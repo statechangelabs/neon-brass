@@ -6,6 +6,16 @@ An old sighting tells you where to send a scout. A unit could already have moved
 
 The option starts off. Use `"ruleset": "v2", "false_reports": true` in a local match config or pass `--ruleset=v2 --false-reports` to the game or runner. A replay carries that setting. Rush and online matches do not offer it.
 
+## Reading a fight
+
+The pink tank is firing. The grey tank on the right was last seen 27 seconds ago. Its dashed ring and clock mark the sighting. The empty square above its clock on the minimap is the remembered barracks.
+
+| [Foundry](reports/foundry.webp) | [First look](reports/first.webp) |
+|---|---|
+| ![Foundry fight with a tank report in the fog and a dated barracks](reports/foundry.webp) | ![The same fight and sightings in the first look](reports/first.webp) |
+
+The pictures use a staged fight on `district_two`. To reproduce them, run `scripts/godot_offscreen.py --path game --audio-driver Dummy --fixed-fps 30 -s res://ui/dev/report_shots.gd -- --look=foundry --out=/absolute/folder --no-prewarm` and repeat with `--look=first`.
+
 ## What players know
 
 The [observation contract](spec-v2.md#7-observation-additions-v2-only-v1-unchanged) separates current enemies, remembered buildings and unit reports. A report carries the unit's id, type, owner, last coordinates and the tick of that sighting. The state text can say “Reports, not in sight now: tank 41 at (30,22) 25 s ago.” A report gives no current health, orders or evidence of survival.

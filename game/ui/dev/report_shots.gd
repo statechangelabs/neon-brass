@@ -20,13 +20,16 @@ func _run() -> void:
 	g.start({"ruleset":"v2", "map":"district_two", "seed":7, "false_reports":true, "time_mode":"realtime",
 		"players":[{"faction":"hackers","controller":{"type":"human"}},{"faction":"suits","controller":{"type":"scripted"}}]})
 	g.driver.set_process(false)
+	call_group("objective_card", "close")
+	if g.hud.thinking.visible:
+		g.hud.toggle_thinking()
 	var s: Sim = g.sim
 	var cam := g.world.cam
 	cam.edge_scroll = false
 	cam.keys_enabled = false
 	cam.dist = 26.0
 	cam._target_dist = cam.dist
-	cam.focus(Vector2(23,31))
+	cam.focus(Vector2(25,31))
 	var scout := s.debug_spawn(0,"worker",30.5,29.5)
 	var tank := s.debug_spawn(1,"tank",30.5,32.5)
 	s.debug_spawn(1,"barracks",32,25)
@@ -34,9 +37,12 @@ func _run() -> void:
 	s.ents[scout].x = 10500
 	s.ents[scout].y = 10500
 	# Withdraw sight first. Moving the tank while its old tile is still lit would clear that report.
-	for k in 6:
+	for k in int(s.rules.fog_interval):
 		s.step()
-	print("after scout withdrawal ", s.tick, " reports ", s.view(0).get("reports", []))
+	if not s.view(0).reports.any(func(r): return r.id == tank):
+		printerr("expected the scout to lose the tank on the next fog update")
+		quit(1)
+		return
 	s.ents[tank].x = 42500
 	s.ents[tank].y = 42500
 	for k in 500:
@@ -56,6 +62,7 @@ func _run() -> void:
 		quit(1)
 		return
 	var file := out.path_join("foundry.png" if Foundry.on() else "first.png")
+	print("overlay size ", g.hud.overlay.size, " viewport ", g.hud.overlay.get_viewport_rect(), " anchor ", cam.tile_to_screen(Vector2(30.5, 32.5)))
 	print("reports ", g.world.reports, " frame ", file)
 	var err := root.get_texture().get_image().save_png(file)
 	g.driver.end_match()

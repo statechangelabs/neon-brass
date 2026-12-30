@@ -15,7 +15,10 @@ static func mini(canvas: Control, p: Vector2, age: int) -> void:
 
 
 static func draw(canvas: Control, anchor: Vector2, row: Dictionary, tick: int, used: Array, building := false) -> void:
-	if not Rect2(Vector2.ZERO, canvas.size).grow(20).has_point(anchor):
+	# Camera projections and the health bars use viewport coordinates. The overlay
+	# control itself can have a zero-size layout rectangle.
+	var screen := canvas.get_viewport().get_visible_rect()
+	if not screen.grow(20).has_point(anchor):
 		return
 	var age := maxi(0, tick - int(row.last_seen_tick))
 	var secs := age / Sim.TICKS_PER_SEC
@@ -25,11 +28,11 @@ static func draw(canvas: Control, anchor: Vector2, row: Dictionary, tick: int, u
 	var label := "%s  %d:%02d" % [str(row.type).to_upper(), secs / 60, secs % 60]
 	var font := canvas.get_theme_default_font()
 	var width := ceilf(font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 29.0
-	var origin := Vector2(clampf(anchor.x - width * 0.5, 2, maxf(2, canvas.size.x - width - 2)), anchor.y - (25 if building else 46))
+	var origin := Vector2(clampf(anchor.x - width * 0.5, 2, maxf(2, screen.size.x - width - 2)), anchor.y - (25 if building else 46))
 	var box := Rect2(origin.round(), Vector2(width, 22))
 	for dy in [0, 70, -25, 95, -50, 120]:
 		var candidate := Rect2(box.position + Vector2(0, dy), box.size)
-		if candidate.position.y >= 0 and candidate.end.y <= canvas.size.y and not used.any(func(other): return other.intersects(candidate)):
+		if candidate.position.y >= 0 and candidate.end.y <= screen.size.y and not used.any(func(other): return other.intersects(candidate)):
 			box = candidate
 			break
 	used.append(box.grow(1.0))
