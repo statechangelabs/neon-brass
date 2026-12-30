@@ -6,6 +6,7 @@ const Prompt = preload("res://ai/prompt.gd")
 const Bot = preload("res://ai/scripted_bot_v2.gd")
 const Repair = preload("res://ai/repair.gd")
 const D = preload("res://sim/decoys.gd")
+const Controller = preload("res://ai/llm_controller.gd")
 
 
 func run(t) -> bool:
@@ -30,6 +31,7 @@ func run(t) -> bool:
 		t.eq(Rules.cost(bt,"hackers","v2"), D.COST[bt], "price matches")
 		var repaired := Repair.repair({"name":"build", "arguments":{"unit":worker,"building":bt,"x":28,"y":43}},obs)
 		t.eq([repaired.call.arguments.x, repaired.call.arguments.y], [28,43], "a bluff stays where ordered")
+	_build_and_vent(t, obs)
 	var bot := Bot.new(0, {"level":"hard"}, "hackers")
 	sim.masts[0].owner = 0
 	var guard := sim.debug_spawn(0,"infantry",28.5,44.5)
@@ -51,3 +53,22 @@ func run(t) -> bool:
 	bot._inspect_ahead(group, Vector2(28,44), Vector2(48,44))
 	t.check(group.size() == 1 and bot._cmds.size() == 1 and bot._cmds[0].c.tool == "move" and bot._cmds[0].c.units == [guard], "one rifle ahead of the group")
 	return true
+
+
+## A worker named in a later vent order must remain free when the same answer
+## asks for two decoys without naming builders.
+func _build_and_vent(t, source: Dictionary) -> void:
+	var obs := source.duplicate(true)
+	obs.pressure = true
+	obs.own.units = [{"type": "worker", "ids": [3, 4, 5], "center": [8, 8]}]
+	var calls := [
+		{"name": "build", "arguments": {"building": "decoy_tank", "x": 33, "y": 34}},
+		{"name": "build", "arguments": {"building": "decoy_factory", "x": 31, "y": 23}},
+		{"name": "use_ability", "arguments": {"unit": 3, "ability": "vent", "target": 26}},
+	]
+	var answer := Controller.commands_from_reply("", "", calls, obs, {}, true, 12, "v2")
+	var commands: Array = answer.batch.commands
+	t.eq(answer.batch.rejected, [], "both decoys and vent are legal together")
+	t.eq(commands.map(func(c): return c.get("unit")), [4, 5, 3], "vent keeps its worker")
+	t.eq(commands.slice(0, 2).map(func(c): return [c.get("x"), c.get("y")]), [[33, 34], [31, 23]], "each decoy keeps its spot")
+	t.check(not answer.ex.calls.is_empty() and not answer.ex.calls[0].arguments.has("unit"), "the recorded answer keeps the missing worker")
