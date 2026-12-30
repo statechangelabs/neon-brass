@@ -29,7 +29,7 @@ static func of(map: Dictionary) -> Dictionary:
 	for d in map.get("districts", []):
 		var second: Array = SECOND.get(str(d.kind), SECOND.homes)
 		# a prime number of words: every step goes once round all of them before one comes again, then with another second word
-		var a := (sd % n + i * (1 + sd / n % (n - 1))) % n
+		var a := (sd % n + i * (1 + sd * 11 % (n - 1))) % n
 		out.districts.append({"name": "%s %s" % [FIRST[a], second[(sd + i / n + a) % second.size()]], "kind": str(d.kind), "rect": d.rect})
 		i += 1
 	var marks: Array = map.get("landmarks", [])
