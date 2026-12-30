@@ -92,7 +92,11 @@ scripts/godot_offscreen.py --fixed-fps 30 --path game -s "$PWD/scripts/web_war.g
     --war="$PWD/web/flight/war.json" --battle=tower --out=/tmp/tower --clip     # the same battle as a clip of its own, 1920 by 1080
 ```
 
-`web/flight/trailer.json` holds four more battles in the same form, for the trailer only: `fall`, `wrecks`, `chain` and `walk`.
+`web/flight/trailer.json` holds four more battles for the trailer. Use `fall` for the burning airship, `wrecks` for the
+Breakers, `chain` for the Lamplighters and `walk` for the Caravan. Each battle has two camera paths. `--clip` follows
+`clip` at 1920 by 1080. `--clip=upright` follows `upright` at 1080 by 1920. Each path gives the start and end as
+`[x, y, distance]`. Film the two views into separate directories. The `said` arrays in their `battle.json` files
+should match, down to the time and place of each fall.
 
 `web/flight/cards.json` says which matches and which moments the pictures of the interface show, and which part of each phones
 get. The three with a model come from one match, kept as `web/flight/coached.replay.json`: a local model decided it, a scripted
