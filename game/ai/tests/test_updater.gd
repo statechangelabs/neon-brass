@@ -201,11 +201,11 @@ func _elsewhere(t) -> void:
 func _storage(t) -> void:
 	var dir := OS.get_user_data_dir().path_join("install-" + Up._token())
 	DirAccess.make_dir_recursive_absolute(dir)
-	var a := Up._claim(dir)
+	var a := await Up._claim(dir)
 	t.check(a.ok, "reserve one installation")
 	if not a.ok:
 		return
-	var other := Up._claim(dir)
+	var other := await Up._claim(dir)
 	t.check(not other.ok, "two simultaneous attempts cannot take the same installation")
 	if other.ok:
 		Up._release(other)
@@ -226,7 +226,7 @@ func _storage(t) -> void:
 	t.check(not Up._matches_disk(path, offer), "short writes on disk are refused")
 	Up._discard(a.stage)
 	Up._release(a)
-	var again := Up._claim(dir)
+	var again := await Up._claim(dir)
 	t.check(again.ok, "a new attempt can take a released installation")
 	if again.ok:
 		Up._release(again)

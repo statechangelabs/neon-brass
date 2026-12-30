@@ -323,6 +323,23 @@ static func _key(dir: String) -> String:
 	return dir.simplify_path().to_lower().sha256_text().left(24)
 
 
+## Other game instances and their helpers need not be children of this process.
+## Leave the reservation alone if the host cannot confirm the owner is gone.
+static func _owner_alive(pid: int) -> bool:
+	if pid == OS.get_process_id():
+		return true
+	match OS.get_name():
+		"Windows":
+			var r: Dictionary = await _powershell("if (-not (Get-Process -Id %d -ErrorAction SilentlyContinue)) {exit 44}" % pid)
+			return r.code != 44
+		"macOS":
+			var r: Dictionary = await _run("/bin/ps", ["-p", str(pid), "-o", "pid="])
+			return r.code != 1
+		"Linux":
+			return not DirAccess.dir_exists_absolute("/proc/self") or DirAccess.dir_exists_absolute("/proc/%d" % pid)
+	return true
+
+
 ## Publish an already populated directory. Two nonempty directories cannot replace one
 ## another by simple rename. Only remove a dead owner's exact marker, then an empty lock.
 static func _claim(dir: String) -> Dictionary:
@@ -343,7 +360,7 @@ static func _claim(dir: String) -> Dictionary:
 		for entry in existing.get_files():
 			if entry.begins_with("owner-") or entry.begins_with("approved-"):
 				var pid := entry.get_slice("-", 1).to_int()
-				if pid > 0 and pid != OS.get_process_id() and not OS.is_process_running(pid):
+				if pid > 0 and not await _owner_alive(pid):
 					DirAccess.remove_absolute(lock.path_join(entry))
 		existing = null
 		DirAccess.remove_absolute(lock)
@@ -490,13 +507,31 @@ static func _replace_unix(old: String, new_dir: String, program: String, lock: S
 			if code == 1 and FileAccess.file_exists(old.path_join(program)):
 				return _fail("The update failed. The original game is in place.")
 			return _fail("The update could not be completed. Look for the previous game at " + backup)
-		_discard(backup)
-	return {"ok": true, "error": "", "install_dir": old, "exchange": swapped}
+	return {"ok": true, "error": "", "install_dir": old, "exchange": swapped, "backup": "" if swapped else backup}
+
+
+## The running binary can still have its working directory inside the old copy.
+## Give it a unique name and retire only that copy after this process exits.
+static func _retire(attempt: Dictionary, result: Dictionary) -> void:
+	var old: String = result.backup
+	if result.exchange:
+		old = attempt.stage + "-" + attempt.id
+		if DirAccess.rename_absolute(attempt.stage, old) != OK:
+			return  # the next attempt can reclaim the normal staging name
+	else:
+		DirAccess.remove_absolute(attempt.stage)
+	var cleanup := "cd / || exit 1; while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /bin/rm -rf -- \"$2\""
+	OS.create_process("/bin/sh", ["-c", cleanup, "retire", str(OS.get_process_id()), old])
 
 
 static func _system_tool(name: String) -> String:
 	var root := OS.get_environment("SystemRoot")
 	return root.path_join("System32").path_join(name) if root.is_absolute_path() else ""
+
+
+static func _powershell(command: String) -> Dictionary:
+	return await _run(_system_tool("WindowsPowerShell/v1.0/powershell.exe"),
+		["-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; " + command])
 
 
 ## Encode the path as data, independent of the language's quoting rules.
@@ -623,16 +658,23 @@ static func _install(attempt: Dictionary, path: String, file: Dictionary, launch
 	var top := "Neon Brass.app" if mac else ("Neon Brass" if win else "neon-brass")
 	var new_dir := stage.path_join(top)
 	var program := "Contents/MacOS/Neon Brass" if mac else ("Neon Brass.exe" if win else "neon-brass.x86_64")
-	var unpacker := "/usr/bin/unzip" if mac else (_system_tool("tar.exe") if win else "/bin/tar")
-	if not FileAccess.file_exists(unpacker):
-		return _fail("The system unpacker could not be found.")
-	var listing: Dictionary = await _run(unpacker, ["-Z1" if mac else ("-tf" if win else "-tzf"), path])
+	var zip := "Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+	var listing: Dictionary
+	if win:
+		listing = await _powershell(zip + "$z=[IO.Compression.ZipFile]::OpenRead(%s); try { $z.Entries.FullName } finally { $z.Dispose() }" % _ps(path))
+	else:
+		listing = await _run("/usr/bin/unzip" if mac else "/bin/tar", ["-Z1" if mac else "-tzf", path])
 	if listing.code != 0 or not listing_ok(listing.out, top):
 		return _fail("The update package is not laid out as expected.")
 	if not _matches_disk(path, file):
 		return _fail("The saved update does not match its size and checksum.")
-	var extract := ["-xf", path, "-C", stage] if win else ["-xzf", path, "-C", stage, "--no-same-owner"]
-	var ex: Dictionary = await _run("/usr/bin/ditto" if mac else unpacker, ["-x", "-k", path, stage] if mac else extract)
+	var ex: Dictionary
+	if win:
+		ex = await _powershell(zip + "[IO.Compression.ZipFile]::ExtractToDirectory(%s,%s)" % [_ps(path), _ps(stage)])
+	elif mac:
+		ex = await _run("/usr/bin/ditto", ["-x", "-k", path, stage])
+	else:
+		ex = await _run("/bin/tar", ["-xzf", path, "-C", stage, "--no-same-owner"])
 	if ex.code != 0 or not FileAccess.file_exists(new_dir.path_join(program)):
 		return _fail("The update package could not be unpacked.")
 	if mac:
@@ -668,7 +710,7 @@ static func apply(file: Dictionary, progress := Callable(), abort := Callable(),
 				return _fail("This copy of Neon Brass is not an installed download.")
 		_:
 			return _fail("Updating in place is not available on this system.")
-	var attempt := _claim(dir)
+	var attempt := await _claim(dir)
 	if not attempt.ok:
 		return attempt
 	var result := _prepare(attempt, file.size)
@@ -680,7 +722,9 @@ static func apply(file: Dictionary, progress := Callable(), abort := Callable(),
 				installing.call()
 			result = await _install(attempt, d.path, file, launch)
 	_discard(attempt.downloads)
-	if not result.get("pending", false):
+	if result.ok and result.has("exchange"):
+		_retire(attempt, result)
+	elif not result.get("pending", false):
 		_discard(attempt.stage)
 	_release(attempt)
 	return result

@@ -247,12 +247,12 @@ def test(a, work):
                 parent = os.path.dirname(install_dir)
                 stage = os.path.join(parent, dc_stage())
                 deadline = time.time() + 120
-                while time.time() < deadline and a.platform != "mac":
+                while time.time() < deadline:
                     if not os.path.exists(marker) and not os.path.exists(install_dir + ".previous") and not any(n.startswith(dc_stage()) for n in os.listdir(parent)):
                         break
                     time.sleep(1)
                 else:
-                    if a.platform != "mac":
+                    if os.path.isdir(parent):
                         left = [os.path.relpath(os.path.join(d, n), parent) for top in (install_dir + ".previous", stage) for d, _, names in os.walk(top) for n in names]
                         log("the swap left behind after two minutes: %s" % ", ".join(left[:8] + (["and %d more" % (len(left) - 8)] if len(left) > 8 else [])))
                 helper_log = os.path.join(parent, dc_stage() + ".log")
