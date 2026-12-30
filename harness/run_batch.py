@@ -244,7 +244,8 @@ def expand_jobs(batch: dict, out_dir: Path) -> list[dict]:
     factions = batch.get("factions") or ALL_FACTIONS
     held_out = 0
     starts = batch.get("starts")
-    seeds = split_seeds(batch, expand_seeds(batch.get("seeds", [1])))
+    # An evaluation can assign disjoint held-out blocks to the pairings, with no batch seed at all.
+    seeds = split_seeds(batch, expand_seeds(batch.get("seeds", [1]))) if any("seeds" not in p for p in pairings) else []
     repeats = int(batch.get("repeats", 1))
     jobs = []
     for pi, pairing in enumerate(pairings):
