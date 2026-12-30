@@ -79,13 +79,19 @@ func _process(_delta: float) -> void:
 	var lit := bool(state.get("quay_lit", false))
 	signal_lamp.material_override = _green if lit else _red
 	var seconds := float(screen.sim.tick) / Sim.TICKS_PER_SEC
-	var crossing: bool = state.id in ["crossing", "morning"]
-	var approach := 0.0
-	if crossing:
-		var duration := float(state.need) / Sim.TICKS_PER_SEC
-		var age := float(state.ticks) / Sim.TICKS_PER_SEC
-		approach = smoothstep(0.0, 16.0, age) * (1.0 - smoothstep(duration - 18, duration, age))
-	_hull.rotation.y = PI * 0.5
-	_hull.position = Vector3(lerpf(-2.05, -0.15, approach) + 0.05 * sin(seconds),
-		(-0.44 if Foundry.on() else -0.08) + 0.045 * sin(seconds * 1.6), lerpf(-2.4, -1.82, approach))
+	var age := float(state.ticks) / Sim.TICKS_PER_SEC
+	# The first boat waits at the unlit landing. When the pipe is back, it casts off.
+	# The last boat clears the wharf before the tally, even in the first look.
+	var away := 1.0
+	match state.id:
+		"crossing": away = 1.0 - smoothstep(0.0, 8.0, age)
+		"outage": away = 0.0
+		"warning": away = smoothstep(0.0, 18.0, age)
+		"morning":
+			var left := float(state.need - state.ticks) / Sim.TICKS_PER_SEC
+			away = 1.0 - smoothstep(0.0, 8.0, age) * smoothstep(0.0, 18.0, left)
+	_hull.visible = away < 1.0
+	_hull.rotation.y = PI * 0.5 * (1.0 - smoothstep(0.18, 0.52, away))
+	_hull.position = Vector3(-0.15 + 0.05 * sin(seconds),
+		(-0.44 if Foundry.on() else -0.08) + 0.045 * sin(seconds * 1.6), lerpf(-1.82, -7.05, away))
 	_hull.rotation.z = 0.035 * sin(seconds * 1.15)

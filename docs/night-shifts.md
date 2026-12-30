@@ -42,4 +42,4 @@ Take the Tower’s side on the long haul. A Dividend catches fire. Turn it towar
 
 *“Put the chairs back. Day shift’s here.”* The runner needs airship starts, a check for ignition and a landing zone for the wreck. The sim already decides the fall.
 
-Only Monday and [Tuesday](last-ferry.md) are playable in this preview.
+Only Monday and [Tuesday](last-ferry.md) are playable in this preview. [See the crossings and both choices in pictures.](last-ferry-pictures.md)
