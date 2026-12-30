@@ -464,18 +464,20 @@ static func _install_linux(pkg: String) -> Dictionary:
 	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
 
 
-## PowerShell single-quoted string.
-static func _ps(s: String) -> String:
-	return "'" + s.replace("'", "''") + "'"
+## Paths are UTF-8 data. Decode into variables before passing them to PowerShell commands.
+static func _ps(path: String) -> String:
+	return "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%s'))" % Marshalls.raw_to_base64(path.to_utf8_buffer())
 
 
 ## A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from known paths
 ## (nothing from the download), waits for this process to exit, then swaps the folders and starts the new game.
 ## If the swap fails, the old folder is put back. `launch` is the program to start afterwards, "" for none.
 static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int, notice := "") -> String:
-	var cmd := "$old=%s; $new=%s; $prev=%s; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(dir + ".previous"), _ps(stage), _ps(log)]
+	var cmd := "$old=%s; $new=%s; $prev=$old+'.previous'; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(stage), _ps(log)]
+	cmd += "$notice=%s; " % (_ps(notice) if notice != "" else "$log")
+	if launch != "":
+		cmd += "$launch=%s; " % _ps(launch)
 	cmd += InstallFiles.windows_guard()
-	cmd += "$notice=%s; " % _ps(notice if notice != "" else log)
 	cmd += "function Keep-Game($p) { [IO.File]::WriteAllText($notice,'Previous game kept at '+$p) }; "
 	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; if (-not (Test-Game $p)) { Keep-Game $p; return }; foreach ($n in $names) { try { [IO.File]::Delete((Join-Path $p $n)) } catch {} }; try { [IO.Directory]::Delete($p); return } catch {}; Start-Sleep -Milliseconds 250 } }; "
 	# Renames a folder, trying again for twenty seconds while something in it is in use. Not with Move-Item: when
@@ -495,13 +497,13 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 	cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
 	cmd += "if ($swapped -and -not (Test-Game $prev)) { Keep-Game $prev; $swapped=$false }; "
 	if launch != "":
-		cmd += "Start-Process -FilePath %s -WorkingDirectory $old; " % _ps(launch)
+		cmd += "Start-Process -FilePath $launch -WorkingDirectory $old; "
 	# Last, so that the player does not wait for it.
 	cmd += "if ($swapped) { Clear-Folder $prev; "
 	for saved in InstallFiles.abandoned(dir, stage, "Windows"):
-		cmd += "Clear-Folder %s; " % _ps(saved.game)
+		cmd += "$savedGame=%s; Clear-Folder $savedGame; " % _ps(saved.game)
 		if saved.stage != "":
-			cmd += "try { [IO.Directory]::Delete(%s) } catch {}; " % _ps(saved.stage)
+			cmd += "$savedStage=%s; try { [IO.Directory]::Delete($savedStage) } catch {}; " % _ps(saved.stage)
 	return cmd + "}"
 
 
