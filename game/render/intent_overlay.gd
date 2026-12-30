@@ -350,7 +350,7 @@ func _text(pos: Vector2, text: String, size: int, col: Color, center := true, ch
 ## each unit seat 0 must protect. Read from seat 0's observation; nothing outside a scenario.
 func _draw_scenario(cam) -> void:
 	var sc: Dictionary = gs.scenario_obs()
-	if sc.is_empty():
+	if sc.is_empty() or str(sc.get("goal_type", "")) == "steps":   # a guided shift shows its ring when it speaks of it
 		return
 	var defend: Array = sc.get("defend", [])
 	var zones: Dictionary = sc.get("zones", {})

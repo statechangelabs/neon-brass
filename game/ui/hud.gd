@@ -38,6 +38,9 @@ var cinematic := false
 ## Online (docs/online.md): no Rematch on the end screen (the other player went back to their menu).
 var allow_rematch := true
 var _speed_btns: Array = []
+## After a guided shift (docs/first-shift.md): the button into a real match, and what playing it again is called.
+var end_next := ""
+var end_again := "Rematch"
 var _net: Label
 
 const HELP_ROWS := [
@@ -690,12 +693,18 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
-	var again := UiTheme.button("Rematch", func(): action.emit("rematch", null)) if allow_rematch else null
+	if end_next != "":
+		var on := UiTheme.button(end_next, func(): action.emit("next_match", null))
+		BrassPlate.dress(on, true)
+		hb.add_child(on)
+	var again := UiTheme.button(end_again, func(): action.emit("rematch", null)) if allow_rematch else null
 	if again:                              # what most want next is the largest, and stands first on the painted page
 		if painted:
-			BrassPlate.dress(again, true)
+			BrassPlate.dress(again, end_next == "")
 			hb.add_child(again)
 	for q in [["Keep watching", hide_end], ["Rematch", Callable()], ["Main menu", func(): action.emit("quit_to_menu", null)]]:
+		if q[0] == "Keep watching" and end_next != "":
+			continue
 		if q[0] == "Rematch":
 			if again and not painted:
 				hb.add_child(again)
