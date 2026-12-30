@@ -14,9 +14,11 @@ extends SceneTree
 ##   world_start  the format's version and where the replay came from
 ##   action       one submitted command: n (its place in the replay), whether the sim took it
 ##   order        a unit's standing order changed: from, to
-##   event        the sim's own event; a death also has by (the seat) and by_units (whose shots they were), when known
-##   shots        who hit whom since the last line of the kind, added up: [from, to, hits, damage]
-##   state        every --every ticks and at the ticks of --at: both sides' totals and every entity, with who sees it
+##   event        the sim's own event; a mast_capture also has by_units, the fighters that stood at the mast; a death also has by (the seat) and by_units (whose shots they were), when known
+##   shots        who hit whom since the last line of the kind, added up: [from, to, hits, damage]. A new line begins with
+##                every action, so that no line covers a time in which the orders changed. damage includes the splash
+##   state        every --every ticks and at the ticks of --at: every side's totals, the masts, and every entity with who
+##                sees it (seen_by)
 ##   world_end    final hash, and ok: the same as in the recording
 
 const U := preload("res://runner/rutil.gd")
@@ -71,6 +73,9 @@ func _play(rep: Dictionary, at: Dictionary, every: int) -> Dictionary:
 	var i := 0
 	while sim.tick < ticks:
 		var now: int = sim.tick
+		if not fights.is_empty() and i < acts.size() and int(acts[i]["tick"]) <= now:
+			_line(now - 1, "shots", {"pairs": fights.values()})
+			fights = {}
 		while i < acts.size() and int(acts[i]["tick"]) <= now:
 			var a: Dictionary = acts[i]
 			var r: Dictionary = sim.submit(int(a["player"]), U.canon_cmd(a["cmd"]), -1)
@@ -100,6 +105,8 @@ func _play(rep: Dictionary, at: Dictionary, every: int) -> Dictionary:
 				l["event"] = what
 				if what == "death":
 					l.merge(_killer(e, hits))
+				elif what == "mast_capture":
+					l["by_units"] = _at_mast(sim, int(e["to"]), int(e["owner"]))
 				_line(now, "event", l)
 		for id in sim.ents:
 			var e: Variant = sim.ents.get(id)
@@ -124,6 +131,19 @@ func _play(rep: Dictionary, at: Dictionary, every: int) -> Dictionary:
 	_line(sim.tick, "world_end", res)
 	res["wall_ms"] = Time.get_ticks_msec() - t0
 	return res
+
+
+## The fighters of `seat` within reach of a mast: they are what took it.
+func _at_mast(sim: Variant, id: int, seat: int) -> Array:
+	var out: Array = []
+	var reach: int = sim._mast_rule("capture_radius", 3000)
+	for m in sim.masts:
+		if m.id == id:
+			for e in sim.ents.values():
+				if e.alive and e.kind == 0 and e.owner == seat and e.type != "worker" \
+						and Vector2(e.x - m.x, e.y - m.y).length() <= reach:
+					out.append(e.id)
+	return out
 
 
 ## Whose shot it was: the hits of this very tick that were aimed at what died. More than one is possible, and then all
@@ -154,4 +174,7 @@ func _state(sim: Variant) -> void:
 			d["built_pct"] = 100 * e.bprog / maxi(1, e.btotal)
 		ents.append(d)
 	var st: Dictionary = sim.stats()
-	_line(int(sim.tick), "state", {"seats": range(n).map(func(p): return st[p]), "entities": ents})
+	var line := {"seats": range(n).map(func(p): return st[p]), "entities": ents}
+	if "masts" in sim and not sim.masts.is_empty():
+		line["masts"] = sim.masts.map(func(m): return {"id": m.id, "seat": m.owner, "progress": m.progress, "contested": m.contested})
+	_line(int(sim.tick), "state", line)
