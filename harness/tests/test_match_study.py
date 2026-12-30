@@ -283,14 +283,18 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(report["expected_matches"], 24)
 
     def test_shard_must_match_plan(self):
-        job, = run_batch.expand_jobs(full_matches.design(True), self.root)
+        jobs = run_batch.expand_jobs(full_matches.design(), self.root)
+        job = next(j for j in jobs if j["match_id"] == "b1_2_boom_timing__hs__s58112_at01")
         sha = "a" * 40
         rows = make_trace(match_id=job["match_id"])
-        rows[0].update(git_sha=sha, config=job["config"])
+        config = json.loads(json.dumps(job["config"]))
+        config["map"] = {"name": "gen4-2-medium-basin-58112",
+                         "gen": {"version": 4, "seed": job["map_seed"], "size": "medium", "character": "basin"}}
+        rows[0].update(git_sha=sha, config=config)
         rows[-1].update(final_hash_hex="abc", end_reason="hq")
-        replay = dict(config=job["config"], ticks=rows[-1]["ticks"], final_hash_hex="abc")
+        replay = dict(config=config, ticks=rows[-1]["ticks"], final_hash_hex="abc")
         receipt = dict(id=job["match_id"], git_sha=sha, winner=rows[-1]["winner"], ticks=rows[-1]["ticks"],
-                       hash="abc", reason="hq", verified=True)
+                       hash="abc", reason="hq", map_seed=job.get("map_seed"), starts=job.get("starts"), verified=True)
         def restore():
             data = io.BytesIO()
             with zipfile.ZipFile(data, "w") as z:

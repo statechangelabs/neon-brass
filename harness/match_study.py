@@ -244,6 +244,20 @@ def check_names(z, expected):
         raise ValueError("unexpected, missing or duplicate archive member")
 
 
+def config_matches_plan(config, job):
+    for key, planned in job["config"].items():
+        if key in ("trace_path", "replay_path"):
+            continue
+        actual = config.get(key)
+        if key == "map" and isinstance(planned, str) and planned.startswith("new-"):
+            generated = actual.get("gen", {}) if isinstance(actual, dict) else {}
+            if generated.get("seed") == job.get("map_seed"):
+                continue
+        if actual != planned:
+            return False
+    return True
+
+
 class Study:
     """Import only the fixed scripted plan, with local paths from expand_jobs."""
 
@@ -278,7 +292,7 @@ class Study:
                         starts=job.get("starts"), verified=True)
         rep = json.loads(pair[1][2].read_text())
         if (any(receipt.get(k) != v for k, v in expected.items()) or start["git_sha"] != self.sha
-                or any(config.get(k) != v for k, v in job["config"].items() if k not in ("trace_path", "replay_path"))
+                or not config_matches_plan(config, job)
                 or start["match_id"] != job["match_id"] or rep["config"]["match_id"] != start["match_id"]
                 or rep["final_hash_hex"] != end["final_hash_hex"] or rep["ticks"] != end["ticks"]):
             raise ValueError(f"receipt or source mismatch for {job['match_id']}")
