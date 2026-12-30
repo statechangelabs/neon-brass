@@ -180,6 +180,10 @@ func _setup() -> void:
 	root.add_child(ms)
 	await _frames(2)
 	_check("setup_airships", ms.build_config().get("airships"), true)
+	_check("setup_pressure_off", ms.build_config().has("pressure"), false)
+	ms._press.button_pressed = true
+	_check("setup_pressure_on", ms.build_config().get("pressure"), true)
+	ms._press.button_pressed = false
 	var side_list: OptionButton = ms._slots[0].faction
 	var marked := range(side_list.item_count).filter(func(k): return side_list.get_item_text(k).contains("(experiment)")).map(func(k): return str(side_list.get_item_metadata(k)))
 	_check("setup_sides_marked_experiment", marked, ["breakers", "lamplighters", "caravan"])

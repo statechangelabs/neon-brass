@@ -70,6 +70,9 @@ matches do not have these three yet. How they play: [breakers.md](breakers.md),
 The Hackers, the Suits and the Caravan can also build **airships** at the factory, once they have a lab. The checkbox
 **Airships** in match setup turns them off. Online matches do not have them yet ([airships.md](airships.md)).
 
+The checkbox **Overpressure** (off) gives every workshop, tank and gun tower a valve: open, it works a third faster, until it
+bursts ([pressure.md](pressure.md)).
+
 The last entry in the list of maps, **New map (experiment)**, makes a map from a seed: another match, other streets.
 It shows a picture first, and **Another** makes the next one. The starts are not shown to be equally good, so choose it for
 discovery and not to settle who is better ([generated-maps.md](generated-maps.md)).
