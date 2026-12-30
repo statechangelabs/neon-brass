@@ -365,6 +365,9 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	if extras.has("caravan"):
 		lines.append("")
 		lines.append_array(_Rules.caravan_reference())
+	if extras.has("pressure"):
+		lines.append("")
+		lines.append_array(_Rules.pressure_reference())
 	lines.append_array(friction_lines(friction))
 	lines.append("")
 	lines.append("EACH TURN")
@@ -393,6 +396,27 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 static func _on_fire(units: Array) -> String:
 	var g := units.filter(func(u): return bool(u.get("burning", false)))
 	return "" if g.is_empty() else "; on fire, falling soon: " + _ids_text(g)
+
+
+## "; pressure: 12 82% open, 14 40%" for the machines among `units` that are hot, open or burst (docs/pressure.md), else "".
+static func _pressure_text(units: Array) -> String:
+	var g := PackedStringArray()
+	for u in units:
+		var s := _valve_text(u)
+		if s != "":
+			g.append("%d%s" % [int(u.id), s])
+	return "" if g.is_empty() else "; pressure: " + ", ".join(g)
+
+
+## " 82% open", " burst, still 120 ticks", "" for a cold machine and in a match without overpressure.
+static func _valve_text(u: Dictionary) -> String:
+	if typeof(u.get("burst", null)) in [TYPE_INT, TYPE_FLOAT]:
+		return " burst, still %d ticks" % int(u.burst)
+	if bool(u.get("burst", false)):
+		return " burst"
+	if not u.has("pressure"):
+		return ""
+	return " %d%%%s" % [int(u.pressure), " open" if bool(u.get("valve", false)) else ""]
 
 
 ## The FRICTION section of the v2 rules prompt (issue #59, docs/friction.md), every number from the match's resolved
@@ -541,6 +565,9 @@ static func state_text_v2(obs: Dictionary) -> String:
 			s += " hp %d/%d" % [int(b.hp), int(b.max_hp)]
 		if b.get("jammed", false):
 			s += " jammed"
+		var vt := _valve_text(b)
+		if vt != "":
+			s += " pressure" + vt
 		bl.append(s + _ability_text(b))
 	L.append("Your buildings: " + ("; ".join(bl) if not bl.is_empty() else "none besides the hq") + ".")
 	# Bases (finished drop-offs) and their saturation.
@@ -595,7 +622,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 				s += " (next in %d ticks)" % later[0]
 		if mech_on and _Mechs.is_chassis(t):
 			s += "; " + _loadouts_text(own.get("units", []), t)
-		s += _on_fire(g)
+		s += _on_fire(g) + _pressure_text(g)
 		L.append(s + ".")
 	# Enemies.
 	var en: Array = obs.get("visible_enemies", [])
@@ -618,7 +645,7 @@ static func state_text_v2(obs: Dictionary) -> String:
 			var s := "%d %s [ids %s] near %s" % [g.size(), t, _ids_text(g, 8), _pos(g[0])]
 			if mech_on and _Mechs.is_chassis(t):
 				s += " (%s)" % _loadouts_text(g, t)
-			s += _on_fire(g)
+			s += _on_fire(g) + _pressure_text(g)
 			for e in g:
 				if e.get("doctrine", null) != null and String(e.doctrine) != "":
 					s += " (lab %d doctrine %s)" % [int(e.id), String(e.doctrine)]

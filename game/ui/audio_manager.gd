@@ -323,6 +323,8 @@ static func event_sfx(ev: Dictionary, factions: Array) -> String:
 			return "sfx.explosion"
 		# ruleset v2 (research_done has no world sound: GameScreen toasts it for its owner)
 		"jam": return "sfx.emp"
+		"red": return "sfx.steam_hiss"        # docs/pressure.md
+		"burst": return "sfx.explosion_big"
 		"sweep": return "sfx.alert"
 		"mast_capture": return "sfx.steam_whistle"
 		"mast_victory": return "sfx.alarm"

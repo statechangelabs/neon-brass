@@ -46,6 +46,8 @@ static var mechs := false
 const _Mechs = preload("res://sim/mechs.gd")
 ## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
 static var airships := false
+static var pressure := false      # docs/pressure.md: set by set_pressure
+const _Pressure = preload("res://sim/pressure.gd")
 const _Airships = preload("res://sim/airships.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
 const _Breakers = preload("res://sim/breakers.gd")
@@ -82,6 +84,19 @@ static func set_airships(on: bool) -> void:
 	if want != airships:
 		airships = want
 		_loaded = false
+
+static func set_pressure(on: bool) -> void:
+	pressure = on and ruleset == "v2"
+
+static func has_valve(type: String) -> bool:
+	return pressure and _Pressure.has_valve(type)
+
+static func pressure_rule(key: String) -> int:
+	return _Pressure.rule(key)
+
+## Where the red begins, 0 .. 100.
+static func pressure_red() -> int:
+	return _Pressure.red_pct()
 
 ## The rules this match changed for itself (sim.own_rules, docs/spec-v2.md §1); call after set_ruleset.
 static func set_own_rules(own: Dictionary) -> void:

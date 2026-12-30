@@ -38,6 +38,8 @@ func _draw_inner() -> void:
 			continue
 		if v.jammed and not v.last_known:
 			_draw_jammed(v, id)
+		if GameData.pressure and v.data.has("valve") and not v.last_known:
+			_draw_dial(v, id, sel.has(id))
 		var hp := int(v.data.get("hp", 0))
 		var mhp := maxi(1, int(v.data.get("max_hp", 1)))
 		var prog := float(v.data.get("progress", 1.0))
@@ -108,6 +110,43 @@ func _draw_mast_bar(v: EntityVisual, id: int, focus: bool) -> void:
 		var tp := r.position + Vector2(w * 0.5 - font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x * 0.5, -4)
 		draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.9))
 		draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Art.AMBER)
+
+## Overpressure (docs/pressure.md): a pressure gauge beside a machine that is open, hot or burst, or selected. Everybody sees
+## how hot it is; whether the valve is open only its own side (a green lamp under the dial).
+const DIAL_FROM := PI * 0.75
+const DIAL_ARC := PI * 1.5
+
+func _draw_dial(v: EntityVisual, id: int, focus: bool) -> void:
+	var hot := clampf(float(v.data.get("pressure", 0.0)) / 100.0, 0.0, 1.0)
+	var burst := bool(v.data.get("burst", false))
+	var mine := local_player < 0 or not world.hostile(v.owner_id)
+	var open := bool(v.data.valve) and mine
+	if hot <= 0.01 and not burst and not open and not focus:
+		return
+	var sp = world.screen_pos(id, 0.25)
+	if sp == null:
+		return
+	var zoom := clampf(22.0 / world.cam.dist, 0.65, 1.6)
+	var r := (9.0 if v.kind == "unit" else 13.0) * zoom
+	var c: Vector2 = sp + Vector2((16.0 if v.kind == "unit" else 34.0) * zoom + r, -r * 0.4 if v.kind == "unit" else r * 0.7)     # below the bar of what a shop trains
+	var red := GameData.pressure_red() / 100.0
+	var in_red := hot >= red
+	var blink := in_red and fmod(Time.get_ticks_msec() * 0.001, 0.36) < 0.18
+	draw_circle(c, r + 2.5, Color(0, 0, 0, 0.75))
+	draw_circle(c, r + 1.5, Color(0.72, 0.52, 0.24) if not blink else Color(1.0, 0.35, 0.2))
+	draw_circle(c, r, Color(0.10, 0.09, 0.08) if burst else Color(0.93, 0.88, 0.76))
+	if burst:
+		var k := r * 0.55
+		draw_line(c + Vector2(-k, -k), c + Vector2(k, k), Color(1.0, 0.35, 0.2), 2.0 * zoom, true)
+		draw_line(c + Vector2(k, -k), c + Vector2(-k, k), Color(1.0, 0.35, 0.2), 2.0 * zoom, true)
+		return
+	draw_arc(c, r * 0.80, DIAL_FROM + DIAL_ARC * red, DIAL_FROM + DIAL_ARC, 10, Color(0.85, 0.12, 0.08), r * 0.30, true)
+	draw_arc(c, r * 0.80, DIAL_FROM, DIAL_FROM + DIAL_ARC * red, 16, Color(0.35, 0.33, 0.28), maxf(1.0, r * 0.10), true)
+	var a := DIAL_FROM + DIAL_ARC * hot + (sin(Time.get_ticks_msec() * 0.045 + id) * 0.05 if in_red else 0.0)
+	draw_line(c - Vector2.from_angle(a) * r * 0.2, c + Vector2.from_angle(a) * r * 0.82, Color(0.08, 0.05, 0.04), maxf(1.5, 2.0 * zoom), true)
+	draw_circle(c, maxf(1.5, r * 0.16), Color(0.08, 0.05, 0.04))
+	if open:
+		draw_circle(c + Vector2(0, r * 0.62), maxf(1.6, r * 0.20), Color(0.15, 0.85, 0.30))
 
 ## v2: "JAMMED" tag over a building a Hackers tank has jammed (it cannot fire).
 func _draw_jammed(v: EntityVisual, id: int) -> void:

@@ -5,7 +5,7 @@ extends RefCounted
 
 const ICONS := TitleArt.DIR + "icon/"
 const SIGNS := {"attack_move": "attack", "stop": "stop", "rally": "rally", "hijack": "turn", "jam": "smoke", "sweep": "sight", "mech_weapon": "build", "mech_systems": "repair",
-	"weapons": "clash", "armor": "armor", "logistics": "brass", "mobility": "speed", "swarm": "people", "overclock": "fire", "fortress": "anchor"}
+	"valve": "valve", "weapons": "clash", "armor": "armor", "logistics": "brass", "mobility": "speed", "swarm": "people", "overclock": "fire", "fortress": "anchor"}
 
 static func there() -> bool:
 	return BrassPlate.there() and ResourceLoader.exists(ICONS + "sign_attack.webp")
