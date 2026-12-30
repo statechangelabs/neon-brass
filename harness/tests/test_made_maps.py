@@ -110,6 +110,13 @@ class FreshMaps(unittest.TestCase):
         self.assertEqual(len({j["seed"] for j in jobs}), 8)
         self.assertTrue(all(common.is_eval_seed(j["seed"]) and j["config"]["map"] == "new-900001" for j in jobs))
 
+    def test_eval_pairings_can_supply_all_their_own_seeds(self):
+        batch = {**self.BATCH, "purpose": "eval", "pairings": [{**self.BATCH["pairings"][0], "seeds": [900003]}]}
+        del batch["seeds"]
+        self.assertEqual({j["map_seed"] for j in run_batch.expand_jobs(batch, Path("/tmp/x"))}, {900003})
+        with self.assertRaises(ValueError):
+            run_batch.expand_jobs({**batch, "pairings": batch["pairings"] + self.BATCH["pairings"]}, Path("/tmp/x"))
+
     def test_refusals(self):
         for bad in ({"fresh_maps": "district_two"}, {"fresh_maps": "new-canals-7"}, {"base_config": {}}, {"starts": [[0, 1]]}):
             with self.assertRaises(ValueError, msg=str(bad)):
