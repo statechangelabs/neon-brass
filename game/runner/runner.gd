@@ -38,6 +38,9 @@ static func run_from_args(args: PackedStringArray = PackedStringArray()) -> bool
 	if args.is_empty():
 		args = OS.get_cmdline_user_args()
 	var opts := Cli.parse(_all_args(args))
+	if opts.has("finish-update") and is_headless():
+		_finish_async(str(opts["finish-update"]))
+		return true
 	if opts.has("version"):
 		_version_async()
 		return true
@@ -143,10 +146,22 @@ static func _update_now_async(opts: Dictionary) -> void:
 	if not r.update:
 		_tree().quit(3)
 		return
-	var res: Dictionary = await Updater.apply(r.file)
-	_emit({"step": "install", "ok": res.ok, "error": res.get("error", ""), "install_dir": res.get("install_dir", "")})
+	var session := preload("res://runner/update_session.gd").new()
+	var res: Dictionary = await session.begin(r, opts.has("launch"))
+	_emit({"step": "handed over" if res.ok else "install", "ok": res.ok, "error": res.error,
+		"install_dir": res.get("install_dir", "")})
 	if not res.ok:
 		_tree().quit(1)
-		return
-	res.restart.call(opts.has("launch"))
+
+
+static func _finish_async(token: String) -> void:
+	await _tree().process_frame
+	var folder := OS.get_executable_path().get_base_dir()
+	if OS.has_feature("template") and folder.get_file() == token and token.length() == 32:
+		var record := folder.path_join("owner")
+		if FileAccess.file_exists(record):
+			var owner: Variant = JSON.parse_string(FileAccess.get_file_as_string(record))
+			if owner is Dictionary and owner.has("game"):
+				var attempt := preload("res://runner/update_attempt.gd").new(owner.game)
+				await attempt.finish(token)
 	_tree().quit(0)

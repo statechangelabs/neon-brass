@@ -45,19 +45,6 @@ static func _scan(root: String, prefix: String, platform: String, files: Array, 
 	return true
 
 
-## The Windows helper runs after the game exits. Check again there, including hidden
-## entries and reparse points. It removes files individually and only an empty directory.
-static func windows_guard() -> String:
-	var names := PackedStringArray(FILES.Windows + METADATA)
-	return ("$names=@('" + "','".join(names) + "'); "
-		+ "function Test-Game($p) { try { "
-		+ "if ([IO.File]::GetAttributes($p) -band [IO.FileAttributes]::ReparsePoint) { return $false }; "
-		+ "foreach ($f in [IO.Directory]::GetFileSystemEntries($p)) { "
-		+ "if (([IO.File]::GetAttributes($f) -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) "
-		+ "-or $names -cnotcontains [IO.Path]::GetFileName($f)) { return $false } }; return $true "
-		+ "} catch { return $false } }; ")
-
-
 static func note_path(dir: String) -> String:
 	return OS.get_user_data_dir().path_join("kept-" + dir.to_lower().sha256_text().left(20) + ".txt")
 

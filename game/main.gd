@@ -49,6 +49,7 @@ extends Node
 
 const Cli := preload("res://runner/cli.gd")
 
+var _updates := preload("res://runner/update_session.gd").new()
 var _screen: Node
 var _args: PackedStringArray
 var _shot_path := ""
@@ -248,6 +249,7 @@ func _clear() -> void:
 func _show_menu() -> void:
 	_clear()
 	var m := MainMenu.new()
+	m.updates = _updates
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): get_tree().quit())
 	m.start_online.connect(_start_online)
@@ -256,6 +258,8 @@ func _show_menu() -> void:
 
 ## Online (docs/online.md): the match server started a match; this player's seat is `me` {faction, controller}.
 func _start_online(client: OnlineClient, me: Dictionary) -> void:
+	if not _updates.allow_play():
+		return
 	if client.get_parent() != null:
 		client.get_parent().remove_child(client)
 	_clear()
@@ -292,6 +296,8 @@ func _online_from_flags(opts: Dictionary) -> void:
 		_show_menu()
 
 func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
+	if not _updates.allow_play():
+		return
 	_clear()
 	var g := GameScreen.new()
 	add_child(g)
@@ -310,6 +316,8 @@ func _close_after(secs: float) -> void:
 	d.game_over.connect(func(_w): get_tree().create_timer(secs).timeout.connect(func(): get_tree().quit()))
 
 func _start_replay(path: String) -> void:
+	if not _updates.allow_play():
+		return
 	_clear()
 	var g := GameScreen.new()
 	add_child(g)

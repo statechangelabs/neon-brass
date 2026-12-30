@@ -38,7 +38,7 @@ const BUILD_INFO := "res://build_info.json"
 const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
 const FILE_NAME_RE := "^neon-brass-[0-9A-Za-z._-]+\\.(zip|tar\\.gz)$"
-const STAGE_NAME := ".neon-brass-update"
+const Processes := preload("res://runner/update_process.gd")
 
 static var _checked := false
 
@@ -230,14 +230,14 @@ static func redirect_target(from: String, location: String) -> String:
 ## Download `file` (from evaluate()) into the update folder and verify its size and SHA-256.
 ## progress(done, total) is called as bytes arrive; abort() -> bool cancels. Returns {"ok", "path", "error"}; on any
 ## failure the partial file is deleted.
-static func download(file: Dictionary, progress: Callable = Callable(), abort: Callable = Callable()) -> Dictionary:
-	var dir := staging_root()
+static func download(file: Dictionary, progress: Callable = Callable(), abort: Callable = Callable(), destination := "") -> Dictionary:
+	var dir := staging_root() if destination == "" else destination
 	DirAccess.make_dir_recursive_absolute(dir)
 	var size := int(file.size)
 	var free := _free_bytes(dir)
 	if free >= 0 and free < size * 3:
 		return {"ok": false, "path": "", "error": "There is not enough free disk space for the update."}
-	var final_path := dir.path_join(str(file.name))
+	var final_path := dir.path_join(str(file.name) if destination == "" else "archive")
 	var part := final_path + ".part"
 	for p in [part, final_path]:
 		if FileAccess.file_exists(p):
@@ -309,18 +309,6 @@ static func _free_bytes(path: String) -> int:
 	return int(d.get_space_left()) if d != null else -1
 
 
-static func cleanup_downloads() -> void:
-	var d := DirAccess.open(staging_root())
-	if d == null:
-		return
-	for n in d.get_files():
-		d.remove(n)
-
-
-# ---------------------------------------------------------------------------
-# Install
-# ---------------------------------------------------------------------------
-
 ## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}. "out" is only what
 ## it prints, not its warnings: those are no names in an archive (#147), and whether it failed is what "code" says.
 static func _run(exe: String, args: Array) -> Dictionary:
@@ -359,27 +347,6 @@ static func install_dir() -> String:
 	return dir.get_base_dir().get_base_dir() if OS.get_name() == "macOS" else dir
 
 
-static func _retire_previous(dir: String, previous: String) -> void:
-	for saved in InstallFiles.abandoned(dir, previous):
-		await _remove_previous(dir, saved.game)
-		if saved.stage != "":
-			DirAccess.remove_absolute(saved.stage)  # only if empty
-	await _remove_previous(dir, previous)
-
-
-static func _remove_previous(dir: String, previous: String) -> void:
-	var files := []
-	var dirs := []
-	if InstallFiles.game_only(previous, OS.get_name(), files, dirs):
-		# Remove only the listed files. A later arrival will keep the folder nonempty.
-		for path in files:
-			DirAccess.remove_absolute(path)
-		var removed: Dictionary = await _run("/bin/rmdir", dirs + [previous])
-		if removed.code == 0:
-			return
-	InstallFiles.remember(dir, previous)
-
-
 ## The manifest describes the bytes the archive tool must actually see on disk.
 static func _extract_saved(pkg: String, file: Dictionary, tool: String, args: Array) -> Dictionary:
 	var saved := FileAccess.open(pkg, FileAccess.READ)
@@ -391,175 +358,7 @@ static func _extract_saved(pkg: String, file: Dictionary, tool: String, args: Ar
 	return await _run(tool, args)
 
 
-## Install the verified package at `pkg` over the running game. Returns {"ok", "error", "restart"}: on success
-## `restart` is a Callable(launch: bool) that starts the new game (or, on Windows, the helper that finishes
-## the swap once this process has exited); the caller then quits. On failure nothing was changed.
-static func install(pkg: String, file: Dictionary) -> Dictionary:
-	if not InstallFiles.game_only(install_dir()):
-		return _fail(InstallFiles.OTHER_FILES)
-	match OS.get_name():
-		"macOS":
-			return await _install_mac(pkg, file)
-		"Linux":
-			return await _install_linux(pkg, file)
-		"Windows":
-			return await _install_windows(pkg, file)
-	return _fail("Updating in place is not available on this system.")
-
-
-static func _rm_tree(path: String) -> void:
-	if OS.get_name() == "Windows":
-		await _run("cmd.exe", ["/d", "/c", "rmdir", "/s", "/q", path])
-	else:
-		await _run("/bin/rm", ["-rf", path])
-
-
-static func _prepare_stage(parent: String) -> Dictionary:
-	var stage := parent.path_join(STAGE_NAME)
-	if DirAccess.dir_exists_absolute(stage):
-		stage += "." + str(OS.get_process_id())
-	if DirAccess.make_dir_absolute(stage) != OK:
-		return {"ok": false, "stage": ""}
-	return {"ok": true, "stage": stage}
-
-
-static func _install_mac(pkg: String, file: Dictionary) -> Dictionary:
-	var exe := OS.get_executable_path()
-	var macos_dir := exe.get_base_dir()
-	var app := macos_dir.get_base_dir().get_base_dir()
-	if macos_dir.get_file() != "MacOS" or not app.ends_with(".app"):
-		return _fail("This copy of Neon Brass is not an installed app.")
-	if app.contains("/AppTranslocation/") or app.begins_with("/Volumes/"):
-		return _fail("Move Neon Brass to your Applications folder first; macOS runs it from a read-only place now.")
-	var parent := app.get_base_dir()
-	var s: Dictionary = await _prepare_stage(parent)
-	if not s.ok:
-		return _fail("The folder holding Neon Brass is not writable.")
-	var stage: String = s.stage
-	var list := await _run("/usr/bin/unzip", ["-Z1", pkg])
-	if list.code != 0 or not listing_ok(list.out, "Neon Brass.app"):
-		await _rm_tree(stage)
-		return _fail("The update package is not laid out as expected.")
-	var ex := await _extract_saved(pkg, file, "/usr/bin/ditto", ["-x", "-k", pkg, stage])
-	var new_app := stage.path_join("Neon Brass.app")
-	if ex.code != 0 or not FileAccess.file_exists(new_app.path_join("Contents/MacOS/Neon Brass")):
-		await _rm_tree(stage)
-		return _fail(ex.get("error", "The update package could not be unpacked."))
-	# The bundle must still be signed (ad-hoc is enough): a bundle that fails this is one macOS refuses to open.
-	var cs := await _run("/usr/bin/codesign", ["--verify", "--deep", "--strict", new_app])
-	if cs.code != 0:
-		await _rm_tree(stage)
-		return _fail("The update did not pass the signature check.")
-	var old := parent.path_join(".Neon Brass.previous.app")
-	if not InstallFiles.game_only(app):
-		await _rm_tree(stage)
-		return _fail(InstallFiles.OTHER_FILES)
-	if DirAccess.dir_exists_absolute(old):
-		old += "." + str(OS.get_process_id())
-	if DirAccess.dir_exists_absolute(old) or DirAccess.rename_absolute(app, old) != OK:
-		await _rm_tree(stage)
-		return _fail("The installed app could not be replaced.")
-	if DirAccess.rename_absolute(new_app, app) != OK:
-		DirAccess.rename_absolute(old, app)
-		await _rm_tree(stage)
-		return _fail("The installed app could not be replaced.")
-	await _rm_tree(stage)
-	await _retire_previous(app, old)
-	var restart := func(launch: bool) -> void:
-		if launch:
-			# -n: a new instance, even though this one has not quit yet.
-			OS.create_process("/usr/bin/open", ["-n", app])
-	return {"ok": true, "error": "", "restart": restart, "install_dir": app}
-
-
-static func _install_linux(pkg: String, file: Dictionary) -> Dictionary:
-	var exe := OS.get_executable_path()
-	var dir := exe.get_base_dir()
-	var exe_name := exe.get_file()
-	if not FileAccess.file_exists(dir.path_join(exe_name.get_basename() + ".pck")) or exe_name != "neon-brass.x86_64":
-		return _fail("This copy of Neon Brass is not an installed download.")
-	var parent := dir.get_base_dir()
-	var s: Dictionary = await _prepare_stage(parent)
-	if not s.ok:
-		return _fail("The folder holding Neon Brass is not writable.")
-	var stage: String = s.stage
-	var list := await _run("/usr/bin/env", ["tar", "-tzf", pkg])
-	if list.code != 0 or not listing_ok(list.out, "neon-brass"):
-		await _rm_tree(stage)
-		return _fail("The update package is not laid out as expected.")
-	var ex := await _extract_saved(pkg, file, "/usr/bin/env", ["tar", "-xzf", pkg, "-C", stage, "--no-same-owner"])
-	var new_dir := stage.path_join("neon-brass")
-	var new_exe := new_dir.path_join(exe_name)
-	if ex.code != 0 or not FileAccess.file_exists(new_exe) or not FileAccess.file_exists(new_dir.path_join("neon-brass.pck")):
-		await _rm_tree(stage)
-		return _fail(ex.get("error", "The update package could not be unpacked."))
-	FileAccess.set_unix_permissions(new_exe, 493)   # the executable bit survives, whatever the archive said
-	var old := parent.path_join(".neon-brass.previous")
-	if not InstallFiles.game_only(dir):
-		await _rm_tree(stage)
-		return _fail(InstallFiles.OTHER_FILES)
-	if DirAccess.dir_exists_absolute(old):
-		old += "." + str(OS.get_process_id())
-	if DirAccess.dir_exists_absolute(old) or DirAccess.rename_absolute(dir, old) != OK:
-		await _rm_tree(stage)
-		return _fail("The installed game could not be replaced.")
-	if DirAccess.rename_absolute(new_dir, dir) != OK:
-		DirAccess.rename_absolute(old, dir)
-		await _rm_tree(stage)
-		return _fail("The installed game could not be replaced.")
-	await _rm_tree(stage)
-	await _retire_previous(dir, old)
-	var target := dir.path_join(exe_name)
-	var restart := func(launch: bool) -> void:
-		if launch:
-			OS.create_process(target, [])
-	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
-
-
-## Paths are UTF-8 data. Decode into variables before passing them to PowerShell commands.
-static func _ps(path: String) -> String:
-	return "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%s'))" % Marshalls.raw_to_base64(path.to_utf8_buffer())
-
-
-## A running .exe and its .pck cannot be replaced, so a short PowerShell command, built here from known paths
-## (nothing from the download), waits for this process to exit, then swaps the folders and starts the new game.
-## If the swap fails, the old folder is put back. `launch` is the program to start afterwards, "" for none.
-static func windows_swap(dir: String, new_dir: String, stage: String, launch: String, log: String, pid: int, notice := "") -> String:
-	var cmd := "$old=%s; $new=%s; $prev=$old+'.previous'; $stage=%s; $log=%s; " % [_ps(dir), _ps(new_dir), _ps(stage), _ps(log)]
-	cmd += "$notice=%s; " % (_ps(notice) if notice != "" else "$log")
-	if launch != "":
-		cmd += "$launch=%s; " % _ps(launch)
-	cmd += InstallFiles.windows_guard()
-	cmd += "function Keep-Game($p) { [IO.File]::WriteAllText($notice,'Previous game kept at '+$p) }; "
-	cmd += "function Clear-Folder($p) { for ($i=0; $i -lt 40; $i++) { if (-not (Test-Path -LiteralPath $p)) { return }; if (-not (Test-Game $p)) { Keep-Game $p; return }; foreach ($n in $names) { try { [IO.File]::Delete((Join-Path $p $n)) } catch {} }; try { [IO.Directory]::Delete($p); return } catch {}; Start-Sleep -Milliseconds 250 } }; "
-	# Renames a folder, trying again for twenty seconds while something in it is in use. Not with Move-Item: when
-	# Windows refuses to rename the folder, that moves its files one by one and leaves the game in two halves.
-	cmd += "function Rename-Folder($from, $to) { for ($i=0; ; $i++) { try { [System.IO.Directory]::Move($from, $to); return } catch { if ($i -ge 40 -or -not (Test-Path -LiteralPath $from)) { throw }; Add-Content -LiteralPath $log -Value ('retry: ' + $_.Exception.Message); Start-Sleep -Milliseconds 500 } } }; "
-	# This process starts in the game's own folder (Godot makes it the working directory), which would keep that
-	# folder from being renamed: step out of it first.
-	cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
-	cmd += "Add-Content -LiteralPath $log -Value 'helper started'; $moved=$false; $swapped=$false; "
-	cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
-	# The folder can be there from an earlier update, and it may hold something that cannot be deleted.
-	cmd += "if ((Test-Path -LiteralPath $prev) -and (Test-Game $prev)) { Clear-Folder $prev }; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
-	cmd += "if (-not (Test-Game $old)) { Keep-Game $old; throw 'Folder contents changed' }; "
-	cmd += "Rename-Folder $old $prev; $moved=$true; Rename-Folder $new $old; $swapped=$true; "
-	cmd += "Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue } "
-	cmd += "catch { Add-Content -LiteralPath $log -Value ('swap failed: ' + $_.Exception.Message); if ($moved) { try { Rename-Folder $prev $old } catch { Add-Content -LiteralPath $log -Value ('the old folder could not be put back: ' + $_.Exception.Message) } } }; "
-	cmd += "Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue; "
-	cmd += "if ($swapped -and -not (Test-Game $prev)) { Keep-Game $prev; $swapped=$false }; "
-	if launch != "":
-		cmd += "Start-Process -FilePath $launch -WorkingDirectory $old; "
-	# Last, so that the player does not wait for it.
-	cmd += "if ($swapped) { Clear-Folder $prev; "
-	for saved in InstallFiles.abandoned(dir, stage, "Windows"):
-		cmd += "$savedGame=%s; Clear-Folder $savedGame; " % _ps(saved.game)
-		if saved.stage != "":
-			cmd += "$savedStage=%s; try { [IO.Directory]::Delete($savedStage) } catch {}; " % _ps(saved.stage)
-	return cmd + "}"
-
-
-## The one file that windows_swap cannot delete, and its folder. Neon Brass.console.exe waits until everything started
+## An older Windows updater may leave a console executable behind. Neon Brass.console.exe waits until everything started
 ## from the game has ended, that helper too, so it still runs while the helper tries. The next start of the game can (#156).
 ## Only that file goes: the folder stays when it holds anything else.
 static func clear_leftover(dir: String) -> void:
@@ -569,44 +368,42 @@ static func clear_leftover(dir: String) -> void:
 		DirAccess.remove_absolute(prev)
 
 
-static func _install_windows(pkg: String, file: Dictionary) -> Dictionary:
-	var exe := OS.get_executable_path()
-	var dir := exe.get_base_dir()
-	if not FileAccess.file_exists(dir.path_join("Neon Brass.pck")):
-		return _fail("This copy of Neon Brass is not an installed download.")
-	var parent := dir.get_base_dir()
-	var s: Dictionary = await _prepare_stage(parent)
-	if not s.ok:
-		return _fail("The folder holding Neon Brass is not writable.")
-	var stage: String = s.stage
-	var tar := OS.get_environment("SystemRoot").path_join("System32/tar.exe")
-	if OS.get_environment("SystemRoot") == "" or not FileAccess.file_exists(tar):
-		await _rm_tree(stage)
-		return _fail("Windows' own unpacker (tar.exe) was not found.")
-	var list := await _run(tar, ["-tf", pkg])
-	if list.code != 0 or not listing_ok(list.out, "Neon Brass"):
-		await _rm_tree(stage)
-		return _fail("The update package is not laid out as expected.")
-	var ex := await _extract_saved(pkg, file, tar, ["-xf", pkg, "-C", stage])
-	var new_dir := stage.path_join("Neon Brass")
-	if ex.code != 0 or not FileAccess.file_exists(new_dir.path_join("Neon Brass.exe")) or not FileAccess.file_exists(new_dir.path_join("Neon Brass.pck")):
-		await _rm_tree(stage)
-		return _fail(ex.get("error", "The update package could not be unpacked."))
-	var pid := OS.get_process_id()
-	var restart := func(launch: bool) -> void:
-		var cmd := windows_swap(dir, new_dir, stage, dir.path_join(exe.get_file()) if launch else "", parent.path_join(".neon-brass-update.log"), pid, InstallFiles.note_path(dir))
-		OS.create_process("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", cmd])
-	return {"ok": true, "error": "", "restart": restart, "install_dir": dir}
+
+## Use the same saved-file check on every platform. On Windows use the Unicode
+## ZIP API so neither the profile nor the destination depends on the code page.
+static func unpack(pkg: String, file: Dictionary, stage: String, top: String) -> bool:
+	if DirAccess.make_dir_absolute(stage) != OK:
+		return false
+	var tool := "/bin/tar"
+	var listing := ["-tzf", pkg]
+	var extract := ["-xzf", pkg, "-C", stage, "--no-same-owner"]
+	if OS.get_name() == "macOS":
+		tool = "/usr/bin/unzip"
+		listing = ["-Z1", pkg]
+		extract = ["-x", "-k", pkg, stage]
+	elif OS.get_name() == "Windows":
+		tool = Processes.windows_shell()
+		var args := ["-NoProfile", "-NonInteractive", "-Command"]
+		var zip := "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+		zip += "$pkg=%s; $stage=%s; " % [_ps(pkg), _ps(stage)]
+		listing = args + [zip + "$z=[IO.Compression.ZipFile]::OpenRead($pkg); try { $z.Entries.FullName } finally { $z.Dispose() }"]
+		extract = args + [zip + "[IO.Compression.ZipFile]::ExtractToDirectory($pkg,$stage)"]
+	var entries := await _run(tool, listing)
+	if entries.code != 0 or not listing_ok(entries.out, top):
+		return false
+	if OS.get_name() == "macOS":
+		tool = "/usr/bin/ditto"
+	var result := await _extract_saved(pkg, file, tool, extract)
+	var folder := stage.path_join(top)
+	if result.code != 0 or not InstallFiles.game_only(folder):
+		return false
+	if OS.get_name() == "macOS":
+		var check := await _run("/usr/bin/codesign", ["--verify", "--deep", "--strict", folder])
+		return check.code == 0
+	if OS.get_name() == "Linux":
+		return FileAccess.set_unix_permissions(folder.path_join("neon-brass.x86_64"), 493) == OK
+	return true
 
 
-## Download, verify and install in one go. Returns install()'s dictionary, or {"ok": false, "error"} from the
-## first step that failed; the install is untouched on failure.
-static func apply(file: Dictionary, progress: Callable = Callable(), abort: Callable = Callable()) -> Dictionary:
-	if not OS.has_feature("template"):
-		return _fail("This is not an installed copy of Neon Brass, so it cannot update itself.")
-	var d: Dictionary = await download(file, progress, abort)
-	if not d.ok:
-		return _fail(d.error)
-	var r: Dictionary = await install(d.path, file)
-	DirAccess.remove_absolute(d.path)
-	return r
+static func _ps(path: String) -> String:
+	return "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('%s'))" % Marshalls.raw_to_base64(path.to_utf8_buffer())

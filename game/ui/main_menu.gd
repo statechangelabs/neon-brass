@@ -17,7 +17,10 @@ var _t := 0.0
 var _update: Dictionary = {}      # Updater.check() result when a newer version exists (#104)
 var _notice: PanelContainer
 var _update_busy := false
-var _update_cancel := false
+var updates := preload("res://runner/update_session.gd").new()
+var _status: Label
+var _bar: ProgressBar
+var _cancel: Button
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -328,8 +331,17 @@ func _open_settings() -> void:
 # Updates (#104, docs/downloads.md): a notice with Update and Later; nothing installs until the click.
 # ---------------------------------------------------------------------------
 
-func _check_for_update() -> void:
-	if OS.has_feature("template") and not OS.has_feature("web"):
+func _check_for_update(retry := false) -> void:
+	if not retry and Updater.available():
+		# Confirmation belongs to the installed game after this menu has appeared.
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		var attempt := preload("res://runner/update_attempt.gd").new(Updater.install_dir())
+		var result := attempt.confirm(Updater.current_version())
+		if not result.is_empty():
+			_result_notice(result.message, result.retry)
+			return
 		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
 		if kept != "":
 			var box := _notice_box()
@@ -338,7 +350,7 @@ func _check_for_update() -> void:
 			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
-	if not Updater.should_check():
+	if not retry and not Updater.should_check():
 		return
 	var r: Dictionary = await Updater.check()
 	if not is_inside_tree() or not r.get("update", false):
@@ -380,7 +392,7 @@ func _notice_text(text: String, color: Color = Art.TEXT) -> Label:
 func _show_notice() -> void:
 	var v := _notice_box()
 	v.add_child(UiTheme.neon_label("UPDATE AVAILABLE", 20, Art.MAGENTA))
-	v.add_child(_notice_text("Neon Brass v%s is ready. You have %s." % [str(_update.version), Updater.version_label()]))
+	v.add_child(_notice_text("Neon Brass %s is available." % _update.version))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var yes := UiTheme.button("Update", func(): _start_update(), "Download v%s, check it, install it and restart" % str(_update.version))
@@ -405,43 +417,48 @@ func _start_update() -> void:
 	if _update_busy or _update.is_empty():
 		return
 	_update_busy = true
-	_update_cancel = false
 	var v := _notice_box()
-	v.add_child(UiTheme.neon_label("UPDATING", 20, Art.MAGENTA))
-	var status := _notice_text("Downloading…")
-	v.add_child(status)
-	var bar := ProgressBar.new()
-	bar.min_value = 0
-	bar.max_value = 100
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(392, 14)
-	v.add_child(bar)
-	var cancel := UiTheme.button("Cancel", func(): _update_cancel = true)
-	cancel.custom_minimum_size = Vector2(110, 36)
-	cancel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(cancel)
-	var on_progress := func(done: int, total: int) -> void:
-		if is_instance_valid(status):
-			status.text = "Downloading… %d of %d MB" % [done >> 20, total >> 20]
-			bar.value = 100.0 * float(done) / float(maxi(1, total))
-	var cb_cancel := func() -> bool: return _update_cancel
-	var d: Dictionary = await Updater.download(_update.file, on_progress, cb_cancel)
+	_status = _notice_text("Downloading…")
+	v.add_child(_status)
+	_bar = ProgressBar.new()
+	_bar.show_percentage = false
+	_bar.custom_minimum_size = Vector2(392, 14)
+	v.add_child(_bar)
+	_cancel = UiTheme.button("Cancel", func(): updates.allow_play())
+	v.add_child(_cancel)
+	if not updates.progress.is_connected(_progress):
+		updates.progress.connect(_progress)
+		updates.preparing.connect(_preparing)
+	var result := await updates.begin(_update, true)
 	if not is_inside_tree():
 		return
-	var res: Dictionary = d
-	if d.ok:
-		status.text = "Installing…"
-		cancel.disabled = true
-		res = await Updater.install(d.path, _update.file)
-		DirAccess.remove_absolute(d.path)
-	if res.ok:
-		status.text = "Restarting…"
-		await get_tree().create_timer(0.4).timeout
-		res.restart.call(true)
-		get_tree().quit()
-		return
 	_update_busy = false
-	_show_update_failure(str(res.error))
+	if result.ok:
+		_status.text = "Restarting Neon Brass…"
+		return
+	_pages.show()
+	if result.get("cancelled", false):
+		_hide_notice()
+	else:
+		_show_update_failure(result.error)
+
+func _progress(done: int, total: int) -> void:
+	_status.text = "Downloading… %d of %d MB." % [done >> 20, total >> 20]
+	_bar.value = 100.0 * done / maxi(1, total)
+
+func _preparing() -> void:
+	_pages.hide()
+	_cancel.disabled = true
+	_status.text = "Checking the update…"
+
+func _result_notice(message: String, retry: bool) -> void:
+	var box := _notice_box()
+	box.add_child(_notice_text(message))
+	if retry:
+		box.add_child(UiTheme.button("Retry", func():
+			_hide_notice()
+			_check_for_update(true)))
+	box.add_child(UiTheme.button("Dismiss", _hide_notice))
 
 func _show_update_failure(why: String) -> void:
 	var v := _notice_box()

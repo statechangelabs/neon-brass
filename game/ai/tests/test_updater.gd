@@ -73,20 +73,15 @@ func run(t) -> bool:
 			t.eq(ran.code, code, "whether it failed is what the exit code says")
 			t.eq(ran.out, "neon-brass/a\n", "a listing without the unpacker's warnings")
 
-	# What swaps the folders on Windows. harness/tests/test_windows_swap.py runs it; the fault behind the first check shows
-	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
-	var folder := "C:/A player's ‘ ’ ‚ ‛ games"
-	var paths := {"old": folder + "/Neon Brass", "new": folder + "/stage/Neon Brass", "stage": folder + "/stage",
-		"log": folder + "/helper.log", "notice": "C:/Users/O’Neil/kept.txt", "launch": folder + "/Neon Brass/Neon Brass.exe"}
-	var swap := Up.windows_swap(paths.old, paths.new, paths.stage, paths.launch, paths.log, 7, paths.notice)
-	t.check(not swap.contains("Move-Item"), "the swap on Windows moves a folder whole or not at all")
-	for key in paths:
-		var data := Marshalls.raw_to_base64(str(paths[key]).to_utf8_buffer())
-		t.check(not swap.contains(paths[key]) and swap.contains("$%s=" % key + Up._ps(paths[key])) and swap.contains(data),
-			"Windows receives the %s path as data" % key)
-	t.check(swap.contains("Start-Process -FilePath $launch -WorkingDirectory $old"), "restart uses the decoded executable")
-	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
-	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
+	var quoted := "C:/A player's ‘ ’ ‚ ‛ games"
+	t.check(not Up._ps(quoted).contains(quoted) and Up._ps(quoted).contains(Marshalls.raw_to_base64(quoted.to_utf8_buffer())),
+		"ZIP arguments preserve Unicode names")
+	var session := preload("res://runner/update_session.gd").new()
+	session.state = session.DOWNLOAD
+	t.check(session.allow_play() and session.cancelled, "starting a match cancels the transfer")
+	for state in [session.PREPARE, session.HANDOFF]:
+		session.state = state
+		t.check(not session.allow_play(), "matches wait once preparation starts")
 
 	# What the swap could not delete goes with a later start of the game, and nothing else with it.
 	var spot := OS.get_user_data_dir().path_join("test_updater")
@@ -194,9 +189,8 @@ func _check_folder(t) -> void:
 	if OS.get_name() in ["macOS", "Linux"]:
 		var late := game.path_join("arrived.txt")
 		FileAccess.open(late, FileAccess.WRITE).store_string("keep")
-		await Up._retire_previous(root, game)
+		t.check(not preload("res://runner/update_attempt.gd").retire(game), "a mixed folder cannot retire")
 		t.eq(FileAccess.get_file_as_string(late), "keep", "the retirement check keeps a late file")
-		t.check(Up.InstallFiles.take_notice(root).contains(game), "the notice names the kept folder")
 		DirAccess.remove_absolute(late)
 	DirAccess.remove_absolute(outside)
 	DirAccess.remove_absolute(game)
