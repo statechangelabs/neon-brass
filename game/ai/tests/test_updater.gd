@@ -98,6 +98,20 @@ func run(t) -> bool:
 	Up.clear_leftover(spot.path_join("Neon Brass"))
 	DirAccess.remove_absolute(spot)
 
+	# Where a redirect may lead: to the hosts the game names, over https, and to nothing that only looks like one.
+	var at := Up.MANIFEST_URL
+	var lies := "https://neon-brass-releases.nyc3.digitaloceanspaces.com/desktop/0.2.0/x.zip"
+	t.eq(Up.redirect_target(at, lies), lies, "to our storage")
+	t.eq(Up.redirect_target(at, "https://neonbrass.rakheja.xyz/download/files/x.zip"), "https://neonbrass.rakheja.xyz/download/files/x.zip", "to the older site")
+	t.eq(Up.redirect_target(at, "/elsewhere/x.zip"), "https://neonbrass.statechange.ai:443/elsewhere/x.zip", "to another path of the site")
+	for bad in ["http://neon-brass-releases.nyc3.digitaloceanspaces.com/x.zip", "https://evil.example/x.zip", "//evil.example/x.zip", "",
+			"https://neonbrass.statechange.ai.evil.example/x.zip", "https://evil-neonbrass.statechange.ai/x.zip", "https://other.nyc3.digitaloceanspaces.com/x.zip",
+			"https://neonbrass.statechange.ai@evil.example/x.zip", "https://evil.example/https://neonbrass.statechange.ai/x.zip", "https://evil.example?neonbrass.statechange.ai",
+			"https://neonbrass.statechange.ai:8443/x.zip", "http://127.0.0.1:18700/x.zip", "https://127.0.0.1/x.zip", "file:///etc/passwd", "x.zip"]:
+		var to := Up.redirect_target(at, bad)
+		t.check(to == "" or to.begins_with("https://neonbrass.statechange.ai:443/"), "a redirect to '%s' leads nowhere else (%s)" % [bad, to])
+	t.eq(Up.redirect_target("http://127.0.0.1:1/a", "http://127.0.0.1:2/b"), "http://127.0.0.1:2/b", "a test's server may lead to another one on this machine")
+	t.eq(Up.redirect_target("http://127.0.0.1:1/a", "http://192.168.1.2/b"), "", "and to no other machine without https")
 	await _elsewhere(t)
 
 	# Launches that never check: this suite runs headless from a checkout.
@@ -137,8 +151,14 @@ func _elsewhere(t) -> void:
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("404"), "nothing lies there: refused (%s)" % got.error)
 	site.routes[rel] = {"status": 302, "headers": ["Location: " + rel]}
+	site.requests.clear()
 	got = await Up.download(found.file)
-	t.check(not got.ok and got.error.contains("302"), "sent round in a circle: refused (%s)" % got.error)
+	t.check(not got.ok and got.error.contains("too often"), "sent round in a circle: refused (%s)" % got.error)
+	t.eq(site.requests.size(), Up.PACKAGE_REDIRECTS + 1, "and asked no more often than that")
+	for where in ["https://example.com/" + name, "http://neonbrass.statechange.ai/" + name, ""]:
+		site.routes[rel] = {"status": 302, "headers": ["Location: " + where]}
+		got = await Up.download(found.file)
+		t.check(not got.ok and got.error.contains("somewhere other"), "sent on to '%s': refused (%s)" % [where, got.error])
 	t.check(DirAccess.get_files_at(Up.staging_root()).is_empty(), "nothing of a refused package stays")
 	found = await Up.check(site.url() + "/moved.json")
 	t.check(not found.ok and not found.update, "a manifest that lies elsewhere is not taken")

@@ -10,9 +10,9 @@ extends RefCounted
 ##   * Only desktop exports check (OS.has_feature("template")), never headless, never the browser
 ##     build, never a source checkout, never when the game was started with command-line flags.
 ##   * A package is asked for only at the host the manifest came from, as a path under /download/files/.
-##     That host may send the game on to where the file lies (a storage that costs less to download from);
-##     what arrives counts only when its size and SHA-256 are the manifest's. The manifest itself is never
-##     taken from elsewhere: a redirect there is refused.
+##     That host may send the game on to the storage where the file lies: over https, to a host of
+##     PACKAGE_HOSTS, a few times in a row. What arrives counts only when its size and SHA-256 are the
+##     manifest's. The manifest itself is never taken from elsewhere: a redirect there is refused.
 ##   * Nothing downloaded is ever executed. Packages are unpacked with the system's own zip/tar
 ##     tools into a staging folder beside the install, checked, and swapped in by renaming.
 ##     Any failure before the swap leaves the install exactly as it was.
@@ -25,6 +25,14 @@ const _Http = preload("res://ai/net/ai_http.gd")
 const MANIFEST_URL := "https://neonbrass.statechange.ai/download/latest.json"
 const DOWNLOAD_PAGE := "https://neonbrass.statechange.ai/#download"
 const PACKAGE_REDIRECTS := 3
+## Where a package may lie. Like the address above, a copy keeps this list for good, so it also holds the older site, to which
+## the new one can lead back, and a name of our own that is not in use, for a storage we may move to one day.
+const PACKAGE_HOSTS := [
+	"neonbrass.statechange.ai",
+	"neon-brass-releases.nyc3.digitaloceanspaces.com",
+	"neonbrass.rakheja.xyz",
+	"files.neonbrass.statechange.ai",
+]
 const BUILD_INFO := "res://build_info.json"
 const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
@@ -207,6 +215,19 @@ static func staging_root() -> String:
 	return ProjectSettings.globalize_path(UPDATE_DIR)
 
 
+## Where a redirect from `from` leads, when a package may come from there; "" when not. Only a server on this machine,
+## which only a test asks (override_url), may lead to this machine, and then without https.
+static func redirect_target(from: String, location: String) -> String:
+	var old := _Http.parse_url(from)
+	var to: String = old.origin + location if location.begins_with("/") else location
+	var u := _Http.parse_url(to)
+	if u.scheme == "https" and u.port == 443 and u.host in PACKAGE_HOSTS:
+		return to
+	if old.scheme == "http" and u.scheme == "http" and old.host == "127.0.0.1" and u.host == "127.0.0.1":
+		return to
+	return ""
+
+
 ## Download `file` (from evaluate()) into the update folder and verify its size and SHA-256.
 ## progress(done, total) is called as bytes arrive; abort() -> bool cancels. Returns {"ok", "path", "error"}; on any
 ## failure the partial file is deleted.
@@ -239,9 +260,20 @@ static func download(file: Dictionary, progress: Callable = Callable(), abort: C
 			progress.call(st.n, size)
 	var should_abort := func() -> bool:
 		return st.over or (abort.is_valid() and abort.call())
-	var r: Dictionary = await _Http.request(HTTPClient.METHOD_GET, str(file.url),
-		PackedStringArray(["User-Agent: NeonBrass"]), "",
-		{"timeout_ms": 30 * 60 * 1000, "max_redirects": PACKAGE_REDIRECTS, "on_chunk": on_chunk, "should_abort": should_abort})
+	var url := str(file.url)
+	var r: Dictionary = {}
+	for hop in PACKAGE_REDIRECTS + 1:
+		r = await _Http.request(HTTPClient.METHOD_GET, url, PackedStringArray(["User-Agent: NeonBrass"]), "",
+			{"timeout_ms": 30 * 60 * 1000, "max_redirects": 0, "on_chunk": on_chunk, "should_abort": should_abort})
+		if not int(r.get("status", 0)) in [301, 302, 303, 307, 308]:
+			break
+		if hop == PACKAGE_REDIRECTS:
+			r.error = "sent on too often"
+			break
+		url = redirect_target(url, str(r.headers.get("location", "")))
+		if url == "":
+			r.error = "sent on to somewhere other than the Neon Brass downloads"
+			break
 	f.close()
 	var err := ""
 	if r.get("aborted", false) and not st.over:

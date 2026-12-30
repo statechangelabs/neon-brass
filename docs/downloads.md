@@ -210,7 +210,8 @@ with a package for this platform, an "Update available" box with **Update** and 
 1. Download this platform's package from the manifest's `url`, into the game's user data folder
    (`user://update/`), after a free-space check (3x the package). Only a path of the form
    `/download/files/<version>/<name>` on the host the manifest came from is accepted. That host may send the
-   game on (up to three redirects) to the storage where the package lies; the manifest itself is not taken from elsewhere.
+   game on to the storage where the package lies: over https, up to three times in a row, and only to a host named in
+   `Updater.PACKAGE_HOSTS`. The manifest itself is not taken from elsewhere.
 2. Verify the size and the SHA-256 against the manifest while it streams. A mismatch deletes the file.
 3. Install, by platform. Nothing from the download is ever run; the package is unpacked
    with the system's own `unzip`/`ditto` (macOS), `tar` (Linux) or `tar.exe` (Windows), into a
