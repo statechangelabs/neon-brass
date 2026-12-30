@@ -160,6 +160,7 @@ def validate_trace(path: str | Path) -> tuple[list[str], list[str], dict]:
     lean = first.get("type") == "match_start" and bool((first.get("config") or {}).get("trace_lean"))
     mechs = first.get("type") == "match_start" and bool(first.get("mechs"))
     extras = (("airships",) if first.get("type") == "match_start" and first.get("airships") else ()) + (
+        ("false_reports",) if (first.get("config") or {}).get("false_reports") else ()) + (
         ("breakers",) if "breakers" in (first.get("factions") or []) else ()) + (
         ("lamplighters",) if "lamplighters" in (first.get("factions") or []) else ()) + (
         ("caravan",) if "caravan" in (first.get("factions") or []) else ()) + (

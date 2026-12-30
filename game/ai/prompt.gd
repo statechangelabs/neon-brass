@@ -344,6 +344,8 @@ static func _system_prompt_rules_v2(native_tools: bool, text_protocol: bool, max
 	lines.append("TIME, MAP, FOG")
 	lines.append("- 20 ticks = 1 second. The state gives the map size in tiles; x grows to the right, y grows down.")
 	lines.append("- You see only what is within vision of your units, buildings and masts. Known enemy buildings are where you last saw them.")
+	if extras.has("false_reports"):
+		lines.append("- Reports are old sightings that expire after 60 s or when you see the spot again. Tanks and factories may be stationary sheet-metal decoys (build decoy_tank or decoy_factory, six total). A unit within 3 tiles or lamplight exposes one to your team, and one hit destroys it.")
 	lines.append("- " + THINK_TIME_RULE + " Meanwhile your units keep following their last orders.")
 	lines.append("")
 	if many:
