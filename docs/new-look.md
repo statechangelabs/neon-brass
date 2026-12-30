@@ -137,6 +137,12 @@ color (`icon.gdshader`), and what cannot be had now is grey, with the reason in 
 and what a click does are the same in both looks. Names are fitted by their measured width: on two lines where there is room,
 else in smaller letters.
 
+The mouse cursors are iron and brass with one lit part (`art/cursors.py`, `UiTheme.set_cursor`): pale in the pointer, so that the
+eye finds it on a dark street, in the hammer, the pickaxe and the chevrons too, because brass alone is lost on lit stones; red to
+attack, cyan for an ability. The first look keeps its own.
+
+![cursors](screens/new-look/cursors.webp)
+
 The minimap shows the city engraved in iron, four dots to a tile (`Minimap._engraved`). The card of a scripted bot starts folded,
 because it does not think aloud; the cards of models are open as before.
 
@@ -220,5 +226,4 @@ In seconds, after the event of the simulation that starts them. A bomb falls for
 - A new light map costs 6 to 11 milliseconds on a busy Mac (`--look-timing`): a small stutter each time a house of the Caravan has walked two tiles.
 - The throwing arm of the Breakers' Slinger. Their jaws, saws and magnet move (`_tools` in `EntityVisual`).
 - Districts, landmarks and walls of generated maps. Their water is there.
-- Cursors.
 - The frame rate on a computer that does nothing else. On a busy Mac, 1600 by 900, four sides, about 143 units and full game speed, in turn: the new look 77, 69, 47 and 75 frames a second, the first look 60, 42 and 66. Side by side in the same match, under a far heavier load, three times, both took the same processor time for a frame (new 80, 73 and 66 ms, first 85, 70 and 75). What the graphics card needs by itself has not been measured.
