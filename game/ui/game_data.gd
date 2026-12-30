@@ -396,6 +396,10 @@ static func mast_rules() -> Dictionary:
 	var m = rules().get("mast", {})
 	return m if m is Dictionary else {}
 
+## Setup can preview Depth while the last game still has Rush loaded.
+static func v2_mast_rules() -> Dictionary:
+	return _read("res://data/v2/rules.json").get("mast", {})
+
 ## Map pool for v2 match setup ("pool" picks rules.map_pool[seed % n]).
 static func v2_map_pool() -> Array:
 	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/v2/rules.json")) if FileAccess.file_exists("res://data/v2/rules.json") else null

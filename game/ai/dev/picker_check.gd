@@ -176,6 +176,7 @@ func _run() -> void:
 		await _finish("clicking 'Spectate AI vs AI' did not open match setup")
 		return
 	_step("match setup open (spectate preset)")
+	await _click(_button("Players & teams"))
 	var slots: Array = setup._slots
 	# Player 1: Scripted · easy. Player 2: Local LLM + the wanted model.
 	var easy_idx := -1
@@ -211,6 +212,8 @@ func _run() -> void:
 	var model_label := model_ob.get_item_text(model_ob.selected)
 	var speed_idx := ["0.5x", "1x", "2x", "4x", "8x"].find(speed_label)
 	if speed_idx >= 0:
+		await _click(_button("‹ Done"))
+		await _click(_button("Rules & speed"))
 		await _choose(setup._speed, speed_idx, "Speed")
 	var note: String = slots[1].note.text
 	_step("picker note: " + note.replace("\n", " | "))
