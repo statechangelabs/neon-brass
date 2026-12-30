@@ -619,7 +619,7 @@ class Release:
             if said["version"] != run.published["version"] or "somewhere other than the Neon Brass site" not in said["error"]:
                 raise Failed("check", "a game pointed at the rehearsal must refuse it and did not: %s" % said)
             # What the check after a real release does, here at a site that has nothing newer. Without it a rehearsal passed
-            # while no released game could be asked this way (seen December 29, 2026: 0.1.18 and before refuse it).
+            # while no released game could be asked this way (the releases before the address change require a test URL).
             said = self.t.update_as_a_player(run)
             if said != {"version": run.published["version"], "error": ""}:
                 raise Failed("check", "the version players have cannot be told to look for an update as on a player's computer: %s" % said)

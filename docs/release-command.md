@@ -52,8 +52,9 @@ A commit that fails is tried three times, then not again until `main` has moved 
 | `/download/files/<version>/<name>` | `desktop/<version>/<name>` |
 | `/download/mac`, `/download/windows`, `/download/linux` | `newest/…`, a copy of the newest package under a name that stays |
 
-The site serves none of the packages itself. The storage keeps the newest ten versions. Versions 0.1.2 to 0.1.18 ask the
-older site, `https://neonbrass.rakheja.xyz`; nothing here writes to it.
+Package downloads go directly to storage, which keeps the newest ten versions. Every updatable game built
+before the address change still asks `https://neonbrass.rakheja.xyz`. Keep its manifest and matching packages
+available directly at that host. This command writes only to the new store.
 
 **`release.yml` and `desktop.yml` can be on meanwhile.** Their check goes by the tags too: what is tagged here is released
 for them as well. They publish to the older site alone. A tag made from here still starts `desktop.yml`, which builds that
