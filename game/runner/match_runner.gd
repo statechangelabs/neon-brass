@@ -142,6 +142,8 @@ func setup(cfg: Dictionary) -> String:
 	airships = bool(config.get("airships", false))
 	if airships and ruleset != "v2":
 		return "\"airships\" needs ruleset v2 (docs/airships.md)"
+	if bool(config.get("false_reports", false)) and (ruleset != "v2" or config.has("online")):
+		return "Reports require an offline Depth match"
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err

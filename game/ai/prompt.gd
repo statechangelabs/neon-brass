@@ -624,9 +624,17 @@ static func state_text_v2(obs: Dictionary) -> String:
 					s += " (lab %d doctrine %s)" % [int(e.id), String(e.doctrine)]
 			parts.append(s)
 		L.append("Visible enemies: " + "; ".join(parts) + ".")
+	if obs.has("reports") and not obs.reports.is_empty():
+		var reports := PackedStringArray()
+		for r in obs.reports:
+			var who := " (seat %d)" % int(r.owner) if not seats.is_empty() else ""
+			reports.append("%s %d at %s %d s ago%s" % [r.type, r.id, _pos(r), (int(obs.tick) - int(r.last_seen_tick)) / 20, who])
+		L.append("Reports, not in sight now: " + "; ".join(reports) + ".")
 	var kb := PackedStringArray()
 	for k in obs.get("known_enemy_buildings", []):
 		var s := "%s %d at %s" % [String(k.get("type", "?")), int(k.id), _pos(k)]
+		if obs.has("reports") and int(k.last_seen_tick) < int(obs.tick):
+			s += " %d s ago" % ((int(obs.tick) - int(k.last_seen_tick)) / 20)
 		if not seats.is_empty():
 			s += " (seat %d)" % int(k.get("owner", -1))
 		if k.get("doctrine", null) != null and String(k.doctrine) != "":

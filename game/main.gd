@@ -235,6 +235,8 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 		out["airships"] = true
 	if opts.has("war") and not str(opts.war) in ["false", "0", "off"]:   # docs/warlord.md
 		load("res://runner/war_start.gd").apply(out)
+	if opts.has("false-reports") and not str(opts["false-reports"]) in ["false", "0", "off"]:
+		out["false_reports"] = true
 	return out
 
 func _set_cursor() -> void:

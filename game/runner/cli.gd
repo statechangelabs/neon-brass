@@ -200,6 +200,11 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("airships")
 		else:
 			cfg["airships"] = true
+	if opts.has("false-reports"):
+		if str(opts["false-reports"]) in ["false", "0", "off"]:
+			cfg.erase("false_reports")
+		else:
+			cfg["false_reports"] = true
 	if opts.has("war") and not str(opts["war"]) in ["false", "0", "off"]:   # docs/warlord.md
 		load("res://runner/war_start.gd").apply(cfg)
 	if opts.has("friction"):

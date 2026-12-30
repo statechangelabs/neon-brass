@@ -187,6 +187,9 @@ func _setup() -> void:
 	ms._war.button_pressed = true
 	_check("setup_at_war", ms.build_config().get("rules", {}).get("start_brass", 0), 4000)
 	ms._war.button_pressed = false
+	_check("reports_default", [ms._reports.visible, ms.build_config().has("false_reports")], [true, false])
+	ms._reports.button_pressed = true
+	_check("reports_depth", ms.build_config().get("false_reports"), true)
 	_check("setup_new_map_only_by_choice", [ms.build_config().map, ms._card.maps.get_item_text(ms._card.maps.item_count - 1), ms._card._made_row.visible], ["district_two", MapCard.NEW_LABEL, false])
 	ms._card.seed_box.value = 5531
 	ms._card.maps.select(ms._card.maps.item_count - 1)
@@ -226,6 +229,7 @@ func _setup() -> void:
 	ms._ruleset.item_selected.emit(1)
 	c = ms.build_config()
 	_check("setup_rush_has_two", [c.players.size(), c.has("ruleset"), ms._sides.visible, c.has("airships")], [2, false, false, false])
+	_check("reports_rush", [ms._reports.visible, c.has("false_reports")], [false, false])
 	ms.queue_free()
 	var om: Node = load("res://ui/match_setup.gd").new()
 	om.online = "create"
@@ -233,5 +237,7 @@ func _setup() -> void:
 	await _frames(2)
 	var sides: OptionButton = om._slots[0].faction
 	_check("online_has_the_first_two_sides", range(sides.item_count).map(func(k): return sides.is_item_disabled(k)), range(sides.item_count).map(func(k): return k > 1))
+	om._reports.button_pressed = true
+	_check("reports_online", [om._reports.visible, om.build_config().has("false_reports"), om.online_rules().has("false_reports")], [false, false, false])
 	om.queue_free()
 	await _frames(1)
