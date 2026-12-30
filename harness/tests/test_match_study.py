@@ -81,7 +81,7 @@ class StudyTest(unittest.TestCase):
         self.assertIn("RuntimeError: match failed", report["failed"][0]["error"])
         self.assertIn("23 of 24", output.getvalue())
         self.assertIn(failed_id, output.getvalue())
-        self.assertFalse((out / "full-matches.zip").exists())
+        self.assertTrue((out / "full-matches.zip").is_file())
         saved_plan = json.loads((out / "plan.json").read_text())
         self.assertEqual(saved_plan, {"git_sha": full_matches.GAME_SHA, "batch": full_matches.design()})
         self.assertEqual(saved_plan["git_sha"], "b9c80bf0f467d3293f8dd2e1e89fd40e0772a1d8")
@@ -90,6 +90,73 @@ class StudyTest(unittest.TestCase):
         self.assertTrue(tail.endswith(b"LAST GAME OUTPUT"))
         self.assertNotIn(b"EARLY OUTPUT", tail)
         self.assertEqual(json.loads((out / "result.json").read_text()), report)
+        with zipfile.ZipFile(out / "full-matches.zip") as bundle:
+            names = set(bundle.namelist())
+            self.assertIn("failures.json", names)
+            self.assertIn(report["failed"][0]["output_tail"], names)
+            self.assertNotIn(failed_id + ".zip", names)
+            self.assertEqual(json.loads(bundle.read("failures.json"))["failed"], report["failed"])
+            self.assertEqual(len([name for name in names if name.endswith(".zip")]), 23)
+            self.assertIsNone(bundle.testzip())
+
+    def test_complete_bundle_keeps_the_original_member_set(self):
+        out = self.root / "complete-collect"
+
+        def fake_play(job, _godot, sha):
+            trace, replay, _ = dataset.sources(job)
+            trace.parent.mkdir(parents=True, exist_ok=True)
+            replay.parent.mkdir(parents=True, exist_ok=True)
+            trace.write_text('{"match_end":true}\n', encoding="utf-8")
+            replay.write_text("{}\n", encoding="utf-8")
+            return {"id": job["match_id"], "git_sha": sha, "verified": True}
+
+        with (patch.object(full_matches, "find_godot", return_value="godot"),
+              patch.object(full_matches, "play", side_effect=fake_play),
+              patch.object(dataset, "recorded", return_value=True)):
+            report = full_matches.collect(out, godot="godot")
+
+        self.assertEqual((report["expected"], report["verified"], report["failed"]), (24, 24, []))
+        with zipfile.ZipFile(out / "full-matches.zip") as bundle:
+            self.assertEqual(set(bundle.namelist()), {"plan.json", *[j["match_id"] + ".zip"
+                                                                    for j in run_batch.expand_jobs(full_matches.design(), out)]})
+            self.assertIsNone(bundle.testzip())
+
+    def test_file_limit_has_double_72000_tick_room_and_exact_reason(self):
+        projected = ((full_matches.MEASURED_TRACE_BYTES * full_matches.CAP)
+                     + full_matches.MEASURED_TRACE_TICKS - 1) // full_matches.MEASURED_TRACE_TICKS
+        self.assertGreaterEqual(full_matches.FILE_LIMIT_BYTES, 2 * projected)
+        scratch = self.root / "limit"
+        scratch.mkdir()
+        trace = scratch / "trace.jsonl"
+        trace.write_bytes(b"x" * 8)
+        failure = full_matches.file_limit_failure(scratch, 8)
+        self.assertEqual(str(failure), "match file reached RLIMIT_FSIZE limit of 8 bytes: trace.jsonl")
+
+    def test_collect_reports_a_file_that_reaches_the_limit(self):
+        out = self.root / "limit-collect"
+        limited_id = "b1_0_hard_easy__hs__s58110"
+
+        def fake_play(job, _godot, sha):
+            trace, replay, _ = dataset.sources(job)
+            trace.parent.mkdir(parents=True, exist_ok=True)
+            replay.parent.mkdir(parents=True, exist_ok=True)
+            if job["match_id"] == limited_id:
+                with trace.open("wb") as stream:
+                    stream.truncate(full_matches.FILE_LIMIT_BYTES)
+                raise ValueError("incomplete recording")
+            trace.write_text('{"match_end":true}\n', encoding="utf-8")
+            replay.write_text("{}\n", encoding="utf-8")
+            return {"id": job["match_id"], "git_sha": sha, "verified": True}
+
+        with (patch.object(full_matches, "find_godot", return_value="godot"),
+              patch.object(full_matches, "play", side_effect=fake_play),
+              patch.object(dataset, "recorded", return_value=True)):
+            report = full_matches.collect(out, godot="godot")
+
+        self.assertEqual(report["verified"], 23)
+        self.assertEqual(report["failed"][0]["id"], limited_id)
+        self.assertEqual(report["failed"][0]["error"],
+                         f"RuntimeError: match file reached RLIMIT_FSIZE limit of {full_matches.FILE_LIMIT_BYTES} bytes: {limited_id}.jsonl")
 
     def test_only_new_nonhome_depot_and_its_deposits(self):
         cmd = dict(tool="build", building="depot", x=5, y=7)
@@ -140,6 +207,13 @@ class StudyTest(unittest.TestCase):
         self.assertEqual(combined["gun"]["followed_range"], [0, 1])
         self.assertEqual(combined["mast"]["eligible"], 0)
 
+    def test_partial_counts_keep_the_original_four_match_groups(self):
+        rows = [({("gun", 0): True}, 0), ({("gun", 0): False}, 1), ({("gun", 0): True}, 0)]
+        counts = study.tally(rows, ["b1", "b1", "b2"], ["b1", "b2", "b3"])["gun"]
+        self.assertEqual((counts["eligible"], counts["matches"], counts["blocks"]), (3, 3, 2))
+        self.assertEqual((counts["followed"], counts["won"]), (2, 2))
+        self.assertEqual(counts["followed_range"], [0.5, 1.0])
+
     def test_ranking_requires_different_actions_and_returns(self):
         def reply(plan, tool):
             return [dict(content=plan, tool_calls=[dict(function=dict(name=tool, arguments={}))])]
@@ -158,9 +232,55 @@ class StudyTest(unittest.TestCase):
         with patch.object(run_batch, "main") as play:
             with self.assertRaisesRegex(ValueError, "checksum"):
                 study.build(path, "0"*64, self.root / "set")
-            with self.assertRaisesRegex(ValueError, "archive member"):
+            with self.assertRaisesRegex(ValueError, "fixed study"):
                 study.build(path, dataset.digest(path), self.root / "set")
             play.assert_not_called()
+
+    def test_partial_bundle_builds_a_23_of_24_page(self):
+        out = self.root / "partial-page"
+        bundle_path = self.root / "partial.zip"
+        spec = full_matches.design()
+        jobs = run_batch.expand_jobs(spec, self.root / "jobs")
+        failed_id = jobs[11]["match_id"]
+        failure = {"id": failed_id,
+                   "error": "RuntimeError: match file reached RLIMIT_FSIZE limit of 400000000 bytes: trace.jsonl",
+                   "output_tail": f"failures/{failed_id}.log", "output_tail_bytes": 12,
+                   "output_truncated": True}
+        manifest = {"expected": 24, "verified": 23, "failed": [failure], "revision": full_matches.GAME_SHA}
+        with zipfile.ZipFile(bundle_path, "w") as bundle:
+            bundle.writestr("plan.json", json.dumps({"git_sha": full_matches.GAME_SHA, "batch": spec}))
+            for job in jobs:
+                if job["match_id"] != failed_id:
+                    bundle.writestr(job["match_id"] + ".zip", b"verified shard")
+            bundle.writestr("failures.json", json.dumps(manifest))
+            bundle.writestr(failure["output_tail"], b"final output")
+
+        recorded_ids = []
+
+        def fake_record(_root, job, *_args):
+            recorded_ids.append(job["match_id"])
+            return {"id": job["match_id"], "map": job["config"]["map"], "winner": 0, "ticks": 1200,
+                    "reason": "hq", "map_seed": job.get("map_seed"), "starts": job.get("starts"),
+                    "hash": "abc", "decisions": 2, "orders": 2, "by_seat": [1, 1], "failed": 0,
+                    "repair": None, "returns": [1.0, -1.0], "sources": {}, "products": {}}
+
+        with (patch.object(dataset, "find_godot", return_value="godot"),
+              patch.object(dataset, "recorded", return_value=True),
+              patch.object(dataset, "record", side_effect=fake_record),
+              patch.object(dataset, "export_formats", return_value={}),
+              patch.object(study, "inspect_game", side_effect=lambda _trace, g: ({}, g["winner"])),
+              patch.object(study, "read_jsonl", return_value=[])):
+            report = study.build(bundle_path, dataset.digest(bundle_path), out)
+
+        self.assertEqual(len(recorded_ids), 23)
+        self.assertNotIn(failed_id, recorded_ids)
+        page = (out / "index.html").read_text()
+        self.assertIn("23 of 24 planned matches", page)
+        self.assertIn("scripted bots that pay nothing for thinking", page)
+        self.assertIn("a match output file reached its size limit", page)
+        self.assertIn(failed_id, page)
+        self.assertEqual(report["verified"], 23)
+        self.assertEqual(report["expected_matches"], 24)
 
     def test_shard_must_match_plan(self):
         job, = run_batch.expand_jobs(full_matches.design(True), self.root)

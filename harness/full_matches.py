@@ -38,6 +38,9 @@ PACK_LIMIT = 190 * MILLION
 # keep using that provenance so the existing plan and shards still match.
 GAME_SHA = "b9c80bf0f467d3293f8dd2e1e89fd40e0772a1d8"
 FAILURE_TAIL_BYTES = 64 * 1024
+MEASURED_TRACE_BYTES = 135_019_213
+MEASURED_TRACE_TICKS = 51_476
+FILE_LIMIT_BYTES = 400 * MILLION  # >2x the measured 72,000-tick projection (about 189 MB)
 
 
 def bot(style):
@@ -108,6 +111,13 @@ def keep_failure_tail(out: Path, job: dict, error: Exception) -> dict:
     return result
 
 
+def file_limit_failure(scratch: Path, limit: int) -> RuntimeError | None:
+    for path in sorted(Path(scratch).rglob("*")):
+        if path.is_file() and path.stat().st_size >= limit:
+            return RuntimeError(f"match file reached RLIMIT_FSIZE limit of {limit} bytes: {path.name}")
+    return None
+
+
 def require_fixed_game_tree() -> None:
     root = Path(__file__).resolve().parent.parent
     same = subprocess.run(["git", "diff", "--quiet", GAME_SHA, "--", "game"], cwd=root).returncode == 0
@@ -139,12 +149,19 @@ def collect(out: Path, smoke=False, godot=None):
         raise ValueError("Godot not found")
     shards = []
     failures = []
-    # Cap each of trace, replay, thinking and log at 105 MB. A shard is
+    # Cap each of trace, replay, thinking and log at 400 MB. A shard is
     # separately bounded; no job is allowed to start with stale scratch.
     soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
-    cap = 105 * MILLION
+    cap = FILE_LIMIT_BYTES
     if soft != resource.RLIM_INFINITY:
         cap = min(cap, soft)
+
+    def note_failure(job, scratch, error, number):
+        failure = keep_failure_tail(out, job, file_limit_failure(scratch, cap) or error)
+        failures.append(failure)
+        tail = failure.get("output_tail") or "no game log was written"
+        print(f"Game {number}/{expected} FAILED {job['match_id']}: {failure['error']} (last output: {tail})", flush=True)
+
     for i, job in enumerate(jobs):
         path = out / (job["match_id"] + ".zip")
         if not path.exists():
@@ -162,10 +179,11 @@ def collect(out: Path, smoke=False, godot=None):
                     try:
                         receipt = play(live, godot, sha)
                     except Exception as exc:
-                        failure = keep_failure_tail(out, live, exc)
-                        failures.append(failure)
-                        tail = failure.get("output_tail") or "no game log was written"
-                        print(f"Game {i+1}/{expected} FAILED {job['match_id']}: {failure['error']} (last output: {tail})", flush=True)
+                        note_failure(live, tmp, exc, i+1)
+                        continue
+                    limit_error = file_limit_failure(tmp, cap)
+                    if limit_error:
+                        note_failure(live, tmp, limit_error, i+1)
                         continue
                     resource.setrlimit(resource.RLIMIT_FSIZE, (min(cap, 48*MILLION), hard))
                     with zipfile.ZipFile(part, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=5) as z:
@@ -184,23 +202,34 @@ def collect(out: Path, smoke=False, godot=None):
                 raise ValueError(f"bad receipt: {path}")
         shards.append(path)
     bundle = out / "full-matches.zip"
-    if not failures and not bundle.exists():
+    report = {"expected": expected, "verified": len(shards), "failed": failures, "revision": sha}
+    result_path = out / "result.json"
+    dataset.save(result_path, report)
+    entries = [(ledger, ledger.name)] + [(path, path.name) for path in shards]
+    if failures:
+        entries.append((result_path, "failures.json"))
+        entries.extend((out / failure["output_tail"], failure["output_tail"])
+                       for failure in failures if failure.get("output_tail"))
+    expected_names = [name for _, name in entries]
+    needs_pack = bool(failures) or not bundle.exists()
+    if bundle.exists() and not needs_pack:
+        with zipfile.ZipFile(bundle) as z:
+            needs_pack = z.testzip() is not None or sorted(z.namelist()) != sorted(expected_names)
+    if needs_pack:
         part = out / "packing.part"
         with zipfile.ZipFile(part, "w") as z:
-            for path in [ledger, *shards]:
-                z.write(path, path.name)
+            for path, name in entries:
+                z.write(path, name)
         part.replace(bundle)
-    report = {"expected": expected, "verified": len(shards), "failed": failures, "revision": sha}
+    with zipfile.ZipFile(bundle) as z:
+        if z.testzip() or sorted(z.namelist()) != sorted(expected_names):
+            raise ValueError("invalid bundle")
+    report.update(file=str(bundle), bytes=bundle.stat().st_size, sha256=dataset.digest(bundle))
+    dataset.save(result_path, report)
     if failures:
         why = "; ".join(f"{f['id']}: {f['error']} (last output: {f.get('output_tail') or 'unavailable'})" for f in failures)
         print(f"result: {len(shards)} of {expected}; {len(failures)} failed: {why}", flush=True)
-    else:
-        with zipfile.ZipFile(bundle) as z:
-            if z.testzip() or set(z.namelist()) != {p.name for p in [ledger, *shards]}:
-                raise ValueError("invalid bundle")
-        report.update(file=str(bundle), bytes=bundle.stat().st_size, sha256=dataset.digest(bundle))
-        print(json.dumps(report), flush=True)
-    dataset.save(out / "result.json", report)
+    print(json.dumps(report), flush=True)
     return report
 
 

@@ -81,15 +81,30 @@ def interval(blocks):
     return [rates[edge], rates[-edge-1]]
 
 
-def tally(games):
+def tally(games, block_ids=None, all_blocks=None):
+    if block_ids is None:
+        grouped = [games[i:i+4] for i in range(0, len(games), 4)]
+    else:
+        if len(block_ids) != len(games):
+            raise ValueError("one block is required for each match")
+        keys = list(all_blocks or dict.fromkeys(block_ids))
+        grouped_by_block = {key: [] for key in keys}
+        for game, block in zip(games, block_ids, strict=True):
+            if block not in grouped_by_block:
+                raise ValueError(f"unknown study block: {block}")
+            grouped_by_block[block].append(game)
+        grouped = list(grouped_by_block.values())
     result = {}
     for kind in QUESTIONS:
         blocks = []
-        for i in range(0, len(games), 4):
-            rows = [(followed, seat == winner) for answers, winner in games[i:i+4]
+        matches = 0
+        for block in grouped:
+            matches += sum(any(key == kind for key, _ in answers) for answers, _ in block)
+            rows = [(followed, seat == winner) for answers, winner in block
                     for (key, seat), followed in answers.items() if key == kind]
             blocks.append((sum(r[0] for r in rows), sum(r[1] for r in rows), len(rows)))
-        result[kind] = {"eligible": sum(b[2] for b in blocks), "blocks": sum(b[2] > 0 for b in blocks)}
+        result[kind] = {"eligible": sum(b[2] for b in blocks), "matches": matches,
+                        "blocks": sum(b[2] > 0 for b in blocks)}
         for j, field in enumerate(("followed", "won")):
             result[kind][field] = sum(b[j] for b in blocks)
             result[kind][field + "_range"] = interval([(b[j], b[2]) for b in blocks])
@@ -164,60 +179,64 @@ def table(caption, headings, rows, kind):
             f'<tbody>{"".join(body)}</tbody></table></div>')
 
 
-def render(study):
+def render(study, games, failures, expected):
     def cell(row, field):
         if not row["eligible"]:
-            return "No cases"
+            return "Cannot be said"
         span = row[field+"_range"]
-        margin = f"{span[0]:.0%}–{span[1]:.0%}" if span else "Range unavailable"
-        return f'{row[field]} of {row["eligible"]}<br><small>{margin}</small>'
+        margin = f"{span[0]:.0%}–{span[1]:.0%}" if span else "Cannot be said from these blocks"
+        return f'{row[field]} of {row["eligible"]}<br><small>Range {margin}</small>'
 
     rows = []
     for kind, (name, description, result) in QUESTIONS.items():
         row = study["outcomes"][kind]
-        rows.append((f"{name}<br><small>{description}</small>", result, cell(row, "followed"),
-                     cell(row, "won"), row["blocks"]))
-    events = table("Order follow-up", ["Order", "Later event", "Event seen", "Side won", "Blocks"], rows, "cases")
-    progress = []
-    steps = study["progress"]
-    for s in steps:
-        if s["games"] % 4 and s is not steps[-1]:
-            continue
-        spread = " / ".join(f"{x:.3f}" for x in s["returns"])
-        progress.append((f'{s["games"]} games' if s["games"] > 1 else "1 game",
-                         f'{s["wins"][0]} / {s["wins"][1]}', spread, s["repeated"],
-                         s["different_actions"], s["different_returns"], s["both"]))
-    checkpoints = table("Cumulative counts", ["Through", "Wins, Hackers / Suits", "Returns, low / median / high",
-                        "Repeated prompts", "Commands differ", "Returns differ", "Both"], progress, "progress")
-    both = next((s["games"] for s in steps if all(s["wins"])), None)
-    signal = next((s["games"] for s in steps if s["both"]), None)
-    win_text = f"Both sides had won by game {both}." if both else "At least one side has no win."
-    rank_text = (f"Game {signal} gave the first repeated prompt with different commands and different returns."
-                 if signal else "No repeated prompt has both different commands and different returns.")
-    styles = []
-    for name, a in sorted(study["styles"].items()):
-        styles.append(f'<tr><th>{html.escape(name)}</th><td>{a[0]} of {a[1]}</td><td>{a[2]} of {a[3]}</td></tr>')
-    return f"""<h2>What followed an order?</h2>
-<p>Each side counts once per game for its first accepted order of each kind. The event and win counts use the same cases.
-A side can win whether or not the event happened.</p>
+        rows.append((f"{name}<br><small>{description}</small>", row["eligible"], result, cell(row, "followed"),
+                     cell(row, "won"), row["matches"], row["blocks"]))
+    events = table("Order follow-up", ["Question", "Orders", "Event to look for", "Event seen", "Side won",
+                                       "Matches", "Groups"], rows, "cases")
+    outcome_rows = []
+    for i, game in enumerate(games, 1):
+        winner = ("Hackers", "Suits", "Draw")[game["winner"]]
+        seconds = round(game["ticks"] / 20)
+        outcome_rows.append((f"Game {i}", winner, f"{seconds // 60}:{seconds % 60:02d}"))
+    outcomes = table("Match outcomes", ["Game", "Winner", "Length"], outcome_rows, "matches")
+    if failures:
+        why_counts = Counter(plain_failure(f.get("error", "")) for f in failures)
+        reasons = "; ".join(f"{count} {reason}" for reason, count in sorted(why_counts.items()))
+        missing = (f"<aside><strong>{len(games)} of {expected} planned matches were verified.</strong> "
+                   f"<p>{len(failures)} did not produce verified data: {html.escape(reasons)}.</p></aside>")
+        details = "<details><summary>Missing match records and exact reasons</summary><ul>" + "".join(
+            f"<li><code>{html.escape(str(f.get('id', 'unknown')))}</code>: "
+            f"<code>{html.escape(str(f.get('error', 'no reason recorded')))}</code></li>"
+            for f in failures) + "</ul></details>"
+    else:
+        missing = f"<p>All {expected} planned matches were verified.</p>"
+        details = ""
+    return f"""{missing}
+<h2>What the orders led to</h2>
+<p>The four questions were fixed before play. Each side counts once for its first accepted order of each kind in a game.
+“Orders” counts those sides.
+“Matches” counts games with at least one such order; “groups” counts four-game groups with a case. Event and win counts
+use the same orders.</p>
 {events}
-<p>An early depot must be within two tiles on each axis of a known expansion site. Resuming construction does not count.
-We stop looking at match end. Time-limit games stay in the exports and totals and are excluded from this table.</p>
-<p>Ranges show the middle 95% after resampling whole four-game blocks with replacement, keeping both starts together.
-We omit samples with no cases. Without two different block rates there is no useful range. Few blocks and repeated
-maps make these ranges rough descriptions of this set.</p>
-<aside>The bots, maps and situations differ, so these counts cannot tell us whether an order changed who won.</aside>
-<h2>When did the games start to differ?</h2>
-<p>{win_text} {rank_text} The order of games was fixed in advance.</p>
-{checkpoints}
-<p>Seat returns cover the whole game, including the economy and the finish. The last four columns count offline GRPO
-groups. A changed plan with the same commands does not count as another action. Returns from that turn onward
-are compared to eight decimal places. A different result after the same answer cannot rank two actions.</p>
-<p>To compare choices from one position, restore its snapshot, change one answer and let the same bots play on.
-Keep those branches apart from the played matches.</p>
-<details><summary>Wins and games by scripted style</summary><div><table><thead><tr><th>Style</th><th>Hackers</th>
-<th>Suits</th></tr></thead><tbody>{"".join(styles)}</tbody></table></div></details>
+<p>The ranges resample the six fixed four-game groups, keeping exchanged starts together. They describe this small set,
+not a general win rate. If a range cannot be estimated from different group results, the page says “Cannot be said.”</p>
+<aside>These are observations after orders, not proof that an order caused an event or changed the winner. Twenty-four
+matches are too few to claim a reliable difference between strategies.</aside>
+<h2>How the matches ended</h2>
+{outcomes}
+{details}
 """
+
+
+def plain_failure(error):
+    if "RLIMIT_FSIZE" in error:
+        return "a match output file reached its size limit"
+    if "incomplete recording" in error:
+        return "the game ended without a complete trace"
+    if "summary=missing" in error:
+        return "the game ended without a result summary"
+    return "recording or replay verification failed"
 
 
 def check_names(z, expected):
@@ -228,16 +247,19 @@ def check_names(z, expected):
 class Study:
     """Import only the fixed scripted plan, with local paths from expand_jobs."""
 
-    def __init__(self, bundle, sha, smoke):
+    def __init__(self, bundle, sha, smoke, failures=(), expected=None, all_blocks=None):
         self.bundle = bundle
         self.sha = sha
         self.smoke = smoke
+        self.failures = list(failures)
+        self.expected = expected
+        self.all_blocks = all_blocks
 
     def restore(self, job):
         trace, replay, _ = dataset.sources(job)
         with zipfile.ZipFile(io.BytesIO(self.bundle.read(job["match_id"] + ".zip"))) as z:
             check_names(z, ("receipt.json", "trace.jsonl", "replay.json"))
-            if any(m.file_size > 105 * full_matches.MILLION for m in z.infolist()):
+            if any(m.file_size > full_matches.FILE_LIMIT_BYTES for m in z.infolist()):
                 raise ValueError("unexpected shard size")
             receipt = json.loads(z.read("receipt.json"))
             pair = [(name, dest, dest.with_suffix(dest.suffix + ".part"))
@@ -276,21 +298,18 @@ class Study:
                 totals[2*seat+1] += 1
             observations.append(inspect_game(dataset.sources(job)[0], g))
         groups = read_jsonl(root / "training" / "grpo.jsonl")
-        study = dict(styles=styles, progress=milestones(games, groups), outcomes=tally(observations))
+        block_ids = [job["pairing"].split("_", 1)[0] for job in jobs]
+        study = dict(styles=styles, progress=milestones(games, groups),
+                     outcomes=tally(observations, block_ids, self.all_blocks or block_ids),
+                     failures=self.failures)
         summary["study"] = study
-        version = html.escape(git_sha())
-        mode = " --smoke" if self.smoke else ""
-        reproduce = (f'At the game revision above, run <code>python3 harness/full_matches.py{mode} --out traces/packed</code>. '
-                     f'At analysis revision <code>{version}</code>, run <code>python3 harness/match_study.py{mode} '
-                     'traces/packed/full-matches.zip --sha256 DIGEST --out export/study</code> with the printed digest. '
-                     'Both commands resume. The <a href="recipe.json">plan</a> gives the match order and both revisions.')
-        intro = ("<aside>Collector check only. This short game is outside the full study.</aside>" if self.smoke else
-                 "<p>Six blocks were fixed before play. Each exchanges two strategies between factions on a hand-made "
-                 "map, then keeps a second pairing fixed while exchanging starts on a new map.</p>")
-        names = ["Scripted mix"] * 2
-        if self.smoke:
-            names = [p["controller"]["level"] for p in jobs[0]["config"]["players"]]
-        return dict(study_html=intro + render(study), study_css=MOBILE, reproduce=reproduce, player_labels=names)
+        summary["expected_matches"] = self.expected if self.expected is not None else len(games)
+        summary["missing_matches"] = [failure["id"] for failure in self.failures]
+        intro = ("<p>This short collector check is separate from the full study.</p>" if self.smoke else
+                 "<p>The matches were planned in six groups. Each group changes the strategy between factions, then "
+                 "plays a fresh map from both starts.</p>")
+        return dict(study_html=intro + render(study, games, self.failures, summary["expected_matches"]),
+                    study_css=MOBILE)
 
 
 def build(bundle: Path, sha256: str, out: Path, godot=None, smoke=False):
@@ -299,16 +318,50 @@ def build(bundle: Path, sha256: str, out: Path, godot=None, smoke=False):
     with zipfile.ZipFile(bundle) as z:
         spec = full_matches.design(smoke)
         jobs = run_batch.expand_jobs(spec, out / dataset.PRIVATE / "games")
-        check_names(z, ["plan.json"] + [j["match_id"] + ".zip" for j in jobs])
-        if any(i.file_size > 48 * full_matches.MILLION for i in z.infolist()):
-            raise ValueError("unexpected archive member size")
-        ledger = json.loads(z.read("plan.json"))
-        sha = ledger["git_sha"]
+        try:
+            ledger = json.loads(z.read("plan.json"))
+            sha = ledger["git_sha"]
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise ValueError("archive does not match the fixed study") from exc
         if ledger["batch"] != spec or not re.fullmatch("[0-9a-f]{40}", sha):
             raise ValueError("archive does not match the fixed study")
+        failed_ids = set()
+        failures = []
+        if "failures.json" in z.namelist():
+            failure_report = json.loads(z.read("failures.json"))
+            if not isinstance(failure_report, dict):
+                raise ValueError("invalid failure manifest")
+            failures = failure_report.get("failed")
+            ids = {job["match_id"] for job in jobs}
+            if (not isinstance(failures, list) or not failures
+                    or failure_report.get("expected") != len(jobs)
+                    or failure_report.get("verified") != len(jobs) - len(failures)
+                    or failure_report.get("revision") != sha):
+                raise ValueError("invalid failure manifest")
+            for failure in failures:
+                if not isinstance(failure, dict):
+                    raise ValueError("invalid failed match entry")
+                mid, error = failure.get("id"), failure.get("error")
+                if not isinstance(mid, str) or mid not in ids or mid in failed_ids or not isinstance(error, str):
+                    raise ValueError("invalid failed match entry")
+                failed_ids.add(mid)
+                tail = failure.get("output_tail")
+                if tail is not None and tail != f"failures/{mid}.log":
+                    raise ValueError("invalid failed match output path")
+        selected = [job for job in jobs if job["match_id"] not in failed_ids]
+        expected_members = ["plan.json"] + [job["match_id"] + ".zip" for job in selected]
+        if failures:
+            expected_members.append("failures.json")
+            expected_members.extend(f["output_tail"] for f in failures if f.get("output_tail"))
+        check_names(z, expected_members)
+        if any(i.file_size > 48 * full_matches.MILLION for i in z.infolist()):
+            raise ValueError("unexpected archive member size")
         recipe = dict(players=[{"faction": f} for f in spec["factions"][0]], **spec["base_config"],
                       archive_sha256=sha256, plan=ledger, analysis_revision=git_sha())
-        return dataset.build_plan(recipe, out, spec, [], sha, godot, False, study=Study(z, sha, smoke))
+        blocks = list(dict.fromkeys(job["pairing"].split("_", 1)[0] for job in jobs))
+        study = Study(z, sha, smoke, failures, len(jobs), blocks)
+        return dataset.build_plan(recipe, out, spec, [], sha, godot, False, study=study,
+                                  job_ids=[job["match_id"] for job in selected])
 
 
 if __name__ == "__main__":

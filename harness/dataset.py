@@ -194,11 +194,17 @@ def build(recipe: dict, root: Path, *, allowed=(), godot=None) -> dict:
     return build_plan(recipe, root, batch, excluded, git_sha(), godot, bool(allowed))
 
 
-def build_plan(recipe, root, batch, excluded, sha, godot, allow, study=None):
+def build_plan(recipe, root, batch, excluded, sha, godot, allow, study=None, job_ids=None):
     """Share the record, resume ledger, exporters and page with an archived study."""
     root = root.resolve()
     private = root / PRIVATE
     jobs = run_batch.expand_jobs(batch, private / "games")
+    if job_ids is not None:
+        selected = set(job_ids)
+        known = {job["match_id"] for job in jobs}
+        if len(selected) != len(job_ids) or not selected <= known:
+            raise ValueError("selected jobs do not match the fixed study")
+        jobs = [job for job in jobs if job["match_id"] in selected]
     if not jobs:
         raise ValueError("no eligible games after excluding evaluation seeds and maps")
     identity = {"version": VERSION, "recipe": recipe, "git_sha": sha,
@@ -301,6 +307,29 @@ def page(recipe, summary, *, study_html="", study_css="", reproduce=None, player
     esc = lambda v: html.escape(str(v))
     games, formats = summary["games"], summary["formats"]
     n = len(games)
+    if study_html:
+        expected = int(summary.get("expected_matches", n))
+        heading = f"{n} of {expected} planned matches" if n != expected else f"{n} matches"
+        return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Brass · Match study</title>
+<style>
+:root{{color-scheme:light dark;--paper:#f8f8f4;--ink:#18272b;--sub:#425b60;--accent:#056659;--line:#c6d0cf;--wash:#e6f0ec}}
+@media(prefers-color-scheme:dark){{:root{{--paper:#10191e;--ink:#eef3f1;--sub:#adbfbe;--accent:#74daca;--line:#3c5158;--wash:#192d31}}}}
+*{{box-sizing:border-box}}body{{background:var(--paper);color:var(--ink);font:17px/1.55 system-ui,sans-serif;margin:0}}
+main{{max-width:1020px;margin:auto;padding:56px 40px 88px}}header{{color:var(--accent);font-size:14px;letter-spacing:.12em;font-weight:650}}
+h1{{font-size:clamp(32px,5vw,52px);line-height:1.15;margin:20px 0 14px;letter-spacing:-.035em}}h2{{margin:38px 0 8px;font-size:24px}}
+p,li{{max-width:78ch}}p{{margin:8px 0 16px}}a{{color:var(--accent);text-underline-offset:3px}}
+aside{{background:var(--wash);border-left:4px solid var(--accent);padding:14px 22px;margin:26px 0}}aside p{{margin:4px 0}}
+table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}}
+th,td{{padding:10px 12px 10px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}}
+thead th,small{{color:var(--sub)}}div{{overflow:auto}}details{{margin:24px 0}}summary{{cursor:pointer;color:var(--accent);font-weight:600}}
+@media(max-width:720px){{main{{padding:28px 18px 56px}}th,td{{min-width:84px}}}}
+{study_css}</style><main>
+<header>NEON BRASS &nbsp; / &nbsp; MATCH STUDY</header><h1>{heading}</h1>
+<p>These matches were played by scripted bots that pay nothing for thinking. They show rules and how the ground plays, but nothing about how AI commanders use their time.</p>
+{study_html}
+<details><summary>Machine-readable counts and receipts</summary><p><a href="summary.json">Study counts, match seeds, and replay hashes</a></p></details>
+</main></html>"""
     count = summary["decisions"]
     rows = formats["sft"]["rows"]
     actions = formats["actions-sft"]["rows"]
