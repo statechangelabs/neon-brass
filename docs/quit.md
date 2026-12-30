@@ -16,41 +16,42 @@ Godot has already [cleared threaded resource loads and deleted the main loop](ht
 
 The [worker loop](https://github.com/godotengine/godot/blob/ed1daf0bf/core/object/worker_thread_pool.cpp#L186-L218) can find no runnable task and go back to sleep while the low-priority queue still has entries. In that case it [withholds its idle acknowledgement](https://github.com/godotengine/godot/blob/ed1daf0bf/core/object/worker_thread_pool.cpp#L585-L609). The busy workers finish and promote more work, but clearing the backlog does not wake those sleeping workers to report idle. This is [Godot #126038](https://github.com/godotengine/godot/issues/126038).
 
-Both rulesets use the same UI test, local scripted opponent, trace writer, audio and renderer. The test starts neither the menu updater nor a model or voice helper. Depth adds units, effects and UI, but the map-label case and a reproduction with just native tasks show no rule or game scene is required. The [mobile renderer can queue background pipeline work](https://github.com/godotengine/godot/blob/ed1daf0bf/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp#L3343). The samples identify the pool wait but cannot recover which tasks had already finished.
+## What was still running
+
+With both games, both replay locks and the AI suite running together on an Intel Mac, the two-second version returned to the same engine hang in both games. The samples taken **during** the wait in the diagnostic build (`550799d1`) showed nine idle workers and three in Vulkan pipeline compilation, including a pipeline cache read. High-priority work ran throughout. [Background compilation](https://github.com/godotengine/godot/blob/ed1daf0bf/servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp#L3343) shares the low-priority queue.
+
+| Diagnostic run | Time to drain | Low-priority markers still pending during shutdown |
+|---|---|---|
+| Depth | 15.252 s | 5, 4, 3, 1, 0 |
+| Rush | 12.785 s | 27, 5, 4, 2, 0 |
+
+Both games passed 22 checks and exited. Gaps between completed markers reached about nine seconds. An isolated Depth run with the cache off still took 4.439 s and showed three workers compiling. The load differed between runs, so this is not a cache speed comparison. The [Metal implementation](https://github.com/godotengine/godot/blob/ed1daf0bf/drivers/metal/rendering_device_driver_metal.cpp#L1558) disables this cache and the same wait was reproduced there. The game keeps the platform's normal cache settings.
 
 ## Why a single autoload
 
 The [macOS delegate](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/macos/godot_application_delegate.mm#L314-L329) delivers a termination request as a window-close event. [SceneTree](https://github.com/godotengine/godot/blob/ed1daf0bf/scene/main/scene_tree.cpp#L855-L891) handles both window close and programmatic quit. The [native, headless and embedded Mac paths](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/macos/os_macos.mm#L1187-L1338) finalize the scene tree before engine cleanup.
 
-On Windows, [the close button](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/display_server_windows.cpp#L5849-L5856) and [Alt+F4 while the mouse is captured](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/display_server_windows.cpp#L6793-L6797) send the same close request. The root window [connects it to the scene tree](https://github.com/godotengine/godot/blob/ed1daf0bf/scene/main/scene_tree.cpp#L2218), and the [Windows loop finalizes the tree](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/os_windows.cpp#L2358). The menu and the updater already call `SceneTree.quit()`. No updater code or swap timeout changes.
+On Windows, [the close button](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/display_server_windows.cpp#L5849-L5856) and [Alt+F4 while the mouse is captured](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/display_server_windows.cpp#L6793-L6797) send the same close request. The root window [connects it to the scene tree](https://github.com/godotengine/godot/blob/ed1daf0bf/scene/main/scene_tree.cpp#L2218), and the [Windows loop finalizes the tree](https://github.com/godotengine/godot/blob/ed1daf0bf/platform/windows/os_windows.cpp#L2358). The Windows helper uses [WaitForExit](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.waitforexit?view=netframework-4.8.1) on the old game process. A process that is already gone needs no wait. Other wait errors stop the swap. There is no 60-second fall-through while the old program still has its files open.
 
-The first autoload exits after the other children, including in standalone SceneTree scripts that bypass the main scene. Its one low-priority marker follows work already in the [same FIFO](https://github.com/godotengine/godot/blob/ed1daf0bf/core/object/worker_thread_pool.cpp#L248-L263). Waiting for it lets earlier queued tasks reach workers while the pool is still in its normal runlevel. Running work can finish in the ordinary way. The marker uses a native callable and needs no further frame or GDScript callback. The shim polls for completion for at most two seconds and reclaims only a completed marker. On expiry it logs a warning and hands control back to Godot. This bounds the extra wait. It cannot guarantee engine exit if the pool itself is wedged or new work is submitted later. Remove the autoload and shim when the supported engine handles the idle transition and the unprotected case exits reliably.
+1. On a quit request or an accepted close signal the game stops presentation and deactivates its root viewport. [Godot can still draw to flush pending resources](https://github.com/godotengine/godot/blob/ed1daf0bf/main/main.cpp#L5062-L5101). Removing the game viewport from that draw avoids requesting another frame of pipelines. Work already submitted to the driver can finish.
+2. Settings are saved when changed. Leaving the match finishes the trace, replay and sidecar, including on window close. A successful update hands off its restart before requesting quit.
+3. The first autoload exits after the game's other children, including in standalone SceneTree scripts. It mutes the game's Master bus and minimizes the native desktop window. Godot [does not allow hiding its root window](https://github.com/godotengine/godot/blob/ed1daf0bf/scene/main/window.cpp#L1006-L1018). When AppKit declines to minimize a borderless window, the game moves it left of all displays. Headless, embedded and browser runs leave the host window alone.
+4. During play a native marker joins the [low-priority FIFO](https://github.com/godotengine/godot/blob/ed1daf0bf/core/object/worker_thread_pool.cpp#L248-L263) every half second. On exit a final marker follows the last submissions. When it runs, older queued jobs have reached workers. The engine can finish active jobs in the ordinary way. These markers measure queue progress. Individual driver calls are opaque to the game.
+5. Each completed marker restarts the **30 seconds without progress** budget. There is no limit on total drain time. If no marker moves for that long, the last resort logs an error and ends only this game process, after the save and close callbacks. It does not hand a known backlog to the broken engine wait. A single opaque driver job longer than this budget can still look stalled.
 
-## Check
+Remove the marker shim and its emergency path when supported Godot builds fix [#126038](https://github.com/godotengine/godot/issues/126038) and the unprotected case passes reliably.
+
+## Regression checks
 
 ```sh
 python3 scripts/quit_check.py
+python3 scripts/quit_check.py --limits
 ```
 
-The test starts 100 independent headless processes. It alternates a direct quit with the root window's close signal and submits native work as the scene leaves the tree. It requires a real exit, a successful status, the selected route and evidence that work was outstanding. Its subprocess watchdog counts a hang as a failure. The game has no watchdog.
+The default check starts 100 disposable headless processes with native work outstanding, alternating 50 direct quit requests and 50 root window close signals. Each must stop rendering, mute game audio, finish teardown and exit normally. The separate limits test runs a moving queue with three 11-second pauses and a permanently blocked queue. Only the second is expected to end its own test process. A timeout in the external test harness always fails the test.
 
-To compare with the unprotected engine, use a disposable project copy without the autoload and run the same check with `--count 1`. The low-priority backlog is intentional. To isolate the queue from the amount of work, change only the test job priority to high in that copy. Keep each run under the test harness so a hung child is collected.
+On Apple silicon with Godot 4.7.2, the 100 loaded exits passed in 153.7 seconds. The moving queue finished normally in 34.6 seconds. The stalled child took the emergency path in 31.1 seconds including startup. Earlier controls reproduced the idle-count wait in two of two headless runs with queued low-priority work and in a native Metal window without a debugger. The empty and high-priority controls exited.
 
-## Reproduction on 4.7.2
+A forced draw on Metal distinguished presentation from rendering. After hiding a red rectangle and disabling presentation, a forced flush changed a sampled pixel from red to the clear color. Deactivating the viewport kept the pixel red on both direct quit and window close. An ordinary Mac window reported minimized on both routes. A borderless test window stayed in windowed mode and its final bounds intersected no screen.
 
-On Apple silicon, the test submitted 16 native jobs, each encoding a 1 MiB buffer. Only the priority or the marker changed between trials. The direct headless reproducer submitted them during finalization. The window and regression checks submitted them from a child leaving the tree, before the autoload.
-
-| Test | Clean exits | Observation |
-|---|---|---|
-| Headless, empty or high-priority control | 2/2 | One each |
-| Headless, low priority | 0/2 | All 765 and 778 main-thread samples hit the same idle wait as the embedded game |
-| Headless, low priority and marker | 2/2 | Both returned normally |
-| Native macOS Metal window, low priority, no debugger | 1/2 | The close signal exited. Direct quit hung with all 748 samples in the same wait through AppKit termination. |
-| Same native display with the marker | 2/2 | Both direct quit and close signal exited |
-| Bounded shim on the game project, headless | 100/100 | 50 direct quits and 50 close signals in 51.6 seconds total |
-
-The native window test used the game engine's normal display driver in a minimal project. It isolates the shutdown path from match state. These samples do not measure how often an ordinary match leaves jobs queued.
-
-For the ceiling check, native tasks waited on a semaphore. Only the root window's `tree_exiting` signal, after the autoload had exited, released them. The shim logged its warning and returned after 1,999,659 microseconds. The test released the jobs and the process exited normally. This exercises the branch where waiting for the marker without a deadline would itself have hung.
-
-With no synthetic work, two otherwise identical minimal headless projects alternated, reversing order each pair. After a warm-up pair, 11 starts and exits per project gave medians of 277.5 ms without and 274.2 ms with the shim. The interval from the last test child's exit to the root's exit went from 0.002 to 0.197 ms. The extra work was about 0.2 ms and the overall timing did not show a slowdown. The comparison measures an idle queue on a shared machine.
+The helper tests in [test_windows_swap.py](../harness/tests/test_windows_swap.py) include a live process with no game files open. Once the helper starts, the old pack must stay in place until that process exits. The other case starts the helper after the old process has already exited.
