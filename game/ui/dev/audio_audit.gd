@@ -115,6 +115,27 @@ func _initialize() -> void:
 			bad.append("the song should repeat at normal level")
 		if not has_local_menu and inst._music_a.stream.resource_path != RD + "neon_brass_b.ogg":
 			bad.append("menu must repeat the vocal version")
+		# Only two pictures in the first second. Use the mix clock directly so
+		# this also catches a fade that is still waiting for its first tween.
+		inst._movie = true
+		inst._movie_time = inst._fade_until
+		inst._process(0.5)
+		inst._process(0.5)
+		if not is_zero_approx(inst._music_a.volume_db):
+			bad.append("slow menu start left the song quiet")
+		AudioManager.music("battle")
+		inst._process(0.5)
+		inst._process(0.5)
+		if not is_equal_approx(inst._music_a.volume_db, -10.0):
+			bad.append("battle fade stalled with two frames in one second")
+		inst._process(0.5)
+		AudioManager.duck(8.0, 0.6)
+		inst._process(0.5)
+		if not is_equal_approx(inst._music_a.volume_db, -8.0):
+			bad.append("announcement did not lower music")
+		inst._process(0.5)
+		if not is_zero_approx(inst._music_a.volume_db):
+			bad.append("announcement left the music quiet")
 		# no tracks at all: silence, and no crash
 		AudioManager.music("no_such_playlist")
 		if inst._music_a.playing or not inst._playlist.is_empty():

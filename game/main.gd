@@ -60,8 +60,7 @@ func _ready() -> void:
 	if Runner.run_from_args(OS.get_cmdline_user_args()):
 		return
 	_args = OS.get_cmdline_user_args()
-	AudioManager.install(get_tree().root)
-	Settings.apply()
+	AudioManager.install(self)  # lives through screen changes, ready before the first one loads
 	var mic_note := MicInput.startup_check()   # voice orders: input was on but the microphone is gone (docs/voice.md)
 	if mic_note != "":
 		printerr("[voice] ", mic_note)

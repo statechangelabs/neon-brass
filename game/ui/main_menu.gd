@@ -20,6 +20,7 @@ var _update_busy := false
 var _update_cancel := false
 
 func _ready() -> void:
+	AudioManager.music("menu")  # the mixer can play while the artwork loads
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.get_theme()
 	Look.new_world()                  # a look chosen on the settings page holds from here on
@@ -55,7 +56,6 @@ func _ready() -> void:
 				"spectate": _open_setup(true)
 				"credits": _open_credits()
 				"settings": _open_settings()
-	AudioManager.music("menu")
 	AudioManager.ambience(["city"])
 	_check_for_update()
 

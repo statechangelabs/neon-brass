@@ -41,6 +41,8 @@ def first_stream(cmd, seconds, log):
             time.sleep(0.5)
             m = LINE.search(open(log, errors="replace").read())
             got = m.groups() if m else None
+            if p.poll() is not None:
+                break
         p.terminate()
         try:
             p.wait(10)

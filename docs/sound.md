@@ -18,6 +18,11 @@ volume. Switching it back on restores the last level, or 60% for an older save w
 If Master is at zero the button offers to unmute all sound first. The command-line flag `--no-music` lasts
 one run and leaves the saved volume alone.
 
+Main installs the mixer on itself before adding the first screen. The menu starts at the saved level
+before it builds the city. The battle opener still rises from −30 dB over 1.5 seconds, and music still
+moves by 30 dB per second under announcements. These ramps and rain use elapsed time, since a busy
+frame can be longer than the delta Godot gives the scene. Movie Maker uses its fixed audio timeline.
+
 ## Where things are
 
 | Path | What |
