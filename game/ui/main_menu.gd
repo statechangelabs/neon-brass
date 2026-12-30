@@ -386,7 +386,7 @@ func _open_settings() -> void:
 	if Updater.available() or Updater.override_url() != "":
 		var upd := CheckBox.new()
 		upd.text = "Check for a newer version when the game starts"
-		upd.tooltip_text = "One request to neonbrass.rakheja.xyz per launch, with no identifiers. Nothing installs until you click Update."
+		upd.tooltip_text = "One request to neonbrass.statechange.ai per launch, with no identifiers. Nothing installs until you click Update."
 		upd.button_pressed = Updater.enabled_in_settings()
 		upd.toggled.connect(func(on): Settings.save_value("updates", "check", on))
 		v.add_child(upd)
@@ -501,7 +501,7 @@ func _start_update() -> void:
 	if d.ok:
 		status.text = "Installing…"
 		cancel.disabled = true
-		res = await Updater.install(d.path)
+		res = await Updater.install(d.path, _update.file)
 		DirAccess.remove_absolute(d.path)
 	if res.ok:
 		status.text = "Restarting…"
