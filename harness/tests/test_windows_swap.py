@@ -7,6 +7,7 @@ so what matters most shows only on Windows itself, where this file runs alone, w
     python3 harness/tests/test_windows_swap.py --write=swap.txt        on any machine with Godot: writes the command
     set NB_SWAP_COMMAND=swap.txt && python test_windows_swap.py -v     on Windows, with TEMP on the drive to try it on
 """
+import base64
 import os
 import shutil
 import stat
@@ -18,13 +19,14 @@ import time
 import unittest
 
 WINDOWS, MAC = os.name == "nt", sys.platform == "darwin"
-SHELL = "powershell.exe" if WINDOWS else os.environ.get("NB_PWSH") or shutil.which("pwsh")
+SHELL = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0", "powershell.exe") if WINDOWS else os.environ.get("NB_PWSH") or shutil.which("pwsh")
 GIVEN = os.environ.get("NB_SWAP_COMMAND")
 CONSOLE = "Neon Brass.console.exe"
 PID = "424242"
 PRINT = """extends SceneTree
 func _init() -> void:
-	print("SWAP " + load("res://runner/updater.gd").windows_swap("@GAME@", "@NEW@", "@STAGE@", "", "@LOG@", %s))
+	var cmd := str(load("res://runner/updater.gd").windows_swap("@GAME@", "@NEW@", "@STAGE@", "", "@LOG@", %s))
+	print("SWAP " + Marshalls.raw_to_base64(cmd.to_utf8_buffer()))
 	quit()
 """ % PID
 
@@ -46,7 +48,10 @@ def command():
     with tempfile.TemporaryDirectory() as d:
         write(os.path.join(d, "print.gd"), PRINT)
         p = subprocess.run([godot(), "--headless", "--quit-after", "2", "--path", game, "-s", os.path.join(d, "print.gd")], capture_output=True, text=True, timeout=300)
-    return next((l[5:] for l in p.stdout.splitlines() if l.startswith("SWAP ")), None) or sys.exit("no command: " + p.stderr[-2000:])
+    encoded = next((l[5:] for l in p.stdout.splitlines() if l.startswith("SWAP ")), None)
+    if not encoded:
+        sys.exit("no command: " + p.stderr[-2000:])
+    return base64.b64decode(encoded).decode()
 
 
 def write(path, text):
@@ -67,7 +72,7 @@ class Swap(unittest.TestCase):
     def setUp(self):
         self.top = os.path.realpath(tempfile.mkdtemp(prefix="nb-swap-"))
         self.addCleanup(self.clean)
-        self.parent = os.path.join(self.top, "A player's games")
+        self.parent = os.path.join(self.top, "A player's games ‘ ’ ‚ ‛")
         self.game, self.stage = os.path.join(self.parent, "Neon Brass"), os.path.join(self.parent, ".neon-brass-update")
         self.new, self.prev, self.log = os.path.join(self.stage, "Neon Brass"), self.game + ".previous", self.stage + ".log"
         for folder, version in ((self.game, "old"), (self.new, "new")):
@@ -85,9 +90,12 @@ class Swap(unittest.TestCase):
         ended.wait()
         cmd = self.command.replace(PID, str(ended.pid))
         for mark, path in (("@GAME@", self.game), ("@NEW@", self.new), ("@STAGE@", self.stage), ("@LOG@", self.log)):
-            cmd = cmd.replace(mark, path.replace("'", "''"))
+            for suffix in ("", ".previous"):
+                encode = lambda s: base64.b64encode(s.encode()).decode()
+                cmd = cmd.replace("'" + encode(mark + suffix) + "'", "'" + encode(path + suffix) + "'")
         p = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         self.assertEqual(p.stderr, "")
+        self.assertEqual(p.returncode, 0)
 
     def there(self):
         """What lies in the player's folder, as {path: version}, without the helper's log."""
@@ -115,6 +123,8 @@ class Swap(unittest.TestCase):
     def test_the_new_version_takes_the_place_of_the_old_one(self):
         self.swap()
         self.only(self.NEW)
+        with open(self.log) as f:
+            self.assertEqual(f.read(), "installed")
 
     def test_a_program_that_ends_later_leaves_nothing_behind(self):
         console, moved, held = os.path.join(self.game, CONSOLE), os.path.join(self.prev, CONSOLE), []
@@ -193,6 +203,8 @@ class Swap(unittest.TestCase):
         shutil.rmtree(self.new)
         self.swap()
         self.only(self.OLD)
+        with open(self.log) as f:
+            self.assertEqual(f.read(), "restored")
 
 
 if __name__ == "__main__":

@@ -78,7 +78,7 @@ func run(t) -> bool:
 	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
 	var swap := Up.windows_swap("C:/A player's games/Neon Brass", "C:/s/Neon Brass", "C:/s", "C:/x/Neon Brass.exe", "C:/l", 7)
 	t.check(not swap.contains("Move-Item"), "the swap on Windows moves a folder whole or not at all")
-	t.check(swap.begins_with("$old='C:/A player''s games/Neon Brass'; "), "an apostrophe in a path is doubled")
+	t.check(not swap.contains("player") and swap.contains("FromBase64String"), "the helper receives filenames as data")
 	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
 	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
 
@@ -117,7 +117,17 @@ func run(t) -> bool:
 	# Launches that never check: this suite runs headless from a checkout.
 	t.check(not Up.should_check(), "a headless checkout never checks")
 	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")
-	t.check(Up.MANIFEST_URL.begins_with("https://"), "the real manifest URL is https")
+	t.eq(Up.MANIFEST_URL, "https://neonbrass.statechange.ai/download/latest.json", "the complete manifest address")
+	var saved := Settings._cfg
+	Settings._cfg = ConfigFile.new()
+	Settings._cfg.set_value("updates", "check", false)
+	t.check(not Up.check_launch(false, true, false), "the setting disables a regular desktop check")
+	Settings._cfg.set_value("updates", "check", true)
+	t.check(Up.check_launch(false, true, false), "a regular desktop launch checks with the setting enabled")
+	t.check(not Up.check_launch(false, true, false), "only once per launch")
+	Settings._cfg = saved
+	Up._checked = false
+	await _storage(t)
 	return true
 
 
@@ -134,53 +144,115 @@ func _elsewhere(t) -> void:
 	var body := "the package"
 	var f := {"name": name, "size": body.length(), "sha256": body.sha256_text(), "url": rel}
 	site.routes["/download/latest.json"] = {"chunks": [JSON.stringify({"version": "0.2.0", "files": {Up.platform_key(): f}})]}
-	site.routes["/moved.json"] = {"status": 302, "headers": ["Location: /download/latest.json"]}
-	site.routes[rel] = {"status": 302, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
+	site.routes["/moved.json"] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: /download/latest.json"]}
+	site.routes[rel] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
 	store.routes["/desktop/0.2.0/" + name] = {"chunks": [body]}
 
+	DirAccess.make_dir_recursive_absolute(Up.staging_root())
+	var before := DirAccess.get_directories_at(Up.staging_root())
 	var found: Dictionary = await Up.check(site.url() + "/download/latest.json")
 	t.check(found.get("update", false), "the site offers the version")
 	var got: Dictionary = await Up.download(found.file)
 	t.check(got.ok and FileAccess.get_file_as_string(got.path) == body, "a package that lies elsewhere is downloaded (%s)" % got.error)
 	if got.ok:
 		DirAccess.remove_absolute(got.path)
+		DirAccess.remove_absolute(got.path.get_base_dir())
 	# Three redirects are allowed. Each hop must satisfy the same rules as the first.
-	site.routes[rel] = {"status": 301, "headers": ["Location: /two"]}
-	site.routes["/two"] = {"status": 307, "headers": ["Location: /three"]}
-	site.routes["/three"] = {"status": 308, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
+	site.routes[rel] = {"status": 301, "chunks": ["Moved"], "headers": ["Location: /two"]}
+	site.routes["/two"] = {"status": 307, "chunks": ["Moved"], "headers": ["Location: /three"]}
+	site.routes["/three"] = {"status": 308, "chunks": ["Moved"], "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
 	got = await Up.download(found.file)
 	t.check(got.ok and FileAccess.get_file_as_string(got.path) == body, "three redirects deliver only the final body")
 	if got.ok:
 		DirAccess.remove_absolute(got.path)
+		DirAccess.remove_absolute(got.path.get_base_dir())
 	for bad in [["the pakcage", "checksum"], ["the package and more", "size"], ["the pack", "size"]]:
 		store.routes["/desktop/0.2.0/" + name] = {"chunks": [bad[0]]}
 		got = await Up.download(found.file)
 		t.check(not got.ok and got.error.contains(bad[1]), "elsewhere lies '%s': refused for its %s (%s)" % [bad[0], bad[1], got.error])
-	store.routes["/desktop/0.2.0/" + name] = {"status": 302, "headers": ["Location: /four"]}
+	store.routes["/desktop/0.2.0/" + name] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: /four"]}
 	store.routes["/four"] = {"chunks": [body]}
 	store.requests.clear()
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("too often"), "a fourth redirect to a valid file is refused")
 	t.eq(store.requests.size(), 1, "the fourth destination was never asked")
-	site.routes["/three"] = {"status": 302, "headers": ["Location: https://example.com/" + name]}
+	site.routes["/three"] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: https://example.com/" + name]}
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("somewhere other"), "the third hop cannot switch to another host")
-	site.routes[rel] = {"status": 302, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
+	site.routes[rel] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
 	store.routes.clear()
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("404"), "nothing lies there: refused (%s)" % got.error)
-	site.routes[rel] = {"status": 302, "headers": ["Location: " + rel]}
+	site.routes[rel] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: " + rel]}
 	site.requests.clear()
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("too often"), "sent round in a circle: refused (%s)" % got.error)
 	t.eq(site.requests.size(), Up.PACKAGE_REDIRECTS + 1, "and asked no more often than that")
 	for where in ["https://example.com/" + name, "http://neonbrass.statechange.ai/" + name, ""]:
-		site.routes[rel] = {"status": 302, "headers": ["Location: " + where]}
+		site.routes[rel] = {"status": 302, "chunks": ["Moved"], "headers": ["Location: " + where]}
 		got = await Up.download(found.file)
 		t.check(not got.ok and got.error.contains("somewhere other"), "sent on to '%s': refused (%s)" % [where, got.error])
-	var path := Up.staging_root().path_join(name)
-	t.check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".part"), "nothing of a refused package stays")
+	t.eq(DirAccess.get_directories_at(Up.staging_root()), before, "no new folder remains after a refusal")
 	found = await Up.check(site.url() + "/moved.json")
 	t.check(not found.ok and not found.update, "a manifest that lies elsewhere is not taken")
 	site.stop()
 	store.stop()
+
+func _storage(t) -> void:
+	var dir := OS.get_user_data_dir().path_join("install-" + Up._token())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var a := Up._claim(dir)
+	t.check(a.ok, "reserve one installation")
+	if not a.ok:
+		return
+	var other := Up._claim(dir)
+	t.check(not other.ok, "two simultaneous attempts cannot take the same installation")
+	if other.ok:
+		Up._release(other)
+	DirAccess.make_dir_recursive_absolute(a.downloads.path_join("old"))
+	var stale: String = a.downloads.path_join("old/partial")
+	FileAccess.open(stale, FileAccess.WRITE).store_string("incomplete")
+	var prepared := Up._prepare(a, 100)
+	t.check(prepared.ok and not FileAccess.file_exists(stale), "an abandoned download is reclaimed")
+	t.check(not Up._space_ok(10, 29, 30) and not Up._space_ok(10, 30, 29), "both volumes need space")
+	t.check(Up._space_ok(10, 30, 30), "both have space")
+	var path := dir.path_join("verified")
+	FileAccess.open(path, FileAccess.WRITE).store_string("abc")
+	var offer := {"sha256": "abc".sha256_text(), "size": 3}
+	t.check(Up._matches_disk(path, offer), "the finished file matches")
+	FileAccess.open(path, FileAccess.WRITE).store_string("abd")
+	t.check(not Up._matches_disk(path, offer), "changed bytes on disk are refused")
+	FileAccess.open(path, FileAccess.WRITE).store_string("ab")
+	t.check(not Up._matches_disk(path, offer), "short writes on disk are refused")
+	Up._discard(a.stage)
+	Up._release(a)
+	var again := Up._claim(dir)
+	t.check(again.ok, "a new attempt can take a released installation")
+	if again.ok:
+		Up._release(again)
+	Up._discard(dir)
+	if OS.get_name() in ["Linux", "macOS"]:
+		await _exchange(t)
+
+
+func _exchange(t) -> void:
+	var root := OS.get_user_data_dir().path_join("two copies " + Up._token())
+	var active := root.path_join("Neon Brass")
+	var ready := root.path_join("Next game")
+	var backup := root.path_join("Neon Brass (previous)")
+	for folder in [active, ready]:
+		DirAccess.make_dir_recursive_absolute(folder)
+		FileAccess.open(folder.path_join("game"), FileAccess.WRITE).store_string(folder)
+	var result: Dictionary = await Up._replace_unix(active, ready, "game", root)
+	t.check(result.ok and FileAccess.get_file_as_string(active.path_join("game")) == ready, "the new folder takes the usual name")
+	if result.get("exchange", false):
+		t.eq(FileAccess.get_file_as_string(ready.path_join("game")), active, "the old folder is at the other end of the exchange")
+	else:
+		DirAccess.make_dir_absolute(ready)
+		FileAccess.open(ready.path_join("game"), FileAccess.WRITE).store_string(active)
+	var moved: Dictionary = await Up._run("/bin/sh", ["-c", Up.UNIX_SWAP, "update", active, ready, backup, "game", root])
+	t.check(moved.code == 0 and FileAccess.get_file_as_string(active.path_join("game")) == active, "the separate helper completes both moves")
+	t.eq(FileAccess.get_file_as_string(backup.path_join("game")), ready, "the previous copy stays visible until verification")
+	var refused: Dictionary = await Up._run("/bin/sh", ["-c", Up.UNIX_SWAP, "update", active, ready, backup, "game", root])
+	t.check(refused.code != 0 and FileAccess.file_exists(active.path_join("game")), "an incomplete replacement leaves the game in place")
+	Up._discard(root)

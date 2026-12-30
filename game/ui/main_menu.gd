@@ -331,6 +331,13 @@ func _open_settings() -> void:
 func _check_for_update() -> void:
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
+		var outcome := Updater.take_result()
+		if outcome != "":
+			var box := _notice_box()
+			var msg := "The update installed successfully." if outcome == "installed" else "The last update did not finish: " + outcome
+			box.add_child(_notice_text(msg))
+			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			return
 	if not Updater.should_check():
 		return
 	var r: Dictionary = await Updater.check()
@@ -418,20 +425,17 @@ func _start_update() -> void:
 			status.text = "Downloading… %d of %d MB" % [done >> 20, total >> 20]
 			bar.value = 100.0 * float(done) / float(maxi(1, total))
 	var cb_cancel := func() -> bool: return _update_cancel
-	var d: Dictionary = await Updater.download(_update.file, on_progress, cb_cancel)
-	if not is_inside_tree():
-		return
-	var res: Dictionary = d
-	if d.ok:
-		status.text = "Installing…"
-		cancel.disabled = true
-		res = await Updater.install(d.path)
-		DirAccess.remove_absolute(d.path)
+	var installing := func() -> void:
+		if is_instance_valid(status):
+			status.text = "Installing…"
+			cancel.disabled = true
+	var res: Dictionary = await Updater.apply(_update.file, on_progress, cb_cancel, true, installing)
 	if res.ok:
-		status.text = "Restarting…"
-		await get_tree().create_timer(0.4).timeout
-		res.restart.call(true)
+		if is_instance_valid(status):
+			status.text = "Handed over to the update helper…" if res.get("pending", false) else "Restarting…"
 		get_tree().quit()
+		return
+	if not is_inside_tree():
 		return
 	_update_busy = false
 	_show_update_failure(str(res.error))
@@ -439,7 +443,7 @@ func _start_update() -> void:
 func _show_update_failure(why: String) -> void:
 	var v := _notice_box()
 	v.add_child(UiTheme.neon_label("UPDATE FAILED", 20, Art.MAGENTA))
-	v.add_child(_notice_text(why + " Your game was not changed."))
+	v.add_child(_notice_text(why))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var open := UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE), "Download the new version in your browser")

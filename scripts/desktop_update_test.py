@@ -117,12 +117,13 @@ def json_lines(text):
     return out
 
 
+def game_info(exe, env, cwd):
+    code, text = dc.run([exe, "--headless", "--audio-driver", "Dummy", "--", "--version"], 120, env, cwd)
+    return next((o for o in json_lines(text) if "version" in o), {}) if code == 0 else {}
+
+
 def game_version(exe, env, cwd):
-    code, text = dc.run([exe, "--headless", "--", "--version"], 120, env, cwd)
-    for o in json_lines(text):
-        if "version" in o:
-            return o["version"]
-    return None
+    return game_info(exe, env, cwd).get("version")
 
 
 def main():
@@ -220,7 +221,7 @@ def test(a, work):
             if good and game_version(exe, env, root) != old_version:
                 good = res["ok"] = False
                 fail("%s: the old game no longer reports its version" % scenario)
-            if good and os.path.isdir(os.path.join(os.path.dirname(install_dir), dc_stage())):
+            if good and any(n.startswith(dc_stage()) for n in os.listdir(os.path.dirname(install_dir))):
                 good = res["ok"] = False
                 fail("%s: a staging folder was left behind" % scenario)
             if not good and not failures:
@@ -236,7 +237,8 @@ def test(a, work):
             if not good:
                 fail("current: expected exit 3 (nothing newer), got %s" % code)
         elif scenario == "ok":
-            good = code == 0 and last.get("step") == "install" and last.get("ok")
+            permitted = ("install", "handed over") if a.platform == "windows" else ("install",)
+            good = code == 0 and last.get("step") in permitted and last.get("ok")
             if not good:
                 fail("ok: the update did not install (exit %s)\n%s" % (code, text[-2000:]))
             else:
@@ -246,7 +248,7 @@ def test(a, work):
                 stage = os.path.join(parent, dc_stage())
                 deadline = time.time() + 120
                 while time.time() < deadline and a.platform != "mac":
-                    if not os.path.exists(marker) and not os.path.exists(install_dir + ".previous") and not os.path.exists(stage):
+                    if not os.path.exists(marker) and not os.path.exists(install_dir + ".previous") and not any(n.startswith(dc_stage()) for n in os.listdir(parent)):
                         break
                     time.sleep(1)
                 else:
@@ -256,7 +258,13 @@ def test(a, work):
                 helper_log = os.path.join(parent, dc_stage() + ".log")
                 if os.path.exists(helper_log):
                     log("the Windows swap helper's log:\n" + open(helper_log, errors="replace").read())
-                got = game_version(exe, env, root) if os.path.isfile(exe) else None
+                installed = game_info(exe, env, root) if os.path.isfile(exe) else {}
+                got = installed.get("version")
+                if last["step"] == "handed over":
+                    res["handoff"] = installed.get("last_update")
+                    if res["handoff"] != "installed":
+                        good = False
+                        fail("ok: the helper did not confirm installation on the next launch")
                 same_ok = a.same_package and not os.path.exists(marker)
                 if got != new_version and not same_ok:
                     good = False
