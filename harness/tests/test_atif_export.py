@@ -94,6 +94,10 @@ class AtifTest(unittest.TestCase):
         world.append(dict(type="order", tick=34, scope="world", unit=5, to="idle"))
         world.append(dict(type="world_end", tick=35, ok=True, scope="world", final_hash_hex=self.rows[-1]["final_hash_hex"]))
         write_rows(tr.beside(self.trace, "world"), world)
+        links = tr.commands(tr.decisions(self.rows))
+        write_rows(tr.beside(self.trace, "orders"), [
+            dict(type="orders_start", scope="world", orders_v=1, match_id="m1", watched_until=35,
+                 final_hash_hex=self.rows[-1]["final_hash_hex"]), *links])
         say = dict(type="say", tick=0, kind="order", to=[0], heard_by=[0], **{"from": "coach:0"})
         write_rows(tr.beside(self.trace, "talk"), [dict(type="talk_start", talk_v=1, match_id="m1"),
                    dict(say, id="t0", text="superseded"), dict(say, id="t1", text="go"),

@@ -33,6 +33,7 @@ class RecordTest(unittest.TestCase):
         self.rows = make_trace()
         write_rows(self.trace, self.rows)
 
+    @unittest.skipUnless(GODOT, "the game links orders")
     def test_later_fight_and_taking_a_mast(self):
         ds = tr.decisions([decision(2, 4, cmds=[dict(tool="train", building=3, unit="infantry", count=2)]),
                            decision(2, 9, cmds=[dict(tool="attack_move", units=[8, 9], x=28.0, y=4)]),
@@ -56,6 +57,7 @@ class RecordTest(unittest.TestCase):
         lose = event(60, "mast_capture", None, 7, owner=3, by_units=[20])
         self.assertEqual(tr.orders(ds, w + [lose])[-1]["facts"][-1]["what"], "mast_lost")
 
+    @unittest.skipUnless(GODOT, "the game links orders")
     def test_two_sites_same_builder_same_tick_and_income(self):
         ds = tr.decisions([decision(0, 10, cmds=[dict(tool="build", unit=3, building=k, x=i, y=7)
                                                 for i, k in enumerate(("factory", "depot"))])])
@@ -67,6 +69,7 @@ class RecordTest(unittest.TestCase):
         self.assertEqual([f["what"] for f in depot["facts"]], ["site_placed", "finished", "banked_here"])
         self.assertEqual(depot["facts"][-1]["brass"], 12)
 
+    @unittest.skipUnless(GODOT, "the game links orders")
     def test_queue_and_unapplied_commands(self):
         cmd = dict(tool="train", building=10, unit="worker")
         ds = tr.decisions([decision(0, 2, cmds=[cmd, cmd]), decision(0, 3, cmds=[dict(tool="cancel", building=10)]),
