@@ -222,7 +222,9 @@ func _make(recipe: Dictionary, opts: Dictionary) -> Dictionary:
 			var num := numbers()
 			var over := "" if loose else _over(num)
 			if over == "":
-				return {"map": _out(), "report": {"attempts": attempt + 1, "thrown_away": why, "numbers": num}}
+				if opts.has("strip"):
+					_strip(str(opts.strip))
+				return {"map": _out(str(opts.get("strip", ""))), "report": {"attempts": attempt + 1, "thrown_away": why, "numbers": num}}
 			bad = "unfair: " + over
 		why[bad] = int(why.get(bad, 0)) + 1
 	return {"error": "no map in %d attempts" % MAX_ATTEMPTS, "report": {"attempts": MAX_ATTEMPTS, "thrown_away": why}}
@@ -1818,7 +1820,24 @@ func _walls() -> Array:
 	return out
 
 
-func _out() -> Dictionary:
+## For experiments only (sim/dev/make_maps.gd --strip): takes one part of a finished map away and leaves the rest where it
+## is, to see which part gives a start its edge. "homes": the walls and the water round homes and naturals; "city":
+## everything built, and all water, outside them; "all": both.
+func _strip(what: String) -> void:
+	var near := []
+	for h in homes:
+		near.append(_grow(h.rect, rim))
+		near.append(_grow(h.nat, rim))
+	for y in H:
+		for x in W:
+			if g[_at(x, y)] != 1 and g[_at(x, y)] != 2:
+				continue
+			var at_home: bool = near.any(func(r): return _meet(r, [x, y, 1, 1]))
+			if what == "all" or (what == "homes") == at_home:
+				g[_at(x, y)] = 0
+
+
+func _out(strip: String = "") -> Dictionary:
 	var rows := []
 	for y in H:
 		var row := ""
@@ -1870,7 +1889,7 @@ func _out() -> Dictionary:
 	var ds := []
 	for w in wards:
 		ds.append({"kind": w.kind, "rect": w.rect})
-	return {"name": "gen%d-%s-%s-%s-%d" % [VERSION, "2v2" if teams else str(seats), size, character, seed_value],
+	return {"name": "gen%d-%s-%s-%s-%d" % [VERSION, "2v2" if teams else str(seats), size, character, seed_value] + ("" if strip == "" else "-without-" + strip),
 		"width": W, "height": H, "starts": starts, "frames": frames, "layouts": lay, "tiles": rows, "resources": res, "masts": ms, "sites": st,
 		"base": base, "exits": exits, "walls": _walls(), "gates": gates, "districts": ds, "landmarks": marks, "rails": rails, "avenues": avenues, "places": places, "ruleset": "v2",
 		"gen": {"version": VERSION, "seed": seed_value, "seats": seats, "teams": teams, "size": size, "character": character}}

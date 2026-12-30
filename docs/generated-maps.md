@@ -120,7 +120,15 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 - **Which start is the better one depends on the faction.** With the other faction on the same map it was 55 of 102, which is luck. So no map has a good and a bad side as such, and one list of numbers for both factions cannot find it.
 - **The maker's limits do not help against it.** The maps it let through are no better in this than the others.
 
-**What tips them.** A small lead in brass, early, that comes from how the opening of a faction fits the ground at its start. At minute 3 the same start leads in 62 of 66 pairs with the same faction, and in 55 of 129 with the other. The lead is small, 4 % in the middle of all matches at minute 5, but whoever leads in brass at minute 5 wins 66 % of the decided matches, and with the larger army at that minute 74 %. No single number of the map explains it. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three.
+**Two effects, and no cause yet** (corrected on 2026-12-29). This page said that a small lead in brass, early in the match, tips it. The same 160 matches do not carry that: whoever led in brass at minute 3 won 61 of 109 decided matches, which is about luck. The ground decides who leads and the ground decides who wins, but the one need not be the reason of the other, and the two look different for different plans of the bot:
+
+| | plans that take a second field early (boom, plain) | plans that do not (timing, rush) |
+|---|---|---|
+| Lead in brass at minute 3, half of the matches above | 5.7 % (one in ten above 19 %) | 2.4 % |
+| Same faction twice on a map: the same start led at minute 3 | 36 of 38 | 26 of 28 |
+| and won both | 14 of 16 (most pairs had an undecided match) | 28 of 39 |
+
+The home itself is not the reason: without a bot, the first workers of both starts mine the same brass in two minutes to within one load for the Hackers and two for the Suits, on all 20 maps that the maker had let through (`game/sim/dev/openings.gd --way=mine`). No single number of the map explains the winner either. The best was the width of the gates (the wider side won 60 of 91), and among 36 comparisons one like that comes up by luck in one case of three. What is being tested next is in [What gives a start its edge](#what-gives-a-start-its-edge).
 
 **How far this goes.** Two equal scripted bots open the same way every time, so a small difference in the ground always falls the same way. People and models vary more, and for them nothing was counted. Three seats, four seats and teams were not counted either.
 
@@ -132,6 +140,18 @@ The project owner gave the word on 2026-12-24. Written down that morning, before
 So a new map is an **experiment** in the game: last in the list of match setup, never chosen by itself, never in "Pool by seed", not in quick matches, and called an experiment under its picture and beside its name during the match.
 
 `python3 harness/map_fairness.py pairs won.jsonl` counts the pairs, `sweeps` and `groups` the first and third row.
+
+### What gives a start its edge
+
+Two experiments, with their rules written down before the first match (`harness/map_edge.py`, 2026-12-29). Both run on 20 new maps, seeds 4200 to 4219, with scripted bots.
+
+1. **The search for the second field.** Brass has to be found on a made map. Both starts have equally far to walk to their second field, but it lies on another side of each home, and the bot's worker looks at the ground round its home spot by spot. So one start may find it after 40 seconds and the other after two minutes. The test turns the order in which the worker looks. If the lead in brass moves to the other start with it, the search is the reason. On half of the maps the two fields lie on the same side as each home sees it; there the order must not matter.
+2. **What makes the same start win without an early second field.** The same matches are played on the whole maps, without the walls round the homes, without the city between them, and without both. The part whose absence ends the edge carries it. If the edge is still there on empty ground, it comes from the bot or the simulation and not from the map.
+
+```sh
+python3 harness/map_edge.py run look  --out DIR --jobs 8     # and: run parts
+python3 harness/map_edge.py read look --out DIR
+```
 
 ## How a map is made
 
