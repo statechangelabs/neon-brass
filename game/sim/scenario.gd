@@ -14,7 +14,8 @@ extends RefCounted
 const DIR := "res://data/scenarios/"
 const FORMAT := 1
 const MT := 1000
-const GOALS := ["destroy", "survive", "hold", "gather"]
+const Shift := preload("res://sim/shift.gd")   # goal "steps": a guided scenario (docs/first-shift.md)
+const GOALS := ["destroy", "survive", "hold", "gather", "steps"]
 const FAILS := ["lose_all", "protect", "enemy_in_zone"]
 const RESULTS := ["win", "lose", "timeout"]
 const MAX_TICKS := 72000
@@ -26,6 +27,7 @@ const DEFAULT_SCORE := {
 	"survive": {"win": 60, "speed": 0, "preserve": 40, "progress": 40},
 	"hold": {"win": 60, "speed": 20, "preserve": 20, "progress": 40},
 	"gather": {"win": 60, "speed": 20, "preserve": 20, "progress": 40},
+	"steps": {"win": 100, "speed": 0, "preserve": 0, "progress": 40},
 }
 const UNIT_TYPES_V1 := ["worker", "infantry", "tank"]
 const UNIT_TYPES_V2 := ["worker", "infantry", "antiarmor", "tank", "siege", "drone"]
@@ -240,6 +242,8 @@ static func validate(s: Dictionary) -> Array:
 			e.append("goal hold needs ticks >= 1")
 	if gt == "gather" and int(g.get("brass", 0)) < 1:
 		e.append("goal gather needs brass >= 1")
+	if gt == "steps":
+		e.append_array(Shift.validate(s.get("steps"), zones))
 	# fail
 	for f in s.get("fail", []):
 		if not (f is Dictionary) or not str(f.get("type", "")) in FAILS:
@@ -391,6 +395,7 @@ class Run:
 	var value0 := 0                # seat 0's starting unit value, cost x hp / max_hp summed
 	var gathered0 := 0
 	var held := 0                  # hold: ticks the zone was held so far
+	var shift: Shift = null        # steps: the guided steps; null for every other goal
 	var result := ""               # "" while running, then win | lose | timeout
 	var reason := ""
 	var end_tick := -1
@@ -403,6 +408,8 @@ class Run:
 		name = str(spec.get("name", ""))
 		goal = str(spec.get("goal", {}).get("type", "destroy"))
 		limit = int(spec.get("tick_limit", 1200))
+		if goal == "steps":
+			shift = Shift.new(spec["steps"])
 
 	## In place of Sim._setup_start: brass, buildings, units (ids in side order: side 0 buildings, units, then
 	## side 1), map resources, starts. Called once from Sim._init, before the first fog update.
@@ -542,6 +549,8 @@ class Run:
 				_end(sim, t, "lose", why)
 				return
 		var met := ""
+		if shift != null and shift.update(sim, self, t):
+			met = "the shift is over"
 		match goal:
 			"destroy":
 				var left := 0
@@ -619,11 +628,13 @@ class Run:
 				return clampi(held * 1000 / maxi(1, int(g["ticks"])), 0, 1000)
 			"gather":
 				return clampi((int(sim.players[0].resources_gathered) - gathered0) * 1000 / maxi(1, int(g["brass"])), 0, 1000)
+			"steps":
+				return shift.at * 1000 / maxi(1, shift.steps.size())
 		return 0
 
 	## Mixed into Sim.state_hash() (scenario matches only).
 	func hash_values() -> Array:
-		return [held, RESULTS.find(result) + 1, end_tick, score]
+		return [held, RESULTS.find(result) + 1, end_tick, score] + (shift.hash_values() if shift != null else [])
 
 	## The result for summaries, traces and the HUD (also while running: result "").
 	func summary(sim: Object) -> Dictionary:
@@ -637,6 +648,8 @@ class Run:
 		}
 		if goal == "hold":
 			d["held"] = held
+		if shift != null:
+			d["shift"] = shift.block(sim, self, now)
 		return d
 
 	## observe()["scenario"] for player p. Seat 0 (the side under test) gets the brief, goal, fail conditions,
@@ -686,6 +699,8 @@ class Run:
 		elif goal == "gather":
 			d["status"]["gathered"] = int(sim.players[0].resources_gathered) - gathered0
 			d["status"]["need"] = int(spec["goal"]["brass"])
+		elif goal == "steps":
+			d["step"] = st["shift"]
 		if not protect.is_empty():
 			d["protect"] = protect.duplicate()
 		return d
@@ -719,6 +734,8 @@ class Run:
 				return "Hold %s for %d ticks in total. You hold it while at least one of your army units is inside and no enemy unit is." % [_zone_text(str(g["zone"])), int(g["ticks"])]
 			"gather":
 				return "Gather %d brass before the tick limit." % int(g["brass"])
+			"steps":
+				return "Get through the shift, step by step."
 		return ""
 
 	## The ways seat 0 loses, one sentence each, plus the time limit.

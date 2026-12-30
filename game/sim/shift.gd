@@ -1,0 +1,312 @@
+extends RefCounted
+## The steps of a guided scenario (docs/first-shift.md): goal {"type": "steps"} with the spec's "steps", played one after
+## the other. A step asks for a state of the match, never for a click, so what is already done passes at once. Every
+## step has a longest time ("end"), so a shift that nobody touches still reaches its last word.
+##
+## One step: {"id", "need": [conditions, all must hold], "do": [effects when it begins],
+##            "late": {"ticks": T, "do": [effects]}, "end": ticks after which it passes anyway, "min": shortest time}.
+## Its words (title, say, ...) belong to the screen (ui/shift_panel.gd); the simulation does not read them.
+##
+## Everything here is integer sim state, changed inside Sim.step() only and mixed into state_hash, so a shift replays
+## like any match. Only scenarios with that goal make one of these.
+
+const MT := 1000
+const NEEDS := ["gathered", "have", "built", "in_zone", "gone", "wait"]
+const EFFECTS := ["wave", "leave", "dig", "raise", "hire", "strain", "burst"]
+const MIN_TICKS := 40
+const MARCH_EVERY := 40          # how often raiders who stand about are sent on
+const NEAR := 3 * MT             # a raider this close to where it was sent has arrived
+const LEAVE_TICKS := 700         # raiders on their way home are gone after this long, wherever they are
+const HELP_EVERY := 100
+const SIM_FRICTION := -2         # Sim.KILLED_BY_FRICTION: taken off the map without a death
+
+var steps: Array = []
+var at := 0                      # the step that runs; steps.size() when all are done
+var since := 0                   # tick at which it began
+var begun := false
+var is_late := false
+var waves := {}                  # name -> {"ids": [...], "x", "y" (mt), "home": tick they turned back or -1}
+var helped := 0                  # Tinkers who walked in because nobody was left
+var burst := ""                  # type of the building whose boiler blew
+var passed_late := 0             # steps that ran out their time
+
+
+func _init(p_steps: Array = []) -> void:
+	steps = p_steps
+
+
+## Problems of a spec's steps ([] = valid).
+static func validate(list: Variant, zones: Dictionary) -> Array:
+	if not (list is Array) or list.is_empty():
+		return ["goal steps needs \"steps\", a list"]
+	var e: Array = []
+	var ids := {}
+	var sent := {}
+	for s in list:
+		if not (s is Dictionary) or str(s.get("id", "")) == "" or ids.has(str(s.get("id", ""))):
+			e.append("every step needs an id of its own: %s" % str(s).left(60))
+			continue
+		var id := str(s.id)
+		ids[id] = true
+		var late: Dictionary = s.get("late", {})
+		if int(s.get("end", 0)) <= int(late.get("ticks", 0)):
+			e.append("step %s: end must be later than late.ticks, so that nobody gets stuck" % id)
+		for f in (s.get("do", []) as Array) + (late.get("do", []) as Array):
+			var t := str(f.get("type", ""))
+			if not t in EFFECTS:
+				e.append("step %s: effect must be one of %s" % [id, ", ".join(EFFECTS)])
+			if t == "wave":
+				sent[str(f.get("wave", ""))] = true
+				if not zones.has(str(f.get("to", ""))):
+					e.append("step %s: a wave needs \"to\", one of the zones" % id)
+				if not (f.get("units") is Array) or f.units.is_empty():
+					e.append("step %s: a wave needs units" % id)
+			if t == "leave" and not zones.has(str(f.get("to", ""))):
+				e.append("step %s: leave needs \"to\", one of the zones" % id)
+		for n in s.get("need", []):
+			var t := str(n.get("type", ""))
+			if not t in NEEDS:
+				e.append("step %s: need must be one of %s" % [id, ", ".join(NEEDS)])
+			if t == "in_zone" and not zones.has(str(n.get("zone", ""))):
+				e.append("step %s: in_zone needs a zone" % id)
+			if t == "gone" and not sent.has(str(n.get("wave", ""))):
+				e.append("step %s: nobody has sent the wave %s" % [id, str(n.get("wave", ""))])
+	return e
+
+
+## End of tick t. True when the last step is done.
+func update(sim: Object, run: Object, t: int) -> bool:
+	if at >= steps.size():
+		return true
+	if not begun:
+		_begin(sim, run, t)
+	_march(sim, t)
+	if t % HELP_EVERY == 0:
+		_help(sim)
+	var s: Dictionary = steps[at]
+	var age := t - since
+	var late: Dictionary = s.get("late", {})
+	if not is_late and not late.is_empty() and age >= int(late.get("ticks", 0)):
+		is_late = true
+		for f in late.get("do", []):
+			_do(sim, run, f, t)
+	var out := age >= int(s.get("end", 0))
+	if out or (age >= int(s.get("min", MIN_TICKS)) and _met(sim, run, s, t)):
+		if out:
+			passed_late += 1
+		sim._event("shift_step", sim.W * MT / 2, sim.H * MT / 2, {"owner": 0, "step": str(s.id), "in_time": not out})
+		at += 1
+		begun = false
+	return at >= steps.size()
+
+
+func _begin(sim: Object, run: Object, t: int) -> void:
+	begun = true
+	is_late = false
+	since = t
+	for f in steps[at].get("do", []):
+		_do(sim, run, f, t)
+
+
+func _met(sim: Object, run: Object, s: Dictionary, t: int) -> bool:
+	for n in s.get("need", []):
+		var c := count(sim, run, n, t)
+		if c[0] < c[1]:
+			return false
+	return true
+
+
+## [what there is, what is needed] of one condition.
+func count(sim: Object, run: Object, n: Dictionary, t: int) -> Array:
+	match str(n.type):
+		"gathered":
+			return [int(sim.players[0].resources_gathered), int(n.n)]
+		"have":
+			return [_own(sim, str(n.unit)).size(), int(n.n)]
+		"built":
+			return [_own(sim, str(n.building)).filter(func(e): return e.done).size(), int(n.get("n", 1))]
+		"in_zone":
+			return [run._units_in(sim, run.zones[str(n.zone)], 0, true), int(n.get("n", 1))]
+		"gone":
+			var w: Dictionary = waves.get(str(n.wave), {})
+			return [int(w.get("size", 0)) - left(sim, str(n.wave)), int(w.get("size", 1))]
+		"wait":
+			return [t - since, int(n.ticks)]
+	return [0, 1]
+
+
+func _own(sim: Object, type: String) -> Array:
+	return sim._order.filter(func(e): return e.alive and e.owner == 0 and e.type == type)
+
+
+## Raiders of a wave still on the map.
+func left(sim: Object, wave: String) -> int:
+	var n := 0
+	for id in waves.get(wave, {}).get("ids", []):
+		if sim.ents.has(id) and sim.ents[id].alive:
+			n += 1
+	return n
+
+
+# ---------------------------------------------------------------- effects
+
+func _do(sim: Object, run: Object, f: Dictionary, t: int) -> void:
+	match str(f.type):
+		"wave":
+			var z: Array = run.zones[str(f.to)]
+			var ids: Array = []
+			for u in f.units:
+				var e: Object = sim._spawn_unit(1, str(u.type), run._mt(u.x), run._mt(u.y))
+				if u.has("hp"):
+					e.hp = clampi(int(u.hp), 1, e.max_hp)
+				ids.append(e.id)
+			waves[str(f.wave)] = {"ids": ids, "size": ids.size(), "x": z[0], "y": z[1], "home": -1}
+		"leave":
+			var w: Dictionary = waves.get(str(f.get("wave", "")), {})
+			if not w.is_empty() and int(w.home) < 0:
+				var z: Array = run.zones[str(f.to)]
+				w.x = z[0]
+				w.y = z[1]
+				w.home = t
+				var ids := _alive(sim, w)
+				if not ids.is_empty():
+					for id in ids:
+						sim.ents[id].target = -1
+					sim._group_move(ids, z[0], z[1], sim.O_MOVE)
+		"dig":
+			for u in _own(sim, "worker"):
+				if u.order == sim.O_IDLE:
+					var nd: Object = sim._nearest_node(u, u.x, u.y)
+					if nd != null:
+						sim._start_gather(u, nd.id)
+		"raise":
+			_raise(sim, str(f.building), f.get("at", []))
+		"hire":
+			var hq := _own(sim, "hq")
+			var short := int(f.n) - _own(sim, str(f.unit)).size()
+			for k in maxi(0, short) if not hq.is_empty() else 0:
+				var p: Vector2i = sim._spawn_point(hq[0], sim.W * MT / 2, sim.H * MT / 2, k)
+				sim._spawn_unit(0, str(f.unit), p.x, p.y)
+		"strain":
+			for b in _own(sim, str(f.building)):
+				if b.done:
+					b.hp = maxi(1, mini(b.hp, b.max_hp * int(f.pct) / 100))
+					sim._event("wear", b.x, b.y, {"to": b.id, "owner": 0, "unit_type": b.type, "damage": b.max_hp - b.hp})
+		"burst":
+			_burst(sim, str(f.building))
+
+
+## The crew puts a building up by itself: it finishes the site there is, or builds on the first free of the places.
+func _raise(sim: Object, type: String, places: Array) -> void:
+	var have := _own(sim, type)
+	if have.any(func(b): return b.done):
+		return
+	var pl: Object = sim.players[0]
+	var b: Object = null
+	if not have.is_empty():
+		b = have[0]
+		b.hp = b.max_hp
+		b.bprog = b.btotal
+		b.done = true
+	else:
+		for p in places:
+			if sim.placement_error(0, type, int(p[0]), int(p[1])) == "":
+				b = sim._spawn_building(0, type, int(p[0]), int(p[1]), true)
+				var price: int = mini(pl.brass, b.cost)
+				pl.brass -= price
+				pl.brass_spent += price
+				break
+	if b != null:
+		pl.buildings_built += 1
+		sim._event("build_done", b.x, b.y, {"to": b.id, "from": -1, "unit_type": type, "owner": 0})
+
+
+## The boiler of the oldest building of a type blows. What was being trained is paid back, the building is lost. Where
+## there is none, the headquarters loses a third of its strength instead.
+func _burst(sim: Object, type: String) -> void:
+	for b in _own(sim, type):
+		if not b.done:
+			continue
+		for i in b.queue.size():
+			var c: int = sim._queued_cost(b, i)
+			sim.players[0].brass += c
+			sim.players[0].brass_spent -= c
+		b.queue.clear()
+		b.hp = 0
+		b.alive = false
+		b.killer = -1
+		sim._dead.append(b)
+		burst = type
+		return
+	for b in _own(sim, "hq"):
+		b.hp = maxi(1, b.hp - b.max_hp / 3)
+		sim._event("wear", b.x, b.y, {"to": b.id, "owner": 0, "unit_type": "hq", "damage": b.max_hp / 3})
+		burst = "hq"
+		return
+
+
+func _alive(sim: Object, w: Dictionary) -> Array:
+	return (w.ids as Array).filter(func(id): return sim.ents.has(id) and sim.ents[id].alive)
+
+
+## Raiders who stand about go on to where they were sent; who has reached home leaves the map.
+func _march(sim: Object, t: int) -> void:
+	for name in waves:
+		var w: Dictionary = waves[name]
+		var idle: Array = []
+		for id in _alive(sim, w):
+			var u: Object = sim.ents[id]
+			var dx: int = u.x - int(w.x)
+			var dy: int = u.y - int(w.y)
+			var there: bool = dx * dx + dy * dy <= NEAR * NEAR
+			if int(w.home) >= 0 and (there or t - int(w.home) >= LEAVE_TICKS):
+				u.alive = false
+				u.killer = SIM_FRICTION
+				sim._dead.append(u)
+			elif not there and u.order == sim.O_IDLE and u.target == -1:
+				idle.append(id)
+		if t % MARCH_EVERY == 0 and not idle.is_empty():
+			sim._group_move(idle, int(w.x), int(w.y), sim.O_MOVE if int(w.home) >= 0 else sim.O_AMOVE)
+
+
+## Without a worker and without the brass for one nothing would ever go on: two walk in.
+func _help(sim: Object) -> void:
+	var hq := _own(sim, "hq")
+	if hq.is_empty() or not _own(sim, "worker").is_empty() or hq[0].queue.has("worker") \
+			or int(sim.players[0].brass) >= int(sim._stats_for(0, "worker").cost):
+		return
+	for k in 2:
+		var p: Vector2i = sim._spawn_point(hq[0], 0, sim.H * MT / 2, k)
+		var u: Object = sim._spawn_unit(0, "worker", p.x, p.y)
+		var nd: Object = sim._nearest_node(u, u.x, u.y)
+		if nd != null:
+			sim._start_gather(u, nd.id)
+	helped += 1
+
+
+# ---------------------------------------------------------------- what others read
+
+## For Sim.state_hash().
+func hash_values() -> Array:
+	var out := [at, since, 1 if begun else 0, 1 if is_late else 0, helped, passed_late, burst.length()]
+	for name in waves:
+		out.append(int(waves[name].size))
+		out.append(int(waves[name].home))
+	return out
+
+
+## observe().scenario.step and the result's "shift".
+func block(sim: Object, run: Object, t: int) -> Dictionary:
+	var d := {"index": at, "count": steps.size(), "id": "", "ticks": t - since, "late": is_late, "helped": helped, "burst": burst, "ran_out": passed_late}
+	var w := {}
+	for name in waves:
+		w[name] = {"left": left(sim, name), "size": int(waves[name].size), "home": int(waves[name].home) >= 0}
+	d["waves"] = w
+	if at < steps.size():
+		var s: Dictionary = steps[at]
+		d["id"] = str(s.id)
+		if not (s.get("need", []) as Array).is_empty():
+			var c := count(sim, run, s.need[0], t)
+			d["have"] = clampi(int(c[0]), 0, int(c[1]))
+			d["need"] = int(c[1])
+	return d
