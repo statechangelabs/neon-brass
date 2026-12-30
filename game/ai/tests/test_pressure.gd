@@ -27,7 +27,7 @@ func run(t) -> bool:
 	var on := sim(true)
 	var shop := on.debug_spawn(0, "factory", 30, 30)
 	var tank := on.debug_spawn(0, "tank", 36.5, 30.5)
-	var foe := on.debug_spawn(1, "tank", 40.5, 30.5)
+	var foe := on.debug_spawn(1, "tank", 38.5, 30.5)
 	on.debug_ent(shop).press = 820
 	on.debug_ent(shop).valve = true
 	on.debug_ent(tank).still_until = 120
