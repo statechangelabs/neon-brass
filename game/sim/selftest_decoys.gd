@@ -17,7 +17,7 @@ func check(ok: bool, why: String) -> void:
 		print("FAIL ", why)
 
 
-func fixture(faction := "suits", teams := false, enabled := true) -> S:
+func fixture(faction := "suits", teams := false, enabled := true, airships := false) -> S:
 	var rows := []
 	rows.resize(64)
 	rows.fill(".".repeat(64))
@@ -28,7 +28,7 @@ func fixture(faction := "suits", teams := false, enabled := true) -> S:
 	if teams:
 		players = [{"team":"a"},{"team":"b","faction":faction},{"team":"a"},{"team":"b"}]
 	return S.new({"ruleset":"v2","map":map,"seed":42,"players":players,"false_reports":enabled,
-		"pressure":true,"rules":{"fog_interval":1,"start_brass":4000}})
+		"pressure":true,"airships":airships,"rules":{"fog_interval":1,"start_brass":4000}})
 
 
 func _init() -> void:
@@ -42,6 +42,7 @@ func _init() -> void:
 	_near_home()
 	_sites()
 	_factory_clock()
+	_attack_routes()
 	print("DECOY CHECKS ", checks, " failed ", failed)
 	quit(int(failed > 0))
 
@@ -275,3 +276,46 @@ func _factory_clock() -> void:
 		if real.tick == 160:
 			check(fake._building_at(24,24).done and not real._building_at(24,24).done, "owner has the shell after eight seconds")
 	check(heard == [finish-1], "only the ordinary completion reaches the watcher")
+
+
+## A player's own orders must not betray what the enemy built. An oblique approach
+## distinguishes pathfinding to a point from pathfinding to a building's perimeter.
+func _attack_routes() -> void:
+	var real := fixture()
+	var fake := fixture()
+	for s: S in [real, fake]:
+		var rifle := s.debug_spawn(0, "infantry", 13.5, 21.5)
+		var tank := s.debug_spawn(1, "tank" if s == real else D.TANK, 23.5, 23.5)
+		s.players[0].reveals.append([23500,23500,9000,50])
+		s._update_fog()
+		check(s.submit(0, {"tool":"attack","units":[rifle],"target":tank}).ok, "attack the tank on a diagonal")
+		s.step()
+		check(s.ents[rifle].x > 13500 and s.ents[tank].found_by == 0, "moving before inspection")
+	_same(real,fake,"first step towards a tank")
+
+	# Airships prefer factories to tanks even when the tank is closer.
+	var targets := []
+	for kind in ["tank", D.TANK]:
+		var s := fixture("suits", false, true, true)
+		var ship := s.debug_spawn(0, "airship", 15.5, 20.5)
+		var tank := s.debug_spawn(1, kind, 21.5, 20.5)
+		var factory := s.debug_spawn(1, "factory", 15, 28)
+		s.players[0].reveals.append([17500,24500,9000,50])
+		s._update_fog()
+		s.rules.scan_interval = 1
+		check(s.submit(0, {"tool":"attack_move","units":[ship],"x":15,"y":33}).ok, "bombing run")
+		s.step()
+		check(s.ents[ship].target == factory and s.ents[tank].found_by == 0, "airship bypasses apparent tank for factory")
+		targets.append(s.ents[ship].target)
+		# The edge of a crash catches the tank's radius just beyond its site tile.
+		var fall := S.Proj.new()
+		fall.owner = 0
+		fall.src = ship
+		fall.x = 18250
+		fall.y = 20500
+		fall.dmg = 110
+		fall.splash = 2500
+		fall.wpn = "crash"
+		s._crash(fall)
+		check(s.ents[tank].hp < s.ents[tank].max_hp, "crash reaches the tank silhouette")
+	check(targets[0] == targets[1], "same airship target before discovery")

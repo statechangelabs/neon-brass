@@ -1990,9 +1990,15 @@ func _tile_of(x: int, y: int) -> int:
 	return ty * W + tx
 
 
+## A sheet-metal tank is built as a site, but occupies the same target as a tank.
+## Otherwise the attacker's route or choice of target can give the disguise away.
+static func _unit_target(e: Ent) -> bool:
+	return e.kind == K_UNIT or e.type == Decoys.TANK
+
+
 ## Distance from unit u's centre to entity e (edge distance for buildings/resources, minus radius for units).
 func _dist_to(u: Ent, e: Ent) -> int:
-	if e.kind == K_UNIT or e.type == Decoys.TANK:
+	if _unit_target(e):
 		var dx := e.ox - u.x
 		var dy := e.oy - u.y
 		return maxi(0, isqrt(dx * dx + dy * dy) - e.radius)
@@ -3775,7 +3781,7 @@ func _engage(u: Ent, t: Ent) -> void:
 	if (u.chase_tile < 0 or _tile_far(u.chase_tile, tt, 1)) and tick >= u.repath_tick or (u.path_i >= u.path.size() and not u.need_path):
 		u.chase_tile = tt
 		u.repath_tick = tick + 20
-		if t.kind == K_UNIT:
+		if _unit_target(t):
 			_set_dest(u, t.ox, t.oy, tt % W, tt / W, tt % W, tt / W)
 		else:
 			var rt := _ring_slack(u.rng) if v2 else maxi(0, u.rng / MT - 1)
@@ -3803,7 +3809,8 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 			for e: Ent in _cells[cy * _cw + cx]:
 				if _team[e.owner] == team or not e.alive:
 					continue
-				if units_only and e.kind != K_UNIT and e.type != Decoys.TANK and not e.walking:
+				var unit_target := _unit_target(e)
+				if units_only and not unit_target and not e.walking:
 					continue
 				if vis[_tile_of_p(e.ox, e.oy, u.owner)] == 0:
 					continue
@@ -3813,11 +3820,11 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 				if d > radius or d < u.min_rng:
 					continue
 				var prio := 2
-				if e.kind == K_UNIT or e.type == Decoys.TANK:
+				if unit_target:
 					prio = 0 if e.dmg > 0 or e.type == Decoys.TANK else 1
 				if airships:
 					if u.type == Airships.TYPE:   # bombs are for guns, then for buildings
-						prio = 2 if e.kind == K_UNIT else (0 if e.dmg > 0 else 1)
+						prio = 2 if unit_target else (0 if e.dmg > 0 else 1)
 					elif e.type == Airships.TYPE and _dmg_pct(u.wpn, e.acls) < 50:
 						prio = 3   # whoever hardly reaches it shoots at everything else first
 				var score := prio * 1000000000 + d * 4096 + (e.id & 4095)
@@ -3931,7 +3938,7 @@ func _crash(pr: Proj) -> void:
 					continue
 				var dx := maxi(0, absi(e.x - pr.x) - e.w * MT / 2)
 				var dy := maxi(0, absi(e.y - pr.y) - e.h * MT / 2)
-				var d := maxi(0, isqrt(dx * dx + dy * dy) - (e.radius if e.kind == K_UNIT else 0))
+				var d := maxi(0, isqrt(dx * dx + dy * dy) - (e.radius if _unit_target(e) else 0))
 				if d > pr.splash:
 					continue
 				var by := pr.owner if is_foe(pr.owner, e.owner) else -1
@@ -3990,7 +3997,7 @@ func _impact(pr: Proj) -> void:
 		for cy in range(cy0, cy1 + 1):
 			for cx in range(cx0, cx1 + 1):
 				for e: Ent in _cells[cy * _cw + cx]:
-					if (e.kind != K_UNIT and e.type != Decoys.TANK) or not e.alive or _team[e.owner] == _team[pr.owner] or e.id == pr.target:
+					if not _unit_target(e) or not e.alive or _team[e.owner] == _team[pr.owner] or e.id == pr.target:
 						continue
 					var dx := e.x - ix
 					var dy := e.y - iy
