@@ -20,6 +20,7 @@ var _update_busy := false
 var _update_cancel := false
 
 func _ready() -> void:
+	AudioManager.music("menu")  # the mixer can play while the artwork loads
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.get_theme()
 	Look.new_world()                  # a look chosen on the settings page holds from here on
@@ -55,7 +56,6 @@ func _ready() -> void:
 				"spectate": _open_setup(true)
 				"credits": _open_credits()
 				"settings": _open_settings()
-	AudioManager.music("menu")
 	AudioManager.ambience(["city"])
 	_check_for_update()
 
@@ -187,6 +187,7 @@ func _show_version() -> void:
 	ver.offset_right = -16
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pages.add_child(ver)
+	_music_switch()
 	if _notice != null:
 		_notice.visible = true
 
@@ -274,7 +275,10 @@ func _open_settings() -> void:
 		sl.value = AudioManager.get_volume(bus)
 		sl.custom_minimum_size = Vector2(320, 28)
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sl.value_changed.connect(func(val): AudioManager.set_volume(bus, val); Settings.save_value("audio", bus, val))
+		if bus == "Music" and "--no-music" in OS.get_cmdline_user_args():
+			sl.value = 0.0
+			sl.editable = false
+		sl.value_changed.connect(func(val): AudioManager.save_volume(bus, val))
 		h.add_child(sl)
 		v.add_child(h)
 	var snd := CheckBox.new()
@@ -353,7 +357,7 @@ func _notice_box() -> VBoxContainer:
 		_notice.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_notice.offset_left = -440
 		_notice.offset_right = -24
-		_notice.offset_top = 24
+		_notice.offset_top = 88
 		_notice.custom_minimum_size = Vector2(416, 0)
 		add_child(_notice)
 	for c in _notice.get_children():
@@ -450,3 +454,35 @@ func _show_update_failure(why: String) -> void:
 	ok.custom_minimum_size = Vector2(110, 40)
 	h.add_child(ok)
 	v.add_child(h)
+
+func _music_switch() -> void:
+	var b := UiTheme.button("", Callable())
+	b.name = "MusicSwitch"
+	BrassPlate.dress(b, false)
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -246
+	b.offset_right = -24
+	b.offset_top = 22
+	b.offset_bottom = 76
+	b.focus_mode = Control.FOCUS_ALL
+	b.disabled = "--no-music" in OS.get_cmdline_user_args()
+	b.pressed.connect(func():
+		var bus := "Master" if AudioManager.get_volume("Master") == 0.0 else "Music"
+		var level := 1.0 if bus == "Master" else AudioManager.MUSIC_DEFAULT
+		var restore := float(Settings.get_value("audio", bus + "_before_mute", level))
+		AudioManager.save_volume(bus, restore if AudioManager.get_volume(bus) == 0.0 else 0.0)
+		_music_label(b))
+	_pages.add_child(b)
+	_music_label(b)
+
+func _music_label(b: Button) -> void:
+	if b.disabled:
+		b.text = "Music off"
+		b.tooltip_text = "Started with --no-music"
+	elif AudioManager.get_volume("Master") == 0.0:
+		b.text = "Sound off · Unmute"
+		b.tooltip_text = "Restore the master volume for all sounds. Music keeps its own setting."
+	else:
+		var on := AudioManager.get_volume("Music") > 0.001
+		b.text = "Music on" if on else "Music off"
+		b.tooltip_text = "Mute music" if on else "Turn music on"

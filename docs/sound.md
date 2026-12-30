@@ -9,6 +9,20 @@ others, `game/ui/art_manifest.json`) is still there, and there are three ways ba
 
 Music, voices and the sounds of the interface are the same in both.
 
+## Music
+
+“Neon Brass” with vocals plays from the first page through setup. After a match or a drill it starts again,
+under the result announcement, and continues when you return to the menu. Play and Spectate use the same
+[battle playlist](assets.md#music). Music on the start page and the Music slider in Settings control the same
+volume. Switching it back on restores the last level, or 60% for an older save with no remembered level.
+If Master is at zero the button offers to unmute all sound first. The command-line flag `--no-music` lasts
+one run and leaves the saved volume alone.
+
+Main installs the mixer on itself before adding the first screen. The menu starts at the saved level
+before it builds the city. The battle opener still rises from −30 dB over 1.5 seconds, and music still
+moves by 30 dB per second under announcements. These ramps and rain use elapsed time, since a busy
+frame can be longer than the delta Godot gives the scene. Movie Maker uses its fixed audio timeline.
+
 ## Where things are
 
 | Path | What |

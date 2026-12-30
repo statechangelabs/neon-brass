@@ -2,7 +2,7 @@ Tracks (all by Ray Deck, shared by him in the team Telegram group on 2026-12-17;
   neon_brass_a.ogg   "Neon Brass", instrumental       (neon_brass_ray.m4a,       221.9 s, sha256 ee5846d97930539a3c07c9b8b11ca1721921d1ace9e3673694d45934f2aa7de2)
   neon_brass_b.ogg   "Neon Brass", version with vocals (neon_brass_vocal_ray.m4a, 211.7 s, sha256 4f0ce538e41746aafc1dbf41c23473231bd4d22043372f26a2821848fb4d4f8a)
   clockwork_brass.ogg "Clockwork Brass", instrumental  (clockwork_brass_ray.m4a,  219.8 s, sha256 3d0765dce606fa0a926138ff34e6ca2e9dc85a3f1f73c025c22588bf0f2231db)
-Roles (Ray): the two "Neon Brass" versions are the menu music and rotate; "Clockwork Brass" is the in-match music.
+Roles: the vocal "Neon Brass" repeats outside matches. "Clockwork Brass" plays during matches.
 Licence: MIT. Ray Deck, who holds the rights (made on his paid Suno plan), released the three tracks under the MIT license in the
 team Telegram group on 2026-12-20 (02:38 UTC): "I release my licensed software to you to distribute under the MIT license. That's fine".
 That message is the grant; it covers distributing the tracks with the project, in the repository and in builds. Listed in CREDITS.md
@@ -20,5 +20,5 @@ Loudness (ffmpeg ebur128, integrated LUFS), target -14.0 (the mean of the existi
   Existing music for comparison: menu Cyberpunk Moonlight Sonata -13.0, Clockwork Jester -14.0, battle Act of War -13.4,
   Airship Battle Theme -14.6, Heart of Machine -14.3, spectate Midnight Drive -13.7.
   Gain only, no compression or limiting, so the dynamics are unchanged.
-Looping: the .import files set loop=false on purpose. The playlists in art_manifest.json rotate when a track finishes
-(AudioManager._next_track); with loop=true the first track would repeat forever and the second menu version would never play.
+Looping: the .import files set loop=false on purpose. AudioManager._next_track handles repeats and changes of track.
+With loop=true the match playlist would stall at Clockwork Brass.
