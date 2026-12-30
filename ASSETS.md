@@ -280,7 +280,7 @@ Made for this project by generator scripts: geometry is built from primitives in
 
 | Path | Source | Date | Notes | Made by |
 |---|---|---|---|---|
-| `game/assets/ui/gallery/*.{ogv,webp}` | Neon Brass 0.1.19, game and replay captures, ffmpeg, Xiph Theora and cwebp | 2026-12-29 | Six silent shots and stills from the game. The game typesets a summary of the local model’s recorded attack order over the replay. See [the gallery](docs/new-look.md#the-start-screen-gallery). Underlying game art credits apply. | Neon Brass team |
+| `game/assets/ui/gallery/*.{ogv,webp}` | Neon Brass 0.1.19, game and replay captures, ffmpeg, Xiph Theora and cwebp | 2026-12-29 | Six silent shots and stills from the game. The card quotes the recorded local model plan and shows its attack order. See [the gallery](docs/new-look.md#the-start-screen-gallery). Underlying game art credits apply. | Neon Brass team |
 
 ## Website (`web/statechange/`)
 

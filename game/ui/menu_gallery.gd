@@ -69,8 +69,8 @@ func _ready() -> void:
 		_caption.add_child(l)
 
 # The replay is filmed without a HUD. Typeset one recorded decision in the free
-# corner so it stays legible even on a small screen. Plain-language summary
-# of the Suits’ attack_move at tick 7178, targeting the Hackers’ HQ.
+# corner so it stays legible even on a small screen. Excerpt from the Suits’ plan at
+# tick 6620 and their attack_move at tick 7178, targeting the Hackers’ HQ.
 func _order_card() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -83,7 +83,7 @@ func _order_card() -> PanelContainer:
 	panel.add_child(v)
 	var heading := UiTheme.label("P2  Suits     ·     qwen3.5:4b", 26, Art.MAGENTA.lightened(0.35))
 	v.add_child(heading)
-	var plan := UiTheme.label("Fight through to the enemy headquarters.", 28, Art.TEXT)
+	var plan := UiTheme.label('"... a decisive assault on the enemy HQ ..."', 28, Art.TEXT)
 	plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	plan.custom_minimum_size.x = 450
 	v.add_child(plan)
