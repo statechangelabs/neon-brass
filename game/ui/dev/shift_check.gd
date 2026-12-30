@@ -244,6 +244,7 @@ func _run() -> void:
 		chosen.seed = 7
 		if args.has("--loss"):
 			var spec: Dictionary = preload("res://sim/scenario.gd").load_spec(chosen.scenario).spec
+			spec.sides[0].units = []  # the last Enforcer has a clear shot at the Den
 			spec.sides[0].buildings[0].hp = 1
 			spec.sides[1].units = [{"type": "infantry", "x": 12.5, "y": 16.5}]
 			chosen.scenario = spec

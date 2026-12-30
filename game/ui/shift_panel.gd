@@ -333,7 +333,7 @@ func _arrow(tip: Vector2, dir: Vector2, k := 1.0) -> void:
 func _draw_ring(cam: Camera3D) -> void:
 	var c := Vector3(float(_ring.x), 0.06, float(_ring.y))
 	var r := float(_ring.r)
-	var glow := 0.6 + 0.4 * sin(_t * 2.5)
+	var glow := 0.82 + 0.18 * sin(_t * 2.5)
 	for i in range(0, 64, 2):
 		var a := c + Vector3(cos(TAU * i / 64.0) * r, 0, sin(TAU * i / 64.0) * r)
 		var b := c + Vector3(cos(TAU * (i + 1) / 64.0) * r, 0, sin(TAU * (i + 1) / 64.0) * r)
