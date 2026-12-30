@@ -97,20 +97,35 @@ func world(sim: Variant) -> Array:
 	var out: Array = []
 	for e in evs:
 		var what := str(e.type)
-		if not HAPPENINGS.has(what):
+		if not HAPPENINGS.has(what) and what != "facade_ready":
 			continue
-		var owner := int(e.get("owner", -1))
 		var seen: Array = range(_factions.size()).filter(func(p): return _sees(sim, p, e))
-		var line: String = HAPPENINGS[what]
-		var who := str(names[owner]) if owner >= 0 and owner < _factions.size() else "Nobody"
-		var thing := _label(str(e.get("tech", e.get("unit_type", ""))), owner)
-		var ev := {"t": _secs(int(e.tick)), "type": "fact", "seat": null, "sees": "all" if seen.size() == _factions.size() else seen, "do": what,
-			"text": line % ([who, thing] if line.count("%s") == 2 else [who]), "data": e.duplicate()}
-		var big := 2 if what == "death" and str(e.get("kind", "")) == "building" else int(BIG.get(what, 0))
-		if big > 0:
-			ev["big"] = big
-		out.append(ev)
+		if e.has("_found_by"):
+			# Both text and structured data are scoped to seats with the same knowledge.
+			var groups := {}
+			for p in seen:
+				var shown: Dictionary = sim.event_for(p, e)
+				if not shown.is_empty():
+					groups.get_or_add(shown.unit_type, [shown, []])[1].append(p)
+			for group in groups.values():
+				out.append(_fact(group[0], group[1]))
+		else:
+			out.append(_fact(e, seen))
 	return out
+
+
+func _fact(e: Dictionary, seen: Array) -> Dictionary:
+	var what := str(e.type)
+	var owner := int(e.get("owner", -1))
+	var line: String = HAPPENINGS[what]
+	var who := str(names[owner]) if owner >= 0 and owner < _factions.size() else "Nobody"
+	var thing := _label(str(e.get("tech", e.get("unit_type", ""))), owner)
+	var ev := {"t": _secs(int(e.tick)), "type": "fact", "seat": null, "sees": "all" if seen.size() == _factions.size() else seen, "do": what,
+		"text": line % ([who, thing] if line.count("%s") == 2 else [who]), "data": e.duplicate()}
+	var big := 2 if what == "death" and str(e.get("kind", "")) == "building" else int(BIG.get(what, 0))
+	if big > 0:
+		ev["big"] = big
+	return ev
 
 
 func close(winners: Array, tick: int, reason: String) -> void:
@@ -141,7 +156,7 @@ func _sees(sim: Variant, p: int, e: Dictionary) -> bool:
 	if str(e.type) in PUBLIC or (int(e.get("owner", -1)) >= 0 and not sim.is_foe(p, int(e.owner))):
 		return true   # allies see all of each other's
 	# Something still standing is asked for by id: stealth can hide it on ground the player does see.
-	var id := int(e.get("to" if str(e.type) in ["train_done", "build_start", "build_done"] else "from", -1))
+	var id := int(e.get("to" if str(e.type) in ["train_done", "build_start", "build_done", "facade_ready"] else "from", -1))
 	if str(e.type) != "death" and id >= 0 and sim.ents.has(id) and sim.ents[id].alive:
 		return sim.is_visible_to(p, id)
 	var visible: PackedByteArray = sim.players[p].visible

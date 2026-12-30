@@ -17,6 +17,7 @@ const _Rules = preload("res://ai/game_rules.gd")
 const _Tools = preload("res://ai/tools.gd")
 const _LlmPrompt = preload("res://ai/llm_controller.gd")
 const _PromptLib = preload("res://ai/prompt.gd")
+const _Decoys = preload("res://sim/decoys.gd")
 const _V1 = preload("res://ai/scripted_bot.gd")
 const _Mechs = preload("res://sim/mechs.gd")
 const _Pressure = preload("res://sim/pressure.gd")
@@ -267,6 +268,7 @@ var _eco_done := false
 var _target_kind := "hq"
 var _last_stage_order := -100000
 var _mast_ids: Array = []
+var _inspected := {}        # ids a unit has checked from three tiles away in this match
 var _mast_target := -1
 var _last_mast_order := -100000
 var _mast_hot: Dictionary = {}   # mast id -> tick until which the squad leaves it alone (it lost units there)
@@ -693,6 +695,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_valves()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
 	_build(true)
+	if obs.has("reports"):
+		_guarded_decoy()
 	if _brk:
 		_drive_crawlers()
 		_salvage()
@@ -1113,7 +1117,8 @@ func _mark_explored() -> void:
 	for e in _units:
 		_mark_cells(_v(e))
 	for e in _bld:
-		_mark_cells(_v(e))
+		if not String(e.type) in _Decoys.TYPES:
+			_mark_cells(_v(e))
 
 
 func _mark_cells(p: Vector2) -> void:
@@ -1260,6 +1265,62 @@ func _reported_army() -> Array:
 
 func _report_weight(last_seen: int) -> float:
 	return 1.0 if _t - last_seen < 400 else 0.5    # first 20 seconds
+
+
+## One convincing extra defender per guarded mast. Use the ordinary worker and spend
+## only what remains after essential buildings. All positions come from the seat view.
+func _guarded_decoy() -> void:
+	if _brass - _reserve < _cost(_Decoys.TANK) or _defending or not _Decoys.TANK in _o.available.build:
+		return
+	var shells := _bld.filter(func(b): return b.type in _Decoys.TYPES)
+	var pending := _pending.filter(func(b): return b.type in _Decoys.TYPES)
+	if shells.size() + pending.size() >= _Decoys.LIMIT or not pending.is_empty():
+		return
+	for mast in _masts():
+		var at := _v(mast)
+		if mast.owner != "you" or not _army_all.any(func(u): return _v(u).distance_to(at) <= 5.0):
+			continue
+		if shells.any(func(b): return _v(b).distance_to(at) <= 6.0):
+			continue
+		var axes := _turn()
+		for off in [Vector2i(2,1), Vector2i(1,2), Vector2i(-2,1), Vector2i(1,-2), Vector2i(-1,-2), Vector2i(-2,-1)]:
+			var tile: Vector2i = Vector2i(at) + axes[0] * off.x + axes[1] * off.y
+			if not _is_explored(tile.x,tile.y) or not _spot_ok(tile, Vector2i.ONE, 0.5, false):
+				continue
+			var w := _pick_builder(_free(_workers), Vector2(tile) + Vector2(0.5,0.5))
+			if w >= 0:
+				_issue_build(w, _Decoys.TANK, tile)
+			return
+
+
+## One rifleman approaches an uninspected contact ahead of the rest of the wave.
+## The scout walks toward the last report rather than targeting an invisible id.
+func _inspect_ahead(army: Array, centre: Vector2, target: Vector2) -> void:
+	if army.size() < 2:
+		return
+	var rifles := army.filter(func(u): return u.type == "infantry")
+	if rifles.is_empty():
+		return
+	var nearest := INF
+	var goal := Vector2.ZERO
+	for contact in _enemies + _o.reports + _o.get("known_enemy_buildings", []):
+		if contact.type not in ["tank","factory"] or _inspected.has(int(contact.id)):
+			continue
+		var spot := _v(contact)
+		if _units.any(func(u): return _v(u).distance_to(spot) <= 3.0):
+			_inspected[int(contact.id)] = true
+			continue
+		var d := centre.distance_to(spot)
+		if d < nearest and d <= 24.0 and _dist_to_segment(spot, centre, target) <= 6.0:
+			nearest = d
+			goal = spot
+	if nearest == INF:
+		return
+	rifles.sort_custom(func(a,b): return _v(a).distance_squared_to(goal) < _v(b).distance_squared_to(goal))
+	var scout: Dictionary = rifles[0]
+	var near := goal + (_v(scout) - goal).normalized() * 2.2
+	_order(PR_ARMY, "move", [int(scout.id)], _sp(near), "send one rifleman ahead to inspect the contact")
+	army.erase(scout)
 
 
 func _update_intel() -> void:
@@ -2160,6 +2221,8 @@ func _army() -> void:
 	if _siege_push(army, ac):
 		return
 	var target := _wave_target(ac)
+	if _o.has("reports"):
+		_inspect_ahead(army, ac, target)
 	var ehq: Dictionary = {}
 	for e in _enemies:
 		if String(e.get("type", "")) == "hq":
