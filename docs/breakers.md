@@ -16,7 +16,7 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ru
   unit's cost, 30 % of a building's. An airship's lies where it crashes. It blocks nobody.
 - **Only the Breakers' workers can use one,** with the same `gather` command. Three cut at one wreck, a load takes 2.2
   seconds instead of 7 at a brass node. When a wreck is used up they go for the next one in sight, else back to digging.
-- **Crawler** (`crawler`, trained at the headquarters and the factory, at most 4): workers unload into the nearest
+- **Crawler** (`crawler`, trained at the headquarters and the factory, at most 5): workers unload into the nearest
   drop-off, it gives 10 population, and turrets and bastions may stand near it as near a headquarters. It is slow and has
   no gun.
 - **Close combat:** the Cutter's torch reaches 2 tiles, the Can Opener's shears 1.8, the Crusher's jaws 2.2. A touch of the

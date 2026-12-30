@@ -18,7 +18,7 @@ func run(t) -> bool:
 	var o: Dictionary = s.observe(0)
 	t.eq([Rules.extras_of(o), Rules.extras_of(s.observe(1))], [x, x], "both seats are told that Lamplighters play")
 	var sys: String = Prompt.system_prompt_rules(false, false, 6, true, "v2", false, {}, false, Rules.seats_of(o), x)
-	for part in ["LAMPS AND LIGHT", "within 6 tiles of a finished hq", "25% more damage", "25% less", "every lamp beyond it goes dark", "Lampman", "Moth", "long_chain", "limelight", "2 tiles further apart"]:
+	for part in ["LAMPS AND LIGHT", "within 6 tiles of a finished hq", "15% more damage", "25% less", "every lamp beyond it goes dark", "Lampman", "Moth", "long_chain", "limelight", "2 tiles further apart"]:
 		t.check(sys.contains(part), "the rules say: %s" % part)
 	t.check(sys.contains("Enforcer") and not sys.contains("Cutout"), "only the two sides in the match are described")
 	t.check(not Prompt.system_prompt_rules(false, false, 6, true, "v2").contains("amplighter"), "a match of Hackers and Suits is not told of them")

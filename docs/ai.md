@@ -225,7 +225,7 @@ The hard-only flags in `LEVELS.hard` are:
 - `value_compare`: the "strong enough", "outnumbered" and retreat checks compare brass value, not unit counts, because Suits field fewer and pricier units. "Maxed" counts fielded pop only, since `obs.resources.pop` includes queued units.
 - `carry_scaled_workers`
 - `tank_pref`: off, because it measured worse.
-- A per-faction override: `"hackers": {"first_wave": 14, "wave_growth": 2}`.
+- A per-faction override, for any of the five sides: `"hackers": {"first_wave": 14, "wave_growth": 2}`.
 
 A controller config can override any level parameter, for sweeps. For example: `{"type": "scripted", "level": "hard", "tune": {"suits": {"workers": 14}}}`.
 
@@ -385,6 +385,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `harass`, `harass_at` | raid squad size, from tick | 0, 2400 |
 | `counter_attack` | attack right after beating off a real enemy attack (new in v2) | false |
 | `focus_fire` | in fights, shoot the weakest armed enemies near the army (new in v2) | false |
+| `dense` | with the house nearly full (within 8 of the population limit) and 500 brass left over, places are what is short: types are weighed by what each place is worth (cost ÷ population, squared), a type over its share is not trained, and up to three factories go up. Hard Caravan has it on ([factions.md](factions.md), "Balance") | false |
 | `valve`, `valve_vent` | with overpressure ([pressure.md](pressure.md)): the pressure in percent at which it shuts a valve (0: opens none), and whether a worker lets the steam off | 72, true |
 
 v1 knobs the v2 bot ignores: `carry_scaled_workers` (v2 worker targets come from nodes × `workers_per_node`) and `pull_workers` (v2 never pulls workers into fights). The harness can drop them from its v2 knob table.

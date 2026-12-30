@@ -94,6 +94,8 @@ const DEFAULTS := {
 	# overpressure (docs/pressure.md, only in a match that has it): the pressure in percent at which it shuts a valve (0: never
 	# opens one), and whether it sends workers to let the steam off
 	"valve": 72, "valve_vent": true,
+	# a full house with brass to spare (_crowded): soldiers by what each place is worth, and factories for them
+	"dense": false,
 }
 
 const LEVELS := {
@@ -115,7 +117,7 @@ const LEVELS := {
 	# (Adaptive and turrets lost games against normal once normal held at home.)
 	"hard": {"reissue": 60, "expand_at": 2400, "max_bases": 3, "safe_expand": true, "turrets": 0, "lab_at": 7200,
 		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
-		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}},
+		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}, "caravan": {"dense": true}, "breakers": {"dense": true, "depot_slack": 8}},
 }
 
 ## Style overlays on a level: {"level": "hard", "preset": "turtle"}. Each one leans on one mechanic.
@@ -339,7 +341,7 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "")
 
 ## The knob dict for a level and controller config: DEFAULTS, then the level, then the preset
 ## (config "preset", or "preset" inside "tune"), then "tune". "_preset" carries the preset name.
-## Any layer may hold per-faction overrides under "hackers" / "suits". With `fac` given, each layer's
+## Any layer may hold per-faction overrides under the faction's id. With `fac` given, each layer's
 ## override for that faction applies right after the layer itself (so a later layer beats an earlier
 ## override); without it the overrides of all layers are merged key by key and kept under the faction
 ## keys, for the bot to apply once it learns its faction.
@@ -358,10 +360,10 @@ static func config_for(lvl: String, cfg: Dictionary, fac: String = "") -> Dictio
 	var p: Dictionary = {}
 	for layer in layers:
 		var top: Dictionary = layer.duplicate(true)
-		top.erase("hackers")
-		top.erase("suits")
+		for f in DOCTRINES:
+			top.erase(f)
 		p.merge(top, true)
-		for f in ["hackers", "suits"]:
+		for f in DOCTRINES:
 			if typeof(layer.get(f)) != TYPE_DICTIONARY:
 				continue
 			if fac == "":
@@ -721,12 +723,12 @@ func _begin(obs: Dictionary, ctx: Dictionary) -> void:
 		faction = String(obs.get("faction", "hackers"))
 	if not _tuned:
 		_tuned = true
-		if P.has("hackers") or P.has("suits"):
+		if DOCTRINES.keys().any(func(f): return P.has(f)):
 			# the faction was not known at creation: layer the per-faction overrides properly now
 			P = config_for(level, _cfg, faction)
 			P.erase("_preset")
-		P.erase("hackers")
-		P.erase("suits")
+		for f in DOCTRINES:
+			P.erase(f)
 		_doctrine = _doctrine_for(String(P.get("doctrine", "none")))
 		_wave_size = int(P.first_wave)
 		_base_P = P.duplicate(true)
@@ -2864,6 +2866,14 @@ func _expansion_due() -> bool:
 	return sat >= float(P.expand_sat) or left < 1500 * maxi(1, _bases.size())
 
 
+const FULL_BRASS := 500        # brass that lies about once the house is full: places are short now, not brass
+
+
+## The population is nearly at the match's limit and brass is left over. Cheap soldiers then take the places of strong ones.
+func _crowded() -> bool:
+	return _knob_bool("dense") and _pop >= _pop_max - 8 and _brass >= FULL_BRASS
+
+
 ## Two passes per decision: essential builds (supply, expansions, the first barracks and factory, the
 ## lab when a doctrine or logistics is planned, turrets when defence calls for them) before workers and
 ## army, then optional ones (other turrets, sensors, extra production) from what is left over.
@@ -3032,6 +3042,8 @@ func _build_plan(cnt: Dictionary, done: Dictionary) -> Array:
 			plan.append(["barracks", "home", false, {}, false])
 		elif nf < int(P.max_factory) and fat >= 0 and nf >= 1:
 			plan.append(["factory", "home", false, {}, false])
+	if _crowded() and int(done.get("factory", 0)) >= 1 and int(cnt.get("factory", 0)) < 3:
+		plan.append(["factory", "home", false, {}, false])   # one factory never fills the house with what only factories make
 	var ns := int(P.sensors)
 	if faction == "hackers" and ns > 0 and not _sensor_off and _t >= maxi(int(P.scout_at), 1200) \
 			and int(cnt.get("sensor", 0)) < mini(ns, 4) and not _pending.any(func(p): return String(p.type) == "sensor"):
@@ -3499,6 +3511,14 @@ func _comp_weights() -> Dictionary:
 		tot = 1.0
 	for t in ARMY:
 		w[t] = float(w[t]) / tot
+	if _crowded():
+		tot = 0.0
+		for t in ARMY:
+			if float(w[t]) > 0.0:
+				w[t] = float(w[t]) * pow(_cost(t) / float(_upop(t)), 2.0)
+				tot += float(w[t])
+		for t in ARMY:
+			w[t] = float(w[t]) / tot
 	var k := _counter_k()
 	var s := _enemy_shares()
 	if _air_on and _t - _e_air_seen < 3600:   # rifles are what brings an airship down
@@ -3583,6 +3603,7 @@ func _produce() -> void:
 	# Fill the largest value deficit first; if that one is short of brass, save for it (so cheap
 	# barracks units cannot starve the factory) and let the others spend only what is left over.
 	var saving := false
+	var crowded := _crowded()
 	while not open.is_empty():
 		var bi := -1
 		var best := ""
@@ -3592,6 +3613,8 @@ func _produce() -> void:
 				if _pop + _upop(t) > _cap - _air_hold:
 					continue
 				var d := float(w[t]) * (total + _cost(t)) - float(have[t])
+				if crowded and d < 0.0:
+					continue   # more of these than the plan wants already: the place stays free for what is missing
 				if d > bd + 0.001:
 					bd = d
 					best = t
@@ -3888,14 +3911,58 @@ func _roll(id: int, from: Vector2, to: Vector2, why: String) -> void:
 	_order(PR_GATHER, "move", [id], _sp(to), why)
 
 
-## Pickers cut up the wrecks that are worth the walk and not under fire, the richest first, at most half of all Pickers.
+const HOT_TICKS := 240         # an enemy soldier seen this long ago is taken to be about still
+const HOT_R := 11.0            # tiles from it in which no Picker works: shells reach 9.5
+const SALVAGE_WALK := 16.0     # a wreck further than this from the nearest drop-off brings less than digging does
+
+var _spots := {}               # enemy soldier -> [where, tick, worth]
+
+
+## Where the enemy's soldiers are, those included who were in sight a moment ago.
+func _watch_guns() -> void:
+	for e in _enemies:
+		if ARMY.has(String(e.get("type", ""))) and String(e.get("kind", "unit")) != "building":
+			_spots[int(e.id)] = [_v(e), _t, _ecost(String(e.type))]
+	for id in _spots.keys():
+		if _t - int(_spots[id][1]) > HOT_TICKS:
+			_spots.erase(id)
+
+
+## Too close to their guns for a Picker, unless our army stands there and is the stronger one.
+func _hot(p: Vector2) -> bool:
+	if _static_def(p, 8.0) > 0.0:
+		return true
+	var foes := 0.0
+	for s in _spots.values():
+		if Vector2(s[0]).distance_to(p) <= HOT_R:
+			foes += float(s[2])
+	return foes > 0.0 and foes * 1.5 > _value(_army_all.filter(func(u): return _v(u).distance_to(p) <= 8.0), faction)
+
+
+## Pickers cut up the wrecks that are worth the walk and not under fire, the richest first, at most half of all Pickers. The
+## sim sends them on to the next wreck in sight by itself, so those who came too close to the guns are called back.
 func _salvage() -> void:
+	_watch_guns()
 	var ws: Array = _o.get("wrecks", []).filter(func(w): return int(w.amount) >= 12)
 	ws.sort_custom(func(a, b): return int(a.amount) > int(b.amount) or (int(a.amount) == int(b.amount) and int(a.id) < int(b.id)))
+	var hot := {}
+	for w in _o.get("wrecks", []):
+		hot[int(w.id)] = _hot(_v(w))
 	var at_work := {}
+	var back: Array = []
 	for w in _workers:
-		if String(w.get("orders", "")) == "gather" and w.has("target"):
-			at_work[int(w.target)] = int(at_work.get(int(w.target), 0)) + 1
+		if String(w.get("orders", "")) == "gather" and hot.has(int(w.get("target", -1))):
+			if hot[int(w.target)] or _hot(_v(w)):
+				back.append(int(w.id))
+			else:
+				at_work[int(w.target)] = int(at_work.get(int(w.target), 0)) + 1
+	if not back.is_empty():
+		var safe: Array = _base_nodes().filter(func(n): return not _hot(_v(n)))
+		var nid := _pick_node(safe, _home)
+		if nid >= 0:
+			_order(PR_GATHER, "gather", back, {"node": nid}, "salvage: %d workers leave the wrecks to the guns" % back.size())
+		else:
+			_order(PR_GATHER, "move", back, _sp(_home), "salvage: %d workers run home" % back.size())
 	var left := _workers.size() / 2
 	for w in ws:
 		left -= int(at_work.get(int(w.id), 0))
@@ -3903,7 +3970,7 @@ func _salvage() -> void:
 		var p := _v(w)
 		if left <= 0:
 			return
-		if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(p) <= 7.0):
+		if hot[int(w.id)] or not _bases.any(func(B): return Vector2(B.pos).distance_to(p) <= SALVAGE_WALK):
 			continue
 		var need := mini(mini(3, ceili(float(w.amount) / 10.0)) - int(at_work.get(int(w.id), 0)), left)
 		if need <= 0:

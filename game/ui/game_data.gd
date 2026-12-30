@@ -52,6 +52,8 @@ static var pressure := false      # docs/pressure.md: set by set_pressure
 const _Pressure = preload("res://sim/pressure.gd")
 const _Airships = preload("res://sim/airships.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
+const _Sides = preload("res://sim/sides.gd")
+static var sides_version := _Sides.VERSION   # set by set_sides: an old recording shows the numbers it was played by
 const _Breakers = preload("res://sim/breakers.gd")
 const _Lamplighters = preload("res://sim/lamplighters.gd")
 
@@ -94,6 +96,11 @@ static func set_airships(on: bool) -> void:
 		airships = want
 		_loaded = false
 
+static func set_sides(version: int) -> void:
+	if version != sides_version:
+		sides_version = version
+		_loaded = false
+
 static func set_pressure(on: bool) -> void:
 	pressure = on and ruleset == "v2"
 
@@ -123,7 +130,7 @@ static func _load() -> void:
 		return
 	_loaded = true
 	if ruleset == "v2":
-		_units = _read("res://data/v2/units.json")
+		_units = _Sides.numbers(_read("res://data/v2/units.json"), "units", sides_version)
 		_buildings = _read("res://data/v2/buildings.json")
 		if false_reports:
 			var sides: Array = _buildings.hq.keys().filter(func(k): return _buildings.hq[k] is Dictionary)
@@ -139,7 +146,7 @@ static func _load() -> void:
 				var at := _Mechs.built_at(cid)
 				if _buildings.get(at) is Dictionary:
 					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
-		_units = _units.merged({_Breakers.CRAWLER: _Breakers.crawler()})
+		_units = _Sides.numbers(_units.merged({_Breakers.CRAWLER: _Breakers.crawler()}), "units", sides_version)
 		_buildings = _buildings.merged({_Lamplighters.LAMP: _Lamplighters.lamp()})
 		if airships:
 			var ship := _Airships.unit()
@@ -251,7 +258,7 @@ static func blurb(type: String) -> String:
 	if is_mech(type):
 		return "Walker built from parts: 1 weapon (gatling or lance) and up to 2 systems (plating, servos). Pick the parts below."
 	if ruleset == "v2":
-		return str(BLURB_V2.get(type, BLURB.get(type, ""))).replace("{pop_max}", str(pop_max())).replace("{crawlers}", str(_Breakers.most(pop_max())))
+		return str(BLURB_V2.get(type, BLURB.get(type, ""))).replace("{pop_max}", str(pop_max())).replace("{crawlers}", str(_Breakers.most(pop_max(), sides_version)))
 	return BLURB.get(type, "")
 
 # ------------------------------------------------------------------ ruleset v2

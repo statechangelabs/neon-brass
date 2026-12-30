@@ -65,6 +65,9 @@ class FactionTableTest(unittest.TestCase):
             self.assertIn("| hackers | · | 95 ±", text.getvalue())
             self.assertIn("not played", text.getvalue())
             self.assertIn(ft.NOTE, text.getvalue())
+            # a look that was cut off is not a look: it is finished first, and decides nothing until then
+            (out / "manifest.json").write_text(json.dumps({"matches": rows[:-1]}))
+            self.assertEqual(ft.load(pl, Path(d), "hackers", "suits"), ([], 0))
 
 
 if __name__ == "__main__":

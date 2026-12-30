@@ -89,7 +89,37 @@ func run(t) -> bool:
 		k.step()
 	t.check(asked.size() >= 2, "refused one field, it tries another: %s" % [asked])
 	t.check(range(asked.size()).all(func(a): return asked.find(asked[a]) == a), "and never the same one again soon: %s" % [asked])
+	_full_house(t)
 	return true
+
+
+## With every place taken and brass left over, a place goes to a Land Barge and not to the next bike, and a second Wheelwright
+## goes up for them (docs/factions.md, "Balance").
+func _full_house(t) -> void:
+	for f in ["caravan", "suits"]:
+		var m := SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": f}, {"faction": "hackers"}]})
+		var h := Vector2(m.players[0].start_x, m.players[0].start_y)
+		m.players[0].explored.fill(1)
+		for b in [["barracks", 8, 0], ["factory", 8, 6], ["lab", 0, 8], ["depot", 12, 3], ["depot", 4, 12], ["depot", 12, 8], ["depot", 8, 12], ["depot", 14, 12]]:
+			m.debug_spawn(0, b[0], h.x + b[1], h.y + b[2])
+		for i in 24:
+			m.debug_spawn(0, "infantry", h.x + 10 + i % 6, h.y + 16 + i / 6)
+		m.players[0].brass = 1500
+		m.step()
+		var o: Dictionary = m.observe(0)
+		o.tick = 9000
+		var bot = BotV2.new(0, {"level": "hard"}, f)
+		bot.decide(o, {"tick": 9000})
+		var places: int = o.resources.pop_max - o.resources.pop
+		t.check(places >= 0 and places <= 8, "%s: the house is nearly full (%d of %d)" % [f, o.resources.pop, o.resources.pop_max])
+		var got: Array = bot._cmds.filter(func(r): return r.c.tool == "train" and BotV2.ARMY.has(r.c.unit)).map(func(r): return r.c.unit)
+		var c := bot._counts()
+		var more: bool = bot._build_plan(c[0], c[1]).any(func(it): return it[0] == "factory")
+		if f == "caravan":
+			t.check(not got.is_empty() and not got.has("infantry") and more, "it trains %s, and wants another factory: %s" % [str(got), more])
+		t.check((float(bot._comp_weights().tank) > 0.4) == (f == "caravan"), "%s: the share of tanks is %.2f" % [f, bot._comp_weights().tank])
+		t.check(not more or f == "caravan", "%s keeps to its one factory" % f)
+
 
 
 ## Both sides of the wall are explored. A house fits at the post in every

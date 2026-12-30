@@ -92,7 +92,7 @@ lie on it.
 | `raider` | Magpie | fast; grabs workers' loads |
 | `tank` | Crusher | jaws on tracks, short reach, thickest plates in the game |
 | `siege` | Slinger | throws scrap far, cheap to fire |
-| `crawler` (new) | Crawler | rolling smelter: takes in brass, +10 population, at most 4, slow, worth hunting |
+| `crawler` (new) | Crawler | rolling smelter: takes in brass, +10 population, at most 5, slow, worth hunting |
 
 Buildings: Breaking Yard (headquarters), Cutting Shed, Crane Bay, Pattern Room (research), Magnet Post (gun), Ram
 Post (anti-tank gun). No depot, no refinery. Two doctrines: **Strip Crews** (more brass from each wreck) or

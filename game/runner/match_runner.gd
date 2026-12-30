@@ -142,6 +142,7 @@ func setup(cfg: Dictionary) -> String:
 		return "Reports require an offline Depth match"
 	if config.get("false_reports", false) and not config.has("false_reports_version"):
 		config["false_reports_version"] = preload("res://sim/decoys.gd").VERSION
+	preload("res://sim/sides.gd").stamp(config)
 	mechs = bool(config.get("mechs", false))
 	if mechs and ruleset != "v2":
 		return "\"mechs\" needs ruleset v2 (docs/mechs.md)"

@@ -77,9 +77,10 @@ def load(pl: dict, out: Path, a: str, b: str) -> tuple:
     rows, done = [], 0
     for k in range(pl["looks"]):
         f = out / f"{pl['id']}__{a}_{b}__{k + 1}" / "manifest.json"
-        if not f.exists():
-            break
-        rows += json.loads(f.read_text())["matches"]
+        played = json.loads(f.read_text())["matches"] if f.exists() else []
+        if len(played) < 2 * len(pl["maps"]) * pl["seeds_per_look"]:
+            break     # not begun, or cut off in the middle: the manifest is written after every match
+        rows += played
         done += 1
     return rows, done
 
