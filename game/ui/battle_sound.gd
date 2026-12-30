@@ -9,6 +9,7 @@ extends Node
 ##
 ## Time is counted in frame deltas, not by the wall clock, so a film made with Movie Maker sounds like the match did.
 
+const Lens := preload("res://render/lens.gd")
 const SET := "res://ui/sound_set.json"
 const VOICES := 24
 const TICK_S := 0.05            # one sim tick: the shots of a tick arrive together and are spread over it
@@ -219,7 +220,7 @@ func _make_buses() -> void:
 ## Where a tile lies on the screen: x and y are -1..1 inside it. Worked out from the camera's zoom and lens, so it needs no
 ## rendered frame.
 static func on_screen(tile: Vector2, focus: Vector2, dist: float, aspect: float) -> Vector2:
-	var half_h := dist * CameraRig.DIST_K * tan(deg_to_rad(CameraRig.FOV * 0.5))
+	var half_h := dist * Lens.DIST_K * tan(deg_to_rad(Lens.FOV * 0.5))
 	var d := tile - focus
 	return Vector2(d.x / maxf(half_h * aspect, 0.1), d.y / maxf(half_h / sin(deg_to_rad(62.0)), 0.1))
 

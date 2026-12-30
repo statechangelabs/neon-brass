@@ -1,14 +1,13 @@
 class_name MainMenu
 extends Control
-## Title screen: in the new look over a painted city in which a warship burns (TitleArt), in the first look over a slowly
-## drifting night-city backdrop.
+## Title screen over the painted city. The browser keeps its drifting 3D backdrop.
 ## Emits start(config) for Quick Battle / Spectate; opens MatchSetup, Credits, Settings.
 
 signal start(config: Dictionary)
 signal start_online(client: OnlineClient, me: Dictionary)   # Play Online (docs/online.md): the server started a match
 signal quit
 
-var _backdrop: Node3D
+var _backdrop: Node
 var _art: TitleArt                # the painted page of the new look; then there is no _backdrop
 var _shade: ColorRect
 var _pages: Control
@@ -60,6 +59,13 @@ func _ready() -> void:
 	_check_for_update()
 
 func _build_backdrop() -> void:
+	# The first look keeps its own controls. On desktop, leave the opening
+	# painting behind them instead of building a 3D world just for this page.
+	if not OS.has_feature("web"):
+		_backdrop = preload("res://boot.gd").city()
+		add_child(_backdrop)
+		set_process(false)  # only the 3D backdrop needs camera motion
+		return
 	var map := SimFactory.backdrop_map()
 	var w := WorldView.new()
 	add_child(w)
@@ -245,7 +251,7 @@ func _open_credits() -> void:
 func _set_rain(on: bool) -> void:
 	if _art:
 		_art.rain = on
-	else:
+	elif _backdrop is WorldView:
 		(_backdrop as WorldView).set_rain(on)
 
 func _open_settings() -> void:
@@ -313,7 +319,7 @@ func _open_settings() -> void:
 		look.button_pressed = Settings.get_value("render", "lookdev", true)
 		look.toggled.connect(func(on): Settings.save_value("render", "lookdev", on); Look.from_next_world())
 		v.add_child(look)
-	v.add_child(Settings.render_scale_row())
+	v.add_child(Settings.render_scale_row(UiTheme.label("3D resolution", 15)))
 	if Updater.available() or Updater.override_url() != "":
 		var upd := CheckBox.new()
 		upd.text = "Check for a newer version when the game starts"

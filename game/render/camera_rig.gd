@@ -19,12 +19,9 @@ var keys_enabled := true
 var key_block: Callable           # returns true if a pan key is being used as a hotkey
 var camera: Camera3D
 
-## Lens (#33): a narrow FOV with a steeper pitch keeps towers upright and roughly halves the
-## ground hidden behind them. `dist` stays the logical zoom (what every framing, pan-speed
-## and zoom-limit number is tuned in); the camera sits DIST_K further out so the same
-## ground width as the old 42-degree lens fits on screen.
-const FOV := 25.0
-const DIST_K := 1.7311   # tan(42/2) / tan(25/2)
+const Lens := preload("res://render/lens.gd")
+const FOV := Lens.FOV
+const DIST_K := Lens.DIST_K
 
 var _target_dist := 22.0
 var _shake := 0.0

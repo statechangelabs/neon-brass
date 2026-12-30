@@ -38,6 +38,9 @@ static func apply() -> void:
 ## window costs about what 2144x1206 does) is the most it can afford; Metal/Vulkan run full
 ## 3200 px 3D at 112 fps vs 121 at 0.67, so they render the Retina window 1:1 and only
 ## larger windows (4K/5K) are scaled.
+# The audio mixer reads Settings before the city loads. Keep the renderer and
+# menu theme out of its dependencies.
+static var uses_rd: bool = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 const AUTO_3D_WIDTH := 2144.0
 const AUTO_3D_WIDTH_RD := 3200.0
 const RENDER_SCALES := [0.0, 0.5, 0.67, 0.75, 1.0]
@@ -45,7 +48,7 @@ const RENDER_SCALES := [0.0, 0.5, 0.67, 0.75, 1.0]
 static func render_scale_for(window_width: int) -> float:
 	var s := float(get_value("render", "render_scale", 0.0))
 	if s <= 0.0:
-		s = (AUTO_3D_WIDTH_RD if Mats.rd else AUTO_3D_WIDTH) / maxf(1.0, float(window_width))
+		s = (AUTO_3D_WIDTH_RD if uses_rd else AUTO_3D_WIDTH) / maxf(1.0, float(window_width))
 	return clampf(s, 0.5, 1.0)
 
 static func apply_render_scale() -> void:
@@ -57,11 +60,10 @@ static func apply_render_scale() -> void:
 
 ## Settings-page row: 3D resolution (Auto / 50% / 67% / 75% / 100%). Built here so the
 ## settings page needs only one line for it.
-static func render_scale_row() -> Control:
+static func render_scale_row(label: Label) -> Control:
 	var h := HBoxContainer.new()
-	var l := UiTheme.label("3D resolution", 15)
-	l.custom_minimum_size = Vector2(120, 0)
-	h.add_child(l)
+	label.custom_minimum_size = Vector2(120, 0)
+	h.add_child(label)
 	var ob := OptionButton.new()
 	var cur := float(get_value("render", "render_scale", 0.0))
 	for i in RENDER_SCALES.size():

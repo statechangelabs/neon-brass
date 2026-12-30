@@ -11,7 +11,7 @@ const NEON_SHADER := preload("res://render/shaders/neon.gdshader")
 ## True on the Metal/Vulkan renderers (mobile, forward_plus), false on the gl_compatibility
 ## fallback the look was first tuned on (#25). Used for the few values that render
 ## differently between the two; see WorldView.compat_curve().
-static var rd: bool = RenderingServer.get_current_rendering_method() != "gl_compatibility"
+static var rd: bool = Settings.uses_rd
 ## compat shades metals closer to diffuse than the RD renderers do: brass units read tan
 ## there and dark maroon on Metal at the same metallic. 0.75x sits between the 0.5x (too
 ## pale) and 1.0x (too dark) captures against the compat frames (#25).
