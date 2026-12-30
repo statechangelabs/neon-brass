@@ -25,6 +25,8 @@ func _run() -> void:
 	var men: Array = []
 	for i in 6:
 		men.append(g.sim.debug_spawn(0, "infantry", 28.0 + i * 0.8, 34.4))
+	for i in 3:
+		g.sim.debug_spawn(0, "depot", 4 + 4 * i, 50)      # room for more tanks
 	await _ticks(2)
 	for i in 4:
 		g.driver.submit_human(0, {"tool": "train", "building": shop, "unit": "tank"})
@@ -39,6 +41,7 @@ func _run() -> void:
 	await _look(30, 32.5)
 	g.world.cam.dist = 19.0
 	g._set_selection([shop])
+	call_group("objective_card", "queue_free")
 	await _ticks(1)
 	var from: int = g.sim.tick
 	g.driver.paused = false

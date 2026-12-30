@@ -42,7 +42,6 @@ const AGENT_THINK_MS := 30000
 var spectate_preset := false
 var sides_preset := 0          # entry of SIDES the page opens with
 var bots_preset := false       # spectate_preset: scripted bots and no model
-var pressure_preset := false   # for pictures of this page with the box ticked
 var war_preset := false        # docs/warlord.md: the bots are Warlords, and "At war" is on
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
@@ -257,7 +256,7 @@ func _ready() -> void:
 	_press = CheckBox.new()
 	_press.text = "Overpressure"
 	_press.tooltip_text = "Every workshop, tank and gun tower gets a valve (O). Open, it works a third faster and its pressure climbs. In the red it may burst, and every hit drives it further. New: how it changes the balance has not been measured yet"
-	_press.button_pressed = pressure_preset
+	_press.button_pressed = false
 	opts.add_child(_press)
 	_war = CheckBox.new()
 	_war.text = "At war"

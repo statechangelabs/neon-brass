@@ -128,7 +128,7 @@ func _draw_dial(v: EntityVisual, id: int, focus: bool) -> void:
 		return
 	var zoom := clampf(22.0 / world.cam.dist, 0.65, 1.6)
 	var r := (9.0 if v.kind == "unit" else 13.0) * zoom
-	var c: Vector2 = sp + Vector2((16.0 if v.kind == "unit" else 34.0) * zoom + r, -r * 0.4)
+	var c: Vector2 = sp + Vector2((16.0 if v.kind == "unit" else 34.0) * zoom + r, -r * 0.4 if v.kind == "unit" else r * 0.7)     # below the bar of what a shop trains
 	var red := GameData.pressure_red() / 100.0
 	var in_red := hot >= red
 	var blink := in_red and fmod(Time.get_ticks_msec() * 0.001, 0.36) < 0.18

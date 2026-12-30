@@ -6041,6 +6041,9 @@ func _burst(e: Ent, t: int) -> void:
 	_note(e.owner, "%s %d burst: it lost %d hp and stands still for %d ticks" % [e.type, e.id, lost, Pressure.rule("still_ticks")])
 	if by >= 0:
 		_note(by, "your fire burst the enemy %s %d" % [e.type, e.id])
+	var quiet: int = players[e.owner].last_alert
+	if by < 0:
+		players[e.owner].last_alert = t      # an accident at home is no attack
 	for o: Ent in _order:
 		if o == e or not o.alive or o.owner < 0 or o.flying or (o.kind != K_UNIT and o.kind != K_BUILDING):
 			continue
@@ -6051,6 +6054,8 @@ func _burst(e: Ent, t: int) -> void:
 			# to whom it counts: the enemy whose fire did it, else the owner where it hurts the owner's enemies
 			var who := by if by >= 0 and is_foe(by, o.owner) else (e.owner if is_foe(e.owner, o.owner) else -1)
 			_damage(o, Pressure.rule("blast") / (1 if d * 2 <= r else 2), who, e.id if is_foe(e.owner, o.owner) else -1)
+	if by < 0:
+		players[e.owner].last_alert = quiet
 
 
 func _half(e: Ent) -> int:

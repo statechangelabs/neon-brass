@@ -785,6 +785,8 @@ func _update_selection_hud() -> void:
 			var dsc := intent.describe(v)
 			if str(dsc.text) != "":
 				lines.append(dsc)
+			if d.has("valve") and (float(d.get("pressure", 0.0)) > 0.0 or bool(d.valve) or bool(d.get("burst", false))):
+				lines.append(_pressure_line(v))
 			if float(d.get("progress", 1.0)) < 1.0:
 				lines.append("Under construction: %d%%" % int(float(d.progress) * 100))
 		if d.get("loadout") is Array and not (d.loadout as Array).is_empty():
@@ -1752,7 +1754,8 @@ func _update_command_card_v2() -> void:
 		var vs := _valved_selected()
 		if not vs.is_empty():
 			var shut := _valves_to_open(vs)
-			cmds.append({"id": "valve", "label": "Open valve\na third faster" if not shut.is_empty() else "Shut valve\nlet it cool", "hotkey": "O",
+			var still := vs.all(func(i): return bool(world.visuals[i].data.get("burst", false)))
+			cmds.append({"id": "valve", "label": "Valve\nburst" if still else ("Open valve\n+33% speed" if not shut.is_empty() else "Shut valve\nlet it cool"), "hotkey": "O", "enabled": not still,
 				"tooltip": "Open, it works or fires a third faster and its pressure climbs. From %d%% it may burst: it loses a quarter of its strength, hurts what is beside it and stands still for %d s. A worker sent to it (right-click) lets the steam off." % [
 					GameData.pressure_red(), _secs(GameData.pressure_rule("still_ticks"))]})
 	var sig := str(cmds)
@@ -1918,6 +1921,16 @@ func _research(arg: String) -> void:
 	if p.size() != 2:
 		return
 	_submit({"tool": "research", "building": int(p[0]), "tech": p[1]})
+
+## What the panel says of a machine's pressure; whether its valve is open is told of friends only.
+func _pressure_line(v: EntityVisual) -> Dictionary:
+	if bool(v.data.get("burst", false)):
+		return {"text": "Burst: it stands still", "color": V2_RED}
+	var hot := int(float(v.data.get("pressure", 0.0)))
+	var t := "Pressure %d%%" % hot
+	if spectate or not world.hostile(v.owner_id):
+		t += ", valve %s" % ("open" if bool(v.data.valve) else "shut")
+	return {"text": t, "color": V2_RED if hot >= GameData.pressure_red() else Art.AMBER}
 
 ## Own finished machines in the selection that have a valve (docs/pressure.md).
 func _valved_selected() -> Array:
