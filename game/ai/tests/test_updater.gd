@@ -86,6 +86,8 @@ func run(t) -> bool:
 	t.check(swap.contains("Start-Process -FilePath $launch -WorkingDirectory $old"), "restart uses the decoded executable")
 	t.check(swap.find("Start-Process") > swap.find("$swapped=$true") and swap.find("Start-Process") < swap.rfind("Clear-Folder $prev"), "the new game starts before the old folder is deleted")
 	t.check(not Up.windows_swap("C:/g", "C:/n", "C:/s", "", "C:/l", 7).contains("Start-Process"), "no start when none is asked for")
+	var wait := swap.find("GetProcessById(7).WaitForExit()")
+	t.check(wait >= 0 and wait < swap.find("Rename-Folder $old") and not swap.contains("-Timeout"), "the old process must exit before the swap")
 
 	# What the swap could not delete goes with a later start of the game, and nothing else with it.
 	var spot := OS.get_user_data_dir().path_join("test_updater")

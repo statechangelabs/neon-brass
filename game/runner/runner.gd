@@ -4,7 +4,7 @@ extends RefCounted
 #
 # main.gd usage (in _ready):
 #     if Runner.run_from_args(OS.get_cmdline_user_args()):
-#         return   # the runner owns the process now and calls get_tree().quit(code) itself
+#         return   # the runner owns the process now and calls GameExit.request(get_tree(), code) itself
 #
 # run_from_args handles: --match (headless), --scenario (headless), --verify-replay, --replay with --headless.
 # It returns false for anything else (menus, rendered matches, rendered replays) so the UI can
@@ -93,7 +93,7 @@ static func _emit(obj: Dictionary) -> void:
 static func _fail(msg: String, code: int = 1) -> void:
 	printerr("runner error: " + msg)
 	_emit({"error": msg})
-	_tree().quit(code)
+	GameExit.request(_tree(), code)
 
 
 static func _match_async(cfg: Dictionary) -> void:
@@ -111,7 +111,7 @@ static func _match_async(cfg: Dictionary) -> void:
 		return
 	var summary: Dictionary = await r.run_headless()
 	_emit(summary)
-	_tree().quit(0)
+	GameExit.request(_tree(), 0)
 
 
 static func _verify_async(path: String) -> void:
@@ -119,7 +119,7 @@ static func _verify_async(path: String) -> void:
 	await _tree().process_frame
 	var res := ReplayIOScript.verify(path)
 	_emit(res)
-	_tree().quit(0 if res.get("ok", false) else (1 if res.has("error") else 3))
+	GameExit.request(_tree(), 0 if res.get("ok", false) else (1 if res.has("error") else 3))
 
 
 ## `--version`: print the build's version, commit and engine as one JSON line (scripts/desktop_update_test.py, docs/downloads.md).
@@ -127,7 +127,7 @@ static func _version_async() -> void:
 	await _tree().process_frame
 	_emit({"version": Updater.current_version(), "commit": U.git_sha(), "godot": Engine.get_version_info().string,
 		"install_folder_ok": OS.has_feature("template") and Updater.InstallFiles.game_only(Updater.install_dir())})
-	_tree().quit(0)
+	GameExit.request(_tree(), 0)
 
 
 ## `--update-now` (tests only, needs NB_UPDATE_URL): the update flow without the menu. Checks, downloads, verifies and
@@ -141,15 +141,15 @@ static func _update_now_async(opts: Dictionary) -> void:
 	var r: Dictionary = await Updater.check()
 	_emit({"step": "check", "ok": r.get("ok", false), "update": r.get("update", false), "version": r.get("version", ""), "current": Updater.current_version(), "error": r.get("error", "")})
 	if not r.get("ok", false):
-		_tree().quit(1)
+		GameExit.request(_tree(), 1)
 		return
 	if not r.update:
-		_tree().quit(3)
+		GameExit.request(_tree(), 3)
 		return
 	var res: Dictionary = await Updater.apply(r.file)
 	_emit({"step": "install", "ok": res.ok, "error": res.get("error", ""), "install_dir": res.get("install_dir", "")})
 	if not res.ok:
-		_tree().quit(1)
+		GameExit.request(_tree(), 1)
 		return
 	res.restart.call(opts.has("launch"))
-	_tree().quit(0)
+	GameExit.request(_tree(), 0)

@@ -296,9 +296,10 @@ func end_match() -> void:
 		runner.finish()
 	finished = true
 
-## The window closed in the middle of a local match: still write its trace end and replay.
+## A window close can bypass the menu. Finish recording before the exit autoload runs.
 func _exit_tree() -> void:
-	if online == null and not replay_mode:
+	if not replay_mode and not finished:
+		finished = true  # suppress the result page while leaving an online match
 		end_match()
 
 func _process(delta: float) -> void:
