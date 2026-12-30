@@ -109,6 +109,24 @@ Neither establishes what would have happened otherwise. The record contains no
 estimate of win probability. A future estimate would need its own method and
 version, for example using [branches from a snapshot](grpo_env.md).
 
+## One measurement
+
+A 13,724-tick Depth match between the hard and normal scripted bots on seed 11
+had 1,308 decisions and 1,736 commands including waits. Replaying and writing
+both files took 31.16 seconds of wall time on a busy Mac (7.64 seconds of user
+CPU time), excluding queue time. This is a single post-match measurement.
+During play a scripted match writes neither file and has no conversation writer.
+
+| File | Bytes | Bytes with gzip |
+|---|---:|---:|
+| Trace | 7,670,779 | 232,366 |
+| World | 5,082,119 | 158,807 |
+| Orders | 580,684 | 48,379 |
+
+The two new files added 207,186 bytes compressed. The world includes a snapshot
+at every recorded decision, including those of both scripted seats here. The
+size depends on how often the seats decide and how many entities are alive.
+
 ## Training exclusions
 
 The recording script can hand a model seat to a bot and back. Each decision
@@ -130,3 +148,75 @@ godot --headless --path game -s res://ai/tests/run_all.gd -- --only=orders,repai
 The tests include a scripted replay, the distinction between a receipt and an
 unheard order, two sites assigned to one worker on the same tick, and byte
 comparisons of neutral, SFT, KTO and GRPO rows with and without the extra files.
+
+## ATIF 2.0
+
+[Agent Trajectory Interchange Format 2.0](https://atif.harborframework.com/spec/v2.0/index.md)
+was released on 18 December 2026. Its trajectory document lets seats share a
+session without sharing a conversation. The [scripted example](examples/scripted.atif.ndjson)
+is a complete 20-tick match with one decision for each bot.
+
+```sh
+python3 harness/atif_export.py traces/run_default.jsonl --out export/run.atif.ndjson
+# Optional post-match document after running training_record.py
+python3 harness/atif_export.py traces/run_default.jsonl --out export/run.atif.ndjson \
+  --world-out export/run.world.atif.ndjson
+```
+
+Both documents use the ATIF `trajectories` header. The `.ndjson` suffix keeps
+them out of trace directories' `*.jsonl` searches. The exporter needs only
+the Python standard library. The first command works without Godot, a replay,
+a world file or an orders file. Each export takes one match. A mislabeled,
+omniscient or reserved evaluation match is ineligible. For a match with hosted
+or human play, the relevant flags are `--include-hosted` and `--include-human`.
+The exporter writes only to local files.
+
+* **Seats.** A trajectory per seat, two steps per decision. The user step holds
+  the recorded prompt, the scripted bot's fogged observation or an explicit
+  indication that the input was unavailable. A recorded teacher prompt is
+  marked as such. Constant system instructions live on the trajectory. When
+  they vary or are missing for some decisions, read each user step's extension.
+  Each decision starts fresh. Feeding an entire trajectory back as chat history
+  would give the model a memory the game did not give it.
+* **Answers.** The agent step keeps the recorded reply text and any original
+  calls and repairs. Its actions are the commands after repair, with the
+  corresponding results as outputs. An action's id matches the order id. A
+  timeout with no answer has no invented text. The runner can limit the
+  recorded content to 4,000 characters.
+* **Clock and audience.** Extensions use
+  `com.github.statechangelabs.neon-brass`. The session gives milliseconds
+  per tick. Decision, scheduled and actual application ticks keep their game
+  times. There is no invented wall-clock timestamp. Receipt extensions are
+  scoped to the trajectory that first received the words. The audience can be
+  larger than the set of receipts.
+* **Post-match analysis.** Only `--world-out` reads the world. This separate
+  document has a replay observer with zero prompt steps. Its extensions keep
+  the full conversation, including unseen remarks, the match outcome and
+  existing per-decision rewards, order facts and replay states. An `order`
+  carries a command id. A `unit_order` marks a change in a unit's standing
+  order, which can happen on arrival without a new command. The exporter
+  rechecks and rebuilds the command links from the world. Join by session,
+  decision and command id. Keep this file out of model input.
+
+To reproduce the example locally, play a one-second match with a fixed seed.
+
+```sh
+godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 \
+  --match-id=scripted-example --seed=7 --p0=scripted:normal --p1=scripted:normal \
+  --max-ticks=20 --trace=traces/scripted-example.jsonl --replay-out=recordings/scripted-example.replay.json
+python3 harness/atif_export.py traces/scripted-example.jsonl --out export/scripted.atif.ndjson
+PYTHONPATH=harness/tests python3 -m unittest test_atif_export
+```
+
+The [published JSON Schema](https://github.com/harbor-framework/atif/tree/main/spec/v2.0/schema)
+checks individual records. The tests also check order across lines, contiguous
+step numbers, unique action ids, manifest counts and separation of the two
+documents.
+
+Other interfaces considered on 29 December 2026 were
+[RLlib MultiAgentEpisode](https://docs.ray.io/en/latest/rllib/api/env/multi_agent_episode.html)
+for a shared episode clock,
+[TRL and OpenEnv](https://huggingface.co/docs/trl/en/openenv) for live environment
+rollouts, and [Minari](https://minari.farama.org/content/dataset_standards/)
+for datasets of observations, actions and rewards. ATIF keeps the prompts,
+tool calls and results in an exchange file with space for game-specific links.
