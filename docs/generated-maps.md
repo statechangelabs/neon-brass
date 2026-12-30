@@ -224,6 +224,16 @@ python3 harness/map_edge.py read mirror --out DIR
 python3 harness/map_edge.py read hand   --out DIR
 ```
 
+#### What the hand-made games must show
+
+After seeing the mirror total of 133 early wins in 213 games with a head start and a winner, and before seeing any hand-made results, I expect the earlier bot to win more than half on the originals, with a smaller advantage. Count one result per decided game with unequal opening ticks. A repeat of the direction needs an exact one-sided binomial tail of at most 5% against one half (119 or more wins if 213 qualify). Report the estimate whether it crosses that threshold or not. Compare matched seeds as well. The games share their opening draws with the mirror, so this checks transfer to the original maps. The primary repeat-start test above stays as written.
+
+#### Isolate the first decision
+
+The delay also changes every later decision tick. To test the opening alone, repeat the 216 mirror games once, keeping the same maps, seats, plans, factions and game seeds. Move **only the later bot's first decision** up to the earlier tick. Keep both second decisions on their original ticks, then continue the normal schedule. For example, first decisions at 7 and 24 become 7 and 7. The next decisions stay at 68 and 85. The already tied game on seed 24142 must keep its hash.
+
+Compare the winner on each seed to the archived mirror, omitting the tied opening and games drawn in either run. The prediction is that the original early bot loses more wins than it gains. Use the one-sided exact sign test at 5% on games whose winner changed, and report all exclusions. For example, with 106 changes, 62 or more losses would pass. With that many changes the test has about 83% power if 62.4% of changes are losses. Fewer changes can leave this unresolved. Failure to pass leaves the first decision unproven. Passing would show an opening effect for these bots, with their later decision times fixed. Neither result alone settles map fairness.
+
 #### When did the fighting start in December?
 
 In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.
