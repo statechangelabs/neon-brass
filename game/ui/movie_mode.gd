@@ -37,7 +37,7 @@ func setup(game: GameScreen, o: Dictionary) -> void:
 	opts = o
 	if g.sim == null:
 		printerr("movie: match/replay failed to start: " + str(g.driver.error if g.driver else "?"))
-		get_tree().quit(1)
+		GameExit.request(get_tree(), 1)
 		return
 	_intro = float(o.get("intro", 3.0))
 	_outro = float(o.get("outro", 3.0))
@@ -128,7 +128,7 @@ func _process(delta: float) -> void:
 				phase = "done"
 				print(JSON.stringify({"movie_done": {"end_tick": int(g.sim.tick), "winner": int(g.sim.winner()), "seconds": _intro + _play_t + _outro}}))
 				finished.emit()
-				get_tree().quit()
+				GameExit.request(get_tree())
 
 # ------------------------------------------------------------------ cards
 func _fade(t: float, total: float) -> void:

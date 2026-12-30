@@ -79,14 +79,17 @@ class Swap(unittest.TestCase):
             subprocess.run(["chflags", "-R", "nouchg", self.top])
         shutil.rmtree(self.top)
 
-    def swap(self):
-        """Runs the command as the game does, after the game has ended."""
-        ended = subprocess.Popen([sys.executable, "-c", "pass"])
-        ended.wait()
-        cmd = self.command.replace(PID, str(ended.pid))
+    def swap_command(self, pid):
+        cmd = self.command.replace(PID, str(pid))
         for mark, path in (("@GAME@", self.game), ("@NEW@", self.new), ("@STAGE@", self.stage), ("@LOG@", self.log)):
             cmd = cmd.replace(mark, path.replace("'", "''"))
-        p = subprocess.run([SHELL, "-NoProfile", "-NonInteractive", "-Command", cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        return [SHELL, "-NoProfile", "-NonInteractive", "-Command", cmd]
+
+    def swap(self):
+        """The old game may already have exited before the helper starts."""
+        ended = subprocess.Popen([sys.executable, "-c", "pass"])
+        ended.wait()
+        p = subprocess.run(self.swap_command(ended.pid), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         self.assertEqual(p.stderr, "")
 
     def there(self):
@@ -114,6 +117,34 @@ class Swap(unittest.TestCase):
 
     def test_the_new_version_takes_the_place_of_the_old_one(self):
         self.swap()
+        self.only(self.NEW)
+
+    def test_window_gone_but_process_still_running(self):
+        # The old process holds no files open: only the actual process wait can protect the install.
+        game = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE)
+        try:
+            helper = subprocess.Popen(self.swap_command(game.pid), stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                limit = time.monotonic() + 20
+                while not os.path.isfile(self.log) and helper.poll() is None and time.monotonic() < limit:
+                    time.sleep(0.02)
+                self.assertTrue(os.path.isfile(self.log), "the helper did not start")
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    helper.wait(timeout=0.5)
+                self.assertFalse(os.path.exists(self.prev))
+                self.assertTrue(os.path.isdir(self.new))
+                with open(os.path.join(self.game, "Neon Brass.pck")) as f:
+                    self.assertEqual(f.read(), "old")
+            finally:
+                game.stdin.close()
+                game.wait(timeout=10)
+                _, errors = helper.communicate(timeout=60)
+        finally:
+            if game.poll() is None:
+                game.kill()
+                game.wait()
+        self.assertEqual((helper.returncode, errors), (0, ""))
         self.only(self.NEW)
 
     def test_a_program_that_ends_later_leaves_nothing_behind(self):
