@@ -123,10 +123,12 @@ func run(t) -> bool:
 
 	# --- runner: scheduled orders wake a waiting seat; prompt_meta carries them ---------------------------------------
 	var talk_dir := OS.get_temp_dir().path_join("nb_talk_%d/" % OS.get_process_id())
-	var cfg := {"seed": 7, "ruleset": "v2", "time_mode": "fast", "max_ticks": 400, "trace_path": talk_dir + "talk.jsonl", "replay_path": "",
+	# Consecutive ticks below need the previous call due by the next tick, even on a busy host.
+	var cfg := {"seed": 7, "ruleset": "v2", "time_mode": "fixed", "fixed_latency_ticks": 1,
+		"max_ticks": 400, "trace_path": talk_dir + "talk.jsonl", "replay_path": "",
 		"players": [
 			{"faction": "hackers", "controller": {"type": "llm", "backend": "ollama", "model": "stub", "mode": "coached",
-				"strategy": "Rush.", "orders": [{"tick": 50, "text": "Attack now."}]}},
+				"strategy": {"fields": {"army": "drone"}, "notes": "Rush."}, "orders": [{"tick": 50, "text": "Attack now."}]}},
 			{"faction": "suits", "controller": {"type": "scripted", "level": "normal"}}]}
 	var r = Runner.new()
 	t.eq(r.setup(cfg), "", "runner setup with a coached seat")
@@ -157,6 +159,7 @@ func run(t) -> bool:
 	await r.tick_once()
 	r.submit_order(0, "")
 	await r.tick_once()
+	t.eq(ticks, [0, 50, 60, 61, 62, 63], "each final revision reached the expected decision")
 	r.submit_order(0, "Too late.")
 	var summ: Dictionary = r.finish()
 	t.eq(summ.players[0].get("orders", -1), 8, "summary counts the coached seat's orders")
@@ -170,6 +173,7 @@ func run(t) -> bool:
 		["t0", "t1", "t2", "t4", "t6", "t7"], "only the last revision reaches each prompt, including withdrawals")
 	t.eq(talk.back().final_hash_hex, summ.final_hash_hex, "talk is bound to this match")
 	t.eq([talk[1].kind, talk[1].text, talk[2].decision], ["strategy", "Rush.", "s0.d0"], "the strategy is seen by the first decision")
+	t.check(stub.calls[0][1].content.contains("- Strategy: " + talk[1].text + "\n"), "strategy on disk matches faction-filtered prompt")
 	t.eq([talk[3].text, int(talk[3].tick), talk[4].say, talk[4].decision], ["Attack now.", 50, talk[3].id, "s0.d1"], "an order, and the decision that saw it")
 	t.eq([talk[3].heard_by, talk[3].from], [[0.0], "coach:0"], "who spoke and who could hear it")
 	for f in DirAccess.get_files_at(talk_dir):

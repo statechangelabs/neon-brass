@@ -253,7 +253,9 @@ func _open_talk() -> bool:
 	for a in agents:
 		var ctl: Variant = a["controller"]
 		if a["orders_mode"] != OrdersScript.DEFAULT_MODE and ctl != null and ctl.has_method("strategy_text"):
-			var s := str(ctl.strategy_text(ruleset))
+			# Before the first observation the controller has no faction yet. Use the
+			# resolved one, so form options unavailable to this side stay out of the record.
+			var s := OrdersScript.strategy_text(a["cfg"].get("strategy", ""), sim.players[a.player].faction, ruleset)
 			if s != "":
 				talk.say("coach:%d" % a["player"], a["player"], "strategy", s, 0)
 	return true
