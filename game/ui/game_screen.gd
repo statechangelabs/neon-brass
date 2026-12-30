@@ -4,6 +4,7 @@ extends Node
 ## Every human action becomes exactly one §5 tool command via MatchDriver.submit_human.
 
 signal exit_requested(to_menu: bool)
+signal first_shift_finished(crate: bool)
 signal rematch_requested(config: Dictionary)
 
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
@@ -201,7 +202,7 @@ func _begin() -> void:
 	hud.faction = factions[local_player] if local_player >= 0 else ""
 	hud.build(world, spectate)
 	SlowCard.watch(self, driver, func(text: String) -> void: hud.alert(text, Art.AMBER, 14.0))
-	hud.offer_surrender(multi() and not spectate and not hotseat)
+	hud.offer_surrender(multi() and not spectate and not hotseat and not is_shift())
 	hud.action.connect(_on_hud_action)
 	intent = IntentOverlay.new()
 	hud.root.add_child(intent)
@@ -210,7 +211,7 @@ func _begin() -> void:
 	goal_strip = GoalStrip.new()
 	hud.root.add_child(goal_strip)
 	hud.root.move_child(goal_strip, intent.get_index() + 1)
-	if multi():
+	if multi() and not is_shift():
 		seat_board = SeatBoard.new()
 		hud.root.add_child(seat_board)
 		hud.root.move_child(seat_board, goal_strip.get_index() + 1)
@@ -319,6 +320,10 @@ func _begin() -> void:
 	AudioManager.ambience(["city"])   # the rain and neon_buzz beds of #33 were too loud; rain is back, soft and with a switch (AudioManager.rain)
 	if is_shift():                     # it speaks for itself: no card, no line of advice beside it
 		goal_strip.visible = false
+		if config.scenario.name == "last_ferry":
+			var launch = load("res://render/night_ferry.gd").new()
+			world.add_child(launch)
+			launch.setup(self)
 		if not spectate:
 			shift = ShiftPanel.new()
 			hud.root.add_child(shift)
@@ -785,6 +790,10 @@ func _shift_over(sr: Dictionary) -> void:
 	var s: Dictionary = sim.stats()[0]
 	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
+	if config.scenario.name == "first_shift":
+		hud.end_shift = "Last Ferry"
+		hud.shift_crate = sim.view(0).entities.any(func(v): return v.owner == 0 and v.type == "barracks" and v.progress >= 1.0)
+		first_shift_finished.emit(hud.shift_crate)
 	hud.end_next = w[2]
 	hud.end_again = w[3]
 	hud.show_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
@@ -1215,9 +1224,12 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"exit":
 			driver.end_match()
 			exit_requested.emit(false)
+		"next_shift":
+			driver.end_match()
+			rematch_requested.emit(ShiftPanel.config(ShiftPanel.FERRY, hud.shift_crate))
 		"next_match":                     # after a guided shift
 			driver.end_match()
-			rematch_requested.emit(ShiftPanel.next_match())
+			rematch_requested.emit(ShiftPanel.next_match(factions[0]))
 		"rematch":
 			driver.end_match()
 			rematch_requested.emit(config)
@@ -1605,7 +1617,9 @@ func _recall_group(slot: int) -> void:
 func look_at_tile(tile: Vector2, manual := true) -> void:
 	world.cam.focus(tile)
 	var a = world.cam.screen_to_tile(Vector2(800, 450))
-	var b = world.cam.screen_to_tile(Vector2(590, 340) if hud.thinking_visible() else Vector2(800, 340))
+	# Keep the landing and its approaching boat in sight when following the watch to the quay.
+	var y := 340 if not is_shift() or config.scenario.name != "last_ferry" or tile.x < 18 else 450
+	var b = world.cam.screen_to_tile(Vector2(590 if hud.thinking_visible() else 800, y))
 	if a != null and b != null:
 		world.cam.focus(tile + (a as Vector2) - (b as Vector2))
 	if manual and auto_cam:

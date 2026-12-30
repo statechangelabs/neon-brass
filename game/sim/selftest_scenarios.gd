@@ -36,6 +36,7 @@ func _init() -> void:
 	test_determinism_and_replay()
 	test_shipped_solvable()
 	test_first_shift()
+	test_last_ferry()
 	print("")
 	print("SELFTEST_SCENARIOS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 and checks > 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if fails == 0 and checks > 0 else 1)
@@ -660,3 +661,56 @@ func test_first_shift() -> void:
 	lost.sides[1].units = [u("infantry", 12.5, 16.5)]
 	var beaten := run_spec(lost, 1, 100)
 	check(beaten.winner() == 1 and beaten.scenario_result().result == "lose", "a fallen Den ends the shift")
+
+
+func test_last_ferry() -> void:
+	section("Last Ferry: light, two supplies, early orders, idle, loss and saved decisions")
+	var ld := Scn.load_spec("res://data/shifts/last_ferry.json")
+	check(ld.error == "", "Last Ferry validates: %s" % ld.error)
+	if ld.error != "":
+		return
+	var spec: Dictionary = ld.spec
+	check(not Scn.list_names().has(spec.name), "Tuesday stays out of drill baselines")
+	var bad := spec.duplicate(true)
+	bad.steps[4].during[0].tick = bad.steps[4].end
+	bad.steps[5].need[0].zone = "nowhere"
+	check(Scn.validate(bad).size() >= 2, "reject late attacks and missing light locations")
+	var cfg := {"seed": 7, "pressure": true, "scenario": spec}
+	var idle := SimScript.new(cfg)
+	check(idle.lamplighters and idle.pressure and idle.observe(0).light.dark.size() == 1, "dark quay at the start")
+	while idle.winner() == -1 and idle.tick < spec.tick_limit:
+		idle.step()
+	check(idle.winner() != -1 and idle.tick < spec.tick_limit, "even an idle shift has an ending")
+	check(idle.scenario_result().shift.helped > 0, "idle hands get help")
+	check(SimScript.replay_hash(cfg, [], idle.tick) == idle.state_hash(), "unattended ferry replays")
+	var lost := spec.duplicate(true)
+	lost.sides[0].buildings[0].hp = 1
+	lost.sides[0].units = []
+	lost.sides[1].units = [u("infantry", 8.5, 12.5)]
+	var fallen := run_spec(lost, 7, 200)
+	check(fallen.winner() == 1 and fallen.scenario_result().result == "lose", "Gasworks lost")
+	for supply in ["lamp", "depot"]:
+		# Isolate the choice from battle deaths. Issue both build orders before their prompts.
+		var trial := spec.duplicate(true)
+		trial.sides[0].brass = 500
+		trial.steps = [trial.steps[1], trial.steps[5], trial.steps[7]]
+		trial.steps[1].do = [{"type": "cut", "zone": "joint"}]
+		trial.steps[2].do = [{"type": "cut", "zone": "yard"}]
+		var early := {"seed": 7, "pressure": true, "scenario": trial}
+		var s := SimScript.new(early)
+		var w: int = ids_of(s, 0, "worker")[0]
+		check(s.submit(0, {"tool": "build", "unit": w, "building": "lamp", "x": 18, "y": 14}).ok, "a hurried first link")
+		while s._scn.shift.at == 0 and s.tick < 600:
+			s.step()
+		for i in 12:
+			s.step()
+		check(s._scn.shift.at == 1 and s.scenario_result().shift.have == 0, "a broken joint puts the quay out")
+		var at := Vector2i(17, 13) if supply == "depot" else Vector2i(18, 14)
+		check(s.submit(0, {"tool": "build", "unit": w, "building": supply, "x": at.x, "y": at.y}).ok, "restore with " + supply)
+		while s._scn.shift.at == 1 and s.tick < 1450:
+			s.step()
+		for i in 12:
+			s.step()
+		check(s._scn.shift.at == 2 and s.scenario_result().shift.helped == 0, "both supplies work")
+		check((s.scenario_result().shift.have == 1) == (supply == "depot"), "only the Gasholder outlasts the second cut")
+		check(SimScript.replay_hash(early, s.action_log(), s.tick) == s.state_hash(), supply + " replays")
