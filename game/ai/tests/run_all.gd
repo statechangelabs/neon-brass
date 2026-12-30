@@ -26,6 +26,7 @@ const SUITES := [
 	"res://ai/tests/test_airships.gd",
 	"res://ai/tests/test_breakers.gd",
 	"res://ai/tests/test_new_maps.gd",
+	"res://ai/tests/test_false_reports.gd",
 	"res://ai/tests/test_warlord.gd",
 	"res://ai/tests/test_lamplighters.gd",
 	"res://ai/tests/test_caravan.gd",

@@ -18,6 +18,7 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
+const _Decoys = preload("res://sim/decoys.gd")
 const _Airships = preload("res://sim/airships.gd")
 const _Breakers = preload("res://sim/breakers.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
@@ -163,6 +164,9 @@ static func _find_entry(data: Variant, id: String, faction: String) -> Dictionar
 
 
 static func _entry(id: String, faction: String, ruleset: String = "v1") -> Dictionary:
+	if ruleset == "v2" and id in _Decoys.TYPES:
+		var b := _Decoys.building(id, [faction])
+		return b.merged(b[faction])
 	for p in [data_path("units.json", ruleset), data_path("buildings.json", ruleset)]:
 		var e := _find_entry(_load_json(p), id, faction)
 		if not e.is_empty():
@@ -430,6 +434,8 @@ static func airships_of(obs: Variant) -> bool:
 ## Which of AiTools.EXTRAS the match of this observation has.
 static func extras_of(obs: Variant) -> Array:
 	var out := ["airships"] if airships_of(obs) else []
+	if obs is Dictionary and obs.has("reports"):
+		out.append("false_reports")
 	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Breakers.FACTION):
 		out.append("breakers")
 	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Lamplighters.FACTION):
