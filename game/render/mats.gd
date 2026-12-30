@@ -195,6 +195,7 @@ static func faded(m: Material) -> Material:
 		f.shader = SIGN_FADE_SHADER
 		for p in ["tex", "plate", "glow", "flicker", "seed"]:
 			f.set_shader_parameter(p, (m as ShaderMaterial).get_shader_parameter(p))
+		f.set_shader_parameter("glow", float(m.get_shader_parameter("glow")) / 3.0)      # neon at three tenths of its strength still looks lit
 		return f
 	var s := m.duplicate() as StandardMaterial3D
 	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
