@@ -38,7 +38,8 @@ It stops at the first step that fails, and players notice nothing until step 7.
    if GitHub has not made the same number meanwhile. Then the version players had is started and told nothing: it asks
    the site it was built with and updates itself, as on a player's computer. The site's download buttons follow last. If
    any of it fails, the previous version goes back.
-8. **Tag** the commit and publish the notes. If GitHub does not take the tag, the next run tries again.
+8. **Tag** the commit and publish the notes. The notes stay local until the checks pass. The command reads back the
+   commit and published release. It leaves existing releases and drafts alone. If registration fails, the next run tries again.
 
 A commit that fails is tried three times, then not again until `main` has moved or somebody uses `--force`. The issue
 `release-failed` names the step; the reason is in the logs.
@@ -69,6 +70,8 @@ changed on `main`. A number players have once seen is never used for something e
 
 It takes every step of a run but the tag and the notes, and ends with the way back. Its files lie in a folder of their
 own, under no name a game asks for, and it proves that a game pointed at it on purpose refuses it. The version players have
-is also started and told nothing, as in step 7; the site has nothing newer, and it has to say so. Then everything is deleted.
+is also started with its built-in address, as in step 7. It has to report a successful check and no newer version.
+The two starts have separate logs, `rehearsal-address.log` and `player.log`. A version line alone cannot pass the check.
+The rehearsal files in storage are then deleted.
 
 `harness/tests/test_release.py` holds the rules, with stand-ins for everything outside.

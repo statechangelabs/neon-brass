@@ -327,7 +327,8 @@ class Tools:
         computer, and asks the address it was built with; only with an address given here it asks there. Returns
         {"version": what it is afterwards, "error": what it said when it did not work or refused}."""
         import desktop_check
-        old, log = run.published["files"]["mac"], run.log("player")
+        # Rehearsals make two independent starts. The first deliberately gets a refusal.
+        old, log = run.published["files"]["mac"], run.log("rehearsal-address" if address else "player")
         folder = os.path.join(run.folder, "player")
         os.makedirs(folder)
         try:
@@ -337,40 +338,47 @@ class Tools:
                 raise Failed("check", "the version players had is not what its manifest says")
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
-            self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
-                     env={"NB_UPDATE_URL": address} if address else {}, heavy=True)
+            # Run both in one turn. Keep the update's exit status even if the version command succeeds.
+            command = ('"$0" --headless --audio-driver Dummy -- --update-now; result=$?; '
+                       '"$0" --headless --audio-driver Dummy -- --version || exit 2; exit "$result"')
+            p = self.run(["bash", "-c", command, exe], log=log, heavy=True,
+                         env={"NB_UPDATE_URL": address or "", "HOME": folder, "CFFIXED_USER_HOME": folder})
             with open(log, errors="replace") as f:
-                said = [json.loads(l) for l in f if l.startswith("{")]
-            return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
+                said = [json.loads(line) for line in f if line.startswith("{")]
+            if not said or "version" not in said[-1] or "step" in said[-1]:
+                raise Failed("check", "the game did not report its installed version")
+            version = said.pop()["version"]
+            error = " ".join(o.get("error", "") for o in said).strip()
+            if p.returncode == 1 and error:
+                return {"version": version, "error": error}
+            checked = said and said[0].get("step") == "check" and said[0].get("ok") is True
+            current = checked and p.returncode == 3 and said[0].get("update") is False and said[0].get("version") == version
+            installed = (checked and p.returncode == 0 and said[0].get("update") is True and said[0].get("version") == version
+                         and said[-1].get("step") == "install" and said[-1].get("ok") is True)
+            if error or not (current or installed):
+                raise Failed("check", "no successful update check (exit %s, see %s)" % (p.returncode, log))
+            return {"version": version, "error": ""}
         finally:
             shutil.rmtree(folder)
 
     def gh(self, *args):
         return self.run(["gh", *args], timeout=300)
 
-    def draft(self, run, notes):
-        path = os.path.join(run.folder, "notes.md")
-        with open(path, "w") as f:
-            f.write(notes)
-        tag = "v" + run.version
-        self.gh("release", "delete", tag, "--repo", REPO, "--yes")  # a draft left by a run that failed; it has no tag
-        p = self.gh("release", "create", tag, "--repo", REPO, "--draft", "--target", run.commit, "--title", "Neon Brass " + run.version, "--notes-file", path)
-        if p.returncode:
-            raise Failed("notes", "GitHub did not take the notes: %s" % p.stderr.strip()[-300:])
-
     def register(self, version, commit, notes):
-        """Publish the draft, which makes the tag; without a draft, both at once. True when the tag is there."""
+        """Create the release once. An existing tag or draft may belong to another publisher."""
+        tag = "v" + version
         for wait in (5, 30, 0):
-            p = self.gh("release", "edit", "v" + version, "--repo", REPO, "--draft=false", "--latest")
-            if p.returncode:
-                p = self.gh("release", "create", "v" + version, "--repo", REPO, "--target", commit, "--title", "Neon Brass " + version, "--notes", notes, "--latest")
-            if p.returncode == 0 and self.gh("api", "repos/%s/git/ref/tags/v%s" % (REPO, version)).returncode == 0:
-                return True
+            if not self.tagged(version):
+                self.gh("release", "create", tag, "--repo", REPO, "--target", commit, "--title", "Neon Brass " + version, "--notes", notes, "--latest")
+            ref = self.gh("api", "repos/%s/git/ref/tags/%s" % (REPO, tag), "--jq", ".object.sha")
+            if ref.returncode == 0:
+                if ref.stdout.strip() != commit:
+                    raise Failed("register", "%s points to another commit" % tag)
+                seen = self.gh("release", "view", tag, "--repo", REPO, "--json", "isDraft", "--jq", ".isDraft")
+                if seen.returncode == 0 and seen.stdout.strip() == "false":
+                    return True
             time.sleep(wait)
         return False
-
-    def drop_draft(self, version):
-        self.gh("release", "delete", "v" + version, "--repo", REPO, "--yes")
 
     def report(self, how, version="", failed=""):
         """The issue `release-failed`: opened, added to, or closed."""
@@ -486,8 +494,6 @@ class Release:
         store = self.t.store(run.target)
         pointer, key, address, url = place(run.target, self.settings, run.name)
 
-        drafted = published = False
-
         def begin(step):
             self.step = step
             print("release: %s %s" % (stamp(), step), flush=True)
@@ -527,8 +533,9 @@ class Release:
                 self.compare(run, f, address(run.version, f["name"]))
             if players:
                 begin("notes")
-                drafted, notes = True, self.notes(run, facts, reason)
-                self.t.draft(run, notes)
+                notes = self.notes(run, facts, reason)
+                with open(os.path.join(run.folder, "notes.md"), "w") as f:
+                    f.write(notes)
             begin("publish")
             if players:
                 self.alone(run.version)
@@ -545,7 +552,6 @@ class Release:
                 self.put_back(store, pointer, before, mine)
                 self.state.set(owed=None)
                 raise
-            published = True
             if players:
                 begin("register")
                 self.state.set(failed=None, hold=None if reason != "back" else self.state.d.get("hold"), wanted=None)
@@ -561,8 +567,6 @@ class Release:
         except Changed as e:
             raise Failed(self.step, "%s; another release was faster" % e)
         finally:
-            if drafted and not published:
-                self.t.drop_draft(run.version)
             if not players:
                 self.clear(store)
             self.old_runs()
@@ -630,7 +634,7 @@ class Release:
         for f in manifest["files"].values():
             self.leads(SITE + f["url"], address(run.version, f["name"]), f["size"])
         said = self.t.update_as_a_player(run)
-        if said["version"] != run.version:
+        if said != {"version": run.version, "error": ""}:
             raise Failed("check", "%s did not update itself from the site: %s" % (run.published["version"], said))
         self.newest(store, manifest)
         read = self.settings["players"]["read"].rstrip("/")
@@ -664,8 +668,7 @@ class Release:
         self.state.set(owed=None)
 
     def settle(self):
-        """Finish what an earlier run left open after publishing. If players have the version, it lacks its tag. If they do
-        not, the run was cut off before the pointer moved, and only the draft of its notes is left."""
+        """Register the release if the pointer moved, otherwise discard the local obligation."""
         owed = self.state.d.get("owed")
         if not owed:
             return
@@ -674,7 +677,6 @@ class Release:
             self.register()
             self.state.set(failed=None, wanted=None)
         else:
-            self.t.drop_draft(owed["version"])  # from a run that was cut off; there is no tag, so nothing public goes
             self.state.set(owed=None)
 
     def notes(self, run, facts, reason):

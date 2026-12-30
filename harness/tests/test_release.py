@@ -130,15 +130,10 @@ class FakeTools:
         asked = self.published()["version"]  # what the site offers at this moment, and nothing else
         return {"version": run.published["version"] if self.player_refuses else asked, "error": ""}
 
-    def draft(self, run, notes):
-        self.done.append("draft")
-        self.notes = notes
-
-    def drop_draft(self, version):
-        self.done.append("drop draft")
-
     def register(self, version, commit, notes):
         assert commit and notes
+        self.done.append("register")
+        self.notes = notes
         if self.tag_works:
             self.tags.append("v" + version)
         return self.tag_works
@@ -207,7 +202,7 @@ class Due(Case):
         self.assertIn("New sounds (#7)", self.t.notes)
         self.assertIn("/#download", self.t.notes)
         self.assertEqual(self.t.said, [("ok", "")])
-        self.assertNotIn("drop draft", self.t.done)
+        self.assertEqual(self.t.done.count("register"), 1)
 
     def test_the_pointer_is_written_last_and_after_every_start(self):
         self.go()
@@ -253,6 +248,7 @@ class Due(Case):
         self.assertEqual(self.go(), 1)
         self.assertEqual((self.offered(), self.buttons()), ("0.1.8", {"0.1.8"}))
         self.assertIn("GitHub released 0.1.9 meanwhile", self.last()["detail"])
+        self.assertNotIn("register", self.t.done)
 
     def test_players_get_nothing_that_was_skipped(self):
         self.assertEqual(self.go(skip=("windows",)), 2)
@@ -275,7 +271,8 @@ class Fails(Case):
     def test_after_publishing_the_old_one_comes_back(self):
         self.t.player_refuses = True
         self.assertEqual(self.go(), 1)
-        self.assertEqual((self.offered(), self.t.tags, self.t.done[-1]), ("0.1.8", ["v0.1.8"], "drop draft"))
+        self.assertEqual((self.offered(), self.t.tags), ("0.1.8", ["v0.1.8"]))
+        self.assertNotIn("register", self.t.done)
         self.assertTrue(self.last()["detail"].startswith("check: "))
 
     def test_the_buttons_go_back_too(self):
@@ -451,7 +448,7 @@ class Rehearsal(Case):
         self.assertEqual(self.last()["result"], "rehearsed")
         self.assertEqual(self.t.stores["players"].o, before)
         self.assertEqual((self.t.stores["rehearsal"].o, self.t.tags, self.t.said), ({}, ["v0.1.8"], []))
-        self.assertNotIn("draft", self.t.done)
+        self.assertNotIn("register", self.t.done)
 
     def test_a_game_that_does_not_look_for_an_update_when_it_is_told_nothing(self):
         self.t.deaf = "--update-now is a test switch: set NB_UPDATE_URL to the manifest to use"
@@ -471,18 +468,90 @@ class Rehearsal(Case):
             self.assertEqual(self.t.stores["rehearsal"].o, {}, step)
 
 
+class Register(unittest.TestCase):
+    def test_an_existing_release_is_read_only_and_must_match(self):
+        tools = release.Tools(".", {})
+        tools.tagged = mock.Mock(return_value=True)
+        tools.gh = mock.Mock(side_effect=[mock.Mock(returncode=0, stdout="other\n"),
+                                          mock.Mock(returncode=0, stdout="c9\n"),
+                                          mock.Mock(returncode=0, stdout="false\n")])
+        with self.assertRaisesRegex(release.Failed, "another commit"):
+            tools.register("0.1.9", "c9", "notes")
+        self.assertTrue(tools.register("0.1.9", "c9", "notes"))
+        self.assertEqual([c.args[:2] for c in tools.gh.call_args_list if c.args[0] == "release"], [("release", "view")])
+
+    def test_confirm_the_tag_and_public_notes_after_creation(self):
+        tools = release.Tools(".", {})
+        tools.tagged = mock.Mock(return_value=False)
+        tools.gh = mock.Mock(side_effect=[mock.Mock(returncode=0),
+                                          mock.Mock(returncode=0, stdout="c9\n"),
+                                          mock.Mock(returncode=0, stdout="false\n")])
+        self.assertTrue(tools.register("0.1.9", "c9", "notes"))
+        self.assertEqual(tools.gh.call_args_list[0].args[:3], ("release", "create", "v0.1.9"))
+        self.assertEqual(tools.gh.call_args_list[-1].args[:3], ("release", "view", "v0.1.9"))
+
+
+class PlayerCheck(unittest.TestCase):
+    """Start both commands as in a rehearsal. Only downloading and unpacking the game are replaced."""
+
+    def setUp(self):
+        import desktop_check
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.tools = release.Tools(work.name, {})
+        old = {"name": "old.zip", "url": "/download/files/old.zip", "sha256": hashlib.sha256(b"old").hexdigest()}
+        self.run_data = release.Run(work.name, "rehearsal", "c9", "0.1.9", {"version": "0.1.8", "files": {"mac": old}})
+
+        def unpack(package, folder):
+            exe = Path(folder, desktop_check.EXECUTABLES["mac"])
+            exe.parent.mkdir(parents=True)
+            exe.write_text("""#!/bin/sh
+case "$*" in
+  *--version) echo '{"version":"0.1.8"}'; exit 0 ;;
+  *--update-now)
+    if [ -n "$NB_UPDATE_URL" ]; then
+      echo '{"step":"check","ok":false,"error":"wrong address"}'
+      exit 1
+    fi
+    if [ -n "$TEST_NO_ANSWER" ]; then exit 1; fi
+    echo '{"step":"check","ok":true,"update":false,"current":"0.1.8","version":"0.1.8"}'
+    exit 3 ;;
+esac
+exit 2
+""")
+            exe.chmod(0o755)
+
+        download = mock.patch.object(release, "get", side_effect=lambda url, path, timeout: Path(path).write_bytes(b"old"))
+        game = mock.patch.object(desktop_check, "unpack", side_effect=unpack)
+        for patch in (download, game):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_expected_refusal_does_not_carry_over_to_the_normal_check(self):
+        first = self.tools.update_as_a_player(self.run_data, "https://rehearsal.example/test.json")
+        self.assertEqual(first, {"version": "0.1.8", "error": "wrong address"})
+        self.assertEqual(self.tools.update_as_a_player(self.run_data), {"version": "0.1.8", "error": ""})
+
+    def test_the_normal_check_ignores_an_inherited_test_address(self):
+        with mock.patch.dict(os.environ, NB_UPDATE_URL="https://rehearsal.example/test.json"):
+            self.assertEqual(self.tools.update_as_a_player(self.run_data), {"version": "0.1.8", "error": ""})
+
+    def test_a_version_line_alone_does_not_prove_the_game_checked(self):
+        with mock.patch.dict(os.environ, TEST_NO_ANSWER="1"), self.assertRaises(release.Failed):
+            self.tools.update_as_a_player(self.run_data)
+
+
 class Login(unittest.TestCase):
-    def test_a_command_that_prints_two_words_or_three(self):
+    def test_a_command_that_prints_only_the_id_and_secret(self):
         say = lambda *words: [sys.executable, "-c", "print(%r)" % "\n".join(words)]
-        self.assertEqual(store.login(say("id", "secret")), ("id", "secret", None))
-        self.assertEqual(store.login(say("id", "secret", "https://s")), ("id", "secret", "https://s"))
-        for bad in (say("only-one"), say("1", "2", "3", "4"), ["./not-there"], [sys.executable, "-c", "raise SystemExit('secret text')"]):
+        self.assertEqual(store.login(say("id", "secret")), ("id", "secret"))
+        for bad in (say("only-one"), say("id", "secret", "https://s"), ["./not-there"], [sys.executable, "-c", "raise SystemExit('secret text')"]):
             with self.assertRaises(store.StoreError) as e:
                 store.login(bad)
             self.assertNotIn("secret", str(e.exception))
 
 
-    def test_the_address_comes_from_the_settings_or_the_login(self):
+    def test_the_address_comes_from_the_settings(self):
         say = lambda *words: [sys.executable, "-c", "print(%r)" % "\n".join(words)]
 
         def asked(**settings):
@@ -492,9 +561,9 @@ class Login(unittest.TestCase):
                 s.reachable()
             return [c.args[0][2] for c in run.call_args_list if c.args[0][0] == "aws"]
         self.assertEqual(asked(endpoint="https://set", login=say("id", "secret")), ["https://set"])
-        self.assertEqual(asked(login=say("id", "secret", "https://said")), ["https://said"])
-        with self.assertRaises(store.StoreError):
+        with mock.patch.object(store, "login") as login, self.assertRaises(store.StoreError):
             asked(login=say("id", "secret"))
+        login.assert_not_called()
 
 
 class WindowsMachine(unittest.TestCase):
