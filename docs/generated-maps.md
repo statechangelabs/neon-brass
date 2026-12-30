@@ -146,7 +146,12 @@ So a new map is an **experiment** in the game: last in the list of match setup, 
 Two experiments, with their rules written down before the first match (`harness/map_edge.py`, 2026-12-29). Both run on 20 new maps, seeds 4200 to 4219, with scripted bots.
 
 1. **The search for the second field.** Brass has to be found on a made map. Both starts have equally far to walk to their second field, but it lies on another side of each home, and the bot's worker looks at the ground round its home spot by spot. So one start may find it after 40 seconds and the other after two minutes. The test turns the order in which the worker looks. If the lead in brass moves to the other start with it, the search is the reason. On half of the maps the two fields lie on the same side as each home sees it; there the order must not matter.
-2. **What makes the same start win without an early second field.** The same matches are played on the whole maps, without the walls round the homes, without the city between them, and without both. The part whose absence ends the edge carries it. If the edge is still there on empty ground, it comes from the bot or the simulation and not from the map.
+2. **What makes the same start win without an early second field.** Play the same matches on whole maps, without the walls and water round the homes, without the city between them, and without both. If the advantage survives all four, the positions of the homes, masts and brass, the bot and the simulation are still possible explanations.
+
+The original counts and thresholds are in `harness/map_edge.py` at commit `3d345d7a`. There are 320 four-minute openings for the search question and 320 matches of up to 15 minutes for the terrain question. The reader also checks two ways these counts can mislead.
+
+- The search test has four observations on the same ground, from two factions and two plans. It keeps the original count (27 of 40 on the maps with different sides) and also adds the four changes on each map to count the direction once per map. A change in the search order can affect the discovery of later fields too. Compare the absolute lead with the second field known in advance to isolate that part.
+- In the terrain test, a version with more draws can lose the signal even when the ground has the same effect. Among pairs decided in both versions, count how many went from two wins for the same start to a split and how many went the other way. The one-sided paired comparison uses just those changes. Its percentages describe each comparison separately, with two factions sharing a map.
 
 ```sh
 python3 harness/map_edge.py run look  --out DIR --jobs 8     # and: run parts

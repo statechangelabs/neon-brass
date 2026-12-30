@@ -23,7 +23,7 @@ homes; without the city between them; without both. Of the pairs with two winner
 in 28 of 39 in the test of December 24.
   A part of the map carries the edge if the edge is there with it and gone without it. "There": at least 26 of 40 (luck: 4 %),
   or as unlikely a number when fewer pairs were decided. If it is not there on the whole maps, December's hint is refuted.
-  If it is still there without both, it does not come from the ground, but from the bot or the simulation.
+  If it is still there without both, neither set of walls and water is necessary. Starts, fields and masts remain.
 """
 from __future__ import annotations
 
@@ -110,18 +110,29 @@ def axis(m: dict, s: int) -> str:
 
 def read_look(out: Path) -> str:
     maps = {d["map"]["name"]: d["map"] for d in lines(out / "maps-whole.jsonl")}
+    if len(maps) != MAPS:
+        raise ValueError(f"need {MAPS} whole maps, got {len(maps)}")
     lead = {}
     for arm in LOOK:
         for preset in ("boom", "plain"):
             for fac in ("hackers", "suits"):
-                for d in lines(out / f"look-{slug(arm)}-{preset}-{fac}.jsonl"):
+                path = out / f"look-{slug(arm)}-{preset}-{fac}.jsonl"
+                rows = lines(path)
+                if len(rows) != MAPS or {d["map"] for d in rows} != set(maps):
+                    raise ValueError(f"{path}: need one opening per map")
+                for d in rows:
+                    if (d["preset"] or "plain", d["faction"], d["tune"]) != (preset, fac, LOOK[arm]):
+                        raise ValueError(f"{path}: wrong plan, faction or search order on {d['map']}")
+                    if [len(row) for row in d["made"]] != [8, 8]:
+                        raise ValueError(f"{path}: incomplete four-minute opening on {d['map']}")
                     lead[arm, d["map"], preset, fac] = [a - b for a, b in zip(*d["made"])]
     text = []
     for name, want in (("different sides", True), ("the same side", False)):
         up = n = 0
         shift = []
+        by_map = defaultdict(int)
         for (arm, m, preset, fac), v in lead.items():
-            if arm != "x first" or ("y first", m, preset, fac) not in lead:
+            if arm != "x first":
                 continue
             a = [axis(maps[m], s) for s in (0, 1)]
             if (a[0] != a[1]) != want:
@@ -131,29 +142,56 @@ def read_look(out: Path) -> str:
             n += 1
             up += d > 0
             shift.append(d)
+            by_map[m] += d
         if n:
-            text.append(f"second fields on {name}: 'x first' instead of 'y first' moves the lead toward the start with its field along x in "
-                        f"{up} of {n} cases (luck: {100 * tail(up, n):.1f}%), by {sum(shift) / n:+.0f} brass on average, by {sum(map(abs, shift)) / n:.0f} either way")
+            target = "the start with its field along x" if want else "start 0 for two x fields or start 1 for two y fields (control)"
+            text.append(f"second fields on {name}: 'x first' instead of 'y first' moves the lead toward {target} in "
+                        f"{up} of {n} cases ({shift.count(0)} ties), by {sum(shift) / n:+.0f} brass on average, by {sum(map(abs, shift)) / n:.0f} either way")
+            # Four cases share a map. Keep the original count above, and check its direction once per map.
+            positive = sum(x > 0 for x in by_map.values())
+            nonzero = sum(x != 0 for x in by_map.values())
+            text.append(f"  pooling the four cases on each map: {positive} of {nonzero} non-tied maps "
+                        f"({len(by_map) - nonzero} ties, one-sided sign test {100 * tail(positive, nonzero):.1f}%)")
+    gaps = {}
     for arm in LOOK:
         v = [x for k, x in lead.items() if k[0] == arm]
         if v:
+            gaps[arm] = sum(abs(x[-1]) for x in v)
             text.append(f"{arm}: mean lead of the better start " + ", ".join(f"{sum(abs(x[i]) for x in v) / len(v):.0f}" for i in range(1, len(v[0]), 2))
                         + f" brass at the end of minutes 1, 2, 3, 4 ({len(v)} openings)")
+    if gaps["as it is"]:
+        text.append(f"knowing the second field reduces the mean absolute minute-four gap by {100 * (1 - gaps['known'] / gaps['as it is']):+.1f}%")
     return "\n".join(text)
 
 
 def read_parts(out: Path) -> str:
     text = []
-    for arm in PARTS:
+    whole = {}
+    for arm, strip in PARTS.items():
         by = defaultdict(dict)
+        suffix = "-without-" + strip if strip else ""
         for p in sorted(out.glob(f"won-{slug(arm)}.[0-9]*")):
             for w in lines(p):
-                by[w["map"], w["k"]][w["turn"]] = w["won"]
-        pairs = [v for v in by.values() if len(v) == 2 and min(v.values()) >= 0]
-        same = sum(v[0] == v[1] for v in pairs)
-        if by:
-            text.append(f"{arm}: the same start won both in {same} of {len(pairs)} pairs (luck: {100 * tail(same, len(pairs)):.1f}%), "
-                        f"{sum(len(v) == 2 for v in by.values()) - len(pairs)} pairs with an undecided match")
+                if not w["map"].endswith(suffix) or w["turn"] not in (0, 1) or w["won"] not in (-1, 0, 1):
+                    raise ValueError(f"{p}: wrong map variant, turn or winner")
+                key = w["map"].removesuffix(suffix), w["k"], w["preset"], w["faction"]
+                if w["turn"] in by[key]:
+                    raise ValueError(f"{p}: repeated turn for {key}")
+                by[key][w["turn"]] = w["won"]
+        if len(by) != 2 * MAPS or any(len(v) != 2 for v in by.values()) or (strip and by.keys() != whole.keys()):
+            raise ValueError(f"{arm}: need the same {2 * MAPS} complete pairs in each arm")
+        pairs = {key: v[0] == v[1] if min(v.values()) >= 0 else None for key, v in by.items()}
+        same, decided = sum(x is True for x in pairs.values()), sum(x is not None for x in pairs.values())
+        text.append(f"{arm}: the same start won both in {same} of {decided} pairs (one-sided {100 * tail(same, decided):.1f}%), "
+                    f"{len(pairs) - decided} pairs with an undecided match")
+        if not strip:
+            whole = pairs
+            continue
+        # Losing significance in one arm alone need not mean a difference between the arms.
+        common = [(whole[k], x) for k, x in pairs.items() if x is not None and whole[k] is not None]
+        lost, gained = common.count((True, False)), common.count((False, True))
+        text.append(f"  of {len(common)} pairs decided in both versions, {lost} went from same to split and {gained} from split to same "
+                    f"(paired one-sided {100 * tail(lost, lost + gained):.1f}%)")
     return "\n".join(text)
 
 
