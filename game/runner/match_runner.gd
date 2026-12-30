@@ -193,7 +193,10 @@ func setup(cfg: Dictionary) -> String:
 	trace.set_seats(players.size())
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
-	var start_extra := {"ruleset": ruleset, "map_name": map_name, "repair_version": RepairScript.VERSION}
+	var start_extra := {"ruleset": ruleset, "map_name": map_name}
+	# Only model seats have a repair step. Pure scripted traces are locked byte for byte.
+	if agents.any(func(a): return a["type"] in ["llm", "remote_api", "webmcp"]):
+		start_extra["repair_version"] = RepairScript.VERSION
 	if mechs:
 		start_extra["mechs"] = true
 	if airships:
