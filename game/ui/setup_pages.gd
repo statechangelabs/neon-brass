@@ -249,7 +249,7 @@ func _rule_text(b: CheckBox) -> String:
 	if b == _setup._war:
 		return "Start with %d brass and %d workers. The masts pay four times as much." % [_setup._WarStart.RULES.start_brass, _setup._WarStart.RULES.start_workers]
 	if b.text == "False reports":
-		return "Track lost contacts and send decoy tanks to mislead the enemy."
+		return "See where enemies were last spotted. Build decoy tanks and factories."
 	return b.tooltip_text
 
 func _open(which: int) -> void:
