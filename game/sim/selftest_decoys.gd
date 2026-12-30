@@ -148,9 +148,13 @@ func _build(kind: String) -> void:
 		check(not JSON.stringify(shown).contains("decoy_"), "event does not name the disguise")
 	var feed := Circuit.new()
 	feed.open({},s.config)
+	var public_builds := 0
 	for fact in feed.world(s):
-		if fact.sees == "all" or 1 in fact.sees:
+		if fact.sees is String or 1 in fact.sees:
 			check(not JSON.stringify(fact).contains("decoy_") and not fact.data.has("_found_by"), "public commentary and structured payload")
+			if fact.do in ["build_start", "build_done"]:
+				public_builds += 1
+	check(public_builds == (2 if kind == D.FACTORY else 0), "only a workshop advertises construction to the enemy")
 	check(not fixture().observe(0).has("world"), "no truth annotations in the seat record")
 
 
