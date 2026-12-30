@@ -23,6 +23,7 @@ extends RefCounted
 #   --mechs           the mechs prototype on top of ruleset v2 (docs/mechs.md): config "mechs": true
 #   --friction=off|low|medium|high   (v2 only, docs/friction.md; off removes the key)
 #   --airships        airships on top of ruleset v2 (docs/airships.md): config "airships": true
+#   --pressure        overpressure on top of ruleset v2 (docs/pressure.md): config "pressure": true
 #   --war             the match begins in the middle of a war (docs/warlord.md): more brass, workers and room, masts that pay
 #   --scenario=<name | path>   a microscenario (docs/scenarios.md): its map, units, ruleset, factions and tick
 #        limit replace the match's; seat 1 plays the scenario's opponent unless --p1 is given, seat 0 defaults to
@@ -200,6 +201,11 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("airships")
 		else:
 			cfg["airships"] = true
+	if opts.has("pressure"):   # docs/pressure.md; the same
+		if str(opts["pressure"]) in ["false", "0", "off"]:
+			cfg.erase("pressure")
+		else:
+			cfg["pressure"] = true
 	if opts.has("war") and not str(opts["war"]) in ["false", "0", "off"]:   # docs/warlord.md
 		load("res://runner/war_start.gd").apply(cfg)
 	if opts.has("friction"):

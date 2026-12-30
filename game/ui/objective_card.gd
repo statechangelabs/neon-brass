@@ -36,6 +36,9 @@ static func rows(spectate: bool, seats: int = 2, allies: bool = false, faction: 
 		elif faction == "lamplighters":
 			text = "The others may send AIRSHIPS. They wreck guns and buildings under them. Your Searchlights see them from afar, your Lampmen's rifles set them on fire, and they crash on whatever is below."
 		r.insert(r.size() - 1, ["ui.icon.attack", text])
+	if GameData.pressure:   # docs/pressure.md
+		r.insert(r.size() - 1, ["ui.icon.build", "OVERPRESSURE: open the valve of a workshop, tank or tower%s and it works a third faster, until it bursts. Shut it before the red%s. Fire at what steams." % [
+			"" if spectate else " (O)", "" if spectate else ", or right-click it with a worker"]])
 	return r
 
 static func _rules_rows(spectate: bool, seats: int, allies: bool) -> Array:
