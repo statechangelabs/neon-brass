@@ -18,18 +18,22 @@ var _say: Label
 var _do: Label
 var _bar: ProgressBar
 var _step := -1
-var _late := false
-var _said_t := 0.0
+var _last_help := -1
+var _said_at := -1
 var _t := 0.0
 var _marks: Array = []           # [Vector3, ...] to point at
 var _ring := {}                  # zone of the step's order, {} for none
 var _again := 0.0
+var _map_mark := Control.new()
 
 
 ## The config of the guided first match, for a human in seat 0.
 static func config() -> Dictionary:
 	var c := MatchSetup.quick_config("hackers", "suits", {"type": "human"}, {})
 	c["scenario"] = FIRST
+	# Choose the rules once, at launch. Replays use their saved config even after installing Overpressure.
+	if ResourceLoader.exists("res://sim/pressure.gd"):
+		c["pressure"] = true
 	c.erase("map")
 	c["trace_path"] = str(c.trace_path).replace("/ui_", "/shift_")
 	c["replay_path"] = str(c.replay_path).replace("/ui_", "/shift_")
@@ -41,6 +45,9 @@ static func next_match() -> Dictionary:
 
 func setup(p_gs: GameScreen) -> void:
 	gs = p_gs
+	_map_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gs.hud.minimap.add_child(_map_mark)
+	_map_mark.draw.connect(_draw_destination)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_box = PanelContainer.new()
@@ -85,7 +92,6 @@ func _spec() -> Dictionary:
 
 func _process(delta: float) -> void:
 	_t += delta
-	_said_t -= delta
 	_again -= delta
 	if _again <= 0.0:
 		_again = 0.15
@@ -102,22 +108,24 @@ func refresh() -> void:
 	var s: Dictionary = steps[i]
 	if i != _step:
 		_step = i
-		_late = false
 		_title.text = fill(str(s.title), s, b)
-		_say.text = fill(str(s.get("say_hq", s.say) if str(b.burst) == "hq" else s.say), s, b)
+		var line := "say_hq" if b.burst == "hq" else ("say_stall" if gs.config.get("pressure", false) else "say")
+		_say.text = fill(str(s.get(line, s.say)), s, b)
 		if i > 0:
 			AudioManager.sfx("ui.confirm", -6.0, 0.0)
 			_box.modulate = Color(1.6, 1.5, 1.3)
 			_box.create_tween().tween_property(_box, "modulate", Color.WHITE, 0.7)
-	if bool(b.late) and not _late:
-		_late = true
-		_said.text = fill(str(s.get("help", "")), s, b)
-		_said_t = SAID_SECS
-	_said.visible = _said_t > 0.0 and _said.text != ""
+	if int(b.last_help) > _last_help:
+		_last_help = int(b.last_help)
+		var helped: Dictionary = steps[_last_help]
+		_said.text = fill(str(helped.get("help", "")), helped, b)
+		_said_at = gs.sim.tick
+	_said.visible = _said.text != "" and gs.sim.tick - _said_at < SAID_SECS * Sim.TICKS_PER_SEC
 	var n := pick(s, b)
 	_do.text = fill(str(n.get("text", "")), s, b)
 	_do.visible = _do.text != ""
-	_find_marks(str(n.get("mark", "")), b)
+	_find_marks(str(n.get("mark", "")))
+	_map_mark.queue_redraw()
 	_bar.max_value = int(b.get("need", 1))
 	_bar.value = int(b.get("have", 0))
 	_bar.visible = b.has("need")
@@ -127,29 +135,47 @@ func refresh() -> void:
 func pick(s: Dictionary, b: Dictionary) -> Dictionary:
 	for n: Dictionary in s.get("now", []):
 		if holds(str(n.when), b):
-			if str(n.get("mark", "")) == "build":
-				for m: Dictionary in s.get("build", []):
+			var group := str(n.get("mark", ""))
+			if group in ["build", "hire"]:
+				for m: Dictionary in _spec().hints[group]:
 					if holds(str(m.when), b):
 						return m
 			return n
 	return {}
 
-func holds(when: String, _b: Dictionary) -> bool:
+func _missing(b: Dictionary) -> int:
+	var need := int(b.get("need", 0)) - int(b.get("have", 0))
+	for shop: EntityVisual in _mine("barracks"):
+		need -= shop.data.get("queue", []).count("infantry")
+	return maxi(0, need)
+
+func holds(when: String, b: Dictionary) -> bool:
 	var what := when.get_slice(" ", 1) if " " in when else ""
 	match when.get_slice(" ", 0):
 		"": return true
-		"placing": return gs.mode == "build"
+		"placing": return gs.mode == "build" and gs.build_type == what
+		"last_stand": return holds("none army", b) and holds("none barracks", b)
+		"reinforce": return holds("none army", b) and _mine("barracks").any(func(v: EntityVisual) -> bool:
+			return float(v.data.progress) >= 1.0 and not v.data.get("burst", false))
+		"idle": return holds("short barracks", b) and not holds("digging", b)
+		"ready": return _missing(b) == 0
+		"full":
+			var r: Dictionary = gs.driver.obs_cache[0].resources
+			return int(r.pop) >= int(r.pop_cap) and _missing(b) > 0
+		"valve", "open":
+			return _mine("barracks").any(func(v: EntityVisual) -> bool:
+				return v.id in gs.selection and v.data.has("valve") and (when == "valve" or v.data.valve))
 		"aiming": return gs.mode == "attack_move"
 		"digging": return _mine("worker").any(func(v: EntityVisual) -> bool: return str(v.data.get("state", "")) in ["gathering", "returning"] or _orders(v.id) == "gather")
 		"picked": return gs.selection.any(func(id: int) -> bool: return _is(id, what))
 		"none": return not _mine(what).any(func(v: EntityVisual) -> bool: return v.kind == "unit" or float(v.data.get("progress", 1.0)) >= 1.0)
 		"site": return _site(what) != null
-		"left": 
+		"left":
 			var v := _site(what)
 			return v != null and gs._own_building_obs(v.id).get("builder", 0) == null
 		"short": return _brass() < GameData.cost(what, _side())
 		"training": return _mine("hq").any(_trains.bind(what)) or _mine("barracks").any(_trains.bind(what))
-		"marching": return _mine("army").any(func(v: EntityVisual) -> bool: return _orders(v.id) in ["attack_move", "move"])
+		"marching": return _mine("army").any(func(v: EntityVisual) -> bool: return _orders(v.id) == "attack_move")
 	return false
 
 func _trains(v: EntityVisual, what: String) -> bool:
@@ -194,6 +220,8 @@ func fill(text: String, s: Dictionary, b: Dictionary) -> String:
 	var left := maxi(0, int(b.get("need", 0)) - int(b.get("have", 0))) / Sim.TICKS_PER_SEC
 	var needs: Array = s.get("need", [])
 	var t := text.replace("{brass}", str(_brass())).replace("{left}", str(left))
+	if "{missing}" in t:
+		t = t.replace("{missing}", str(_missing(b)))
 	for i in needs.size():
 		t = t.replace("{need}" if i == 0 else "{need%d}" % (i + 1), str(int(needs[i].get("n", 1))))
 	return tokens(t, _side())
@@ -220,15 +248,16 @@ static func key_of(what: String, side: String) -> String:
 		var i := GameData.trains(b, side).find(what)
 		if i >= 0 and i < GameScreen.V2_TRAIN_KEYS.size():
 			return GameScreen.V2_TRAIN_KEYS[i]
-	for row: Array in Hud.HELP_ROWS:
+	for row: Array in Hud.help_rows():
 		for i in 2:
-			if str(row[i * 2 + 1]).replace("-", "_").begins_with(what):
+			var action := str(row[i * 2 + 1]).replace("-", "_")
+			if action.begins_with(what) or (what == "valve" and "valve" in action):
 				return str(row[i * 2])
 	return "?"
 
 # ------------------------------------------------------------------ pointing
 
-func _find_marks(mark: String, b: Dictionary) -> void:
+func _find_marks(mark: String) -> void:
 	_marks = []
 	_ring = {}
 	var z: Dictionary = {}
@@ -250,13 +279,25 @@ func _find_marks(mark: String, b: Dictionary) -> void:
 			for v: EntityVisual in _mine(mark):
 				_marks.append(v.global_position + Vector3(0, 1.2 if v.kind == "unit" else 3.2, 0))
 
+## The same target on the map remains clickable even before the player knows how to pan.
+func _draw_destination() -> void:
+	if not visible or _ring.is_empty() or gs.hud.any_modal_open():
+		return
+	var mini := gs.hud.minimap
+	var at := mini._to_mini(Vector2(_ring.x, _ring.y))
+	var r: float = float(_ring.r) * mini._scale().x
+	_map_mark.draw_circle(at, r, Color(AMBER, 0.26))
+	_map_mark.draw_arc(at, r, 0, TAU, 32, AMBER, 2.5, true)
+	_map_mark.draw_circle(at, 3.0, AMBER)
+
 func _draw() -> void:
 	if gs == null or gs.hud.any_modal_open():
 		return
 	var cam: Camera3D = gs.world.cam.camera
 	if not _ring.is_empty():
 		_draw_ring(cam)
-	var room := Rect2(Vector2(30, 80), size - Vector2(60, 380))
+	# Aim at the playable edge above the command tray.
+	var room := Rect2(Vector2(24, 92), Vector2(size.x - 48, gs.hud.minimap.get_parent().global_position.y - 112))
 	var seen := 0
 	var far: Variant = null
 	var beat := absf(sin(_t * 3.2)) * 9.0
@@ -264,7 +305,7 @@ func _draw() -> void:
 		if cam.is_position_behind(p):
 			continue
 		var at := cam.unproject_position(p)
-		if room.has_point(at):
+		if room.has_point(at) and not _box.get_rect().has_point(at):
 			seen += 1
 			_arrow(at - Vector2(0, 8.0 + beat), Vector2.DOWN)
 		elif far == null or room.get_center().distance_to(at) < room.get_center().distance_to(far):
@@ -276,7 +317,7 @@ func _draw() -> void:
 		var at := mid + dir * k
 		_arrow(at - dir * beat, dir, 1.7)
 		var font := UiTheme.bold_font()
-		var text := "%s moves the view" % str(Hud.HELP_ROWS.filter(func(r: Array) -> bool: return str(r[1]).begins_with("pan"))[0][0])
+		var text := "Pan with %s" % key_of("pan", _side())
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		var tp := Vector2(clampf(at.x - w * 0.5, 20, size.x - w - 20), clampf(at.y + 40.0, 100, size.y - 290))
 		draw_string_outline(font, tp, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color(0, 0, 0, 0.9))

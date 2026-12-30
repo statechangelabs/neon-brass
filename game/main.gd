@@ -251,6 +251,8 @@ func _clear() -> void:
 func _show_menu() -> void:
 	_clear()
 	var m := MainMenu.new()
+	m.offer_shift = not bool(Settings.get_value("shift", "offered", false))
+	m.shift_answered.connect(func(): Settings.save_value("shift", "offered", true))
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): get_tree().quit())
 	m.start_online.connect(_start_online)

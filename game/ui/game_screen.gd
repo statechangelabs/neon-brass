@@ -269,7 +269,7 @@ func _begin() -> void:
 	if not coached.is_empty():
 		_setup_voice()
 	# Warlords have little to say and much to show: the picture gets the room, Tab brings their reasons back
-	if hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
+	if (is_shift() and not spectate) or hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
 			and players.all(func(pl): return str(pl.get("controller", {}).get("type", "")) == "scripted")):
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
@@ -285,7 +285,7 @@ func _begin() -> void:
 		world.cam.dist = clampf(maxf(w, h * 1.6) * 1.45, 14.0, 60.0)
 		world.cam._target_dist = world.cam.dist
 		look_at_tile(Vector2(w * 0.5, h * 0.5), false)
-	elif focus_p < starts.size():
+	elif is_shift() or focus_p < starts.size():  # an inline scenario sets player starts without map.starts
 		# own base, centred in the part of the screen the HUD leaves free
 		world.cam.dist = 21.0
 		world.cam._target_dist = 21.0
@@ -312,6 +312,8 @@ func _begin() -> void:
 			shift = ShiftPanel.new()
 			hud.root.add_child(shift)
 			hud.root.move_child(shift, goal_strip.get_index() + 1)
+			# An unmoved pointer can rest on a corner until the player touches the mouse.
+			world.cam.edge_scroll = false
 			shift.setup(self)
 			_start_economy(local_player, false)
 	elif not driver.replay_mode:
@@ -625,7 +627,7 @@ func is_scenario() -> bool:
 
 ## A guided shift (docs/first-shift.md): a scenario whose goal is its steps.
 func is_shift() -> bool:
-	return sim != null and sim.has_method("scenario_result") and sim.scenario_result().has("shift")
+	return config.get("scenario") is Dictionary and config.scenario.get("goal", {}).get("type") == "steps"
 
 ## Seat 0's observe().scenario block ({} outside a scenario): brief, goal, fail conditions, zones, status.
 func scenario_obs() -> Dictionary:
@@ -724,7 +726,7 @@ func _scenario_over(sr: Dictionary) -> void:
 func _shift_over(sr: Dictionary) -> void:
 	var won := str(sr.get("result", "")) == "win"
 	var w := ShiftPanel.last_words(config.scenario, sr)
-	var s: Dictionary = sim.stats().get("0", sim.stats().get(0, {}))
+	var s: Dictionary = sim.stats()[0]
 	AudioManager.music("victory" if won else "defeat")
 	AudioManager.duck(10.0, 3.0)
 	hud.end_next = w[2]
@@ -991,6 +993,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		_mouse_button(event)
 	elif event is InputEventMouseMotion:
+		if shift and not world.cam.edge_scroll and event.relative != Vector2.ZERO:
+			world.cam.edge_scroll = get_viewport().get_visible_rect().grow(-world.cam.edge_margin).has_point(event.position)
 		if _mouse_down:
 			var mm := event as InputEventMouseMotion
 			if not _dragging and mm.position.distance_to(_drag_start) > 6.0 and mode == "":

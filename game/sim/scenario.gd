@@ -243,7 +243,9 @@ static func validate(s: Dictionary) -> Array:
 	if gt == "gather" and int(g.get("brass", 0)) < 1:
 		e.append("goal gather needs brass >= 1")
 	if gt == "steps":
-		e.append_array(Shift.validate(s.get("steps"), zones))
+		if not v2:
+			e.append("steps require ruleset v2")
+		e.append_array(Shift.validate(s.get("steps"), zones, udata, bdata, sides, W, H))
 	# fail
 	for f in s.get("fail", []):
 		if not (f is Dictionary) or not str(f.get("type", "")) in FAILS:

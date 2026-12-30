@@ -119,6 +119,15 @@ Ids follow file order: side 0's buildings then units, then side 1's, then the ma
 | `survive` | the tick limit is reached | none: a survive drill always runs to the limit |
 | `hold` | side 0 has held the zone for `ticks` ticks in total | `zone`, `ticks`. A tick counts when at least one side-0 army unit (not a worker) is inside and no side-1 unit is |
 | `gather` | side 0 has gathered `brass` since the start | `brass`: delivered brass, counted like `resources_gathered` |
+| `steps` | the last step is complete | `steps` in the spec, Depth only. See [First shift](first-shift.md). |
+
+### Guided matches
+
+A guided match uses the same fail checks, action log, trace and replay as a drill. It lives in `game/data/shifts/` and stays out of the drill baselines. Seat 0 gets `scenario.step` with the current step, counts, clock, help and waves. The result carries that block as `shift`. The screen reads the words from the saved spec. Only the match state decides when to advance.
+
+Each step has a unique `id`, a list of conditions in `need`, and a deadline in `end` (ticks since entry). All conditions must hold after `min` ticks, or the deadline advances the step. The conditions are brass delivered (`gathered`), units standing (`have`), finished buildings (`built`), an army in a zone (`in_zone`), attackers dead or withdrawn (`gone`) and elapsed ticks (`wait`).
+
+Entry effects in `do` and help in `late.do` run once, the latter after `late.ticks`. They can send or withdraw a named wave, start idle miners, finish a shop, recruit reinforcements, strain a building or burst its boiler. State changes happen inside the simulation. The HUD can point to a position but gives no orders.
 
 ### Fail conditions
 

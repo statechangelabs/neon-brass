@@ -701,6 +701,8 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 			BrassPlate.dress(again, end_next == "")
 			hb.add_child(again)
 	for q in [["Keep watching", hide_end], ["Rematch", Callable()], ["Main menu", func(): action.emit("quit_to_menu", null)]]:
+		if q[0] == "Keep watching" and end_next != "":
+			continue
 		if q[0] == "Rematch":
 			if again and not painted:
 				hb.add_child(again)

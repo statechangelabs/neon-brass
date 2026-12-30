@@ -1,4 +1,69 @@
 {
+ "hints": {
+  "build": [
+   {
+    "when": "none worker",
+    "text": "Click the {name:hq} and press {key:worker} for a {name:worker}.",
+    "mark": "hq"
+   },
+   {
+    "when": "placing barracks",
+    "text": "Move onto clear ground. Left-click when the outline turns green."
+   },
+   {
+    "when": "left barracks",
+    "text": "The frame’s standing idle. Pick a {name:worker} and right-click the frame.",
+    "mark": "barracks"
+   },
+   {
+    "when": "site barracks",
+    "text": "The frame’s going up. Keep the builder on it."
+   },
+   {
+    "when": "idle",
+    "text": "No brass coming in. Drag a box around the {name:worker}s and right-click brass.",
+    "mark": "worker"
+   },
+   {
+    "when": "short barracks",
+    "text": "The shop costs {cost:barracks} brass. We’ve got {brass}. Keep digging."
+   },
+   {
+    "when": "picked worker",
+    "text": "Press {key:barracks} to place a {name:barracks} for {cost:barracks} brass."
+   },
+   {
+    "when": "",
+    "text": "Click a {name:worker}.",
+    "mark": "worker"
+   }
+  ],
+  "hire": [
+   {
+    "when": "full",
+    "text": "No room. Pick a {name:worker} and press {key:depot} to build a {name:depot}.",
+    "mark": "worker"
+   },
+   {
+    "when": "ready",
+    "text": "Watch the shop door. The crew’s on its way.",
+    "mark": "barracks"
+   },
+   {
+    "when": "short infantry",
+    "text": "Each {name:infantry} costs {cost:infantry} brass. We’ve got {brass}."
+   },
+   {
+    "when": "picked barracks",
+    "text": "Press {key:infantry} once per {name:infantry} at {cost:infantry} brass each. We need {missing} more."
+   },
+   {
+    "when": "",
+    "text": "Click the {name:barracks}.",
+    "mark": "barracks"
+   }
+  ]
+ },
  "_doc": "The guided first match (docs/first-shift.md). Coordinates are tiles. The words are read by the screen only (ui/shift_panel.gd); {tokens} in them are filled from the rules and the key table.",
  "format": 1,
  "name": "first_shift",
@@ -101,24 +166,25 @@
   {
    "id": "dig",
    "title": "NIGHT SHIFT",
-   "say": "Rain. The city sleeps, and the brass lies in the ground. Your {name:worker}s stand about.",
+   "say": "The Suits want our street. We’ll need brass before they get here.",
    "now": [
     {
      "when": "digging",
-     "text": "They dig, and carry it to the {name:hq}. That is what everything here is made of."
+     "text": "They’ll bring the brass back to the {name:hq}.",
+     "mark": "hq"
     },
     {
      "when": "picked worker",
-     "text": "Now right-click the brass.",
+     "text": "Right-click a marked seam of brass.",
      "mark": "brass"
     },
     {
      "when": "",
-     "text": "Hold the left button and draw a box round your {name:worker}s.",
+     "text": "Drag a box around the {name:worker}s with the left mouse button.",
      "mark": "worker"
     }
    ],
-   "help": "They got cold, and went digging on their own.",
+   "help": "The crew got cold. They started digging.",
    "need": [
     {"type": "gathered", "n": 80}
    ],
@@ -126,30 +192,32 @@
     "ticks": 1200,
     "do": [
      {"type": "dig"}
-    ]
+    ],
+    "assist": true
    },
    "end": 3600
   },
   {
    "id": "hands",
    "title": "MORE HANDS",
-   "say": "Brass is in. Four pairs of hands are not enough for tonight.",
+   "say": "First load’s in. Put another pair of hands on the night shift.",
    "now": [
     {
      "when": "training worker",
-     "text": "One is on the way. New ones go digging by themselves."
+     "text": "Watch the door. The new hand goes straight to work.",
+     "mark": "hq"
     },
     {
      "when": "short worker",
-     "text": "A {name:worker} costs {cost:worker} brass, and you have {brass}. Wait for the next load."
+     "text": "A {name:worker} costs {cost:worker} brass. We’ve got {brass}."
     },
     {
      "when": "picked hq",
-     "text": "Press {key:worker}, and a {name:worker} comes out. It costs {cost:worker}."
+     "text": "Press {key:worker} to hire a {name:worker} for {cost:worker} brass."
     },
     {
      "when": "",
-     "text": "Click the {name:hq}, the big house in the middle.",
+     "text": "Click the {name:hq}.",
      "mark": "hq"
     }
    ],
@@ -161,36 +229,15 @@
   {
    "id": "shop",
    "title": "A SHOP",
-   "say": "The Tower sends its people down this street at night. Before they come you want a {name:barracks}.",
+   "say": "The Suits hire guns. So do we, once we’ve built a {name:barracks}.",
    "now": [
     {
-     "when": "placing",
-     "text": "Green is good ground. Click, and it is built."
-    },
-    {
-     "when": "left barracks",
-     "text": "Nobody is working on it. Click a {name:worker}, then right-click the site.",
-     "mark": "barracks"
-    },
-    {
-     "when": "site barracks",
-     "text": "It goes up. Let them work."
-    },
-    {
-     "when": "short barracks",
-     "text": "It costs {cost:barracks} brass, and you have {brass}. Let them dig."
-    },
-    {
-     "when": "picked worker",
-     "text": "Press {key:barracks} for the {name:barracks}. It costs {cost:barracks}."
-    },
-    {
      "when": "",
-     "text": "Click one of your {name:worker}s.",
-     "mark": "worker"
+     "text": "",
+     "mark": "build"
     }
    ],
-   "help": "The {name:worker}s did not wait for you. They put one up.",
+   "help": "The crew pitched in on the shop.",
    "need": [
     {"type": "built", "building": "barracks"}
    ],
@@ -228,37 +275,25 @@
        ]
       ]
      }
-    ]
+    ],
+    "assist": true
    },
    "end": 2100
   },
   {
    "id": "crew",
    "title": "A CREW",
-   "say": "The boiler is hot, the door is open. Hire {need} {name:infantry}s.",
+   "say": "The doors are open. Get {need} {name:infantry}s on the street.",
    "now": [
     {
      "when": "none barracks",
-     "text": "The shop is gone. Build another: a {name:worker}, key {key:barracks}.",
-     "mark": "worker"
-    },
-    {
-     "when": "training infantry",
-     "text": "They are on their way. {key:infantry} hires one more.",
-     "mark": "-"
-    },
-    {
-     "when": "short infantry",
-     "text": "A {name:infantry} costs {cost:infantry} brass, and you have {brass}. Wait for the next load."
-    },
-    {
-     "when": "picked barracks",
-     "text": "Press {key:infantry}, once for each {name:infantry}. One costs {cost:infantry}."
+     "text": "",
+     "mark": "build"
     },
     {
      "when": "",
-     "text": "Click the {name:barracks}.",
-     "mark": "barracks"
+     "text": "",
+     "mark": "hire"
     }
    ],
    "help": "Word got round. They came in off the street.",
@@ -270,33 +305,34 @@
     "do": [
      {"type": "dig"},
      {"type": "hire", "unit": "infantry", "n": 4}
-    ]
+    ],
+    "assist": true
    },
    "end": 2100
   },
   {
    "id": "street",
    "title": "THE STREET",
-   "say": "There is one way in, between the houses. It belongs to whoever stands in it.",
+   "say": "One way in. Hold the gap between the houses.",
    "now": [
     {
      "when": "aiming",
-     "text": "Click into the ring.",
+     "text": "Left-click the gold ring here or on the little map. They’ll shoot on the way.",
      "mark": "zone street"
     },
     {
      "when": "marching",
-     "text": "They are on their way.",
+     "text": "Watch the gap between the houses.",
      "mark": "zone street"
     },
     {
      "when": "picked army",
-     "text": "Press {key:attack_move}, then click into the ring. They shoot at whatever they meet.",
+     "text": "Press {key:attack_move}, then click the gold ring on the little map.",
      "mark": "zone street"
     },
     {
      "when": "",
-     "text": "Hold the left button and draw a box round your {name:infantry}s.",
+     "text": "Drag a box around your {name:infantry}s.",
      "mark": "army"
     }
    ],
@@ -308,16 +344,21 @@
   {
    "id": "hold",
    "title": "ENGINES",
-   "say": "Two {name:raider:suits}s from the Tower. They want to know who is out here.",
+   "say": "{name:raider:suits}s. Scouts from the Tower.",
    "now": [
     {
+     "when": "last_stand",
+     "text": "The {name:hq} still has its gun. Pull back under it.",
+     "mark": "hq"
+    },
+    {
      "when": "none army",
-     "text": "Nobody is left out there. Click the {name:barracks} and press {key:infantry}.",
+     "text": "Nobody left in the street. Click the {name:barracks} and press {key:infantry}.",
      "mark": "barracks"
     },
     {
      "when": "",
-     "text": "Your {name:infantry}s shoot by themselves. Keep them together in the street.",
+     "text": "Keep the crew together. They fire on sight.",
      "mark": "wave riders"
     }
    ],
@@ -347,12 +388,26 @@
   {
    "id": "brace",
    "title": "SOMETHING HISSES",
-   "say": "That was only a look. The rest are on their way. And the boiler in the shop does not sound right.",
+   "say": "The boiler’s leaking. Get ready before the rest arrive.",
    "now": [
     {
+     "when": "none barracks",
+     "text": "{left}s. Get a shop back up. Click a {name:worker} and press {key:barracks}.",
+     "mark": "worker"
+    },
+    {
+     "when": "open",
+     "text": "{left}s. Press {key:valve} again to cool it. A {name:worker} can right-click a hot shop to vent it.",
+     "mark": "barracks"
+    },
+    {
+     "when": "valve",
+     "text": "{left}s. Press {key:valve} to work faster, {key:infantry} to hire. Shut the valve before the red."
+    },
+    {
      "when": "",
-     "text": "{left} seconds. Hire more {name:infantry}s, or have a {name:worker} build a {name:turret} beside the {name:hq} (key {key:turret}, {cost:turret} brass).",
-     "mark": "-"
+     "text": "{left}s. Click the shop and press {key:infantry} for more guns. Or pick a {name:worker} and press {key:turret} for a {name:turret} by the {name:hq}.",
+     "mark": "barracks"
     }
    ],
    "do": [
@@ -366,17 +421,22 @@
   {
    "id": "boiler",
    "title": "THE BOILER",
-   "say": "It blew. The shop is gone, and here they come.",
-   "say_hq": "A pipe blew under the {name:hq}. And here they come.",
+   "say": "The boiler blew. We lost the shop. Here they come.",
+   "say_hq": "A pipe burst under the {name:hq}. Here they come.",
    "now": [
     {
+     "when": "reinforce",
+     "text": "The shop can hire again. Click it and press {key:infantry}.",
+     "mark": "barracks"
+    },
+    {
      "when": "none army",
-     "text": "No crew left. The {name:hq} has a gun of its own. It has to do.",
+     "text": "The {name:hq} has a gun. It’s all we have left.",
      "mark": "hq"
     },
     {
      "when": "",
-     "text": "Fight with what is left. The {name:hq} has a gun too: nobody says you must stay in the street.",
+     "text": "Hold or fall back. Select the crew and right-click near the {name:hq} to fight under its gun.",
      "mark": "wave push"
     }
    ],
@@ -406,12 +466,13 @@
      {"type": "leave", "wave": "push", "to": "far"}
     ]
    },
-   "end": 2400
+   "end": 2400,
+   "say_stall": "A pipe blew. The shop’s out for a few seconds. Here they come."
   },
   {
    "id": "mend",
    "title": "MAKE DO",
-   "say": "Quiet. They will be back before it is light, and more of them. Put something together: a shop, and {need2} {name:infantry}s.",
+   "say": "A break in the shooting. We need a working {name:barracks} and {need2} {name:infantry}s.",
    "now": [
     {
      "when": "none barracks",
@@ -419,53 +480,12 @@
      "mark": "build"
     },
     {
-     "when": "training infantry",
-     "text": "They are on their way. {key:infantry} hires one more.",
-     "mark": "-"
-    },
-    {
-     "when": "short infantry",
-     "text": "A {name:infantry} costs {cost:infantry} brass, and you have {brass}. Wait for the next load."
-    },
-    {
-     "when": "picked barracks",
-     "text": "Press {key:infantry}, once for each {name:infantry}. One costs {cost:infantry}."
-    },
-    {
      "when": "",
-     "text": "Click the {name:barracks}.",
-     "mark": "barracks"
+     "text": "",
+     "mark": "hire"
     }
    ],
-   "build": [
-    {
-     "when": "placing",
-     "text": "Green is good ground. Click, and it is built."
-    },
-    {
-     "when": "left barracks",
-     "text": "Nobody is working on it. Click a {name:worker}, then right-click the site.",
-     "mark": "barracks"
-    },
-    {
-     "when": "site barracks",
-     "text": "It goes up. Let them work."
-    },
-    {
-     "when": "short barracks",
-     "text": "It costs {cost:barracks} brass, and you have {brass}. Let them dig."
-    },
-    {
-     "when": "picked worker",
-     "text": "Press {key:barracks} for the {name:barracks}. It costs {cost:barracks}."
-    },
-    {
-     "when": "",
-     "text": "Click one of your {name:worker}s.",
-     "mark": "worker"
-    }
-   ],
-   "help": "Neighbors came out of the houses and lent a hand.",
+   "help": "The neighbors came out to lend a hand.",
    "min": 300,
    "need": [
     {"type": "built", "building": "barracks"},
@@ -506,23 +526,29 @@
       ]
      },
      {"type": "hire", "unit": "infantry", "n": 5}
-    ]
+    ],
+    "assist": true
    },
    "end": 2000
   },
   {
    "id": "dawn",
    "title": "LAST OF THEM",
-   "say": "It is getting light. They come once more, all at once.",
+   "say": "Daybreak. The Tower’s throwing everything it has at us.",
    "now": [
     {
+     "when": "last_stand",
+     "text": "The {name:hq} still has its gun. Pull back under it.",
+     "mark": "hq"
+    },
+    {
      "when": "none army",
-     "text": "No crew left. Hire if you can: {name:barracks}, key {key:infantry}.",
+     "text": "Nobody left in the street. Click the {name:barracks} and press {key:infantry}.",
      "mark": "barracks"
     },
     {
      "when": "",
-     "text": "Hold on to the {name:hq}. When it stands, the shift is yours.",
+     "text": "Keep them off the {name:hq}. If it stands, we win.",
      "mark": "wave last"
     }
    ],
@@ -560,15 +586,15 @@
  "end": {
   "won": [
    "MORNING",
-   "The {name:hq} stands. Not everything else does. That is a good shift."
+   "The {name:hq} stands. The street is ours."
   ],
   "carried": [
    "MORNING",
-   "The {name:hq} stands, and the crew did most of it without you. Take the next one yourself."
+   "The neighbors held the street. Take the lead next shift."
   ],
   "lost": [
-   "THE DEN IS GONE",
-   "It happens. The brass is still in the ground."
+   "LIGHTS OUT",
+   "The {name:hq} fell. Next time, fall back under its gun."
   ],
   "next": "A real match",
   "again": "Once more"
