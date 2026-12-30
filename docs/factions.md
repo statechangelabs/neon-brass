@@ -24,8 +24,9 @@ sides, not how people or models would. `harness/faction_table.py` writes the pla
 sides, the five hand-made maps for two, airships on as in a new Depth match, 24,000 ticks (20 minutes) at most; a match
 nobody has won by then goes to the higher share of headquarters strength, as always at the limit.
 
-- **Before:** `harness/batches/sides_before.json`, seeds 50000 to 50019. At most 200 matches for each pairing in four looks of
-  50; a pairing stops early only by the bounds in that file.
+- **Before:** `harness/batches/sides_before.json`, seeds 50000 to 50009. At most 100 matches for each pairing in two looks of
+  50 (it has to describe, the "after" has to prove, with four looks and at most 200); a pairing stops early only by the bounds
+  in that file.
 - **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
   trial has touched, with a plan of its own.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
