@@ -692,7 +692,8 @@ def write_outputs(out_dir: Path, batch: dict, results: list[dict], sha: str, hos
     return stats
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, resume_if=None) -> int:
+    """A dataset also needs the replay, which closes after the trace. Let it supply its completion test."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("batch", nargs="?", help="batch JSON file")
     ap.add_argument("--out", default=str(TRACES_DIR), help="output root (default traces/)")
@@ -740,7 +741,8 @@ def main(argv=None) -> int:
         b = dict(batch, seeds=shift_seeds(batch.get("seeds", [1]), rnd))
         js = expand_jobs(b, out_dir)
         if a.resume:
-            js = [j for j in js if not trace_complete(j["config"]["trace_path"])]
+            complete = resume_if or (lambda j: trace_complete(j["config"]["trace_path"]))
+            js = [j for j in js if not complete(j)]
         for j in js:
             Path(j["config_path"]).parent.mkdir(parents=True, exist_ok=True)
             Path(j["config_path"]).write_text(json.dumps(j["config"], indent=1))
