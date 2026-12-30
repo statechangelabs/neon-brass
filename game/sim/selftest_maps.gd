@@ -6,6 +6,7 @@ extends SceneTree
 
 const SimScript := preload("res://sim/sim.gd")
 const MapGen := preload("res://sim/mapgen.gd")
+const Places := preload("res://sim/places.gd")
 const LOCK := "res://sim/made_maps_lock.json"
 const LOCKED := [[2, false, "small", "oldtown", 1], [2, false, "medium", "canals", 5531], [2, false, "medium", "common", 999999999], [2, false, "large", "railway", 77],
 	[2, false, "medium", "harbour", 6], [2, false, "small", "basin", 2], [3, false, "medium", "square", 3], [4, false, "medium", "avenue", 4], [4, true, "medium", "river", 0], [4, false, "medium", "canals", 8]]
@@ -28,6 +29,7 @@ func _init() -> void:
 	test_fog()
 	test_water()
 	test_far_ways()
+	test_places()
 	print("")
 	print("SELFTEST_MAPS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if fails == 0 else 1)
@@ -276,3 +278,37 @@ func test_far_ways() -> void:
 	check(top <= s.PATH_TILES + 2, "a tick opens at most %d tiles for an army of 24, may %d" % [top, s.PATH_TILES])
 	check(gone > 0 and gone <= 80, "and after %d ticks all of it is on its way" % gone)
 	print("  an army of 24 is on its way after %d ticks, at most %d tiles opened in one; goals without a way: %d" % [gone, top, most])
+
+
+## Every place of a made map has a name to say, and no two districts the same.
+func test_places() -> void:
+	section("places")
+	for l in [[2, false, "medium", "harbour", 6], [4, false, "medium", "canals", 8], [2, false, "huge", "canals", 2]]:
+		var m: Dictionary = made(l).map
+		var p := Places.of(m)
+		var names := {}
+		for d in p.districts + p.landmarks:
+			names[d.name] = true
+		check(p.districts.size() >= 4 and names.size() == p.districts.size() + p.landmarks.size(), "%s: %d names for %d districts and %d landmarks" % [m.name, names.size(), p.districts.size(), p.landmarks.size()])
+		var dumb := 0
+		for y in range(0, int(m.height), 5):
+			for x in range(0, int(m.width), 5):
+				dumb += int(Places.at(m, x + 0.5, y + 0.5) == "" or Places.name_at(m, x + 0.5, y + 0.5) == "")
+		check(dumb == 0, "%s: every place can be named" % m.name)
+		for k in p.landmarks:
+			check(Places.at(m, k.x + k.w / 2.0, k.y + k.h + 1.0) == "at " + k.name, "%s: beside %s one is at it: %s" % [m.name, k.name, Places.at(m, k.x + k.w / 2.0, k.y + k.h + 1.0)])
+		print("  ", m.name, ": ", ", ".join(p.districts.slice(0, 5).map(func(d): return d.name)), " .. ", ", ".join(p.landmarks.map(func(d): return d.name)))
+	var hand: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps/district_two.json"))
+	check(Places.at(hand, 10, 10) == "" and Places.name_at(hand, 10, 10) == "", "a hand-made map has none")
+	var pier := {"name": "pier", "gen": {"seed": 1}, "districts": [{"kind": "harbor", "rect": [0, 0, 40, 10]}],
+		"landmarks": [{"kind": "crane", "rect": [3, 3, 4, 4]}, {"kind": "crane", "rect": [28, 3, 4, 4]}]}
+	var before := JSON.stringify(pier)
+	var left := Places.name_at(pier, 5, 5)
+	var right := Places.name_at(pier, 30, 5)
+	check(left != right and right == left + " 2", "two cranes on the same quay have different names")
+	check(JSON.stringify(pier) == before, "place names leave the recorded map untouched")
+	var replay: Dictionary = JSON.parse_string(before)
+	check(Places.name_at(replay, 30, 5) == right, "the same places in a replay")
+	var other := pier.duplicate(true)
+	other.landmarks = []
+	check(Places.at(other, 30, 5).begins_with("in "), "a different map with the same title has its own places")
