@@ -23,7 +23,8 @@
    {
     "when": "idle",
     "text": "No brass coming in. Drag a box around the {name:worker}s and right-click brass.",
-    "mark": "worker"
+    "mark": "worker",
+    "later": "Left-click a marked {name:worker}, then right-click brass. The crew can help in {help_in}s."
    },
    {
     "when": "short barracks",
