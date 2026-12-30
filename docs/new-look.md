@@ -137,8 +137,8 @@ The source is game footage from 0.1.19. The construction shot replays a Breakers
 district_two, seed 3, ticks 455–937 at 4× speed with the camera at 12,11,14. The model shot is a
 Qwen3.5:4B mirror match after a scripted opening. At tick 7178 the Suits issued an attack move toward
 the Hackers’ headquarters at (10, 10) with units 97, 114 and 120. The shot follows the fight from
-tick 7194 at 2×. Unit 97 opens fire at tick 7226 and 120 joins in at 7342. The card summarizes
-that order in plain language alongside the actual model name and target.
+tick 7194 at 2×. Unit 97 opens fire at tick 7226 and 120 joins in at 7342. The card quotes the
+plan at tick 6620 with omissions marked and shows the actual model name and attack-move target.
 The other shots use the same battles as the trailer. No game is running behind the menu.
 
 Settings → Reduce motion on the start screen substitutes stills from those shots. The browser, a machine
