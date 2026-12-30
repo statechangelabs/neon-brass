@@ -534,6 +534,8 @@ func step() -> void:
 		e.oy = e.y
 	if t % int(rules.get("fog_interval", 5)) == 0:
 		_update_fog()
+	if reports_on:
+		_inspect_decoys()   # events belong to the step that produced them
 	if _winner == -1 and t % 100 == 99 and _scn == null:
 		_check_elimination()
 	if v2 and _winner == -1 and not masts.is_empty():
@@ -549,7 +551,6 @@ func step() -> void:
 		_prune_events()
 	tick = t + 1
 	if reports_on:
-		_inspect_decoys()
 		# Units can cross a sight boundary between fog updates. Remember the end of each
 		# step even when no controller asks for an observation.
 		_remember_units()
@@ -1990,6 +1991,11 @@ func _dist_to(u: Ent, e: Ent) -> int:
 		var dx := e.ox - u.x
 		var dy := e.oy - u.y
 		return maxi(0, isqrt(dx * dx + dy * dy) - e.radius)
+	return _footprint_distance(u, e)
+
+
+## A builder works against a rectangular site even when enemies shoot at a tank silhouette.
+func _footprint_distance(u: Ent, e: Ent) -> int:
 	var x0 := e.tx * MT
 	var y0 := e.ty * MT
 	var cx := clampi(u.x, x0, x0 + e.w * MT)
@@ -4620,7 +4626,7 @@ func _construct(u: Ent) -> void:
 	if b == null or not b.alive or b.done:
 		_set_idle(u)
 		return
-	if _dist_to(u, b) <= int(rules.get("build_range", 900)):
+	if _footprint_distance(u, b) <= int(rules.get("build_range", 900)):
 		u.state = S_BUILDING
 		u.path = PackedInt32Array()
 		u.path_i = 0

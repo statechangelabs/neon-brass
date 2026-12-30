@@ -110,6 +110,14 @@ func _discovery(kind: String) -> void:
 	for p in [0,2]:
 		check(s.observe(p).visible_enemies.any(func(e): return e.id == id and e.type == kind), "ally knows the truth")
 	check(s.events_since(0).filter(func(e): return e.type == "found_out").size() == 1, "one discovery per team")
+	var fresh := fixture()
+	fresh.debug_spawn(1,kind,30,30)
+	fresh.debug_spawn(0,"worker",x-3.0,x)
+	fresh.step()
+	var first := fresh.events_since(0).filter(func(e): return e.type == "found_out")
+	check(first.size() == 1 and first[0].tick == 0, "discovery belongs to the step it occurred in")
+	fresh.step()
+	check(fresh.events_since(1).all(func(e): return e.type != "found_out"), "no repeat in a frame-by-frame record")
 	s.ents[scout].x = 50000
 	s.step()
 	check(s.observe(0).known_enemy_buildings.any(func(e): return e.id == id and e.type == kind), "still known in fog")
@@ -129,7 +137,7 @@ func _discovery(kind: String) -> void:
 
 func _build(kind: String) -> void:
 	var s := fixture()
-	var worker := s.debug_spawn(0,"worker",11.5,12.5)
+	var worker := s.debug_spawn(0,"worker",11.5,11.5)   # a diagonal approach to the corner of a 1x1 site
 	s.players[1].reveals.append([12500,12500,9000,300])
 	var cmd := {"tool":"build","unit":worker,"building":kind,"x":12,"y":12}
 	check(not fixture("suits",false,false).submit(0,cmd).ok, "disabled build rejected")
