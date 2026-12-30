@@ -33,7 +33,13 @@ func _shot(name: String) -> void:
 
 func _pick(id: int) -> String:
 	var v: EntityVisual = g.world.visuals[id]
-	g._select_click(g.world.cam.camera.unproject_position(v.aim_world()), false, false)
+	var pos := g.world.cam.camera.unproject_position(v.aim_world())
+	for down in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = pos
+		click.pressed = down
+		root.push_input(click, true)
 	check(g.selection == [id], "click on %s %d" % [v.type, id])
 	await _frames(2)
 	var labels := PackedStringArray()

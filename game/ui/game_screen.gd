@@ -51,6 +51,8 @@ var _hud_t := 0.0
 var _drag_start := Vector2.ZERO
 var _mouse_down := false
 var _dragging := false
+var _pressed_id := -1
+var _press_double := false
 var _last_click := 0
 var _last_click_id := -1
 var _rally_set := {}            # building id -> true once the human set a rally (don't override)
@@ -485,10 +487,13 @@ func _refresh_view() -> void:
 	Perf.add("sim_view", pv)
 	world.sync(vw)
 	AudioManager.on_view(vw.get("entities", []), world.cam.focus_tile(), world.cam.dist, factions)
+	# A press cannot follow a contact through fog, even if it returns before release.
+	if _pressed_id >= 0 and not _selectable(_pressed_id):
+		_pressed_id = -1
 	# drop dead / no-longer-visible ids from selection
 	var keep: Array = []
 	for id in selection:
-		if world.visuals.has(id) and not world.visuals[id].last_known:
+		if _selectable(id):
 			keep.append(id)
 	if keep.size() != selection.size():
 		selection = keep
@@ -971,9 +976,11 @@ func _set_selection(ids: Array, sound := true) -> void:
 	if sound and not ids.is_empty():
 		AudioManager.sfx("ack.select", -6.0)
 
-func _select_click(sp: Vector2, additive: bool, double: bool) -> void:
-	var id := world.entity_at_screen(sp)
-	if id < 0:
+func _selectable(id: int) -> bool:
+	return world.visuals.has(id) and not world.visuals[id].last_known
+
+func _select_click(id: int, additive: bool, double: bool) -> void:
+	if not _selectable(id):
 		_last_click_id = -1
 		if not additive:
 			_set_selection([], false)
@@ -1043,16 +1050,21 @@ func _mouse_button(mb: InputEventMouseButton) -> void:
 			_mouse_down = true
 			_dragging = false
 			_drag_start = mb.position
+			# Pick from the player's picture now. Only release tells us whether this was a box.
+			_pressed_id = world.entity_at_screen(mb.position)
+			var now := Time.get_ticks_msec()
+			_press_double = mb.double_click or now - _last_click < 300
+			_last_click = now
 		else:
 			if not _mouse_down:
 				return
 			_mouse_down = false
 			if _dragging:
+				_last_click_id = -1
 				_select_box(Rect2(_drag_start, mb.position - _drag_start), mb.shift_pressed)
 			else:
-				var now := Time.get_ticks_msec()
-				_select_click(mb.position, mb.shift_pressed, now - _last_click < 300)
-				_last_click = now
+				_select_click(_pressed_id, mb.shift_pressed, _press_double)
+			_pressed_id = -1
 			_dragging = false
 			hud.overlay.dragging = false
 	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
@@ -1653,6 +1665,8 @@ func pass_seat() -> void:
 	_cancel_mode()
 	selection = []
 	_mouse_down = false
+	_pressed_id = -1
+	_last_click_id = -1
 	_dragging = false
 	hud.overlay.dragging = false
 	_update_selection_hud()
