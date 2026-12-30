@@ -17,6 +17,8 @@ var _note: Label
 var _speaker: Label
 var _line: Control
 var _active := 0
+var _has_words := false
+var _winner := -1
 
 static func allowed(d: MatchDriver) -> bool:
 	if not d.finished:
@@ -31,11 +33,12 @@ static func allowed(d: MatchDriver) -> bool:
 	return msg.get("t") == "end" and (msg.reason == "finished" or
 		(d.n_seats() == 2 and msg.reason in ["forfeit", "disconnect"] and msg.winner >= 0))
 
-func begin(game: Node) -> void:
+func begin(game: Node, winner: int) -> void:
+	_winner = winner
 	_game = game
 	var d: MatchDriver = game.driver
 	if d.finished and d.online and d.online.client.end_msg.is_empty():
-		d.online.client.ended.connect(func(_r, _w, _m): begin(game), CONNECT_ONE_SHOT)
+		d.online.client.ended.connect(func(_r, _w, _m): begin(game, winner), CONNECT_ONE_SHOT)
 		return
 	if not allowed(d) or OS.has_feature("web") and not OS.has_feature("threads"):
 		return
@@ -76,6 +79,12 @@ func _process(_dt: float) -> void:
 	_build(hud)
 
 func _build(hud: Hud) -> void:
+	var me := -1 if _game.hotseat else int(_game.me)
+	var words := preload("res://ui/moment_words.gd").new(_game.factions, me, _game.world.map, _game.world.teams)
+	words.describe(rows)
+	var note := words.summary(_job.result.leader)
+	_has_words = rows.any(func(m): return m.has("reply"))
+	_game._score(_winner, words)
 	var scores := hud._end_panel
 	if not TitleArt.there():
 		var shade := ColorRect.new()
@@ -100,7 +109,6 @@ func _build(hud: Hud) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	var note := str(_job.result.lead_note)
 	box.add_child(UiTheme.neon_label("IN THIS MOMENT IT WAS DECIDED" if note == "" else "ONE-SIDED BATTLE", UiTheme.FS_HEADING, Art.AMBER))
 	if note != "":
 		var summary := UiTheme.label(note, UiTheme.FS_BODY, Art.TEXT)
@@ -108,7 +116,7 @@ func _build(hud: Hud) -> void:
 		box.add_child(summary)
 	box.add_child(UiTheme.label("Select a moment to watch the replay from four seconds before.", UiTheme.FS_BODY, Art.TEXT_DIM))
 	_line = Control.new()
-	_line.custom_minimum_size.y = 60
+	_line.custom_minimum_size.y = 74
 	_line.draw.connect(_timeline)
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_line)
@@ -117,7 +125,7 @@ func _build(hud: Hud) -> void:
 		var b := UiTheme.button("", play.bind(i))
 		b.focus_mode = Control.FOCUS_ALL
 		b.name = "Moment%d" % i
-		b.custom_minimum_size.y = 72
+		b.custom_minimum_size.y = 77 if _has_words else (100 if rows.size() == 5 else 116)
 		b.mouse_entered.connect(_highlight.bind(i))
 		b.focus_entered.connect(_highlight.bind(i))
 		b.draw.connect(_card.bind(i, b))
@@ -128,7 +136,7 @@ func _build(hud: Hud) -> void:
 		marker.add_theme_font_size_override("font_size", UiTheme.FS_SMALL)
 		marker.mouse_entered.connect(_highlight.bind(i))
 		_line.add_child(marker)
-	if rows.any(func(m): return m.has("reply")):
+	if _has_words:
 		_speaker = UiTheme.label("", UiTheme.FS_BODY, Art.CYAN)
 		box.add_child(_speaker)
 		_note = UiTheme.label("", UiTheme.FS_BODY, Art.TEXT)
@@ -147,9 +155,9 @@ func _build(hud: Hud) -> void:
 	panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.25)
 
 func _markers() -> void:
-	var prev := -18.0
+	var prev := -50.0
 	for i in rows.size():
-		var x := clampf(_at(i), prev + 35, _line.size.x - 18 - 35 * (rows.size() - 1 - i))
+		var x := clampf(_at(i), prev + 68, _line.size.x - 18 - 68 * (rows.size() - 1 - i))
 		var marker: Button = _line.get_child(i)
 		marker.size = Vector2(32, 30)
 		marker.position = Vector2(x - 16, 1)
@@ -162,31 +170,32 @@ func _at(i: int) -> float:
 func _timeline() -> void:
 	var w := _line.size.x
 	var font := UiTheme.mono_font()
-	_line.draw_line(Vector2(17, 37), Vector2(w - 17, 37), Art.BRASS, 2)
+	_line.draw_line(Vector2(17, 51), Vector2(w - 17, 51), Art.BRASS, 2)
 	for n in 5:
 		var x := lerpf(17, w - 17, n / 4.0)
-		_line.draw_line(Vector2(x, 34), Vector2(x, 40), Art.TEXT_DIM)
-		_line.draw_string(font, Vector2(clampf(x - 28, 0, w - 56), 58), Select.clock(_job.result.ticks * n / 4), HORIZONTAL_ALIGNMENT_CENTER, 56, 14, Art.TEXT_DIM)
+		_line.draw_line(Vector2(x, 48), Vector2(x, 54), Art.TEXT_DIM)
+		_line.draw_string(font, Vector2(clampf(x - 28, 0, w - 56), 73), Select.clock(_job.result.ticks * n / 4), HORIZONTAL_ALIGNMENT_CENTER, 56, 14, Art.TEXT_DIM)
 	for i in rows.size():
 		var x := _at(i)
 		var color := Art.team_color(rows[i].seat).lightened(0.25)
-		_line.draw_line(_line.get_child(i).position + Vector2(16, 29), Vector2(x, 37), color, 2)
-		_line.draw_circle(Vector2(x, 37), 5 if i == _active else 3, color)
+		_line.draw_line(_line.get_child(i).position + Vector2(16, 29), Vector2(x, 51), color, 2)
+		_line.draw_circle(Vector2(x, 51), 5 if i == _active else 3, color)
 
 func _card(i: int, b: Button) -> void:
 	var m: Dictionary = rows[i]
 	var col := Art.team_color(m.seat).lightened(0.23)
 	var width := b.size.x
 	b.draw_rect(Rect2(1, 4, 4, b.size.y - 8), col)
-	b.draw_string(UiTheme.mono_font(), Vector2(17, 43), Select.clock(m.tick), HORIZONTAL_ALIGNMENT_LEFT, 76, 20, Art.AMBER)
-	b.draw_string(UiTheme.bold_font(), Vector2(100, 28), m.text, HORIZONTAL_ALIGNMENT_LEFT, width - 138, 17, Art.TEXT)
-	var detail := "P%d   /   %s   ·   ordered at %s" % [m.seat + 1, str(m.command).capitalize(), Select.clock(m.issued)]
-	if m.kind == "finish":
-		detail = "Last move or build shown   ·   " + detail
+	var y := b.size.y * 0.5
+	var size_px := 17 if _has_words else 19
+	b.draw_string(UiTheme.mono_font(), Vector2(17, y + 7), Select.clock(m.tick), HORIZONTAL_ALIGNMENT_LEFT, 76, 20, Art.AMBER)
+	var two := UiTheme.bold_font().get_string_size(m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > width - 138
+	b.draw_multiline_string(UiTheme.bold_font(), Vector2(100, y - (16 if two else 9)), m.text, HORIZONTAL_ALIGNMENT_LEFT, width - 138, size_px, 2, Art.TEXT)
+	var detail: String = m.reference
 	if m.has("reply"):
 		detail += "   ·   " + m.model
-	b.draw_string(UiTheme.body_font(), Vector2(100, 53), detail, HORIZONTAL_ALIGNMENT_LEFT, width - 138, 16, col)
-	b.draw_colored_polygon(PackedVector2Array([Vector2(width - 27, 28), Vector2(width - 14, 36), Vector2(width - 27, 44)]), Art.AMBER if i == _active else Art.TEXT_DIM)
+	b.draw_string(UiTheme.body_font(), Vector2(100, y + (29 if two else 18)), detail, HORIZONTAL_ALIGNMENT_LEFT, width - 138, 16, col)
+	b.draw_colored_polygon(PackedVector2Array([Vector2(width - 27, y - 8), Vector2(width - 14, y), Vector2(width - 27, y + 8)]), Art.AMBER if i == _active else Art.TEXT_DIM)
 
 func _highlight(i: int) -> void:
 	_active = i
@@ -198,8 +207,8 @@ func _highlight(i: int) -> void:
 	_line.queue_redraw()
 	if _note:
 		var m: Dictionary = rows[i]
-		_speaker.text = "P%d   /   %s   ·   %s" % [m.seat + 1, m.get("model", "Replay"), Select.clock(m.issued)]
-		_note.text = Clip.words(m) if m.has("reply") else m.get("detail", "The replay follows this order. Other events nearby may have happened independently.")
+		_speaker.text = "%s   /   %s   ·   %s" % [m.side, m.get("model", "Replay"), Select.clock(m.issued)]
+		_note.text = Clip.words(m) if m.has("reply") else m.get("detail", m.text)
 
 func play(i: int) -> void:
 	if clip or not allowed(_game.driver) or not panel.visible:

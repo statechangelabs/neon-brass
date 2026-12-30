@@ -19,6 +19,10 @@ static func words(m: Dictionary) -> String:
 	var quote := str(m.get("plan", ""))
 	if quote.is_empty():
 		quote = str(m.get("reply", ""))
+	# A short verbatim excerpt here. The replay has the whole recorded answer.
+	if quote.length() > 106:
+		var end := quote.rfind(" ", 105)
+		quote = quote.left(end if end > 60 else 105) + "…"
 	return ("Coach   ·   " + coach + "\n" if not coach.is_empty() else "") + "“" + quote + "”"
 
 func open(m: Dictionary, actions: Array, game: Node) -> void:
@@ -92,9 +96,10 @@ func open(m: Dictionary, actions: Array, game: Node) -> void:
 	bottom.add_child(box)
 	var heading := "%s   ·   %s" % [Select.clock(m.tick), m.text]
 	box.add_child(UiTheme.neon_label(heading, 22, Art.AMBER))
-	var order := "P%d   /   %s at %s   ·   Decision %s, order %d" % [m.seat + 1, str(m.command).capitalize(),
-		Select.clock(m.issued), m.order.get_slice(".", 1).trim_prefix("d"), int(m.order.get_slice(".", 2).trim_prefix("c")) + 1]
-	box.add_child(UiTheme.label(order, 17, Art.team_color(m.seat).lightened(0.35)))
+	var order := UiTheme.label(m.reference, 17, Art.team_color(m.seat).lightened(0.35))
+	order.tooltip_text = "Decision %s, order %d" % [m.order.get_slice(".", 1).trim_prefix("d"), int(m.order.get_slice(".", 2).trim_prefix("c")) + 1]
+	order.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(order)
 	if m.has("detail"):
 		var detail := UiTheme.label(m.detail, UiTheme.FS_BODY, Art.TEXT)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -132,8 +137,13 @@ func _restart() -> void:
 	_pause.disabled = false
 	_pause.text = "Pause"
 	world.sync(driver.sim.view(-1))
-	driver.ticked.connect(func(_t): world.sync(driver.sim.view(-1)))
-	driver.events.connect(func(e): world.play_events(e, 1.0))
+	driver.ticked.connect(func(_t):
+		var view: Dictionary = driver.sim.view(-1)
+		world.sync(view)
+		AudioManager.on_view(view.get("entities", []), world.cam.focus_tile(), world.cam.dist, _game.factions))
+	driver.events.connect(func(e):
+		world.play_events(e, 1.0)
+		AudioManager.on_events(e, world.cam.focus_tile(), _game.factions, 26.0, world.cam.dist))
 	driver.game_over.connect(func(_winner): _pause.disabled = true)
 
 func _toggle() -> void:

@@ -67,7 +67,7 @@ func run(replay_path: String, trace_path: String, final_tick: int, final_hash: S
 		m["next_action"] = i
 		m["until"] = mini(final_tick, int(m.tick) + TAIL)
 	if not stopped():
-		result = {"moments": picks, "lead_note": chooser.lead_note, "actions": rep.actions, "ticks": final_tick}
+		result = {"moments": picks, "leader": chooser.leader, "actions": rep.actions, "ticks": final_tick}
 
 func _trace(path: String, rep: Dictionary, orders: Array, notes: Dictionary) -> bool:
 	var file := FileAccess.open(path, FileAccess.READ)

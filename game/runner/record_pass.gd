@@ -136,7 +136,8 @@ func _state(sim: Variant) -> void:
 			sites.append({"type": "depot", "id": id, "cost": _costs[id]})
 		for e in sim.ents.values():
 			if e.alive and e.owner >= 0 and e.kind == 0 and e.type != "worker":
-				sites.append({"id": e.id, "type": e.type, "seat": e.owner, "cost": e.cost, "order": e.order})
+				sites.append({"id": e.id, "type": e.type, "seat": e.owner, "cost": e.cost, "order": e.order,
+					"x": sim._f1(e.x), "y": sim._f1(e.y)})
 		_line(sim.tick, "state", {"entities": sites, "seats": sim.players.size(),
 			"teams": range(sim.players.size()).map(func(p): return sim.team_of(p)),
 			"masts": sim.masts.map(func(m): return {"id": m.id, "seat": m.owner})})

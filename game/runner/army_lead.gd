@@ -7,7 +7,7 @@ var _samples := []
 var _teams := []
 var _costs := {}
 var _sides := {}
-var lead_note := ""
+var leader := -1
 
 func add(snapshot: Dictionary, teams: Array) -> void:
 	var totals := {}
@@ -26,9 +26,6 @@ func add(snapshot: Dictionary, teams: Array) -> void:
 	_teams = teams
 	_samples.append({"tick": snapshot.tick, "values_by_side": totals})
 
-func side(team: int) -> String:
-	return " + ".join(PackedStringArray(_sides[team].map(func(p): return "P%d" % (p + 1))))
-
 func _margin(s: Dictionary, a: int, b: int) -> int:
 	return s.values_by_side[a] - s.values_by_side[b]
 
@@ -45,7 +42,7 @@ func find(deaths: Array, orders: Dictionary) -> Dictionary:
 			if _sides.size() == 2:
 				var after := _samples.filter(func(s): return s.tick > deaths[0].tick)
 				if after.size() >= 3 and after.all(func(s): return s.values_by_side[a] > 0 and s.values_by_side[a] >= 2 * s.values_by_side[b]):
-					lead_note = "%s had at least twice the army value at every check after the first fighter fell." % side(a)
+					leader = a
 			for j in range(1, _samples.size()):
 				var last: Dictionary = _samples[j]
 				var recovery := _margin(last, a, b)
@@ -71,7 +68,8 @@ func find(deaths: Array, orders: Dictionary) -> Dictionary:
 					if lost.size() < 3 or not lost.any(func(e): return orders.has(e.to)):
 						continue
 					best = {"held": held, "a": a, "b": b, "from": first.tick, "to": last.tick, "until": until,
-						"change": change, "lost": lost}
+						"change": change, "lost": lost, "margin": _margin(first, a, b),
+						"left": last.values_by_side[a], "behind": _margin(last, a, b) < 0}
 	if best.is_empty():
 		return {}
 	# Which casualty had the most brass lost within ten tiles of it?

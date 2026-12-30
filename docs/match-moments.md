@@ -2,10 +2,18 @@
 
 At the end of a match, use the numbered timeline or any of its rows to watch
 the place where it happened. The replay starts four seconds before the event
-and runs for another three seconds or to the end of the match. Space pauses it
-and Escape returns to the result. The clock on a row marks the event. The
+and runs for another three seconds or to the end of the match. You hear the
+battle from the replay camera. Space pauses it and Escape returns to the
+result. The clock on a row marks the event. The
 smaller time tells you when the seat chose the order. A model's plan and the
 coach's words come from that decision. Open the replay for the recorded reply.
+
+The timeline addresses the person who played as “you”. Spectators see faction
+names. Buildings and units use the names on their command cards. A made map
+with the place-name reader uses its landmarks and districts. Elsewhere the
+description uses a nearby base or a direction. Moving a numbered button
+aside for space leaves its dot at the actual event time. Hover over the order
+in a replay for its decision number and position in the answer.
 
 The title poses a question about the result. A hit on the tick a headquarters
 fell does not establish who dealt the final blow. A loss in a fight links to
