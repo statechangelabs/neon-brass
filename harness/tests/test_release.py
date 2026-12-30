@@ -49,6 +49,11 @@ class FakeStore:
         self.o[name] = (data, "e%d" % self.n)
         return "e%d" % self.n
 
+    def copy(self, name, to, saved_as):
+        assert name.endswith(saved_as)
+        self.log.append(to)
+        self.o[to] = self.o.get(name, (b"", ""))
+
     def names(self, prefix=""):
         return [n for n in self.o if n.startswith(prefix)]
 
@@ -60,23 +65,29 @@ class FakeTools:
     """The world: a repository, a site that serves what is in the store, three systems, GitHub."""
 
     def __init__(self):
-        self.stores = {"players": FakeStore(), "copy": FakeStore(keep=10), "rehearsal": FakeStore("rehearsal")}
+        self.stores = {"players": FakeStore(keep=10), "rehearsal": FakeStore("rehearsal")}
         self.tags, self.main, self.changed, self.main_time = ["v0.1.8"], "c9", ["game/x.gd"], T0 - 7200
         self.lacks, self.github, self.bad, self.said, self.tag_works, self.offline = [], None, {}, [], True, False
-        self.since, self.done, self.player_refuses = [], [], False
+        self.since, self.done, self.player_refuses, self.deaf, self.made_at_github = [], [], False, "", []
         self.publish_first("0.1.8", "c8")
 
     def publish_first(self, v, commit):
-        m = {"version": v, "commit": commit, "files": {p: {"name": n % v, "size": 1, "sha256": "0" * 64, "url": "/download/files/%s/%s" % (v, n % v)} for p, n in FILES.items()}}
+        m = {"version": v, "commit": commit, "files": {p: {"name": n % v, "size": 1, "sha256": "0" * 64, "url": "/download/files/%s/%s" % (v, n % v), "key": "desktop/%s/%s" % (v, n % v)} for p, n in FILES.items()}}
         data = json.dumps(m).encode()
+        s = self.stores["players"]
         for key in ("desktop/%s/manifest.json" % v, "desktop/latest.json"):
-            self.stores["players"].replace(key, data, self.stores["players"].etag(key))
+            s.replace(key, data, s.etag(key))
+        for p, f in m["files"].items():
+            s.o[f["key"]] = s.o[release.NEWEST[p]] = (("%s %s" % (p, v)).encode(), "")
 
     def sweep(self):
         self.done.append("sweep")
 
     def github_releases(self):
         return self.github
+
+    def tagged(self, version):
+        return version in self.made_at_github
 
     def facts(self, commit=None):
         if self.offline:
@@ -114,7 +125,10 @@ class FakeTools:
     def update_as_a_player(self, run, address=None):
         if address:
             return {"version": run.published["version"], "error": "The update points somewhere other than the Neon Brass site."}
-        return {"version": run.published["version"] if self.player_refuses else run.version, "error": ""}
+        if self.deaf:
+            return {"version": run.published["version"], "error": self.deaf}
+        asked = self.published()["version"]  # what the site offers at this moment, and nothing else
+        return {"version": run.published["version"] if self.player_refuses else asked, "error": ""}
 
     def draft(self, run, notes):
         self.done.append("draft")
@@ -132,8 +146,8 @@ class FakeTools:
     def report(self, how, version="", failed=""):
         self.said.append((how, failed))
 
-    def store(self, target, name="store"):
-        return self.stores["copy" if name == "copy" else target] if (target, name) != ("rehearsal", "copy") else None
+    def store(self, target):
+        return self.stores[target]
 
 
 class Case(unittest.TestCase):
@@ -151,22 +165,23 @@ class Case(unittest.TestCase):
 
     def get(self, url, path=None, timeout=0):
         store, key = (self.t.stores["rehearsal"], url.split("/rehearsal/", 1)[1]) if "rehearsal.example" in url else (
-            self.t.stores["players"], url.split("/download/files/")[1] and "desktop/" + url.split("/download/files/")[1])
+            self.t.stores["players"], url.split("https://storage.example/")[1])
         data = store.read(key)[0]
         if path:
             Path(path).write_bytes(data)
         return url, data
 
     def head(self, req, timeout=0):
-        platform = req.full_url.rsplit("/", 1)[1]
-        f = self.t.published()["files"][platform]
+        """The rules of the site (netlify.toml)."""
+        path = req.full_url.split(release.SITE + "/download/")[1]
+        key = "desktop/" + path[len("files/"):] if path.startswith("files/") else release.NEWEST[path]
         r = mock.MagicMock()
-        r.__enter__.return_value.geturl.return_value = release.SITE + f["url"]
-        r.__enter__.return_value.headers = {"Content-Length": str(f["size"])}
+        r.__enter__.return_value.geturl.return_value = "https://storage.example/" + key
+        r.__enter__.return_value.headers = {"Content-Length": str(len(self.t.stores["players"].read(key)[0]))}
         return r
 
     def release(self):
-        return release.Release(self.home, {"rehearsal": {"read": "https://rehearsal.example/rehearsal"}}, self.t)
+        return release.Release(self.home, {"rehearsal": {"read": "https://rehearsal.example/rehearsal"}, "players": {"read": "https://storage.example"}}, self.t)
 
     def go(self, target="players", **kw):
         self.at += 1  # a run has a folder of its own, named by the second
@@ -178,6 +193,10 @@ class Case(unittest.TestCase):
 
     def offered(self):
         return self.t.published()["version"]
+
+    def buttons(self):
+        """The version each button of the page leads to."""
+        return {self.t.stores["players"].read(k)[0].decode().split()[1] for k in release.NEWEST.values()}
 
 
 class Due(Case):
@@ -192,11 +211,10 @@ class Due(Case):
 
     def test_the_pointer_is_written_last_and_after_every_start(self):
         self.go()
-        log = self.t.stores["players"].log
+        log = [n for n in self.t.stores["players"].log if n.startswith("desktop/")]
         self.assertEqual(log[-1], "desktop/latest.json")
         self.assertEqual({d for d in self.t.done if d.startswith("start")}, {"start mac", "start windows", "start linux"})
-        self.assertIn("desktop/0.1.9/manifest.json", self.t.stores["copy"].o)
-        self.assertNotIn("desktop/latest.json", self.t.stores["copy"].o)
+        self.assertEqual(self.buttons(), {"0.1.9"})
 
     def test_nothing_for_players(self):
         self.t.changed = ["docs/x.md"]
@@ -213,10 +231,28 @@ class Due(Case):
         self.go()
         self.assertEqual(self.offered(), "0.1.9")
 
-    def test_not_while_github_releases(self):
-        self.t.github = "still switched on at GitHub: Release check"
-        self.assertEqual(self.go(), 2)
-        self.assertEqual((self.offered(), self.last()["result"]), ("0.1.8", "refused"))
+    def test_waits_while_github_releases(self):
+        self.t.github = "a run of 'Release check' is still going at GitHub"
+        self.assertEqual(self.go(), 0)
+        self.assertEqual((self.offered(), self.last()["result"]), ("0.1.8", "waiting"))
+        self.t.github = None
+        self.go()
+        self.assertEqual(self.offered(), "0.1.9")
+
+    def test_a_run_at_github_just_before_publishing(self):
+        asked = []
+
+        def short():  # its check takes seconds and decides that nothing is due
+            asked.append(1)
+            return "a run of 'Release check' is still going at GitHub" if len(asked) in (2, 3) else None
+        self.t.github_releases = short
+        self.assertEqual((self.go(), self.offered()), (0, "0.1.9"))
+
+    def test_github_made_the_same_number_meanwhile(self):
+        self.t.made_at_github = ["0.1.9"]
+        self.assertEqual(self.go(), 1)
+        self.assertEqual((self.offered(), self.buttons()), ("0.1.8", {"0.1.8"}))
+        self.assertIn("GitHub released 0.1.9 meanwhile", self.last()["detail"])
 
     def test_players_get_nothing_that_was_skipped(self):
         self.assertEqual(self.go(skip=("windows",)), 2)
@@ -241,6 +277,19 @@ class Fails(Case):
         self.assertEqual(self.go(), 1)
         self.assertEqual((self.offered(), self.t.tags, self.t.done[-1]), ("0.1.8", ["v0.1.8"], "drop draft"))
         self.assertTrue(self.last()["detail"].startswith("check: "))
+
+    def test_the_buttons_go_back_too(self):
+        with mock.patch.object(release.Release, "leads", side_effect=[None, None, None, release.Failed("check", "the Mac button leads elsewhere")]):
+            self.assertEqual(self.go(), 1)
+        self.assertEqual((self.offered(), self.buttons()), ("0.1.8", {"0.1.8"}))
+
+    def test_nothing_is_published_where_there_is_nothing_to_go_back_to(self):
+        published = self.t.published()
+        self.t.published = lambda: published
+        self.t.stores["players"].o.clear()
+        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.t.stores["players"].o, {})
+        self.assertIn("it says nothing and the site 0.1.8", self.last()["detail"])
 
     def test_a_number_players_saw_is_not_used_again(self):
         self.t.player_refuses = True
@@ -371,7 +420,7 @@ class Back(Case):
         self.go()
         self.t.main, self.t.changed = "c9", ["game/x.gd"]
         self.assertEqual(self.back(), 0)
-        self.assertEqual(self.offered(), "0.1.8")
+        self.assertEqual((self.offered(), self.buttons()), ("0.1.8", {"0.1.8"}))
         self.go()
         self.assertEqual((self.offered(), self.t.published()["commit"]), ("0.1.10", "c8"))
         # The fault is still on main and must not go out again by itself.
@@ -401,8 +450,14 @@ class Rehearsal(Case):
         self.assertEqual(self.go("rehearsal"), 0)
         self.assertEqual(self.last()["result"], "rehearsed")
         self.assertEqual(self.t.stores["players"].o, before)
-        self.assertEqual((self.t.stores["rehearsal"].o, self.t.stores["copy"].o, self.t.tags, self.t.said), ({}, {}, ["v0.1.8"], []))
+        self.assertEqual((self.t.stores["rehearsal"].o, self.t.tags, self.t.said), ({}, ["v0.1.8"], []))
         self.assertNotIn("draft", self.t.done)
+
+    def test_a_game_that_does_not_look_for_an_update_when_it_is_told_nothing(self):
+        self.t.deaf = "--update-now is a test switch: set NB_UPDATE_URL to the manifest to use"
+        self.assertEqual(self.go("rehearsal"), 1)
+        self.assertIn("as on a player's computer", self.last()["detail"])
+        self.assertEqual(self.t.stores["rehearsal"].o, {})
 
     def test_no_name_a_game_asks_for(self):
         self.go("rehearsal")
@@ -505,19 +560,19 @@ class OneThread(unittest.TestCase):
 
 class Tidy(Case):
     def test_the_newest_ten_stay(self):
-        copy = self.t.stores["copy"]
+        copy = FakeStore(keep=10)
         for v in ["0.1.%d" % i for i in range(1, 14)]:
             copy.replace("desktop/%s/manifest.json" % v, b"{}", None)
         copy.replace("something/else", b"x", None)
         self.release().tidy(copy, "0.1.13")
         self.assertEqual(sorted(n.split("/")[1] for n in copy.o), sorted(["0.1.%d" % i for i in range(4, 14)] + ["else"]))
 
-    def test_the_bucket_behind_the_site_is_never_tidied(self):
+    def test_without_a_number_everything_stays(self):
+        have = FakeStore()
         for v in range(20, 40):
-            self.t.stores["players"].replace("desktop/0.0.%d/manifest.json" % v, b"{}", None)
-        have = len(self.t.stores["players"].o)
-        self.release().tidy(self.t.stores["players"], "0.1.9")
-        self.assertEqual(len(self.t.stores["players"].o), have)
+            have.replace("desktop/0.0.%d/manifest.json" % v, b"{}", None)
+        self.release().tidy(have, "0.1.9")
+        self.assertEqual(len(have.o), 20)
 
 
 class Picture(unittest.TestCase):

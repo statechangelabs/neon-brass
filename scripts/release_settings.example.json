@@ -5,11 +5,11 @@
   "linux": {"size": "<size>", "region": "<region>"},
   "windows": {"command": ["<command that runs the start test on a Windows machine>"]},
   "players": {
-    "store": {"endpoint": "https://<storage behind the site>", "bucket": "<bucket>", "login": ["<command that prints the key's ID and its secret>"]},
-    "copy": {"endpoint": "https://<another storage>", "region": "<region>", "bucket": "<bucket>", "public": true, "keep": 10, "login": ["<command>"]}
+    "store": {"endpoint": "https://<storage behind the site>", "region": "<region>", "bucket": "<bucket>", "public": true, "keep": 10, "login": ["<command that prints the key's ID and its secret>"]},
+    "read": "https://<where that bucket is read from, a host of PACKAGE_HOSTS in game/runner/updater.gd>"
   },
   "rehearsal": {
-    "store": {"endpoint": "https://<another storage>", "region": "<region>", "bucket": "<bucket>", "folder": "<folder for this alone>", "public": true, "login": ["<command>"]},
+    "store": {"endpoint": "https://<storage>", "region": "<region>", "bucket": "<bucket>", "folder": "<folder for this alone>", "public": true, "login": ["<command>"]},
     "read": "https://<where that folder is read from>"
   }
 }

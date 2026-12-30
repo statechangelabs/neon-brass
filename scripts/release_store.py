@@ -1,9 +1,9 @@
 """Where a release is put (docs/release-command.md): S3 storage, through the `aws` command.
 
-One class for every place: the storage behind the site, a second copy, and a rehearsal. They differ in endpoint, bucket,
-folder and login, which come from the settings (scripts/release.py), never from this file. A login is a command that
-prints the key's ID and its secret on two lines, and on a third, where the settings do not name it, the storage's address.
-It is run when it is needed, and what it prints goes to `aws` and nowhere else.
+One class for every place: the storage behind the site and a rehearsal's. They differ in endpoint, bucket, folder and
+login, which come from the settings (scripts/release.py), never from this file. A login is a command that prints the key's
+ID and its secret on two lines, and on a third, where the settings do not name it, the storage's address. It is run when it
+is needed, and what it prints goes to `aws` and nowhere else.
 """
 import json
 import os
@@ -100,6 +100,15 @@ class Store:
         if self.public:
             args += ["--acl", "public-read"]
         self._must(self.aws(*args), "upload of %s" % self.key(name))
+
+    def copy(self, name, to, saved_as):
+        """The same content under a second name, made inside the storage. A browser saves it as `saved_as`."""
+        args = ["s3api", "copy-object", "--bucket", self.bucket, "--copy-source", "%s/%s" % (self.bucket, self.key(name)), "--key", self.key(to),
+                "--metadata-directive", "REPLACE", "--content-type", "application/gzip" if to.endswith(".gz") else "application/zip",
+                "--content-disposition", 'attachment; filename="%s"' % saved_as, "--cache-control", "no-cache"]
+        if self.public:
+            args += ["--acl", "public-read"]
+        self._must(self.aws(*args), "copy of %s" % self.key(name))
 
     def download(self, name, path):
         self._must(self.aws("s3", "cp", "s3://%s/%s" % (self.bucket, self.key(name)), path, "--no-progress"), "download of %s" % self.key(name))
