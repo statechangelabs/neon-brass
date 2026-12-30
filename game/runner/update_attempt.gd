@@ -20,6 +20,7 @@ var backup: String
 var program: String
 var pack: String
 var helper: String
+var original: String
 
 
 func _init(folder: String) -> void:
@@ -93,6 +94,8 @@ func reserve(version: String) -> String:
 		return FAILED
 	if not Files.game_only(game):
 		return Files.OTHER_FILES
+	if DirAccess.dir_exists_absolute(backup) or FileAccess.file_exists(backup):
+		return "Your previous game is at " + backup
 	var owner := Processes.owner()
 	if owner.is_empty():
 		return FAILED
@@ -169,11 +172,8 @@ func fingerprint(folder: String) -> String:
 ## The reserved copy of the running engine can finish after the game exits.
 ## It has no window and starts only for a requested update.
 func handoff(version: String, digest: String, launch: bool) -> String:
-	var original := fingerprint(game)
 	var next := fingerprint(candidate)
-	if DirAccess.dir_exists_absolute(backup) or FileAccess.file_exists(backup):
-		return "Your previous game is at " + backup
-	if original.is_empty() or next.is_empty():
+	if next.is_empty() or original.is_empty() or fingerprint(game) != original:
 		return CHANGED
 	if DirAccess.copy_absolute(game.path_join(program), helper, 493) != OK or DirAccess.copy_absolute(game.path_join(pack), work.path_join("update.pck")) != OK:
 		return FAILED
@@ -275,11 +275,11 @@ func confirm(version: String) -> Dictionary:
 	var why: String = read("result").get("error", "")
 	var message := "The update stopped. Version %s is still installed." % version
 	var retry := true
-	if not read("go").is_empty() and not plan.is_empty() and version == plan.version and fingerprint(game) == plan.new:
+	if read("go").get("id") == id and not plan.is_empty() and version == plan.version and fingerprint(game) == plan.new:
 		retry = false
 		message = "Updated to %s." % version
 		var old := candidate if DirAccess.dir_exists_absolute(candidate) else backup
-		if fingerprint(old) != plan.old or not retire(old):
+		if DirAccess.dir_exists_absolute(old) and (fingerprint(old) != plan.old or not retire(old)):
 			message = "Your previous game is at " + old
 	elif why != "":
 		message = why

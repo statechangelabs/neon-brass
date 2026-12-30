@@ -22,7 +22,7 @@ const InstallFiles = preload("res://runner/install_files.gd")
 const _Http = preload("res://ai/net/ai_http.gd")
 
 ## Every copy keeps the address it was built with, so an address given up strands the copies that ask it.
-## Versions through 0.1.19 ask https://neonbrass.rakheja.xyz and follow no redirect.
+## Copies built with the previous address require a direct download from that host.
 const MANIFEST_URL := "https://neonbrass.statechange.ai/download/latest.json"
 const DOWNLOAD_PAGE := "https://neonbrass.statechange.ai/#download"
 const PACKAGE_REDIRECTS := 3
@@ -234,14 +234,8 @@ static func download(file: Dictionary, progress: Callable = Callable(), abort: C
 	var dir := staging_root() if destination == "" else destination
 	DirAccess.make_dir_recursive_absolute(dir)
 	var size := int(file.size)
-	var free := _free_bytes(dir)
-	if free >= 0 and free < size * 3:
-		return {"ok": false, "path": "", "error": "There is not enough free disk space for the update."}
 	var final_path := dir.path_join(str(file.name) if destination == "" else "archive")
 	var part := final_path + ".part"
-	for p in [part, final_path]:
-		if FileAccess.file_exists(p):
-			DirAccess.remove_absolute(p)
 	var f := FileAccess.open(part, FileAccess.WRITE)
 	if f == null:
 		return {"ok": false, "path": "", "error": "The update could not be saved to disk."}
@@ -325,10 +319,6 @@ static func _run(exe: String, args: Array) -> Dictionary:
 	return box
 
 
-static func _fail(msg: String) -> Dictionary:
-	return {"ok": false, "error": msg, "restart": Callable()}
-
-
 ## Entry names in an archive listing must stay inside the one top-level folder.
 static func listing_ok(listing: String, top: String) -> bool:
 	var n := 0
@@ -366,7 +356,6 @@ static func clear_leftover(dir: String) -> void:
 	if DirAccess.dir_exists_absolute(prev) and InstallFiles.game_only(prev, "Windows"):
 		DirAccess.remove_absolute(prev.path_join("Neon Brass.console.exe"))
 		DirAccess.remove_absolute(prev)
-
 
 
 ## Use the same saved-file check on every platform. On Windows use the Unicode

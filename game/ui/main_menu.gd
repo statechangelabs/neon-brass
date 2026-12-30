@@ -16,11 +16,14 @@ var _main: VBoxContainer
 var _t := 0.0
 var _update: Dictionary = {}      # Updater.check() result when a newer version exists (#104)
 var _notice: PanelContainer
-var _update_busy := false
-var updates := preload("res://runner/update_session.gd").new()
+const Session := preload("res://runner/update_session.gd")
+var updates: Session
 var _status: Label
 var _bar: ProgressBar
 var _cancel: Button
+
+func _init(session := Session.new()) -> void:
+	updates = session
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -87,7 +90,7 @@ func _clear_page() -> void:
 		_art.dim = 0.42                # other pages lie over it; _build_main lights it again
 	for c in _pages.get_children():
 		c.queue_free()
-	if _notice != null and not _update_busy:
+	if _notice != null and updates.state == updates.IDLE:
 		_notice.visible = false
 
 func _build_main() -> void:
@@ -344,9 +347,7 @@ func _check_for_update(retry := false) -> void:
 			return
 		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
 		if kept != "":
-			var box := _notice_box()
-			box.add_child(_notice_text(kept))
-			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			_result_notice(kept, false)
 			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
@@ -356,11 +357,14 @@ func _check_for_update(retry := false) -> void:
 	if not is_inside_tree() or not r.get("update", false):
 		return
 	_update = r
+	if retry:
+		_start_update()
+		return
 	_show_notice()
 	# Tests only: NB_UPDATE_AUTOPILOT=update presses the same button after a moment.
 	if Updater.override_url() != "" and OS.get_environment("NB_UPDATE_AUTOPILOT") == "update":
 		await get_tree().create_timer(1.5).timeout
-		if is_inside_tree() and not _update_busy:
+		if is_inside_tree() and updates.state == updates.IDLE:
 			_start_update()
 
 func _notice_box() -> VBoxContainer:
@@ -414,9 +418,8 @@ func _hide_notice() -> void:
 	_update = {}
 
 func _start_update() -> void:
-	if _update_busy or _update.is_empty():
+	if updates.state != updates.IDLE or _update.is_empty():
 		return
-	_update_busy = true
 	var v := _notice_box()
 	_status = _notice_text("Downloading…")
 	v.add_child(_status)
@@ -428,28 +431,24 @@ func _start_update() -> void:
 	v.add_child(_cancel)
 	if not updates.progress.is_connected(_progress):
 		updates.progress.connect(_progress)
-		updates.preparing.connect(_preparing)
+		updates.checking.connect(_checking)
 	var result := await updates.begin(_update, true)
-	if not is_inside_tree():
-		return
-	_update_busy = false
-	if result.ok:
-		_status.text = "Restarting Neon Brass…"
+	if result.ok or not is_inside_tree():
 		return
 	_pages.show()
 	if result.get("cancelled", false):
 		_hide_notice()
 	else:
-		_show_update_failure(result.error)
+		_result_notice(result.error, result.error != updates.Attempt.FAILED)
 
 func _progress(done: int, total: int) -> void:
 	_status.text = "Downloading… %d of %d MB." % [done >> 20, total >> 20]
 	_bar.value = 100.0 * done / maxi(1, total)
 
-func _preparing() -> void:
+func _checking(message: String) -> void:
 	_pages.hide()
 	_cancel.disabled = true
-	_status.text = "Checking the update…"
+	_status.text = message
 
 func _result_notice(message: String, retry: bool) -> void:
 	var box := _notice_box()
@@ -458,19 +457,6 @@ func _result_notice(message: String, retry: bool) -> void:
 		box.add_child(UiTheme.button("Retry", func():
 			_hide_notice()
 			_check_for_update(true)))
+	elif message == updates.Attempt.FAILED:
+		box.add_child(UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE)))
 	box.add_child(UiTheme.button("Dismiss", _hide_notice))
-
-func _show_update_failure(why: String) -> void:
-	var v := _notice_box()
-	v.add_child(UiTheme.neon_label("UPDATE FAILED", 20, Art.MAGENTA))
-	v.add_child(_notice_text(why))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	var open := UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE), "Download the new version in your browser")
-	open.name = "DownloadPageButton"
-	open.custom_minimum_size = Vector2(190, 40)
-	h.add_child(open)
-	var ok := UiTheme.button("Dismiss", func(): _hide_notice())
-	ok.custom_minimum_size = Vector2(110, 40)
-	h.add_child(ok)
-	v.add_child(h)

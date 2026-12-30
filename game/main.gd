@@ -248,8 +248,7 @@ func _clear() -> void:
 
 func _show_menu() -> void:
 	_clear()
-	var m := MainMenu.new()
-	m.updates = _updates
+	var m := MainMenu.new(_updates)
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): get_tree().quit())
 	m.start_online.connect(_start_online)

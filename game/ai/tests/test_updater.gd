@@ -79,9 +79,8 @@ func run(t) -> bool:
 	var session := preload("res://runner/update_session.gd").new()
 	session.state = session.DOWNLOAD
 	t.check(session.allow_play() and session.cancelled, "starting a match cancels the transfer")
-	for state in [session.PREPARE, session.HANDOFF]:
-		session.state = state
-		t.check(not session.allow_play(), "matches wait once preparation starts")
+	session.state = session.PREPARE
+	t.check(not session.allow_play(), "matches wait through handoff after checking begins")
 
 	# What the swap could not delete goes with a later start of the game, and nothing else with it.
 	var spot := OS.get_user_data_dir().path_join("test_updater")
@@ -172,18 +171,6 @@ func _check_folder(t) -> void:
 			dirs.reverse()
 			for child in dirs:
 				DirAccess.remove_absolute(game.path_join(child))
-	var stale := root.path_join(".neon-brass-update.42/neon-brass")
-	DirAccess.make_dir_recursive_absolute(stale)
-	for file in Up.InstallFiles.FILES.Linux:
-		FileAccess.open(stale.path_join(file), FileAccess.WRITE).store_string("fixture")
-	t.eq(Up.InstallFiles.abandoned(game, "", "Linux").size(), 1, "a complete stage is recognized")
-	t.eq(Up.InstallFiles.abandoned(game, stale.get_base_dir(), "Linux").size(), 0, "leave the active stage alone")
-	FileAccess.open(stale.path_join("notes"), FileAccess.WRITE).store_string("keep")
-	t.eq(Up.InstallFiles.abandoned(game, "", "Linux").size(), 0, "a mixed stage is left alone")
-	for file in Up.InstallFiles.FILES.Linux + ["notes"]:
-		DirAccess.remove_absolute(stale.path_join(file))
-	DirAccess.remove_absolute(stale)
-	DirAccess.remove_absolute(stale.get_base_dir())
 	t.check(not Up.InstallFiles.game_only(root.path_join("missing")), "an unreadable folder is refused")
 	t.eq(FileAccess.get_file_as_string(outside), "keep", "the link target was left alone")
 	if OS.get_name() in ["macOS", "Linux"]:

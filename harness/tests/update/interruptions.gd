@@ -71,6 +71,8 @@ func _exercise(step: String, identity: Dictionary) -> void:
 		"version":"0.1.2", "digest":"archive".sha256_text(), "launch":false}
 	FileAccess.open(first.downloads.path_join("archive"), FileAccess.WRITE).store_string("archive")
 	first.write("plan", plan)
+	identity = identity.duplicate()
+	identity.id = first.id
 	first.write("ready", identity)
 	check(second.confirm("0.1.1").is_empty(), "no interrupted message for live helper " + step)
 	if step == "handoff":
