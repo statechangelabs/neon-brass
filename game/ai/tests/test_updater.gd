@@ -129,7 +129,7 @@ func _elsewhere(t) -> void:
 	if not site.start() or not store.start():
 		t.check(false, "no port for the test's servers")
 		return
-	var name := "neon-brass-0.2.0-linux-x86_64.tar.gz"
+	var name := "neon-brass-update-test-%d-%d.tar.gz" % [OS.get_process_id(), Time.get_ticks_usec()]
 	var rel := "/download/files/0.2.0/" + name
 	var body := "the package"
 	var f := {"name": name, "size": body.length(), "sha256": body.sha256_text(), "url": rel}
@@ -142,11 +142,30 @@ func _elsewhere(t) -> void:
 	t.check(found.get("update", false), "the site offers the version")
 	var got: Dictionary = await Up.download(found.file)
 	t.check(got.ok and FileAccess.get_file_as_string(got.path) == body, "a package that lies elsewhere is downloaded (%s)" % got.error)
-	Up.cleanup_downloads()
+	if got.ok:
+		DirAccess.remove_absolute(got.path)
+	# Three redirects are allowed. Each hop must satisfy the same rules as the first.
+	site.routes[rel] = {"status": 301, "headers": ["Location: /two"]}
+	site.routes["/two"] = {"status": 307, "headers": ["Location: /three"]}
+	site.routes["/three"] = {"status": 308, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
+	got = await Up.download(found.file)
+	t.check(got.ok and FileAccess.get_file_as_string(got.path) == body, "three redirects deliver only the final body")
+	if got.ok:
+		DirAccess.remove_absolute(got.path)
 	for bad in [["the pakcage", "checksum"], ["the package and more", "size"], ["the pack", "size"]]:
 		store.routes["/desktop/0.2.0/" + name] = {"chunks": [bad[0]]}
 		got = await Up.download(found.file)
 		t.check(not got.ok and got.error.contains(bad[1]), "elsewhere lies '%s': refused for its %s (%s)" % [bad[0], bad[1], got.error])
+	store.routes["/desktop/0.2.0/" + name] = {"status": 302, "headers": ["Location: /four"]}
+	store.routes["/four"] = {"chunks": [body]}
+	store.requests.clear()
+	got = await Up.download(found.file)
+	t.check(not got.ok and got.error.contains("too often"), "a fourth redirect to a valid file is refused")
+	t.eq(store.requests.size(), 1, "the fourth destination was never asked")
+	site.routes["/three"] = {"status": 302, "headers": ["Location: https://example.com/" + name]}
+	got = await Up.download(found.file)
+	t.check(not got.ok and got.error.contains("somewhere other"), "the third hop cannot switch to another host")
+	site.routes[rel] = {"status": 302, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
 	store.routes.clear()
 	got = await Up.download(found.file)
 	t.check(not got.ok and got.error.contains("404"), "nothing lies there: refused (%s)" % got.error)
@@ -159,7 +178,8 @@ func _elsewhere(t) -> void:
 		site.routes[rel] = {"status": 302, "headers": ["Location: " + where]}
 		got = await Up.download(found.file)
 		t.check(not got.ok and got.error.contains("somewhere other"), "sent on to '%s': refused (%s)" % [where, got.error])
-	t.check(DirAccess.get_files_at(Up.staging_root()).is_empty(), "nothing of a refused package stays")
+	var path := Up.staging_root().path_join(name)
+	t.check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".part"), "nothing of a refused package stays")
 	found = await Up.check(site.url() + "/moved.json")
 	t.check(not found.ok and not found.update, "a manifest that lies elsewhere is not taken")
 	site.stop()

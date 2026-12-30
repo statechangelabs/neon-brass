@@ -195,7 +195,7 @@ The desktop game checks for a newer version and, if the player clicks Update, in
 (`game/runner/updater.gd`, the notice in `game/ui/main_menu.gd`).
 
 **The check.** Once per launch the main menu asks `https://neonbrass.statechange.ai/download/latest.json` over HTTPS.
-Versions 0.1.2 to 0.1.18 ask `https://neonbrass.rakheja.xyz/download/latest.json` and follow no redirect, so the old
+Versions 0.1.2 to 0.1.19 ask `https://neonbrass.rakheja.xyz/download/latest.json` and follow no redirect, so the old
 address has to keep offering a version that asks the new one, with its packages at that same address.
 The request has the fixed headers `Accept` and `User-Agent: NeonBrass`: no version, no machine
 id, no cookie. It times out after 8 s and says nothing when offline. It never runs in a headless
