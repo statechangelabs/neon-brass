@@ -249,7 +249,7 @@ func _show_menu() -> void:
 	_clear()
 	var m := MainMenu.new()
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
-	m.quit.connect(func(): get_tree().quit())
+	m.quit.connect(func(): GameExit.request(get_tree()))
 	m.start_online.connect(_start_online)
 	add_child(m)
 	_screen = m
@@ -262,7 +262,7 @@ func _start_online(client: OnlineClient, me: Dictionary) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start_online(client, me)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else GameExit.request(get_tree()))
 	_screen = g
 	_apply_cam()
 
@@ -296,7 +296,7 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	var g := GameScreen.new()
 	add_child(g)
 	g.start(cfg, args)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else GameExit.request(get_tree()))
 	g.rematch_requested.connect(_rematch)
 	_screen = g
 	_apply_cam()
@@ -305,16 +305,16 @@ func _close_after(secs: float) -> void:
 	var d: MatchDriver = (_screen as GameScreen).driver
 	if d.error != "":   # the match never started: nobody is there to press the button on the error card
 		printerr("match error: ", d.error)
-		get_tree().quit(1)
+		GameExit.request(get_tree(), 1)
 		return
-	d.game_over.connect(func(_w): get_tree().create_timer(secs).timeout.connect(func(): get_tree().quit()))
+	d.game_over.connect(func(_w): get_tree().create_timer(secs).timeout.connect(func(): GameExit.request(get_tree())))
 
 func _start_replay(path: String) -> void:
 	_clear()
 	var g := GameScreen.new()
 	add_child(g)
 	g.start_replay(path)
-	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else get_tree().quit())
+	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else GameExit.request(get_tree()))
 	_screen = g
 	_apply_cam()
 
@@ -353,4 +353,4 @@ func _process(delta: float) -> void:
 		img.save_png(_shot_path)
 		print("[ui] screenshot saved ", _shot_path)
 		_shot_path = ""
-		get_tree().quit()
+		GameExit.request(get_tree())

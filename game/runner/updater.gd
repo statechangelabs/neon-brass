@@ -448,7 +448,10 @@ static func windows_swap(dir: String, new_dir: String, stage: String, launch: St
 	# folder from being renamed: step out of it first.
 	cmd += "$tmp=[System.IO.Path]::GetTempPath(); [System.IO.Directory]::SetCurrentDirectory($tmp); Set-Location -LiteralPath $tmp; "
 	cmd += "Add-Content -LiteralPath $log -Value 'helper started'; $moved=$false; $swapped=$false; "
-	cmd += "try { Wait-Process -Id %d -Timeout 60 -ErrorAction SilentlyContinue; " % pid
+	# The window disappears before the old process releases the EXE and pack.
+	# A missing PID means it already exited. Any other wait failure must stop the swap.
+	cmd += "try { [System.Diagnostics.Process]::GetProcessById(%d).WaitForExit() } catch [System.ArgumentException] {} " % pid
+	cmd += "catch { Add-Content -LiteralPath $log -Value ('wait failed: ' + $_.Exception.Message); exit 1 }; try { "
 	# The folder can be there from an earlier update, and it may hold something that cannot be deleted.
 	cmd += "Clear-Folder $prev; if (Test-Path -LiteralPath $prev) { $prev += '.%d' }; " % pid
 	cmd += "Rename-Folder $old $prev; $moved=$true; Rename-Folder $new $old; $swapped=$true; "
