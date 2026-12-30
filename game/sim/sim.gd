@@ -5325,13 +5325,6 @@ func _view(p: int) -> Dictionary:
 				out.append(_ent_dict(e))
 		elif _vis(p, e):
 			out.append(_ent_dict(e))
-		if reports_on and e.type == "worker" and e.order == O_BUILD and ents.has(e.site) and not out.is_empty() and out[-1].id == e.id:
-			var site: Ent = ents[e.site]
-			if site.type == Decoys.TANK and _appearance(p, site).type == "tank":
-				# A tank has no construction bar or visible builder.
-				out[-1].order = "idle"
-				out[-1].state = "idle"
-				out[-1].target = -1
 	if p >= 0:
 		var pl: Player = players[p]
 		for id in pl.known:
@@ -5354,8 +5347,18 @@ func _view(p: int) -> Dictionary:
 		"explored": _all_visible if p < 0 else players[p].explored,
 		"width": W, "height": H,
 	}
-	if reports_on and p >= 0:
-		frame["reports"] = _reports(players[p])
+	if reports_on:
+		if p >= 0:
+			frame["reports"] = _reports(players[p])
+		for row in out:
+			if row.type != "worker" or row.order != "build":
+				continue
+			var site: Ent = ents.get(ents[row.id].site)
+			if site != null and site.type == Decoys.TANK and _appearance(p, site).type == "tank":
+				# A tank has no construction bar or visible builder.
+				row.order = "idle"
+				row.state = "idle"
+				row.target = -1
 	return frame
 
 
