@@ -17,9 +17,9 @@ const _Rules = preload("res://ai/game_rules.gd")
 const _Tools = preload("res://ai/tools.gd")
 const _LlmPrompt = preload("res://ai/llm_controller.gd")
 const _PromptLib = preload("res://ai/prompt.gd")
+const _Decoys = preload("res://sim/decoys.gd")
 const _V1 = preload("res://ai/scripted_bot.gd")
 const _Mechs = preload("res://sim/mechs.gd")
-const _Decoys = preload("res://sim/decoys.gd")
 
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]

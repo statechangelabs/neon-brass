@@ -43,11 +43,11 @@ static var _rules: Dictionary = {}
 static var _own_rules: Dictionary = {}
 ## The v2 mechs prototype (docs/mechs.md): set by set_mechs; chassis join the unit table and their building's trains.
 static var mechs := false
+const Decoys := preload("res://sim/decoys.gd")
+static var false_reports := false
 const _Mechs = preload("res://sim/mechs.gd")
 ## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
 static var airships := false
-const Decoys := preload("res://sim/decoys.gd")
-static var false_reports := false
 const _Airships = preload("res://sim/airships.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
 const _Breakers = preload("res://sim/breakers.gd")
