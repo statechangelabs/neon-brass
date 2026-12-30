@@ -25,3 +25,6 @@ game/assets/audio/music/local/
 
 # the films of the website's flight: scripts/web_films.py fetches them (docs/web.md)
 web/statechange/flight/*.mp4
+
+# Generated public test data for the signature experiment.
+game/signature_test.json

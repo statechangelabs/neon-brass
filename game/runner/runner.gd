@@ -38,6 +38,9 @@ static func run_from_args(args: PackedStringArray = PackedStringArray()) -> bool
 	if args.is_empty():
 		args = OS.get_cmdline_user_args()
 	var opts := Cli.parse(_all_args(args))
+	if opts.has("manifest-signature-test") and is_headless():
+		_signature_test_async()
+		return true
 	if opts.has("version"):
 		_version_async()
 		return true
@@ -152,3 +155,11 @@ static func _update_now_async(opts: Dictionary) -> void:
 		return
 	res.restart.call(opts.has("launch"))
 	_tree().quit(0)
+
+
+static func _signature_test_async() -> void:
+	await _tree().process_frame
+	var report := preload("res://runner/manifest_selftest.gd").run()
+	report.commit = U.git_sha()
+	_emit(report)
+	_tree().quit(0 if report.ok else 1)
