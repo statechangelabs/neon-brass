@@ -662,6 +662,13 @@ func _build_city() -> void:
 	var mats := [_tower_mat(1.0, true), _tower_mat(2.0, true), _tower_mat(3.0, true)]
 	var neon_cols := [Art.CYAN, Art.MAGENTA, Art.AMBER, Art.VIOLET, Art.LIME]
 	var light_budget := 14
+	var marks := {}                # tiles of the landmarks, which are no houses
+	if Foundry.houses():
+		for m in map.get("landmarks", []):
+			if Foundry.landmark(self, m):
+				for y in int(m.rect[3]):
+					for x in int(m.rect[2]):
+						marks[Vector2i(int(m.rect[0]) + x, int(m.rect[1]) + y)] = true
 	for comp in _components():
 		# render-only height (blocked tiles come from the map); drawn 2.5..4.5 so blocks hide less
 		# of the street behind them. Same _rng call as before, so the layout is unchanged.
@@ -675,7 +682,11 @@ func _build_city() -> void:
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
 		if Foundry.houses():
-			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			var rest: Array = comp if marks.is_empty() else comp.filter(func(p): return not marks.has(p))
+			if rest.size() == comp.size():
+				Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			elif not rest.is_empty():                          # houses that touch a landmark
+				Foundry.block(self, rest, mn, mx, false)
 			for hm in Foundry.HOUSES.filter(Foundry.has):
 				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
 		elif not kit.is_empty():

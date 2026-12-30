@@ -66,6 +66,11 @@ static func name_at(map: Dictionary, x: float, y: float) -> String:
 	return s.substr(3) if s.begins_with("in ") else s.trim_prefix("at the ").left(1).to_upper() + s.trim_prefix("at the ").substr(1)
 
 
+## The district a place belongs to, {} on a map without any.
+static func district_at(map: Dictionary, x: float, y: float) -> Dictionary:
+	return _district(of(map).districts, x, y)
+
+
 static func _off(r: Array, x: float, y: float) -> float:
 	return Vector2(maxf(0.0, maxf(r[0] - x, x - r[0] - r[2])), maxf(0.0, maxf(r[1] - y, y - r[1] - r[3]))).length()
 

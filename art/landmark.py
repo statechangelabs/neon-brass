@@ -106,8 +106,8 @@ def sheet():
     p = {
         "arch": cut("city_b_front", (.105, .055, .235, .275)),             # a tall window in brick
         "bay": cut("city_b_front", (.335, .30, .665, .535)),               # a broad window with panes
-        "brick": cut("city_d_front", (.196, .56, .262, .66)),
-        "stone": cut("city_b_front", (.05, .62, .10, .68)),
+        "brick": cut("city_d_front", (.203, .585, .240, .632)),
+        "stone": cut("city_b_front", (.056, .622, .092, .656)),
         "slate": cut("city_b_roof", (.44, .80, .56, .92)),
         "tar": cut("city_e_roof", (.42, .12, .52, .22)),
         "glass": cut("city_d_roof", (.375, .105, .635, .265)),             # a vault of glass that glows
@@ -218,36 +218,41 @@ class Form:
 
 
 def clock():
-    """A tower with four dials on a house of brick. 4 x 4 tiles."""
+    """A tower on a house of brick. Its dials lean back, so that the game's camera, which looks down steeply, can read them. 4 x 4 tiles."""
     f = Form(4, 4)
-    f.box(0, 0, 3.96, 3.96, 0, .22, "stone", "stone", 6)
-    f.box(0, 0, 3.4, 3.4, .22, 1.75, "bay", None, 2, 1)
-    f.box(0, 0, 3.6, 3.6, 1.75, 1.93, "brass", "slate", 6)
+    f.box(0, 0, 3.96, 3.96, 0, .2, "stone", "stone", 6)
+    f.box(0, 0, 3.4, 3.4, .2, 1.45, "bay", None, 2, 1)
+    f.box(0, 0, 3.6, 3.6, 1.45, 1.62, "brass", "slate", 6)
     for x in (-1.45, 1.45):
         for z in (-1.45, 1.45):
-            f.box(x, z, .5, .5, 1.93, 2.35, "stone"); f.spire(x, z, .56, 2.35, 3.05, "slate", 1)
-    f.box(0, 0, 2.3, 2.3, 1.93, 2.4, "slate", None, 2, 1, .8, .22)
-    f.box(0, 0, 1.86, 1.86, 2.4, 5.0, "arch", None, 2, 2, .8)
-    for x in (-.93, .93):
-        for z in (-.93, .93):
-            f.box(x, z, .26, .26, 1.93, 5.0, "stone", None, 1, 6, .8)
-    f.box(0, 0, 2.3, 2.3, 5.0, 5.2, "brass", "stone", 4, 1, .8, 0, True)
-    f.box(0, 0, 2.1, 2.1, 5.2, 7.0, "brick", None, 3, 3, .85)
-    for i in range(4):                                          # the dials
+            f.box(x, z, .5, .5, 1.62, 2.0, "stone"); f.spire(x, z, .56, 2.0, 2.65, "slate", 1)
+    f.box(0, 0, 2.5, 2.5, 1.62, 2.0, "slate", None, 2, 1, .8, .26)
+    f.box(0, 0, 1.96, 1.96, 2.0, 3.3, "arch", None, 2, 1, .8)
+    for x in (-.98, .98):
+        for z in (-.98, .98):
+            f.box(x, z, .26, .26, 1.62, 3.3, "stone", None, 1, 3, .8)
+    lo, hi, y0, y1 = 1.36, .52, 3.46, 4.98                      # the head: four leaning sides, each with a dial
+    f.box(0, 0, lo * 2 + .16, lo * 2 + .16, 3.3, y0, "brass", "slate", 4, 1, .8, 0, True)
+    f.box(0, 0, lo * 2, lo * 2, y0, y1, "slate", None, 2, 2, .85, lo - hi)
+    for i in range(4):
         s, c = [(0, 1), (1, 0), (0, -1), (-1, 0)][i]
-        n, r = 24, .90
-        o, a = np.array([s * 1.065, 6.1, c * 1.065]), np.array([c, 0, -s])
-        P = lambda t: o + a * np.sin(t) * r + np.array([0, np.cos(t) * r, 0])
-        for k in range(n):
-            t = [2 * np.pi * (k + e) / n for e in (0, 1)]
-            f.b.face([o, P(t[1]), P(t[0])], [f.uv("dial", .5 + .49 * np.sin(e), .5 - .49 * np.cos(e)) if j else f.uv("dial", .5, .5) for j, e in enumerate((0, t[1], t[0]))])
-    f.box(0, 0, 2.44, 2.44, 7.0, 7.2, "brass", "slate", 4, 1, .8, 0, True)
-    for x in (-1.05, 1.05):
-        for z in (-1.05, 1.05):
-            f.spire(x, z, .34, 7.2, 8.0, "brass", 1)
-    f.spire(0, 0, 2.05, 7.2, 9.2, "slate", 2)
-    f.beam((0, 9.0, 0), (0, 9.9, 0), .035, "brass")
-    f.lamp(0, 9.95, 0, .11)
+        out, side = np.array([s, 0, c]), np.array([c, 0, -s])
+        up = np.array([-s * (lo - hi), y1 - y0, -c * (lo - hi)]); up /= np.linalg.norm(up)
+        n = np.cross(side, up)
+        n *= np.sign(n @ out)
+        t = .46
+        o = out * (lo + (hi - lo) * t) + np.array([0, y0 + (y1 - y0) * t, 0]) + n * .10
+        r, k = .86, 28
+        P = lambda a, q=r, d=0.0: o + (side * np.sin(a) + up * np.cos(a)) * q - n * d
+        for e in range(k):
+            a, z = 2 * np.pi * e / k, 2 * np.pi * (e + 1) / k
+            w = [a, z] if np.cross(P(a) - o, P(z) - o) @ n > 0 else [z, a]
+            f.b.face([o, P(w[0]), P(w[1])], [f.uv("dial", .5, .5)] + [f.uv("dial", .5 + .49 * np.sin(q), .5 - .49 * np.cos(q)) for q in w])
+            f.quad([P(w[1]), P(w[1], r, .22), P(w[0], r, .22), P(w[0])], "brass", 1, 1, (1, .6, .6, 1), (.4, .4, .6, .6))
+    f.box(0, 0, 1.3, 1.3, y1, y1 + .12, "brass", "slate", 2, 1, .8, 0, True)
+    f.spire(0, 0, 1.12, y1 + .12, 6.0, "slate", 1)
+    f.beam((0, 5.9, 0), (0, 6.5, 0), .035, "brass")
+    f.lamp(0, 6.55, 0, .11)
     return f
 
 
@@ -353,7 +358,7 @@ def crane():
         f.quad(r if s > 0 else r[::-1], "slate", 2)
         f.b.face([T(s * (d + .1), y1 + .42, 0)] + ([T(d + .1, y1, w + .1), T(d + .1, y1, -w - .1)] if s > 0 else [T(-d - .1, y1, -w - .1), T(-d - .1, y1, w + .1)]), [f.uv("drum", *p) for p in ((.5, 0), (0, 1), (1, 1))])
     f.box(*[T(-1.35, 0, 0)[k] for k in (0, 2)], .8, .8, 3.45, 4.15, "steel", "steel", 1, 1, .8, 0, True)     # the counterweight
-    foot, tip = np.array([d, 3.75, 0]), np.array([3.05, 7.55, 0])
+    foot, tip = np.array([d, 3.75, 0]), np.array([2.75, 6.5, 0])
     n = 7
     R = lambda t, a, b: T(*(foot + (tip - foot) * t + np.array([-.55 * a, .28 * a, 0]) * (1 - .75 * t) + np.array([0, 0, .42 * b]) * (1 - .8 * t)))
     for a, b in ((0, -1), (0, 1), (1, -1), (1, 1)):
@@ -364,21 +369,22 @@ def crane():
             f.beam(R(t0, 0, b), R(t1, 1, b), .022, "drum"); f.beam(R(t1, 0, b), R(t1, 1, b), .022, "drum")
         for a in (0, 1):
             f.beam(R(t0, a, -1), R(t1, a, 1), .020, "drum"); f.beam(R(t1, a, -1), R(t1, a, 1), .020, "drum")
-    top = np.array(T(-.2, 5.95, 0))
+    top = np.array(T(-.2, 5.6, 0))
     f.beam(T(.5, y1 + .3, 0), top, .06); f.beam(T(-.9, y1 + .3, 0), top, .05)
     end = np.array(T(*tip))
     f.beam(top, end, .018); f.beam(top, T(-1.35, 4.15, 0), .018)
-    f.beam(end, (end[0], 2.6, end[2]), .016)
-    f.box(end[0], end[2], .16, .16, 2.35, 2.62, "brass")
-    f.box(end[0], end[2], .78, .62, 1.62, 2.18, "wood", "wood", 1, 1, .8, 0, True)
+    f.beam(end, (end[0], 3.0, end[2]), .016)
+    f.box(end[0], end[2], .16, .16, 2.75, 3.02, "brass")
+    f.box(end[0], end[2], .78, .62, 2.02, 2.58, "wood", "wood", 1, 1, .8, 0, True)
     for s in (-1, 1):
-        f.beam((end[0], 2.4, end[2]), (end[0] + .36 * s, 2.18, end[2] + .28), .012); f.beam((end[0], 2.4, end[2]), (end[0] + .36 * s, 2.18, end[2] - .28), .012)
+        f.beam((end[0], 2.8, end[2]), (end[0] + .36 * s, 2.58, end[2] + .28), .012); f.beam((end[0], 2.8, end[2]), (end[0] + .36 * s, 2.58, end[2] - .28), .012)
     f.lamp(*(end + [0, .14, 0]), .10)
     for x in (-1.3, 1.3):
         f.lamp(x, 2.88, 1.36, .07)
     return f
 
 
+SOLID = {"clock": 4.4, "gasholder": 3.9, "station": 2.9, "crane": 3.4}      # up to here, in tiles, it throws a shadow and hides what is behind it
 FORMS = {"clock": clock, "gasholder": gasholder, "station": station, "crane": crane}
 
 
@@ -398,7 +404,7 @@ def make(kind, C, Mk, check):
         save(C, "landmark_color.webp", 90); save(M.half(Mk), "landmark_mask.webp", 90); save(M.half(Rl), "landmark_relief.webp", 86)
     B.write(os.path.join(M.OUT, id + ".glb"), {"Body": [v, n, u, c, t]}, f.b.pivot)
     size = [1.0, float(v[:, 1].max()), f.deep / f.wide]
-    M.note(id, dict(size=np.round(size, 4).tolist(), triangles=int(len(t)), relief=True, sheet="landmark", tiles=[f.wide, f.deep], parts={},
+    M.note(id, dict(size=np.round(size, 4).tolist(), triangles=int(len(t)), relief=True, sheet="landmark", tiles=[f.wide, f.deep], solid=SOLID[kind], parts={},
                     lights=[np.round(np.array(p) / f.wide, 4).tolist() for p in f.lights]))
     print(f"{id}: {len(t)} triangles, {v[:, 1].max() * f.wide:.1f} tiles high")
     if check:
