@@ -6,6 +6,7 @@ extends Node
 ## Self-installing singleton (no project.godot autoload needed): call
 ## AudioManager.install(root) once, then use the static helpers anywhere.
 
+const MUSIC_DEFAULT := 0.6
 const BUSES := ["Music", "SFX", "Ambience"]
 const BattleSound := preload("res://ui/battle_sound.gd")
 const POOL := 16
@@ -122,7 +123,7 @@ static func duck(amount_db: float = 8.0, secs: float = 1.2) -> void:
 		_inst._duck_db = amount_db
 
 var _duck_db := 8.0
-var _fading := false
+var _fade: Tween
 var _frame := -1
 var _last_ack := -100000
 var _new_this_frame := 0
@@ -136,7 +137,7 @@ func _process(delta: float) -> void:
 		# Music bus volume is the user's setting; ducking rides on the players instead
 		var target := -_duck_db if _duck > 0.0 else 0.0
 		for mp in [_music_a, _music_b]:
-			if mp.playing and not _fading:
+			if mp.playing and not (_fade and _fade.is_running()):
 				mp.volume_db = move_toward(mp.volume_db, target, delta * 30.0)
 	if meter:
 		for b in ["Master"] + BUSES:
@@ -161,7 +162,7 @@ func _ready() -> void:
 	_music_b.finished.connect(_next_track)
 	for i in POOL:
 		_pool.append(_player("SFX"))
-	set_volume("Music", 0.6)
+	set_volume("Music", MUSIC_DEFAULT)
 	set_volume("Ambience", 0.2)   # city bed only (#33); sits well under the music
 	set_volume("SFX", 0.75)
 	# brick-wall limiter on Master: dense fights at 8x stack dozens of one-shots
@@ -240,7 +241,17 @@ static func set_volume(bus: String, linear: float) -> void:
 
 static func get_volume(bus: String) -> float:
 	var i := AudioServer.get_bus_index(bus)
-	return db_to_linear(AudioServer.get_bus_volume_db(i)) if i >= 0 else 1.0
+	if i < 0:  # The menu is built in the frame before the deferred audio node enters the tree.
+		return float(Settings.get_value("audio", bus, MUSIC_DEFAULT if bus == "Music" else 1.0))
+	return 0.0 if AudioServer.is_bus_mute(i) else db_to_linear(AudioServer.get_bus_volume_db(i))
+
+## The start switch and Settings sliders share the same mute and remembered level.
+static func save_volume(bus: String, linear: float) -> void:
+	var before := get_volume(bus)
+	if linear == 0.0 and before > 0.001 and bus in ["Music", "Master"]:
+		Settings.save_value("audio", bus + "_before_mute", before)
+	set_volume(bus, linear)
+	Settings.save_value("audio", bus, linear)
 
 ## Map §4 sim events to sounds; quieter with distance from the camera focus.
 ## factions: per-player faction names (for faction-flavoured weapons).
@@ -352,16 +363,18 @@ func _start_track() -> void:
 	var s := _load_stream(_playlist[_track % _playlist.size()])
 	if s == null:
 		return
+	if _fade:
+		_fade.kill()
 	_music_a.stream = s
-	_music_a.volume_db = -30.0
+	# The song has its own lead-in. A second fade buried its opening under the city.
+	_music_a.volume_db = 0.0 if _playlist_name == "menu" else -30.0
 	_music_a.play()
 	if "--audio-log" in OS.get_cmdline_user_args():   # scripts/music_check.py reads this from an exported build (#117)
 		print("[audio] music.", _playlist_name, " -> ", _playlist[_track % _playlist.size()])
 	stats.played["music." + _playlist_name] = int(stats.played.get("music." + _playlist_name, 0)) + 1
-	_fading = true
-	var tw := create_tween()
-	tw.tween_property(_music_a, "volume_db", 0.0, 1.5)
-	tw.tween_callback(func(): _fading = false)
+	if _playlist_name != "menu":
+		_fade = create_tween()
+		_fade.tween_property(_music_a, "volume_db", 0.0, 1.5)
 
 func _next_track() -> void:
 	if _playlist.is_empty() or not bool(Art.entry("music." + _playlist_name).get("loop", true)):

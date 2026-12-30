@@ -678,7 +678,7 @@ func _on_game_over(w: int) -> void:
 	elif decided:
 		title = winner_title(w)
 		col = Art.team_color(w)
-	AudioManager.music("victory" if (won or seat < 0 or hotseat) else "defeat")
+	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	if seat >= 0 and not hotseat:
 		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
@@ -698,8 +698,7 @@ func _scenario_over(sr: Dictionary) -> void:
 		"Score %d / 100 · goal %d%% done · %d%% of your units' value kept" % [int(sr.get("score", 0)), int(sr.get("progress", 0)), int(sr.get("preserved", 0))],
 		"%s of %s (%d ticks)" % [_clock(int(sr.get("ticks", sim.tick))), _clock(int(sr.get("tick_limit", 0))), int(sr.get("ticks", sim.tick))],
 	]
-	var me_won := res == "win"
-	AudioManager.music("victory" if (me_won or spectate) else "defeat")
+	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	hud.show_end(title, col, lines)
 
