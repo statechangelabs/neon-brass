@@ -22,6 +22,11 @@ players are waiting for a quick match. The address of the server is on that page
 
 Every page has a Cancel or Back button, and a code or queue place you cancel is freed at once.
 
+For a scripted seat, the client loads the Depth bot's script before it connects. Otherwise the other player can run
+out of confirmed orders while the first turn loads the script. A creator who picks Rush skips this work. A player
+joining by code learns the rules only at match start, so the client prepares for Depth but still lets the first
+observation decide which bot to run.
+
 In the match:
 
 - Both games run one clock, so the speed is always 1x and nobody can pause (P, + and - do

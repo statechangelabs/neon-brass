@@ -87,7 +87,7 @@ var _last_harass_order := -100000
 var _eco_done := false
 var _target_kind := "hq"
 ## Ruleset v2 (docs/spec-v2.md §10): observations with "ruleset": "v2" go to scripted_bot_v2.gd, created on
-## the first one with this controller's config. Loaded at run time (not preloaded) so v1 never parses it.
+## the first one with this controller's config. Local Rush matches need not load the Depth script.
 var _v2: RefCounted = null
 var _war := false
 
@@ -273,10 +273,15 @@ func _train(cmds: Array, b: Dictionary, unit_t: String, brass: int, tick: int) -
 # Decision
 # ---------------------------------------------------------------------------
 
+## Online clients can load the same resource before the server starts both clocks.
+static func depth_script(warlord: bool) -> GDScript:
+	return load("res://ai/scripted_bot_war.gd" if warlord else "res://ai/scripted_bot_v2.gd")
+
+
 func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	if String(obs.get("ruleset", "")) == "v2":
 		if _v2 == null:
-			_v2 = load("res://ai/scripted_bot_war.gd" if _war else "res://ai/scripted_bot_v2.gd").new(player, config, faction)
+			_v2 = depth_script(_war).new(player, config, faction)
 		var d2: Dictionary = _v2.decide(obs, ctx)
 		decision_made.emit(player, d2)
 		return d2
