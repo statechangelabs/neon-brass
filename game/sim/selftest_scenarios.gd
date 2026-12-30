@@ -35,6 +35,7 @@ func _init() -> void:
 	test_full_match_untouched()
 	test_determinism_and_replay()
 	test_shipped_solvable()
+	test_first_shift()
 	print("")
 	print("SELFTEST_SCENARIOS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 and checks > 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if fails == 0 and checks > 0 else 1)
@@ -596,3 +597,66 @@ func test_shipped_solvable() -> void:
 			check(idle_wins == 0, "%s: doing nothing never wins" % name)
 		else:   # focus_fire and mining_under_raid: units shoot back on their own and now and then that is enough
 			check(idle_wins * 2 < seeds.size(), "%s: doing nothing rarely wins" % name)
+
+
+# ------------------------------------------------------------------ guided match (kept out of the drill baselines)
+
+func test_first_shift() -> void:
+	section("First shift: idle, early orders, no hands, lost Den, replays")
+	var ld := Scn.load_spec("res://data/shifts/first_shift.json")
+	check(ld.error == "", "First shift validates: %s" % ld.error)
+	if ld.error != "":
+		return
+	var spec: Dictionary = ld.spec
+	check(not Scn.list_names().has(spec.name), "shift is not a scored drill")
+	var broken := spec.duplicate(true)
+	broken.steps[0].end = 0
+	broken.steps[5].do[0].units[0].type = "missing"
+	broken.steps[8].need[1].erase("unit")
+	check(Scn.validate(broken).size() >= 3, "reject missing deadline, wave type and hire target")
+	var idle := SimScript.new({"seed": 1, "scenario": spec})
+	var shops := {}
+	while idle.winner() == -1 and idle.tick < spec.tick_limit:
+		idle.step()
+		var index: int = idle._scn.shift.at
+		if not shops.has(index):
+			shops[index] = idle.observe(0).own.buildings.filter(func(b): return b.type == "barracks" and b.done).map(func(b): return b.id)
+	var result := idle.scenario_result()
+	check(result.result == "win" and result.shift.index == spec.steps.size(), "an untouched shift reaches morning")
+	check(result.shift.helped >= 3 and result.shift.burst == "barracks", "neighbors come and the boiler fails")
+	check(idle.tick < spec.tick_limit, "deadlines fit before timeout")
+	# The final attackers can destroy the replacement. Check each shop when it enters service.
+	check(shops.get(3, []).size() == 1 and shops.get(8) == [] and shops.get(9, []).size() == 1 and shops[3] != shops[9],
+		"old shop gone and a new one up: %s" % [shops])
+	print("  idle: ", idle.tick, " ticks, shops by step ", shops, ", buildings lost ", idle.stats()[0].buildings_lost)
+	check(SimScript.replay_hash({"seed": 1, "scenario": spec}, [], idle.tick) == idle.state_hash(), "idle hash")
+	var early := spec.duplicate(true)
+	early.sides[0].brass = 500
+	var cfg := {"scenario": early, "seed": 7}
+	var fast := SimScript.new(cfg)
+	var workers := ids_of(fast, 0, "worker")
+	var den: int = fast.observe(0).scenario.tags.den
+	var node: int = fast._nearest_node(fast.ents[workers[0]], 8000, 16000).id
+	for cmd in [{"tool": "gather", "units": workers.slice(1), "node": node},
+			{"tool": "train", "building": den, "unit": "worker"},
+			{"tool": "build", "unit": workers[0], "building": "barracks", "x": 13, "y": 20}]:
+		check(fast.submit(0, cmd).ok, "accepted early " + cmd.tool)
+	while fast.tick < 1100 and fast.scenario_result().shift.index < 3:
+		fast.step()
+	var step: Dictionary = fast.observe(0).scenario.step
+	check(step.id == "crew" and step.helped == 0 and step.ran_out == 0, "early orders count")
+	check(not fast.observe(1).scenario.has("step"), "opponent has no coaching")
+	while fast.winner() == -1 and fast.tick < spec.tick_limit:
+		fast.step()
+	check(fast.winner() != -1, "early orders and walking away reach an ending")
+	check(SimScript.replay_hash(cfg, fast.action_log(), fast.tick) == fast.state_hash(), "early orders replay")
+	var stranded := spec.duplicate(true)
+	stranded.sides[0].units = []
+	var saved := run_spec(stranded, 1, 200)
+	check(ids_of(saved, 0, "worker").size() == 2 and saved.scenario_result().shift.helped == 1, "two volunteers restore the economy")
+	var lost := spec.duplicate(true)
+	lost.sides[0].units = []
+	lost.sides[0].buildings[0].hp = 1
+	lost.sides[1].units = [u("infantry", 12.5, 16.5)]
+	var beaten := run_spec(lost, 1, 100)
+	check(beaten.winner() == 1 and beaten.scenario_result().result == "lose", "a fallen Den ends the shift")
