@@ -90,7 +90,7 @@ func reserve(version: String) -> String:
 			return BUSY
 		discard()
 	if DirAccess.dir_exists_absolute(lock):
-		return BUSY
+		return FAILED
 	if not Files.game_only(game):
 		return Files.OTHER_FILES
 	var owner := Processes.owner()
@@ -137,11 +137,18 @@ func discard() -> void:
 	var workspace := DirAccess.open(work)
 	if workspace and not workspace.is_link("stage") and DirAccess.dir_exists_absolute(candidate):
 		var plan := read("plan")
-		if not approved or (not plan.is_empty() and fingerprint(game) == plan.old and fingerprint(candidate) == plan.new):
+		# If the old location has extra files the new copy is still known by
+		# its fingerprint. Keep anything that could be the only runnable copy.
+		if not approved or (not plan.is_empty() and plan.old != plan.new and fingerprint(candidate) == plan.new
+				and FileAccess.file_exists(game.path_join(program)) and FileAccess.file_exists(game.path_join(pack))):
 			retire(candidate)
 	DirAccess.remove_absolute(stage)
 	DirAccess.remove_absolute(helper)
 	DirAccess.remove_absolute(work.path_join("update.pck"))
+	# Windows may still hold the unapproved helper. Keep its identity for
+	# recovery instead of leaving an unidentifiable reservation.
+	if FileAccess.file_exists(helper) or FileAccess.file_exists(work.path_join("update.pck")):
+		return
 	for name in ["result", "ready", "go", "plan", "owner"]:
 		DirAccess.remove_absolute(work.path_join(name + ".tmp"))
 		DirAccess.remove_absolute(work.path_join(name))
@@ -164,7 +171,7 @@ func fingerprint(folder: String) -> String:
 func handoff(version: String, digest: String, launch: bool) -> String:
 	var original := fingerprint(game)
 	var next := fingerprint(candidate)
-	if DirAccess.dir_exists_absolute(backup):
+	if DirAccess.dir_exists_absolute(backup) or FileAccess.file_exists(backup):
 		return "Your previous game is at " + backup
 	if original.is_empty() or next.is_empty():
 		return CHANGED

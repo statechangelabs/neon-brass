@@ -26,6 +26,7 @@ import hashlib
 import http.server
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -236,7 +237,27 @@ def test(a, work):
             if not good:
                 fail("current: expected exit 3 (nothing newer), got %s" % code)
         elif scenario == "ok":
-            good = code == 0 and last.get("step") == "install" and last.get("ok")
+            handed_over = last.get("step") == "handed over"
+            good = code == 0 and (last.get("step") == "install" or handed_over) and last.get("ok")
+            if good and handed_over:
+                # A successful exit means permission to install, not completion.
+                # Do not run another game until the helper has moved the files.
+                result = wait_for_result(root)
+                res["handoff"] = result
+                good = result == "installed"
+                if good:
+                    code2, menu = dc.run([exe, "--headless", "--audio-driver", "Dummy", "--quit-after", "600"],
+                                         180, env, root)
+                    good = code2 == 0 and not dc.ERROR_RE.search(menu)
+                    # An intentionally fictitious version cannot confirm a new build.
+                    # In that fixture the original must remain available for recovery.
+                    backup = Path(root) / ("Neon Brass (previous).app" if a.platform == "mac" else "Neon Brass (previous)")
+                    if a.same_package:
+                        good = good and backup.is_dir() and tree_digest(backup) == before
+                    else:
+                        good = good and not backup.exists()
+                if not good:
+                    fail("handoff or menu confirmation failed: " + result)
             if not good:
                 fail("ok: the update did not install (exit %s)\n%s" % (code, text[-2000:]))
             else:
@@ -311,6 +332,15 @@ def test(a, work):
         json.dump(out, open(a.json_out, "w"), indent=2)
     log("%s: %s" % (a.platform, "all scenarios passed" if out["ok"] else "FAILED"))
     return 0 if out["ok"] else 1
+
+
+def wait_for_result(root):
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        for record in Path(root).glob(".neon-brass-*.update/*/result"):
+            return json.loads(record.read_text(encoding="utf-8"))["error"] or "installed"
+        time.sleep(0.2)
+    return "no helper result"
 
 
 def dc_stage():

@@ -37,25 +37,30 @@ if (!$p) { '-' } else {
 			var boot := _read("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
 			return boot + "/" + started if boot != "" else ""
 		"Linux":
-			# /proc files report length zero. Field 22 follows a parenthesized name which may contain spaces.
-			return _read("/bin/sh", ["-c", """
-[ -r /proc/self/stat ] || exit 1
-[ -d /proc/$1 ] || { echo -; exit; }
-read -r boot </proc/sys/kernel/random/boot_id || exit 1
-read -r stat </proc/$1/stat || exit 1
-set -- ${stat##*) }
-[ -n "${20}" ] && echo "$boot/${20}"
-""", "identity", str(pid)])
+			# Field 22 follows a parenthesized name which may contain spaces.
+			var proc := "/proc/%d" % pid
+			if not DirAccess.dir_exists_absolute(proc):
+				return "-" if DirAccess.dir_exists_absolute("/proc/self") else ""
+			var stat := _read("/bin/cat", [proc + "/stat"])
+			var fields := stat.substr(stat.rfind(")") + 1).split(" ", false)
+			if fields.size() < 20 or not fields[19].is_valid_int():
+				return ""
+			if fields[0] == "Z":
+				return "-"
+			var boot := _read("/bin/cat", ["/proc/sys/kernel/random/boot_id"])
+			return boot + "/" + fields[19] if not boot.is_empty() else ""
 	return ""
 
 
 static func owner() -> Dictionary:
 	var pid := OS.get_process_id()
 	var stamp := identity(pid)
-	return {"pid": str(pid), "stamp": stamp} if stamp.contains("/") else {}
+	return {"pid": str(pid), "stamp": stamp} if stamp.split("/", false).size() == 2 else {}
 
 
 static func alive(record: Dictionary) -> bool:
+	if str(record.get("stamp", "")).split("/", false).size() != 2:
+		return true
 	var stamp := identity(int(record.get("pid", 0)))
 	return stamp.is_empty() or stamp == record.get("stamp")
 
@@ -79,13 +84,16 @@ foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='Neon Brass.exe' OR 
 			var code := OS.execute("/usr/sbin/lsof", ["-a", "-d", "txt", "-F", "p", "--", exe], out, true)
 			return code == 1 and "".join(out).strip_edges() == "" and FileAccess.file_exists(exe)
 		"Linux":
-			return _read("/bin/sh", ["-c", """
-[ -e /proc/self/exe ] && [ -f "$1" ] || exit 1
-for file in /proc/[0-9]*/exe; do
-    [ "$file" -ef "$1" ] && exit 1
-done
-echo free
-""", "using", exe]) == "free"
+			var proc := DirAccess.open("/proc")
+			if proc == null or not proc.dir_exists("self") or not FileAccess.file_exists(exe):
+				return false
+			for pid in proc.get_directories():
+				if not pid.is_valid_int():
+					continue
+				var entry := pid + "/exe"
+				if proc.is_link(entry) and proc.read_link(entry) == exe:
+					return false
+			return true
 	return false
 
 
