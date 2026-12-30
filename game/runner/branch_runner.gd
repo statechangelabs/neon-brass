@@ -18,6 +18,7 @@ extends "res://runner/match_runner.gd"
 
 const Clone := preload("res://runner/state_clone.gd")
 const LlmCtl := preload("res://ai/llm_controller.gd")
+const Repair := preload("res://ai/repair.gd")
 const AdvisorLib := preload("res://ai/advisor.gd")
 
 const WIN_BONUS := 3000.0
@@ -52,7 +53,7 @@ class OneShot:
 			ov.get("native_calls", []), obs, advice, bool(ov.get("repair", true)), int(ov.get("max_commands", 12)))
 		info["parse"] = {"parsed": not cr.ex.calls.is_empty() or not cr.used.is_empty(),
 			"n_calls": cr.ex.calls.size() + cr.used.size(), "rejected": cr.batch.rejected, "dropped": cr.batch.dropped,
-			"repairs": cr.repairs, "parser": cr.ex.parser, "advisor_used": cr.used}
+			"repairs": cr.repairs, "repair_version": Repair.VERSION if bool(ov.get("repair", true)) else 0, "parser": cr.ex.parser, "advisor_used": cr.used}
 		return {"commands": cr.batch.commands, "latency_ms": lat_ms, "raw": {"branch": true}}
 
 

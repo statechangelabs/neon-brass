@@ -51,6 +51,7 @@ How each message is built:
 - **assistant:** `content: "PLAN: <plan>"` (from `raw.plan`; `--no-plan` leaves it empty), `reasoning_content: <thinking>`, and `tool_calls` with one call per command (`{"id": "call_i", "type": "function", "function": {"name": tool, "arguments": {...}}}`). `wait` and `note` stay in, since they are real actions. Commands the sim rejected are dropped by default (`--keep-rejected` keeps them). Commands over the 12-per-decision limit are always dropped. Use `--thinking-style think_tags` for templates that expect `<think>` in the content, and `--arguments-style json` for Qwen3-native.
 - **tools:** `game/ai/tools.json` if the AI lane exports one, else `harness/tool_schema.py`, a mirror of spec §5 plus `note`.
 - **reward / return:** `reward` is the decision's step reward (§11 shaping). `return` is the discounted return-to-go for that player from this decision, with the terminal ±1 included (`--gamma`, default 1.0).
+- **repair:** the tool calls are the commands after the game's repair step (`game/ai/repair.gd`), not the model's own words, which stay in the trace (`raw.tool_calls_raw`, `raw.content`). A model seat's rows carry `metadata.repair_version` when the trace names a version; a v2 export that would mix versions stops unless `--repair N` or `--repair any` is given.
 - **filters:** `--winner-only`, `--min-reward`, `--min-return`, `--controller-type llm,remote_api`, `--player`, `--skip-wait-only`. Human decisions are excluded unless `--include-human` is passed.
 
 ## Gemma 4 E2B (the competition model)

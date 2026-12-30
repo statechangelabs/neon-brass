@@ -67,6 +67,7 @@ const U := preload("res://runner/rutil.gd")
 const Factory := preload("res://runner/factory.gd")
 const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
+const RepairScript := preload("res://ai/repair.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
 const Airships := preload("res://sim/airships.gd")
@@ -193,6 +194,9 @@ func setup(cfg: Dictionary) -> String:
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
+	# Only model seats have a repair step. Pure scripted traces are locked byte for byte.
+	if agents.any(func(a): return a["type"] in ["llm", "remote_api", "webmcp"]):
+		start_extra["repair_version"] = RepairScript.VERSION
 	if mechs:
 		start_extra["mechs"] = true
 	if airships:

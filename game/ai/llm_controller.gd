@@ -300,7 +300,7 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		"parser": ex.parser, "native_tools": client.native_tools,
 		"content": String(res.get("content", "")).substr(0, 4000),
 		"tool_calls_raw": ex.calls, "plan": _Prompt.extract_plan(String(res.get("content", ""))), "rejected": batch.rejected, "dropped": batch.dropped,
-		"notes": batch.notes, "repairs": repairs, "first_token_ms": res.get("first_token_ms", -1), "attempts": attempts,
+		"notes": batch.notes, "repairs": repairs, "repair_version": _Repair.VERSION if bool(config.get("repair", true)) else 0, "first_token_ms": res.get("first_token_ms", -1), "attempts": attempts,
 	}
 	if use_advisor and _ruleset != "v2":
 		raw["advisor_used"] = used
