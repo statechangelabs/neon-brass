@@ -111,6 +111,9 @@ func run(t) -> bool:
 	half.own.buildings.append({"id": 900, "type": "barracks", "x": 14.5, "y": 10.5, "tile": [13, 9], "done": false, "progress": 51, "builder": null, "queue": []})
 	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "barracks", "x": 13, "y": 9}}, half)
 	t.eq([r.call.arguments.x, r.call.arguments.y, r.repairs], [13, 9, []], "an own unfinished barracks is gone on with")
+	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "barracks", "x": 14, "y": 10}}, half)
+	t.eq([r.call.arguments.x, r.call.arguments.y, r.repairs], [13, 9, ["build (14,10) -> own unfinished barracks 900 at (13,9)"]],
+		"its centre tile, as the state prints it, means the same building")
 	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "factory", "x": 13, "y": 9}}, half)
 	t.check(r.repairs.size() == 1, "another type on that tile is still moved: %s" % [r])
 	half.own.buildings[-1].done = true

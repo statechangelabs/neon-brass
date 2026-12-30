@@ -22,7 +22,8 @@ const _Rules = preload("res://ai/game_rules.gd")
 
 ## Goes up whenever the same answer of a model would come out as different commands. A trace names it (match_start and
 ## raw "repair_version"; a trace without one is version 1), so that games from before and after are told apart.
-##   2  2026-12-29  v2: a build on an own unfinished building goes on with it instead of starting another (#176)
+##   2  2026-12-29  v2: a build on an own unfinished building goes on with it instead of starting another (#176),
+##                  also when it names the building's centre tile
 const VERSION := 2
 
 
@@ -215,7 +216,7 @@ static func _snap_build_spot(args: Dictionary, obs: Dictionary, reps: Array, rs:
 		return
 	if rs == "v2" and (bt == "sensor" or bt == "refinery"):
 		return   # sensor: valid on any explored open tile; refinery: needs a depot within 6 tiles, no listed spots
-	if rs == "v2" and _on_own_site(args, obs, bt):
+	if rs == "v2" and _on_own_site(args, obs, bt, reps):
 		return
 	var fp := _Rules.footprint(bt, String(obs.get("faction", "hackers"))) if rs != "v2" \
 		else _Rules.footprint(bt, String(obs.get("faction", "hackers")), "v2")
@@ -247,12 +248,20 @@ static func _snap_build_spot(args: Dictionary, obs: Dictionary, reps: Array, rs:
 		reps.append("build (%d,%d) -> suggested spot (%d,%d)" % [x, y, int(best[0]), int(best[1])])
 
 
-## Whether a build names the top-left tile of an own unfinished building of its type: then it resumes that building.
-static func _on_own_site(args: Dictionary, obs: Dictionary, bt: String) -> bool:
-	var at := [int(float(args.x)), int(float(args.y))]
-	for b in _own_buildings(obs):
-		if String(b.get("type", "")) == bt and not b.get("done", true) and b.has("tile") \
-				and int(b.tile[0]) == at[0] and int(b.tile[1]) == at[1]:
+## Whether a build names an own unfinished building of its type: then it resumes that building. Its top-left tile is
+## what the tool takes; the centre tile is what the state prints first ("barracks 55 at (14,10) (... top-left 13,9 ...)"),
+## so a build there is sent to the same building.
+static func _on_own_site(args: Dictionary, obs: Dictionary, bt: String, reps: Array) -> bool:
+	var at := Vector2i(int(float(args.x)), int(float(args.y)))
+	var sites: Array = _own_buildings(obs).filter(func(b): return String(b.get("type", "")) == bt and not b.get("done", true) and b.has("tile"))
+	for b in sites:
+		if at == Vector2i(int(b.tile[0]), int(b.tile[1])):
+			return true
+	for b in sites:
+		if at == Vector2i(int(b.x), int(b.y)):
+			args["x"] = int(b.tile[0])
+			args["y"] = int(b.tile[1])
+			reps.append("build (%d,%d) -> own unfinished %s %d at (%d,%d)" % [at.x, at.y, bt, int(b.id), args.x, args.y])
 			return true
 	return false
 
