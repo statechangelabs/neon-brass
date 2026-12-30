@@ -13,6 +13,32 @@ const Fixtures = preload("res://ai/dev/fixtures.gd")
 const CTX := {"tick": 0, "last_cost": {"ms": 0, "ticks": 0}, "time_mode": "fixed"}
 
 
+## Stop at the socket boundary so the test observes what was ready before matchmaking.
+class LobbyProbe extends OnlineClient:
+	var at_connect: GDScript
+
+	func _connect_to(_path: String) -> void:
+		at_connect = get("_bot_script")
+
+
+func _online_start(t) -> void:
+	var client := LobbyProbe.new()
+	var seat := OnlineClient.seat_summary("suits", {"type": "scripted", "level": "easy"})
+	client.join("ABC123", seat)
+	t.check(client.at_connect == BotV2, "code join has the Depth bot ready before it knows the rules")
+	t.eq(client.seat_info, seat, "loading a script does not change the public seat")
+	client.create(seat, {"ruleset": "v1"})
+	t.check(client.at_connect == null, "a Rush creator does not need a Depth script")
+	client.create(seat, {"ruleset": "v2"})
+	t.check(client.at_connect == BotV2, "a Depth creator prepares the bot before connecting")
+	client.quick(OnlineClient.seat_summary("hackers", {"type": "scripted", "level": "warlord"}))
+	t.check(client.at_connect == preload("res://ai/scripted_bot_war.gd"), "quick match prepares the Warlord's script")
+	for kind in ["human", "llm", "remote_api"]:
+		client.quick({"type": kind, "model": "easy", "extra": "private"})
+		t.check(client.at_connect == null and not client.seat_info.has("extra"), "%s keeps no bot or private field" % kind)
+	client.free()
+
+
 static func known_ids(obs: Dictionary) -> Dictionary:
 	var ids := {}
 	var own: Dictionary = obs.own
@@ -148,6 +174,7 @@ static func first(d: Dictionary, pred: Callable) -> Dictionary:
 
 
 func run(t) -> bool:
+	_online_start(t)
 	# --- config layering ------------------------------------------------------------------------------------------
 	var p := BotV2.config_for("hard", {"preset": "turtle", "tune": {"turrets": 5}})
 	t.eq(int(p.turrets), 5, "tune overrides the preset")
