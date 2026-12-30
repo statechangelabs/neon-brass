@@ -206,13 +206,13 @@ func _ready() -> void:
 	_warn = UiTheme.label("", UiTheme.FS_BODY, Art.AMBER)
 	_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var opts := _options()
+	_show_seats()  # the overview reads all active seats, including four-seat presets
 	if online == "":
 		_pages = preload("res://ui/setup_pages.gd").new()
 		add_child(_pages)
 		_pages.build(self, slots, opts)
 	else:
 		_build_online(slots, opts)
-	_show_seats()
 	_refresh()
 	if not web_build():
 		_detect_backends()

@@ -60,13 +60,15 @@ func _maps() -> void:
 						_pick(m._card._ground, terrain)
 					_same("generated")
 		for speed in (5 if current.online == "" else 1):
-			for mask in (8 if current.online == "" and current.is_v2() else 1):
+			for mask in ((16 if "_reports" in current else 8) if current.online == "" and current.is_v2() else 1):
 				for m in [old, current]:
 					if current.online == "":
 						m._speed.select(speed)
 					m._air.button_pressed = bool(mask & 1)
 					m._war.button_pressed = bool(mask & 2)
 					m._press.button_pressed = bool(mask & 4)
+					if "_reports" in m:
+						m._reports.button_pressed = bool(mask & 8)
 				_same("maps and rules")
 
 func _armies() -> void:

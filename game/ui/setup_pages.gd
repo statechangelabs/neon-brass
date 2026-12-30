@@ -19,6 +19,8 @@ var _objective: Label
 var _format: Label
 var _game_hint: Label
 var _rules_hint: Label
+var _map_key: Label
+var _depth_notes: Array[Label] = []
 var _preview_time := int(GameData.v2_mast_rules().get("victory_ticks", 0))
 var _go: Button
 var _back: Button
@@ -119,16 +121,27 @@ func _tile(page: Control, i: int) -> Dictionary:
 	var side := _label(p, "", 29, col, 20, 25)
 	var detail := _label(p, "", 20, Art.TEXT, 20, 82, 580)
 	var choose := _picker(p, i, true)
-	var tag := _label(choose, "Change side", 18, Art.TEXT, 0, 0)
-	tag.add_theme_constant_override("outline_size", 7)
-	tag.add_theme_color_override("font_outline_color", Color.BLACK)
+	var tag := HBoxContainer.new()
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_theme_constant_override("separation", 9)
+	choose.add_child(tag)
+	var change := UiTheme.label("Change side", 18, Art.TEXT)
+	change.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	change.add_theme_constant_override("outline_size", 7)
+	change.add_theme_color_override("font_outline_color", Color.BLACK)
+	tag.add_child(change)
+	var arrow := TextureRect.new()
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.texture = choose.get_theme_icon("arrow", "OptionButton")
+	arrow.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	arrow.modulate = col
+	tag.add_child(arrow)
 	var role := _picker(p, i, false)
 	role.add_theme_color_override("font_color", col)
 	role.add_theme_font_size_override("font_size", 23)
 	role.flat = false
 	role.add_theme_stylebox_override("normal", UiTheme.box(Color("101826"), col.darkened(0.52), 1, 5, 6))
 	role.add_theme_color_override("icon_normal_color", col)
-	choose.add_theme_color_override("icon_normal_color", col)
 	var number := _label(p, "", 18, Art.TEXT, 0, 0)
 	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	return {"panel": p, "banner": banner, "side": side, "detail": detail,
@@ -145,7 +158,8 @@ func _picker(parent: Control, i: int, faction: bool) -> MenuButton:
 	b.tooltip_text = "Change side" if faction else "Choose who commands this army"
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	b.icon = source.get_theme_icon("arrow", "OptionButton")
+	if not faction:
+		b.icon = source.get_theme_icon("arrow", "OptionButton")
 	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	b.add_theme_stylebox_override("hover", UiTheme.box(Color(0.15, 0.4, 0.5, 0.16), Art.CYAN, 2, 4, 0))
 	b.add_theme_stylebox_override("focus", UiTheme.box(Color.TRANSPARENT, Art.CYAN, 3, 4, 0))
@@ -190,11 +204,11 @@ func _battlefield() -> void:
 	card.preview_changed.connect(_preview)
 	_place(page, card, 120, 155, 600, 556)
 	_label(page, "CHOOSE THE GROUND", 32, Art.BRASS, 787, 178, 640, true)
-	_label(page, "The colored squares mark the bases. The white diamonds are Neon Masts.", 22, Art.TEXT, 788, 238, 640)
-	_label(page, "Pool by seed picks a battlefield from the maps for these players.", 21, Art.TEXT, 788, 330, 640)
+	_map_key = _label(page, "", 22, Art.TEXT, 788, 238, 640)
+	_depth_notes.append(_label(page, "Pool by seed picks a battlefield from the maps for these players.", 21, Art.TEXT, 788, 330, 640))
 	_label(page, "Keep the seed to play the same opening again.", 21, Art.TEXT, 788, 418, 640)
-	_label(page, "New map (experiment)", 24, Art.AMBER, 788, 518, 640)
-	_label(page, "Choose a size and terrain. Another draws a new map. Starting positions may be uneven.", 20, Art.TEXT, 788, 567, 640)
+	_depth_notes.append(_label(page, "New map (experiment)", 24, Art.AMBER, 788, 518, 640))
+	_depth_notes.append(_label(page, "Choose a size and terrain. Another draws a new map. Starting positions may be uneven.", 20, Art.TEXT, 788, 567, 640))
 
 func _options(opts: HBoxContainer) -> void:
 	var page := _panes[RULES]
@@ -229,11 +243,13 @@ func _options(opts: HBoxContainer) -> void:
 
 func _rule_text(b: CheckBox) -> String:
 	if b == _setup._air:
-		return "Build a gunship after the lab. It strikes buildings hard, but rifles can bring it down."
+		return "Hackers, Suits and Caravan can build a gunship. Rifles can bring it down."
 	if b == _setup._press:
 		return "Open a valve to work a third faster. Let pressure climb too high and the machine can burst."
 	if b == _setup._war:
 		return "Start with %d brass and %d workers. The masts pay four times as much." % [_setup._WarStart.RULES.start_brass, _setup._WarStart.RULES.start_workers]
+	if b.text == "False reports":
+		return "Track lost contacts and send decoy tanks to mislead the enemy."
 	return b.tooltip_text
 
 func _open(which: int) -> void:
@@ -283,11 +299,14 @@ func refresh() -> void:
 		t.panel.position = Vector2(x, 165 + ((i % 2) * 162 if small else 0))
 		t.panel.size = Vector2(w, h)
 		var cut := 57 if small else 65
-		var size := Vector2(w - 8, h - cut - 4)
+		# Give four portraits the full tile height. The seat picker and
+		# team move beside the face, leaving room above and below the eyes.
+		var compact := small and _modern
+		var size := Vector2(w - 8, h - 8 if compact else h - cut - 4)
 		if t.banner:
 			t.banner.show_side(side, size.y)
 			t.banner.position = Vector2(4, 4)
-			t.banner.size = size
+			t.banner.size = Vector2(360, size.y) if compact else size
 		t.side.visible = not _modern
 		t.side.text = str(info.get("name", side)).to_upper()
 		t.side.position.y = 32 if small else 54
@@ -297,25 +316,27 @@ func refresh() -> void:
 		t.detail.size = Vector2(w - 42, 0)
 		t.choose.position = Vector2(4, 4)
 		t.choose.size = size
-		t.tag.visible = not (small and _modern)
-		t.tag.position = Vector2(w - 155, 6)
-		t.role.position = Vector2(17, h - cut + 5)
-		t.role.size = Vector2(mini(275, w - 230), cut - 12)
+		t.tag.position = Vector2(w - 151, 8)
+		t.role.position = Vector2(383, 51) if compact else Vector2(17, h - cut + 5)
+		t.role.size = Vector2(231, 45) if compact else Vector2(mini(275, w - 230), cut - 12)
 		t.role.add_theme_font_size_override("font_size", 18 if count == 3 else 22)
 		t.role.clip_text = true
 		t.role.text = _role(slot.ctrl, slot.ctrl.selected)
-		if count == 3 and t.role.text == "Local language model":
+		if count > 2 and t.role.text == "Local language model":
 			t.role.text = "Local model"
 		if t.role.text == "Human":
 			t.role.text = "You" if _setup._slots.filter(func(s): return _setup.slot_type(s) == "human").size() == 1 else "Human"
 		var who := ("Team A" if i < 2 else "Team B") if teams else "Player %d" % (i + 1)
 		t.number.text = ("Experiment  ·  " if info.get("experiment", false) else "") + who
 		t.number.add_theme_color_override("font_color", Art.AMBER if info.get("experiment", false) else Art.TEXT_DIM)
-		t.number.position = Vector2(w - 217, h - cut + 15)
+		t.number.position = Vector2(w - 217, 106 if compact else h - cut + 15)
 		t.number.size = Vector2(200, 27)
 	_game_hint.text = ("Players 1 and 2 fight together against 3 and 4." if teams else "Choose a side and who commands it for each player.") if depth else "Rush is a duel between two armies. Choose Depth to add more."
 	_rules_hint.text = "Capture the masts or destroy enemy headquarters. Build depots and research new weapons." if depth else "Two armies, no masts. Destroy the enemy headquarters to win."
 	_rule_name.text = "Depth" if depth else "Rush"
+	_map_key.text = "Colored squares mark your bases. White diamonds are Neon Masts." if depth else "Colored squares mark the two bases. Rush has no masts."
+	for note in _depth_notes:
+		note.visible = depth
 	var flags := PackedStringArray()
 	for b in _switches:
 		b.get_parent().visible = b.visible
