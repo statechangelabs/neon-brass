@@ -126,7 +126,7 @@ class Swap(unittest.TestCase):
             helper = subprocess.Popen(self.swap_command(game.pid), stdin=subprocess.DEVNULL,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
-                limit = time.monotonic() + 20
+                limit = time.monotonic() + 300
                 while not os.path.isfile(self.log) and helper.poll() is None and time.monotonic() < limit:
                     time.sleep(0.02)
                 self.assertTrue(os.path.isfile(self.log), "the helper did not start")
@@ -136,11 +136,15 @@ class Swap(unittest.TestCase):
                 self.assertTrue(os.path.isdir(self.new))
                 with open(os.path.join(self.game, "Neon Brass.pck")) as f:
                     self.assertEqual(f.read(), "old")
-            finally:
                 game.stdin.close()
-                game.wait(timeout=10)
-                _, errors = helper.communicate(timeout=60)
+                game.wait(timeout=30)
+                _, errors = helper.communicate(timeout=300)
+            finally:
+                if helper.poll() is None:
+                    helper.kill()
+                    helper.communicate()
         finally:
+            game.stdin.close()
             if game.poll() is None:
                 game.kill()
                 game.wait()

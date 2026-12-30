@@ -11,19 +11,23 @@ const STALL_MESSAGE := "No low-priority queue progress for 30 seconds after game
 var _markers: Array[int] = []
 var _next_mark := 0
 
-## Godot can still draw once after SceneTree.quit(). Stop presenting on the request
-## so that final frame doesn't ask for new pipelines. Existing driver work can finish.
-static func request(tree: SceneTree, code := 0) -> void:
+## Godot can flush pending resources even with presentation disabled. Retire the
+## game viewport too so the flush cannot draw a last frame and request pipelines.
+static func _stop_rendering(tree: SceneTree) -> void:
 	RenderingServer.render_loop_enabled = false
+	RenderingServer.viewport_set_active(tree.root.get_viewport_rid(), false)
+
+static func request(tree: SceneTree, code := 0) -> void:
+	_stop_rendering(tree)
 	tree.quit(code)
 
 func _ready() -> void:
-	set_process(DisplayServer.get_name() != "headless")
+	set_process(DisplayServer.get_name() != "headless" and not OS.has_feature("web"))
 	get_tree().root.close_requested.connect(_window_close)
 
 func _window_close() -> void:
 	if get_tree().auto_accept_quit:
-		RenderingServer.render_loop_enabled = false
+		_stop_rendering(get_tree())
 
 ## A few tiny native calls interleaved with compilation let us distinguish a long
 ## queue from a stuck one. A marker first submitted on quit cannot show progress.
@@ -49,9 +53,9 @@ func _exit_tree() -> void:
 	# An update has already handed the staged install to the platform helper.
 	RenderingServer.render_loop_enabled = false
 	AudioServer.set_bus_mute(0, true)
-	# Godot won't hide its root Window. Minimize just the game's own desktop window.
-	if DisplayServer.get_name() != "headless" and not OS.has_feature("web") and not OS.get_cmdline_args().has("--embedded"):
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+	if OS.has_feature("web"):
+		return
+	_withdraw_window()
 	_mark()
 	var last_progress := Time.get_ticks_msec()
 	while not _markers.is_empty():
@@ -62,8 +66,20 @@ func _exit_tree() -> void:
 			# forever. Only this game process may end, never the updater or another copy.
 			push_error(STALL_MESSAGE)
 			var pid := OS.get_process_id()
-			if pid > 0 and not OS.has_feature("web"):
+			if pid > 0:
 				OS.kill(pid)
-			last_progress = Time.get_ticks_msec()
+			return
 		else:
 			OS.delay_usec(1000 if Time.get_ticks_msec() - last_progress >= 10 else 100)
+
+func _withdraw_window() -> void:
+	if DisplayServer.get_name() == "headless" or OS.get_cmdline_args().has("--embedded"):
+		return
+	# Godot won't hide its root Window. Minimize just the game's own desktop window.
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+	# AppKit can ignore minimize for a borderless window. Move it clear of every screen.
+	if DisplayServer.get_name() == "macOS" and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED:
+		var left := 0
+		for screen in DisplayServer.get_screen_count():
+			left = mini(left, DisplayServer.screen_get_position(screen).x)
+		DisplayServer.window_set_position(Vector2i(left - DisplayServer.window_get_size_with_decorations().x - 64, 0))
