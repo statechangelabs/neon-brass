@@ -12,8 +12,7 @@ its builder on 29 December 2026.
 - **Decoys.** A worker sets up a tank or a workshop of sheet metal, for little brass and in little time. The enemy sees a tank.
   Only somebody who goes close, or shoots at it, learns better.
 
-So scouting pays twice: you find the enemy, and you find out whether it is one. And you can bluff: a guarded street that nobody
-guards, a second factory that makes the enemy build tank hunters.
+So scouting pays twice, and you can bluff: a street that nobody guards, a second factory that makes the enemy build tank hunters.
 
 ## Rules
 
@@ -27,7 +26,7 @@ Numbers are a first guess.
 | Afterwards | The side that found it out sees it as sheet metal from then on, and its allies do too. |
 | Leaves | No wreck for the Breakers, no kill and no value destroyed for whoever shot it. |
 
-A decoy tank does not drive. That is its tell for a careful player: a tank that has stood on the same spot for two minutes.
+A decoy tank does not drive, a decoy factory trains nothing, neither shoots back. Those are their fair tells.
 
 ## What a decoy must not give away
 
@@ -40,8 +39,6 @@ these say what the decoy pretends to be:
 - `view()` for the screen, the selection panel, the minimap, the bar over a site being built, sounds;
 - events: `build_start`, `build_done`, `death` name a `unit_type`; the league's `circuit_events.gd` passes them on;
 - with overpressure, the gauge: a decoy shows a cold one, as an idle machine does.
-
-What cannot be hidden is what a thing does not do: a decoy factory trains nothing, a decoy tank does not shoot back. That is fair.
 
 **The test that guards it:** the same match played once with a real tank and once with a decoy in its place, neither of them given
 an order. Until the moment it is found out, the watching seat must get the same observation, the same text and the same answers, word for word.
@@ -70,8 +67,7 @@ Agreed with the builder of the training data:
   no training record uses, shows the truth.
 - **`found_out`** is an event of its own, with the id and the seat that found it, because that moment cannot be told from a
   death or a loss of sight.
-- The record judges nothing. It says what was told and what was true; whoever asks "was this the deciding moment" has to ask what
-  the seat believed then.
+- The record judges nothing. Whoever asks "was this the deciding moment" has to ask what the seat believed then.
 
 ## Online
 
@@ -81,23 +77,17 @@ Online both machines run the whole simulation ([online.md](online.md)). So the t
   is not said of a real building; but the order `build decoy_tank` is sent as such, and the other machine has to know it to play on.
 - **A changed copy of the game could therefore tell decoys apart,** as it can see through the fog. Nothing on the server can prevent
   that. Hiding it for real needs a server that runs the simulation, which was decided against for its cost.
-- So: first without online matches. Then, if wanted, only for matches by code between people who trust each other, with that
-  sentence beside the tick box, and never in quick matches.
+- So: first without online matches. Then, if wanted, only for matches by code, with that sentence beside the tick box, and never
+  in quick matches.
 
-A replay file holds the truth too. That is as it should be: after the match everybody may see how they were fooled.
+## In which order
 
-## In which order it would be built
-
-1. Reports alone: units remembered with their age, on the screen and in the observation. Of use by itself, and nothing can leak.
-2. Decoys in the simulation, with the test above before anything is drawn.
-3. The screen: sheet metal once found out, the grey drawings, the sound of a tin tank falling over.
-4. Bots, then the texts for models.
-5. The comparison in the record of a match.
+Reports alone (of use by themselves, and nothing can leak); decoys in the simulation with the test above, before anything is
+drawn; the screen; bots and the texts for models; the comparison in the record of a match.
 
 ## Decided here, and open
 
-Decided: two decoys and no more; they do not drive; no friendly fire test on them, a side knows its own. A report is not shared with an
-enemy in any way. Friction does not touch reports.
+Decided: two decoys and no more; they do not drive; a side always knows its own; friction does not touch reports.
 
-Open until it has been played: whether 60 seconds is right; whether decoys make masts too cheap to threaten; whether
-people find it fair that a tick of carelessness costs a march. How it moves the balance of the five sides is not known.
+Open until it has been played: whether 60 seconds is right, whether decoys guard masts too cheaply, and how it moves the
+balance of the five sides.
