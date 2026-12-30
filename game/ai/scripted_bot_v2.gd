@@ -19,6 +19,7 @@ const _LlmPrompt = preload("res://ai/llm_controller.gd")
 const _PromptLib = preload("res://ai/prompt.gd")
 const _V1 = preload("res://ai/scripted_bot.gd")
 const _Mechs = preload("res://sim/mechs.gd")
+const _Pressure = preload("res://sim/pressure.gd")
 
 const RS := "v2"
 const ARMY := ["infantry", "antiarmor", "tank", "siege", "drone", "raider"]
@@ -89,6 +90,9 @@ const DEFAULTS := {
 	"focus_fire": false,
 	# airships (docs/airships.md, only in a match that has them): how many at a time, and from when
 	"airships": 1, "airship_at": 7200,
+	# overpressure (docs/pressure.md, only in a match that has it): the pressure in percent at which it shuts a valve (0: never
+	# opens one), and whether it sends workers to let the steam off
+	"valve": 72, "valve_vent": true,
 }
 
 const LEVELS := {
@@ -98,7 +102,7 @@ const LEVELS := {
 		"turrets": 0, "defend_radius": 10.0, "lab_at": -1, "upgrades": [], "doctrine": "none", "jam": false,
 		"mast_squad": 0, "scout_at": -1, "rescout": 0, "sweeps": false, "sensors": 0,
 		"attack_after": 7200, "first_wave": 8, "wave_growth": 2, "advantage": 0.0, "retreat_frac": 0.0,
-		"regroup": false, "focus_hq": false, "hijack": false, "value_compare": false, "hold_home": false, "airships": 0},
+		"regroup": false, "focus_hq": false, "hijack": false, "value_compare": false, "hold_home": false, "airships": 0, "valve": 86, "valve_vent": false},
 	"normal": {},
 	# Measured against normal (docs/ai.md): pop is capped at 60, so more workers shrink the maxed army, but
 	# a node takes one miner at a time, so the same workers over three bases mine more; early tech delays the
@@ -110,7 +114,7 @@ const LEVELS := {
 	# (Adaptive and turrets lost games against normal once normal held at home.)
 	"hard": {"reissue": 60, "expand_at": 2400, "max_bases": 3, "safe_expand": true, "turrets": 0, "lab_at": 7200,
 		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
-		"rescout": 2400, "counter_attack": true, "airships": 2, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}},
+		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}},
 }
 
 ## Style overlays on a level: {"level": "hard", "preset": "turtle"}. Each one leans on one mechanic.
@@ -702,6 +706,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	_build(false)
 	_research(true)
 	_rallies()
+	if _Rules.pressure_of(obs):
+		_valves()
 	return _finish(obs, ctx)
 
 
@@ -3781,6 +3787,58 @@ func _salvage() -> void:
 		pool.sort_custom(func(a, b): return _v(a).distance_to(p) < _v(b).distance_to(p))
 		var used := _order(PR_GATHER, "gather", _ids(pool.slice(0, need)), {"node": int(w.id)}, "salvage: %s (%d brass)" % [String(w.of), int(w.amount)])
 		left -= used.size()
+
+
+# ---------------------------------------------------------------------------
+# Overpressure (docs/pressure.md): only in a match that has it.
+# ---------------------------------------------------------------------------
+
+const VALVE_COOL := 25       # percent: a shop's valve is opened again below this
+const VALVE_ORDERS := 4      # at most so many valves are opened in one decision; shutting one always goes through
+
+## Opens what has work to do and is cool, shuts what gets too hot, and sends a worker to a shop that is to go on at once.
+## Under fire a valve is shut earlier, because every hit drives a machine in the red further.
+func _valves() -> void:
+	var limit := int(P.valve)
+	if limit <= 0:
+		return
+	var guns := _enemies.filter(func(e): return String(e.get("type", "")) != "worker" and String(e.get("kind", "")) != "building")
+	var n := 0
+	for m in _bld + ([] if _grouped else _army_all):
+		var type := String(m.type)
+		if not _Pressure.has_valve(type) or not bool(m.get("done", true)) or m.has("burst") or bool(m.get("walking", false)):
+			continue
+		var hot := int(m.get("pressure", 0))
+		var open := bool(m.get("valve", false))
+		var shop: bool = type in ["barracks", "factory", "lab"]
+		var at := _v(m)
+		var foe := guns.any(func(e): return _v(e).distance_to(at) < 8.0)
+		if open and hot >= (limit - 10 if foe and shop else limit):
+			_add(PR_ABILITY, {"tool": "use_ability", "unit": int(m.id), "ability": _Pressure.CLOSE}, "shut the valve of %s %d at %d%%" % [type, int(m.id), hot])
+			if shop and not foe and _knob_bool("valve_vent"):
+				_send_to_vent(m)
+		elif not open and n < VALVE_ORDERS and (hot < VALVE_COOL or (not shop and hot < 45)):
+			var busy: bool = (_queue_len(m) > 0 or m.get("researching", null) != null) if shop else foe or \
+				_enemies.any(func(e): return _v(e).distance_to(at) < 7.0)
+			if busy and not (shop and foe):
+				_add(PR_RESEARCH, {"tool": "use_ability", "unit": int(m.id), "ability": _Pressure.OPEN}, "open the valve of %s %d" % [type, int(m.id)])
+				n += 1
+	for row in _o.get("own", {}).get("units", []):   # a crowd that is told by type: only those in the red are named
+		for id in row.get("hot", []):
+			_add(PR_ABILITY, {"tool": "use_ability", "unit": int(id), "ability": _Pressure.CLOSE})
+
+
+func _send_to_vent(m: Dictionary) -> void:
+	var best := {}
+	var bd := 9.0
+	for w in _free(_workers):
+		var d := _v(w).distance_to(_v(m))
+		if d < bd - 0.001 and not _builders.has(int(w.id)) and int(w.get("carrying", 0)) == 0:
+			bd = d
+			best = w
+	if not best.is_empty():
+		_claim(int(best.id))
+		_add(PR_GATHER, {"tool": "use_ability", "unit": int(best.id), "ability": _Pressure.VENT, "target": int(m.id)}, "worker %d vents it" % int(best.id))
 
 
 # ---------------------------------------------------------------------------

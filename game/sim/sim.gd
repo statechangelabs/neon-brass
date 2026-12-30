@@ -15,6 +15,7 @@ const Airships := preload("res://sim/airships.gd")   # docs/airships.md; only wi
 const Breakers := preload("res://sim/breakers.gd")   # docs/breakers.md; only in a match one of them plays in
 const Lamplighters := preload("res://sim/lamplighters.gd")   # docs/lamplighters.md; only in a match one of them plays in
 const Caravan := preload("res://sim/caravan.gd")     # docs/caravan.md; only in a match one of them plays in
+const Pressure := preload("res://sim/pressure.gd")   # docs/pressure.md; only with config "pressure"
 const CLASSIC := ["hackers", "suits"]                # the two sides whose matches of two keep their observations and hashes
 const ScenarioScript := preload("res://sim/scenario.gd")
 const MapGen := preload("res://sim/mapgen.gd")   # maps made from a seed (docs/generated-maps.md)
@@ -215,6 +216,13 @@ class Ent:
 	var base := {}             # mech: its stats from chassis + parts, the base research effects apply to
 	var qparts: Array = []     # building: the loadout of each queue entry ([] for other units), parallel to queue
 	var qvar := 0              # building, friction: train-time variance (percent) of the queue head
+	# --- overpressure (docs/pressure.md; only in a v2 match with config "pressure": true)
+	var valved := false        # it has a valve
+	var valve := false         # ... and it is open
+	var press := 0             # 0 .. Pressure "full"
+	var hot_until := 0         # a gun: at work until this tick
+	var still_until := 0       # it burst and stands still until this tick
+	var burst_by := -1         # the enemy whose hit drove it over
 
 
 class Mast:
@@ -266,6 +274,8 @@ class Player:
 	var mast_income := 0
 	var mast_hold := 0         # ticks holding a mast majority
 	var fr := {}               # friction counters (empty while friction is off), see _fr_count
+	var bursts := 0            # overpressure: own machines that burst
+	var opened := 0            # ... and how often a valve was opened
 
 
 class Proj:
@@ -358,6 +368,7 @@ var _lights: Array = []           # [x, y, radius squared, team] of every light 
 var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
 var own_rules := {}               # v2: what this match's config changed in rules.json, as observe().rules tells it (docs/spec-v2.md §1)
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
+var pressure := false             # docs/pressure.md: only in a v2 match whose config has "pressure": true
 # Friction (issue #59, docs/friction.md): seeded unreliability, v2 only, off unless the config asks for it. With it off
 # none of the code below draws from rng or changes state, so matches are bit for bit as before.
 const FRICTION_LEVELS := ["off", "low", "medium", "high"]
@@ -411,6 +422,7 @@ func _init(cfg: Dictionary = {}) -> void:
 			_init_mechs()
 		if bool(cfg.get("airships", false)):
 			_init_airships()
+		pressure = bool(cfg.get("pressure", false))
 	elif bool(cfg.get("mechs", false)):
 		push_warning("Sim: \"mechs\" needs ruleset v2; ignored")
 	if not v2:
@@ -509,6 +521,8 @@ func step() -> void:
 		_breakers_tick()
 	if lamplighters:
 		_lamplighters_tick()
+	if pressure:
+		_pressure_tick(t)
 	if not _dead.is_empty():
 		_cleanup()
 	if _fr_wear > 0 and t > 0 and t % _fr_wear_every == 0:
@@ -688,6 +702,11 @@ func state_hash() -> int:
 		if airships and e.type == Airships.TYPE:
 			hsh = _mix(hsh, e.alight_at)
 			hsh = _mix(hsh, e.lit_by)
+		if e.valved:
+			hsh = _mix(hsh, e.press * 2 + (1 if e.valve else 0))
+			hsh = _mix(hsh, e.hot_until)
+			hsh = _mix(hsh, e.still_until)
+			hsh = _mix(hsh, e.burst_by)
 		if e.walking:
 			hsh = _mix(hsh, e.to_ty * W + e.to_tx)
 			hsh = _mix(hsh, e.way.size())
@@ -811,6 +830,8 @@ func stats() -> Dictionary:
 			out[p.idx]["techs"] = p.tech_done.duplicate()
 		if _fr_on:
 			out[p.idx]["friction"] = _fr_stats(p)
+		if pressure:
+			out[p.idx]["pressure"] = {"opened": p.opened, "bursts": p.bursts}
 		if multi:
 			out[p.idx]["team"] = _team[p.idx]
 			out[p.idx]["out_tick"] = p.out_tick
@@ -1680,6 +1701,7 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 		u.jam_ticks = int(st.get("jam_ticks", 0))
 		u.ab_cost = int(st.get("ability_cost", 0))
 		u.ab_req = String(st.get("ability_requires_tech", ""))
+		u.valved = pressure and Pressure.has_valve(type)
 		if owner >= 0 and not players[owner].fx.is_empty():
 			_recompute(u, false)
 			u.hp = u.max_hp
@@ -1763,6 +1785,7 @@ func _init_building_v2(b: Ent, st: Dictionary) -> void:
 	b.sweep_r = int(st.get("sweep_radius", 0))
 	b.sweep_t = int(st.get("sweep_ticks", 0))
 	b.walk_speed = int(st.get("walk_speed", 0))
+	b.valved = pressure and Pressure.has_valve(b.type)
 	if b.owner >= 0 and not players[b.owner].fx.is_empty():
 		_recompute(b, false)
 		b.hp = b.max_hp if b.done else maxi(1, b.max_hp / 10)
@@ -2992,6 +3015,8 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	if u.owner != p:
 		return _err("not_owner", "unit %d" % uid)
 	var ab := String(c["ability"])
+	if pressure and ab in Pressure.ABILITIES:
+		return _check_valve(p, u, ab, c, ex)
 	if u.ability != ab or not _has_ability(u):
 		if u.ability == ab:
 			return _err("no_ability", "%s %s gets '%s' only after %s is researched at your lab" % [u.faction, u.type, ab, u.ab_req])
@@ -3611,6 +3636,12 @@ func _advance_fly(u: Ent) -> bool:
 func _update_unit(u: Ent) -> void:
 	if u.cd > 0:
 		u.cd -= 1
+	if u.valved:
+		if u.still_until > tick:   # it burst: it stands still and keeps its orders
+			u.state = S_IDLE
+			return
+		if u.cd > 0:
+			u.cd -= _boost(u)
 	u.state = S_IDLE
 	# --- current combat target
 	if u.target != -1 and u.order != O_ABILITY:
@@ -3661,6 +3692,8 @@ func _update_unit(u: Ent) -> void:
 func _turret(b: Ent) -> void:
 	if b.cd > 0:
 		b.cd -= 1
+	if b.cd > 0 and b.valve:
+		b.cd -= _boost(b)
 	var t: Ent = null
 	if b.target != -1:
 		t = ents.get(b.target)
@@ -3756,6 +3789,8 @@ func _acquire(u: Ent, radius: int, units_only: bool = false) -> Ent:
 
 func _fire(u: Ent, t: Ent) -> void:
 	u.cd = u.cd_max
+	if u.valved:
+		u.hot_until = tick + Pressure.rule("hot_ticks")
 	var jit := int(rules.get("damage_jitter_pct", 10))
 	var dmg := u.dmg
 	if jit > 0:
@@ -3955,7 +3990,9 @@ func _damage(e: Ent, raw: int, by_owner: int, by_id: int) -> int:
 		e.alive = false
 		e.killer = by_owner
 		_dead.append(e)
-	elif e.kind == K_UNIT and e.dmg > 0 and e.order == O_IDLE and e.target == -1:
+	elif e.valved and e.press >= Pressure.rule("red") and d > 0:
+		_jolt(e, d, by_owner)
+	if e.alive and e.kind == K_UNIT and e.dmg > 0 and e.order == O_IDLE and e.target == -1:
 		var a: Ent = ents.get(by_id)
 		if a != null and a.alive:
 			e.target = by_id
@@ -4581,6 +4618,9 @@ func _construct(u: Ent) -> void:
 
 
 func _ability(u: Ent) -> void:
+	if pressure and u.type == "worker":
+		_vent(u)
+		return
 	if v2 and u.ability == "jam":
 		_ability_jam(u)
 		return
@@ -4649,10 +4689,14 @@ func _update_building(b: Ent) -> void:
 	if b.walking:   # on its legs it does nothing else
 		b.state = S_MOVING
 		return
+	if b.still_until > tick:   # it burst (docs/pressure.md)
+		b.state = S_IDLE
+		return
+	var work := 1 + _boost(b)
 	if b.dmg > 0 and b.jammed_until <= tick:
 		_turret(b)
 	if b.rtech != "":
-		b.rprog += 1
+		b.rprog += work
 		if b.rprog >= b.rtotal:
 			_finish_research(b)
 	if b.queue.is_empty():
@@ -4661,7 +4705,7 @@ func _update_building(b: Ent) -> void:
 	b.state = S_TRAINING
 	if _fr_var > 0 and b.qprog == 0:   # friction: train time drawn when the unit starts
 		b.qvar = rng.randi_range(-_fr_var, _fr_var)
-	b.qprog += 1
+	b.qprog += work
 	var ut: String = b.queue[0]
 	var lo: Array = b.qparts[0] if mechs else []
 	if b.qprog < _head_ticks(b):
@@ -5100,6 +5144,10 @@ func _ent_dict(e: Ent) -> Dictionary:
 				d["waiting"] = true
 		if not e.parts.is_empty():
 			d["loadout"] = e.parts.duplicate()
+	if e.valved:
+		d["pressure"] = float(e.press) * 100.0 / Pressure.rule("full")
+		d["valve"] = e.valve
+		d["burst"] = e.still_until > tick
 	return d
 
 
@@ -5191,6 +5239,8 @@ func _bld_obs(b: Ent) -> Dictionary:
 		if _has_ability(b):
 			d["ability"] = b.ability
 			d["ability_ready_in"] = maxi(0, b.ab_ready - tick)
+		if b.valved and b.done:
+			_valve_obs(b, d)
 	return d
 
 
@@ -5219,6 +5269,8 @@ func _unit_obs(u: Ent) -> Dictionary:
 			d["flying"] = true
 		if u.alight_at >= 0:
 			d["burning"] = true
+		if u.valved:
+			_valve_obs(u, d)
 	if lamplighters and _is_lamplighter(u.owner):
 		d["in_light"] = _in_light(u)
 	if not u.parts.is_empty():
@@ -5301,6 +5353,10 @@ func _observe(p: int) -> Dictionary:
 					d["flying"] = true
 				if e.alight_at >= 0:
 					d["burning"] = true
+				if e.press > 0:
+					d["pressure"] = _press_pct(e)
+				if e.still_until > tick:
+					d["burst"] = true
 			if not e.parts.is_empty():
 				d["loadout"] = e.parts.duplicate()   # a seen mech shows its loadout (docs/mechs.md)
 			enemies.append(d)
@@ -5320,6 +5376,10 @@ func _observe(p: int) -> Dictionary:
 			g["max_hp"] += e.max_hp
 			var sn: String = STATE_NAMES[e.state]
 			g["states"][sn] = g["states"].get(sn, 0) + 1
+			if e.valved and e.press >= Pressure.rule("red"):
+				if not g.has("hot"):
+					g["hot"] = []
+				g["hot"].append(e.id)
 			if not e.parts.is_empty():
 				# docs/mechs.md: a grouped mech row tallies its loadouts ("lance+plating": 3)
 				if not g.has("loadouts"):
@@ -5333,6 +5393,8 @@ func _observe(p: int) -> Dictionary:
 				"hp_pct": g["hp"] * 100 / maxi(1, g["max_hp"]), "states": g["states"]}
 			if g.has("loadouts"):
 				row["loadouts"] = g["loadouts"]
+			if g.has("hot"):
+				row["hot"] = g["hot"]   # docs/pressure.md: those in the red
 			units.append(row)
 	else:
 		for e: Ent in unit_ents:
@@ -5444,7 +5506,7 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		o2["friction"] = friction_info()
 	if not own_rules.is_empty():
 		o2["rules"] = own_rules.duplicate(true)
-	if not mechs and not multi and not airships:
+	if not mechs and not multi and not airships and not pressure:
 		return o2
 	# keys only some matches have, each behind the key it belongs to; plain two-seat v2 has none of them:
 	# docs/mechs.md: "mechs" (the parts a loadout can use now); docs/seats.md: "seats" and "allies"; docs/airships.md: "airships";
@@ -5456,6 +5518,8 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 			om["mechs"] = {"parts": Mechs.part_ids()}
 		if k == "ruleset" and airships:
 			om["airships"] = true
+		if k == "ruleset" and pressure:
+			om["pressure"] = true
 		if k == "map" and multi:
 			om["seats"] = _seats_obs(p)
 		if k == "visible_resources" and _is_wrecker(p):
@@ -5868,6 +5932,179 @@ func _build_spots(p: int, hq: Ent, bw: int, bh: int, n: int) -> Array:
 						if out.size() >= n:
 							return out
 	return out
+
+
+# ================================================================ overpressure (docs/pressure.md)
+# Every workshop, tank and gun tower has a valve. Open, it works a third faster and its pressure climbs while it works.
+# In the red it may burst, and a hit drives it further. All of it is integers, in id order, and the only draws are for
+# machines whose valve is open in the red. Without config "pressure" no entity has a valve and nothing here runs.
+
+func _check_valve(p: int, e: Ent, ab: String, c: Dictionary, ex: bool) -> Dictionary:
+	if ab == Pressure.VENT:
+		if e.type != "worker":
+			return _err("no_ability", "only a worker can vent, %d is a %s" % [e.id, e.type])
+		if not c.has("target"):
+			return _err("bad_args", "vent needs target (the id of your hot machine)")
+		var tid: int = c["target"]
+		if _mast_ids.has(tid):
+			return _err("bad_args", "mast %d has no valve" % tid)
+		var te := _ent_err(tid)
+		if te != "":
+			return _err(te, "target %d" % tid)
+		var m: Ent = ents[tid]
+		if m.owner < 0 or _team[m.owner] != _team[p] or not m.valved:
+			return _err("bad_args", "%d is not one of your machines with a valve" % tid)
+		if m.press <= 0:
+			return _err("bad_args", "%s %d has no pressure to let off" % [m.type, tid])
+		if ex:
+			var back := e.gnode if e.order == O_GATHER else -1
+			_clear_orders(e)
+			e.gnode = back      # it goes back to its brass afterwards
+			e.order = O_ABILITY
+			e.target = tid
+		return {"ok": true}
+	if not e.valved:
+		return _err("no_ability", "%s %d has no valve" % [e.type, e.id])
+	if e.kind == K_BUILDING and not e.done:
+		return _err("requires_building", "%s %d is still under construction" % [e.type, e.id])
+	if ab == Pressure.OPEN and e.still_until > tick:
+		return _err("on_cooldown", "%s %d burst: ready in %d ticks" % [e.type, e.id, e.still_until - tick])
+	if ex and e.valve != (ab == Pressure.OPEN):
+		e.valve = ab == Pressure.OPEN
+		if e.valve:
+			players[p].opened += 1
+	return {"ok": true}
+
+
+## One tick more of work in every few while the valve is open. seq, not id: mirror twins get it at the same moment.
+func _boost(e: Ent) -> int:
+	return 1 if e.valve and (tick + e.seq) % Pressure.rule("boost_every") == 0 else 0
+
+
+## What makes pressure: a shop that trains or researches, a gun that has fired a moment ago.
+func _at_work(e: Ent) -> bool:
+	if e.kind == K_BUILDING:
+		if not e.done or e.walking:
+			return false
+		if not e.queue.is_empty() or e.rtech != "":
+			return true
+	return e.hot_until > tick
+
+
+func _pressure_tick(t: int) -> void:
+	var red := Pressure.rule("red")
+	var full := Pressure.rule("full")
+	var due: Array = []
+	for e: Ent in _order:
+		if not e.valved or not e.alive or e.still_until > t:
+			continue
+		if e.press < full:   # one that a hit has driven over the top does not cool any more
+			var was := e.press
+			if e.valve and _at_work(e):
+				e.press = mini(full, e.press + Pressure.rule("rise"))
+			else:
+				e.press = maxi(0, e.press - Pressure.rule("cool"))
+			if was < red and e.press >= red:
+				_event("red", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type})
+				_note(e.owner, "%s %d is in the red: close its valve or it may burst" % [e.type, e.id])
+			if e.press < full and e.valve and e.press > red and (t + e.seq) % Pressure.rule("red_every") == 0:
+				if rng.randi_range(0, 99) < Pressure.rule("red_pct") * (e.press - red) / (full - red):
+					e.press = full
+		if e.press >= full:
+			due.append(e)
+	for e: Ent in due:       # all of a tick together: a burst may drive a hot neighbour over, and that one goes next tick
+		if e.alive:
+			_burst(e, t)
+
+
+## A hit on a machine in the red: the pressure jumps by the share of its strength the hit took.
+func _jolt(e: Ent, dmg: int, by_owner: int) -> void:
+	var full := Pressure.rule("full")
+	if e.press >= full:
+		return
+	e.press = mini(full, e.press + maxi(1, dmg * full / maxi(1, e.max_hp)))
+	if e.press >= full and by_owner >= 0 and is_foe(by_owner, e.owner):
+		e.burst_by = by_owner
+
+
+func _burst(e: Ent, t: int) -> void:
+	var by := e.burst_by
+	var r := Pressure.rule("radius")
+	var lost := mini(e.hp - 1, e.max_hp * Pressure.rule("own_pct") / 100)
+	e.press = 0
+	e.valve = false
+	e.burst_by = -1
+	e.still_until = t + Pressure.rule("still_ticks")
+	e.hp -= lost
+	players[e.owner].bursts += 1
+	_event("burst", e.x, e.y, {"to": e.id, "owner": e.owner, "unit_type": e.type, "radius": float(r) / MT, "damage": lost})
+	_note(e.owner, "%s %d burst: it lost %d hp and stands still for %d ticks" % [e.type, e.id, lost, Pressure.rule("still_ticks")])
+	if by >= 0:
+		_note(by, "your fire burst the enemy %s %d" % [e.type, e.id])
+	for o: Ent in _order:
+		if o == e or not o.alive or o.owner < 0 or o.flying or (o.kind != K_UNIT and o.kind != K_BUILDING):
+			continue
+		var dx := maxi(0, absi(o.x - e.x) - _half(o) - _half(e))
+		var dy := maxi(0, absi(o.y - e.y) - _half_h(o) - _half_h(e))
+		var d := isqrt(dx * dx + dy * dy)
+		if d <= r:
+			# to whom it counts: the enemy whose fire did it, else the owner where it hurts the owner's enemies
+			var who := by if by >= 0 and is_foe(by, o.owner) else (e.owner if is_foe(e.owner, o.owner) else -1)
+			_damage(o, Pressure.rule("blast") / (1 if d * 2 <= r else 2), who, e.id if is_foe(e.owner, o.owner) else -1)
+
+
+func _half(e: Ent) -> int:
+	return e.w * MT / 2 if e.kind == K_BUILDING else e.radius
+
+
+func _half_h(e: Ent) -> int:
+	return e.h * MT / 2 if e.kind == K_BUILDING else e.radius
+
+
+## A worker on its way to a hot machine, or beside it: it shuts the valve and lets the steam off, then goes back to work.
+func _vent(u: Ent) -> void:
+	var m: Ent = ents.get(u.target)
+	if m == null or not m.alive or not m.valved or m.press <= 0 or _team[m.owner] != _team[u.owner]:
+		var nid := u.gnode
+		_clear_orders(u)
+		if nid >= 0 and ents.has(nid) and ents[nid].alive:
+			_start_gather(u, nid)
+		else:
+			u.gnode = -1
+		return
+	if _dist_to(u, m) <= int(rules.get("build_range", 900)):
+		u.state = S_BUILDING
+		u.path = PackedInt32Array()
+		u.path_i = 0
+		u.need_path = false
+		u.fx = m.ox - u.x
+		u.fy = m.oy - u.y
+		m.valve = false
+		if m.press < Pressure.rule("full"):
+			m.press = maxi(0, m.press - Pressure.rule("vent"))
+		return
+	var tt := _tile_of_p(m.ox, m.oy, u.owner)
+	if u.chase_tile != tt and tick >= u.repath_tick or (u.path_i >= u.path.size() and not u.need_path):
+		u.chase_tile = tt
+		u.repath_tick = tick + 20
+		if m.kind == K_UNIT:
+			_set_dest(u, m.ox, m.oy, tt % W, tt / W, tt % W, tt / W)
+		else:
+			_set_dest(u, m.x, m.y, m.tx - 1, m.ty - 1, m.tx + m.w, m.ty + m.h)
+	_advance(u)
+
+
+func _press_pct(e: Ent) -> int:
+	return e.press * 100 / Pressure.rule("full")
+
+
+## Of one's own machine: nothing while it is cold and shut.
+func _valve_obs(e: Ent, d: Dictionary) -> void:
+	if e.valve or e.press > 0:
+		d["pressure"] = _press_pct(e)
+		d["valve"] = e.valve
+	if e.still_until > tick:
+		d["burst"] = e.still_until - tick
 
 
 # ================================================================ friction (issue #59, docs/friction.md)
