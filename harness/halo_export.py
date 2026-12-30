@@ -122,6 +122,14 @@ def repair_version(d: dict, start: dict) -> int | None:
     return int(raw.get("repair_version", start.get("repair_version", 1)))
 
 
+def under_a_models_name(d: dict) -> bool:
+    """A scripted bot's turn that is recorded as a model's. Five recordings made for the website are like that (December
+    2026, scripts/web_shots.gd let a bot play the opening on the model's seat). A bot's raw has its level, a model's its
+    backend. New recordings name whoever decides (MatchRunner.seat_to)."""
+    raw = d.get("raw") if isinstance(d.get("raw"), dict) else {}
+    return d.get("controller") in LLM_TYPES and "level" in raw and "backend" not in raw
+
+
 def returns_to_go(decisions: list[dict], gamma: float) -> list[float]:
     """Per-decision discounted return for one player's decisions in tick order."""
     out = [0.0] * len(decisions)
@@ -148,6 +156,9 @@ def build_records(match: dict, args, tools: list[dict], system_default: str) -> 
         rtg = returns_to_go(decs, args.gamma)
         ctl = ctls[p] if p < len(ctls) else {}
         for d, g in zip(decs, rtg):
+            if under_a_models_name(d):
+                match["bot_turns"] = match.get("bot_turns", 0) + 1
+                continue
             ctype = str(d.get("controller", ctl.get("type", "")))
             pm = d.get("prompt_meta") or {}
             cmds = d.get("commands", [])
@@ -239,6 +250,7 @@ def export(paths, args) -> dict:
     recs, n_matches, skipped, held_out = [], 0, 0, 0
     other_rs, omni, seen_rs = 0, 0, set()
     orders_skipped: dict[str, int] = {}
+    bot_turns = 0
     for f in iter_trace_files(paths):
         m = load_match(f)
         if m is None:
@@ -287,6 +299,7 @@ def export(paths, args) -> dict:
                     raise SystemExit(f"halo_export: the traces mix versions {sorted(seen_rv)} of the repair step ({f}); pass "
                                      f"--repair N to keep one, or --repair any to keep them all (rows carry metadata.repair_version)")
             recs.append(r)
+        bot_turns += m.get("bot_turns", 0)
     if args.format == "neutral":
         rows = recs
     elif args.format == "sft":
@@ -316,6 +329,8 @@ def export(paths, args) -> dict:
         info["repair_versions"] = sorted(seen_rv)
     if other_rv:
         info["other_repair_version_decisions"] = other_rv
+    if bot_turns:
+        info["bot_turns_under_a_models_name"] = bot_turns
     if omni:
         info["omniscient_matches"] = omni
     if orders_skipped:
