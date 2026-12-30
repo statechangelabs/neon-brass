@@ -1361,8 +1361,9 @@ func sync(view: Dictionary) -> void:
 		var id := int(e.id)
 		seen[id] = true
 		var v: EntityVisual = visuals.get(id)
-		if v == null or v.owner_id != int(e.get("owner", -1)):
+		if v == null or v.owner_id != int(e.get("owner", -1)) or (GameData.false_reports and v.type != str(e.type)):
 			if v:
+				v.visible = false
 				v.queue_free()
 			v = EntityVisual.new()
 			add_child(v)

@@ -170,6 +170,7 @@ func _begin() -> void:
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
 	GameData.set_own_rules(sim.own_rules if sim != null and "own_rules" in sim else {})
+	GameData.set_false_reports("reports_on" in sim and sim.reports_on)
 	var players: Array = config.get("players", [])
 	factions = []
 	local_player = -1
@@ -231,6 +232,12 @@ func _begin() -> void:
 		agent_lock = int(circuit.coach_seat)
 	for p in factions.size():
 		if driver.replay_mode or not driver.is_human(p):
+			if GameData.false_reports and not driver.replay_mode:
+				# A live thinking card contains the actual order and the owner's inventory.
+				if local_player >= 0 and sim.is_foe(local_player, p):
+					continue
+				if spectate and p != agent_lock and driver.orders_mode(p) != "coached":
+					continue
 			if driver.is_online_seat(p) or (agent_lock >= 0 and p != agent_lock):
 				continue   # the other player's seat: what it thinks stays on their machine
 			var cc: Dictionary = players[p].get("controller", {}) if p < players.size() else {}
@@ -296,7 +303,7 @@ func _begin() -> void:
 		director.setup(world, "follow")
 		director.free_center = Vector2(590, 350)
 		director.free_rect = Rect2(20, 50, 1150, 600)
-		driver.events.connect(func(evs): director.on_events(evs, int(sim.tick)))
+		driver.events.connect(func(evs): director.on_events(_seat_events(evs), int(sim.tick)))
 		set_auto_cam(not is_scenario() and agent_lock < 0, false)   # a drill's whole map is in frame already; C still toggles follow
 	hud.set_engine_note("")
 	if local_player >= 0:
@@ -471,7 +478,20 @@ func _refresh_view() -> void:
 		world.set_selected(selection)
 		_cmd_sig = ""
 
+func _seat_events(evs: Array) -> Array:
+	if not GameData.false_reports:
+		return evs
+	var eye := vision if spectate else local_player
+	var out := []
+	for ev in evs:
+		var shown: Dictionary = sim.event_for(eye, ev)
+		if not shown.is_empty():
+			out.append(shown)
+	return out
+
+
 func _on_events(evs: Array) -> void:
+	evs = _seat_events(evs)
 	var pt := Perf.t0()
 	world.play_events(evs, driver.speed)
 	Perf.add("events_vfx", pt)
@@ -1775,6 +1795,8 @@ func _count_own(type: String) -> int:
 func _build_block(b: String) -> Dictionary:
 	if local_player < 0:
 		return {"short": "", "long": ""}
+	if b in GameData.Decoys.TYPES and _count_own("decoy_tank") + _count_own("decoy_factory") >= GameData.Decoys.LIMIT:
+		return {"short": "max 6", "long": "Six decoys already standing or under construction"}
 	var fac: String = factions[local_player]
 	if not GameData.faction_has(b, fac):
 		return {"short": "n/a", "long": "%s can't build this" % fac.capitalize()}

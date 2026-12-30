@@ -46,6 +46,8 @@ static var mechs := false
 const _Mechs = preload("res://sim/mechs.gd")
 ## Airships (docs/airships.md): set by set_airships; the ship joins the unit table and its building's trains.
 static var airships := false
+const Decoys := preload("res://sim/decoys.gd")
+static var false_reports := false
 const _Airships = preload("res://sim/airships.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
 const _Breakers = preload("res://sim/breakers.gd")
@@ -72,6 +74,13 @@ static func set_mechs(on: bool) -> void:
 		return
 	mechs = want
 	_loaded = false
+
+static func set_false_reports(on: bool) -> void:
+	var want := on and is_v2()
+	if want != false_reports:
+		false_reports = want
+		_loaded = false
+
 
 static func airship_rule(key: String) -> int:
 	return _Airships.rule(key)
@@ -101,6 +110,10 @@ static func _load() -> void:
 	if ruleset == "v2":
 		_units = _read("res://data/v2/units.json")
 		_buildings = _read("res://data/v2/buildings.json")
+		if false_reports:
+			var sides: Array = _buildings.hq.keys().filter(func(k): return _buildings.hq[k] is Dictionary)
+			for bt in Decoys.TYPES:
+				_buildings[bt] = Decoys.building(bt, sides)
 		_tech = _read("res://data/v2/tech.json")
 		_rules = _read("res://data/v2/rules.json")
 		if mechs:
@@ -228,6 +241,8 @@ static func blurb(type: String) -> String:
 
 # ------------------------------------------------------------------ ruleset v2
 const BLURB_V2 := {
+	"decoy_tank": "Stationary sheet-metal tank. Takes 4 seconds. A nearby unit, lamplight or a hit gives it away. Six decoys total.",
+	"decoy_factory": "Empty sheet-metal factory. Takes 8 seconds. A nearby unit, lamplight or a hit gives it away. Six decoys total.",
 	"worker": "Gathers brass, builds structures. One miner per brass node at a time.",
 	"infantry": "Ranged trooper, good against light units. Hackers' Cutouts can HIJACK enemy workers.",
 	"antiarmor": "Anti-armour infantry: strong against tanks and buildings, weak against light units.",
@@ -284,7 +299,7 @@ static func buildable(faction: String) -> Array:
 		return ["barracks", "factory"]
 	_load()
 	var out: Array = []
-	for t in V2_BUILD_ORDER:
+	for t in (V2_BUILD_ORDER + Decoys.TYPES if false_reports else V2_BUILD_ORDER):
 		var b: Dictionary = _buildings.get(t, {})
 		if bool(b.get("buildable", false)) and b.get(faction) is Dictionary:
 			out.append(t)

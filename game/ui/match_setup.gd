@@ -260,8 +260,8 @@ func _ready() -> void:
 	_war.button_pressed = war_preset
 	opts.add_child(_war)
 	_reports = CheckBox.new()
-	_reports.text = "Reports"
-	_reports.tooltip_text = "Mark lost enemies in grey with the time since last sight. Unit reports fade in 60 seconds or clear when you check the spot. Buildings keep their age."
+	_reports.text = "False reports"
+	_reports.tooltip_text = "Grey clocks mark lost contacts for up to 60 seconds. Build sheet-metal tanks and factories to mislead the enemy. Inspect them within 3 tiles, in lamplight or with a hit."
 	opts.add_child(_reports)
 	_fill_maps()
 	var speed_lbl := UiTheme.label("   Speed", 14, Art.TEXT_DIM)

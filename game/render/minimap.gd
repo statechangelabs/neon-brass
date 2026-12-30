@@ -141,6 +141,12 @@ func _draw_inner() -> void:
 			_draw_mast(v, p, s)
 		elif v.kind == "building":
 			var half := s * v.footprint * 0.5
+			if v.type in GameData.Decoys.TYPES:
+				for side in [-1,1]:
+					var slash := Vector2(3.5, side * 3.5)
+					draw_line(p - slash, p + slash, Color.BLACK, 3.5, true)
+					draw_line(p - slash, p + slash, Art.AMBER, 1.6, true)
+				continue
 			if v.last_known and world.reports_on:
 				draw_rect(Rect2(p - half, half * 2.0), Color.BLACK, false, 3.0)
 				draw_rect(Rect2(p - half, half * 2.0), Reports.INK, false, 1.25)
