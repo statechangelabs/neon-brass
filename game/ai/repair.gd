@@ -24,7 +24,9 @@ const _Rules = preload("res://ai/game_rules.gd")
 ## raw "repair_version"; a trace without one is version 1), so that games from before and after are told apart.
 ##   2  2026-12-29  v2: a build on an own unfinished building goes on with it instead of starting another (#176),
 ##                  also when it names the building's centre tile
-const VERSION := 2
+##   3  v2: reserve workers for explicit orders before assigning distinct workers to repaired builds (#183)
+const VERSION := 3
+const _Tools := preload("res://ai/tools.gd")
 
 
 static func _own_units(obs: Dictionary) -> Array:
@@ -53,8 +55,60 @@ static func _num(v: Variant) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT] or (typeof(v) == TYPE_STRING and String(v).is_valid_float())
 
 
+## Explicit commands in either direction take priority. Reserve only within
+## this answer. A later gather must not silently cancel a build we repaired.
+static func repair_batch(calls: Array, obs: Dictionary, rs: String) -> Dictionary:
+	var rows := calls.map(func(c): return repair(c, obs, rs, rs == "v2"))
+	if rows.any(func(r): return r.has("builder")):
+		var used := {}
+		var units := _own_units(obs)
+		var map: Dictionary = obs.get("map", {})
+		var check := func(c): return _Tools.validate(c, int(map.get("w", 64)), int(map.get("h", 64)), rs,
+			_Rules.mechs_of(obs), not _Rules.seats_of(obs).is_empty(), _Rules.extras_of(obs))
+		for r in rows:
+			if r.has("builder"):
+				continue
+			var v: Dictionary = check.call(r.call)
+			if v.ok:
+				match v.cmd.tool:
+					"build", "use_ability":
+						used[v.cmd.unit] = true
+					"move", "attack", "attack_move", "stop", "gather":
+						for id in v.cmd.units:
+							used[id] = true
+		for r in rows:
+			if r.has("builder"):
+				var id := _assign_worker(r.builder, units, used, r.repairs, rs)
+				if id >= 0 and check.call(r.call).ok:
+					used[id] = true
+	var repairs := []
+	for r in rows:
+		repairs.append_array(r.repairs)
+	return {"calls": rows.map(func(r): return r.call), "repairs": repairs}
+
+
+static func _assign_worker(args: Dictionary, units: Array, used: Dictionary, reps: Array, rs: String) -> int:
+	var pick := -1
+	for w in units:
+		if w.get("type") == "worker" and not used.has(int(w.id)) and (pick < 0 or w.get("state") == "idle"):
+			pick = int(w.id)
+			if w.get("state") == "idle":
+				break
+	if rs == "v2":
+		for key in ["worker", "worker_id", "builder", "unit"]:
+			args.erase(key)
+	if pick >= 0:
+		args.erase("worker")
+		args["unit"] = pick
+		reps.append("build.unit -> worker %d" % pick)
+	elif rs == "v2":
+		# Validation records a missing worker. The trace still has the original call.
+		reps.append("build.unit: no unassigned worker")
+	return pick
+
+
 ## call: {"name", "arguments"} or {"tool", ...}. Returns {"call": fixed, "repairs": [String]}.
-static func repair(call: Variant, obs: Dictionary, ruleset: String = "") -> Dictionary:
+static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_worker := false) -> Dictionary:
 	if typeof(call) != TYPE_DICTIONARY:
 		return {"call": call, "repairs": []}
 	var rs := ruleset if ruleset in _Rules.RULESETS else _Rules.ruleset_of(obs)
@@ -72,6 +126,8 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "") -> Dict
 			if name == "" and typeof(f.get(k)) == TYPE_STRING:
 				name = String(f[k])
 		var a: Variant = f.get("arguments", f.get("parameters", null))
+		if a == null and rs == "v2" and name == "build":
+			a = f.get("args", f.get("input"))
 		if a == null:
 			a = {}   # flat form: the arguments sit beside the name
 			for k in f:
@@ -85,6 +141,7 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "") -> Dict
 		args = a
 		wrapped = true
 	var reps: Array = []
+	var needs_worker := false
 	var units := _own_units(obs)
 	var own_ids := {}
 	for u in units:
@@ -107,17 +164,13 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "") -> Dict
 		"build":
 			_snap_build_spot(args, obs, reps, rs)
 			var u: Variant = args.get("unit", args.get("worker", null))
+			if rs == "v2":
+				u = _Tools._to_int(args.get("unit", args.get("worker", args.get("builder", args.get("worker_id")))))
 			if u == null or not (_num(u) and own_ids.has(int(float(u))) and own_ids[int(float(u))].get("type", "") == "worker"):
-				var pick := -1
-				for w in units:
-					if w.get("type", "") == "worker" and (pick < 0 or w.get("state", "") == "idle"):
-						pick = int(w.id)
-						if w.get("state", "") == "idle":
-							break
-				if pick >= 0:
-					args.erase("worker")
-					args["unit"] = pick
-					reps.append("build.unit -> worker %d" % pick)
+				if defer_worker:
+					needs_worker = true
+				else:
+					_assign_worker(args, units, {}, reps, rs)
 		"gather":
 			if not args.has("node") and not args.has("node_id"):
 				var c0 := Vector2.ZERO
@@ -170,7 +223,10 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "") -> Dict
 		c = {"name": name, "arguments": args}
 	else:
 		c = args
-	return {"call": c, "repairs": reps}
+	var out := {"call": c, "repairs": reps}
+	if needs_worker:
+		out["builder"] = args
+	return out
 
 
 ## train at a building that cannot make that unit (e.g. worker at a barracks) ->
