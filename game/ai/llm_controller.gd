@@ -339,12 +339,9 @@ static func commands_from_reply(thinking_field: String, content: String, native_
 		calls = picked + calls
 	var repairs: Array = []
 	if do_repair:
-		var fixed: Array = []
-		for c in calls:
-			var rp := _Repair.repair(c, obs, rs)
-			fixed.append(rp.call)
-			repairs.append_array(rp.repairs)
-		calls = fixed
+		var fixed := _Repair.repair_batch(calls, obs, rs)
+		calls = fixed.calls
+		repairs = fixed.repairs
 	var batch := _Tools.validate_batch(calls, int(map.get("w", 64)), int(map.get("h", 64)), max_cmds, rs,
 		rs == "v2" and _Rules.mechs_of(obs), rs == "v2" and not _Rules.seats_of(obs).is_empty(), _Rules.extras_of(obs))
 	return {"ex": ex, "used": used, "repairs": repairs, "batch": batch}
