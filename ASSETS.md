@@ -276,6 +276,12 @@ Made for this project by generator scripts: geometry is built from primitives in
 | `game/assets/models/neon_brass/infantry_hackers.glb` (revised) | Blender 5.3 bpy script, `game/assets/tools/blender/nb_characters.py` | 2026-12-08 | Hood and cape vertex colours shifted from olive to sand / khaki (`#ecb66a`, `#b5874e`). Same geometry and clips | Claude (Fable 5.2) for Akshay Rakheja |
 | `docs/screens/models/motion_clerk_work_cutout_hood.mp4` | Godot `--write-movie` of `nb_motion.gd`, cut with ffmpeg | 2026-12-08 | In-engine capture: Clerk-Unit gathering; Cutouts walking from a lit street into shadow | Claude (Fable 5.2) for Akshay Rakheja |
 
+## Start screen gallery
+
+| Path | Source | Date | Notes | Made by |
+|---|---|---|---|---|
+| `game/assets/ui/gallery/*.{ogv,webp}` | Neon Brass 0.1.19, game and replay captures, ffmpeg, Xiph Theora and cwebp | 2026-12-29 | Six silent shots and stills from the game. The game typesets a summary of the local model’s recorded attack order over the replay. See [the gallery](docs/new-look.md#the-start-screen-gallery). Underlying game art credits apply. | Neon Brass team |
+
 ## Website (`web/statechange/`)
 
 The page at neonbrass.statechange.ai (#141) uses the game's own pictures, films and fonts. Only the cover for sharing (`og.jpg`, `img/cover-square.jpg`) was painted by an image model, from a frame of the game; its row says how. [docs/web.md](docs/web.md) says how the captures were made.

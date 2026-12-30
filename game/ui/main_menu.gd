@@ -14,6 +14,7 @@ var _shade: ColorRect
 var _pages: Control
 var _main: VBoxContainer
 var _t := 0.0
+var _still := false
 var _update: Dictionary = {}      # Updater.check() result when a newer version exists (#104)
 var _notice: PanelContainer
 var _update_busy := false
@@ -75,7 +76,7 @@ func _build_backdrop() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _backdrop:
+	if _backdrop and not _still:
 		var w := _backdrop as WorldView
 		w.cam.position = Vector3(32 + sin(_t * 0.05) * 18.0, 0, 34 + cos(_t * 0.04) * 12.0)
 
@@ -89,6 +90,13 @@ func _clear_page() -> void:
 
 func _build_main() -> void:
 	_clear_page()
+	if DisplayServer.get_name() != "headless":
+		var gallery := preload("res://ui/menu_gallery.gd").new()
+		gallery.name = "MenuGallery"
+		gallery.city = _art if _art else _backdrop
+		gallery.notice_visible = func(): return is_instance_valid(_notice) and _notice.visible
+		_pages.add_child(gallery)
+		_still = gallery.reduced()
 	if _art:
 		_art.dim = 1.0
 		_build_sign()
@@ -113,9 +121,9 @@ func _build_main() -> void:
 	_pages.add_child(v)
 	var title := UiTheme.neon_label("NEON BRASS", 78, Art.MAGENTA)
 	v.add_child(title)
-	var sub := UiTheme.neon_label("HACKERS  vs  CORPORATE SUITS", UiTheme.FS_SUBTITLE, Art.CYAN)
+	var sub := UiTheme.neon_label("FIVE FACTIONS   ·   2–4 PLAYERS", UiTheme.FS_SUBTITLE, Art.CYAN)
 	v.add_child(sub)
-	var tag := UiTheme.label("A steam-and-neon real-time strategy duel. Humans and AIs share one action space.", UiTheme.FS_TAGLINE, Art.TEXT)
+	var tag := UiTheme.label("A real-time strategy war of steam and neon. People and AIs give the same orders.", UiTheme.FS_TAGLINE, Art.TEXT)
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tag.custom_minimum_size = Vector2(560, 0)
 	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -260,7 +268,7 @@ func _open_settings() -> void:
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_pages.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	p.add_child(v)
 	v.add_child(BrassPlate.heading("Settings", 30, Art.CYAN))
 	for bus in ["Master", "Music", "SFX", "Ambience"]:
@@ -291,6 +299,12 @@ func _open_settings() -> void:
 	cb.button_pressed = Art.use_unit_sprites
 	cb.toggled.connect(func(on): Art.use_unit_sprites = on; Settings.save_value("render", "unit_sprites_v2", on))
 	v.add_child(cb)
+	var motion := CheckBox.new()
+	motion.name = "ReduceMotion"
+	motion.text = "Reduce motion on the start screen (show stills)"
+	motion.button_pressed = Settings.get_value("render", "reduce_motion", false)
+	motion.toggled.connect(func(on): Settings.save_value("render", "reduce_motion", on))
+	v.add_child(motion)
 	var rain := CheckBox.new()
 	rain.text = "Rain"
 	rain.button_pressed = Settings.get_value("render", "rain", true)
