@@ -126,9 +126,9 @@ func _draw_inner() -> void:
 			_fog_ver = world.fog_version
 			_fog.update(_fog_overlay(world.fog_image()))
 		draw_texture_rect(_fog, r, false)
-	var s := _scale()
 	for report in world.reports:
 		Reports.mini(self, _to_mini(Vector2(report.x, report.y)), world._now - int(report.last_seen_tick))
+	var s := _scale()
 	for id in world.visuals:
 		var v: EntityVisual = world.visuals[id]
 		var p := _to_mini(Vector2(v.position.x, v.position.z))
