@@ -106,6 +106,16 @@ func run(t) -> bool:
 	t.eq([r.call.arguments.x, r.call.arguments.y], [22, 22], "taken site is not a depot target: nearest 3x3 spot")
 	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "sensor", "x": 50, "y": 20}}, obs)
 	t.eq(r.repairs, [], "sensor placement is never moved")
+	# An own unfinished building of the same type: the order goes on with it (spec-v2 §8), wherever free spots are (#176).
+	var half: Dictionary = obs.duplicate(true)
+	half.own.buildings.append({"id": 900, "type": "barracks", "x": 14.5, "y": 10.5, "tile": [13, 9], "done": false, "progress": 51, "builder": null, "queue": []})
+	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "barracks", "x": 13, "y": 9}}, half)
+	t.eq([r.call.arguments.x, r.call.arguments.y, r.repairs], [13, 9, []], "an own unfinished barracks is gone on with")
+	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "factory", "x": 13, "y": 9}}, half)
+	t.check(r.repairs.size() == 1, "another type on that tile is still moved: %s" % [r])
+	half.own.buildings[-1].done = true
+	r = Repair.repair({"name": "build", "arguments": {"unit": 120, "building": "barracks", "x": 13, "y": 9}}, half)
+	t.check(r.repairs.size() == 1, "a finished barracks is nothing to go on with: %s" % [r])
 	r = Repair.repair({"name": "train", "arguments": {"building": 1, "unit": "siege"}}, obs)
 	t.eq(r.call.arguments.building, 52, "siege at the hq -> the factory")
 	# The v1 path ignores v2-only repairs.
