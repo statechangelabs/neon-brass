@@ -329,6 +329,13 @@ func _open_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func _check_for_update() -> void:
+	if OS.has_feature("template") and not OS.has_feature("web"):
+		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
+		if kept != "":
+			var box := _notice_box()
+			box.add_child(_notice_text(kept))
+			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
 	if not Updater.should_check():
@@ -439,7 +446,7 @@ func _start_update() -> void:
 func _show_update_failure(why: String) -> void:
 	var v := _notice_box()
 	v.add_child(UiTheme.neon_label("UPDATE FAILED", 20, Art.MAGENTA))
-	v.add_child(_notice_text(why + " Your game was not changed."))
+	v.add_child(_notice_text(why))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var open := UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE), "Download the new version in your browser")

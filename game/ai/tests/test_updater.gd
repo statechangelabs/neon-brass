@@ -89,15 +89,70 @@ func run(t) -> bool:
 			if n != "":
 				FileAccess.open(prev.path_join(n), FileAccess.WRITE).store_string("x")
 		Up.clear_leftover(spot.path_join("Neon Brass"))
-		t.check(not FileAccess.file_exists(prev.path_join("Neon Brass.console.exe")), "the console program of the old version is gone")
+		t.eq(FileAccess.file_exists(prev.path_join("Neon Brass.console.exe")), kept != "", "mixed previous folders stay intact")
 		t.eq(DirAccess.dir_exists_absolute(prev), kept != "", "its folder goes only when it is empty (%s)" % kept)
 	DirAccess.remove_absolute(prev.path_join("mine.txt"))
+	DirAccess.remove_absolute(prev.path_join("Neon Brass.console.exe"))
 	DirAccess.remove_absolute(prev)
 	Up.clear_leftover(spot.path_join("Neon Brass"))
 	DirAccess.remove_absolute(spot)
+
+	await _check_folder(t)
 
 	# Launches that never check: this suite runs headless from a checkout.
 	t.check(not Up.should_check(), "a headless checkout never checks")
 	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")
 	t.check(Up.MANIFEST_URL.begins_with("https://"), "the real manifest URL is https")
 	return true
+
+
+func _check_folder(t) -> void:
+	var root := OS.get_user_data_dir().path_join("install-check-" + str(Time.get_ticks_usec()))
+	var game := root.path_join("game")
+	var outside := root.path_join("target.txt")
+	var folder := game.path_join("notes")
+	DirAccess.make_dir_recursive_absolute(game)
+	FileAccess.open(outside, FileAccess.WRITE).store_string("keep")
+	for platform in ["Linux", "Windows", "macOS"]:
+		var names: Array = Up.InstallFiles.FILES[platform]
+		for name in names:
+			var file := game.path_join(name)
+			DirAccess.make_dir_recursive_absolute(file.get_base_dir())
+			FileAccess.open(file, FileAccess.WRITE).store_string("game")
+		t.check(Up.InstallFiles.game_only(game, platform), "a packaged %s game" % platform)
+		for n in Up.InstallFiles.METADATA:
+			FileAccess.open(game.path_join(n), FileAccess.WRITE).store_string("system")
+		t.check(Up.InstallFiles.game_only(game, platform), "system metadata in %s" % platform)
+		for n in Up.InstallFiles.METADATA:
+			DirAccess.remove_absolute(game.path_join(n))
+		var extra := game.path_join("Contents/Resources/.extra" if platform == "macOS" else ".extra")
+		FileAccess.open(extra, FileAccess.WRITE).store_string("keep")
+		t.check(not Up.InstallFiles.game_only(game, platform), "an extra file in %s" % platform)
+		DirAccess.remove_absolute(extra)
+		DirAccess.make_dir_absolute(folder)
+		t.check(not Up.InstallFiles.game_only(game, platform), "an extra folder in %s" % platform)
+		DirAccess.remove_absolute(folder)
+		if OS.get_name() != "Windows":
+			var d := DirAccess.open(game)
+			t.eq(d.create_link(outside, game.path_join(".directory")), OK, "make a test link")
+			t.check(not Up.InstallFiles.game_only(game, platform), "a link is not metadata")
+			d.remove(".directory")
+		for name in names:
+			DirAccess.remove_absolute(game.path_join(name))
+		if platform == "macOS":
+			var dirs := Up.InstallFiles.BUNDLE_DIRS.duplicate()
+			dirs.reverse()
+			for child in dirs:
+				DirAccess.remove_absolute(game.path_join(child))
+	t.check(not Up.InstallFiles.game_only(root.path_join("missing")), "an unreadable folder is refused")
+	t.eq(FileAccess.get_file_as_string(outside), "keep", "the link target was left alone")
+	if OS.get_name() in ["macOS", "Linux"]:
+		var late := game.path_join("arrived.txt")
+		FileAccess.open(late, FileAccess.WRITE).store_string("keep")
+		await Up._retire_previous(root, game)
+		t.eq(FileAccess.get_file_as_string(late), "keep", "the retirement check keeps a late file")
+		t.check(Up.InstallFiles.take_notice(root).contains(game), "the notice names the kept folder")
+		DirAccess.remove_absolute(late)
+	DirAccess.remove_absolute(outside)
+	DirAccess.remove_absolute(game)
+	DirAccess.remove_absolute(root)
