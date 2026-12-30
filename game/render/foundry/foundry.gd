@@ -346,6 +346,8 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 	var m := MeshInstance3D.new()
 	m.mesh = q
 	w._register_fog(mat)
+	w._fade_mats[mat] = Mats.faded(mat)
+	w._register_fog(w._fade_mats[mat])
 	m.material_override = mat
 	m.rotation.x = -0.5
 	var at := Vector3(lot.position.x + lot.size.x * 0.5, top * 0.80 + high * 0.55, lot.end.y - 0.05)
@@ -353,13 +355,16 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(m)
 	var parts: Array = [m]
-	w._blocks[-1]["sign"] = parts                       # it comes down with its wall (Havoc)
+	w._blocks[-1]["sign"] = parts                       # it comes down with its wall (Havoc) and turns see-through with it
+	var iron := Mats.metal(Color(0.10, 0.09, 0.08), 0.6, 0.4)
+	if not w._fade_mats.has(iron):
+		w._fade_mats[iron] = Mats.faded(iron)
 	for side in [-1, 1]:
 		var post := MeshInstance3D.new()
 		var b := BoxMesh.new()
 		b.size = Vector3(0.05, high * 1.3, 0.05)
 		post.mesh = b
-		post.material_override = Mats.metal(Color(0.10, 0.09, 0.08), 0.6, 0.4)
+		post.material_override = iron
 		post.position = at + Vector3(side * wide * 0.36, -high * 0.35, -0.14)
 		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(post)
