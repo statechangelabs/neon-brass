@@ -76,7 +76,7 @@ def play(job, godot, sha):
         raise RuntimeError(f"match failed: {job['match_id']} ({why})")
     trace, replay, _ = dataset.sources(job)
     if not dataset.recorded(job, sha):
-        raise ValueError("incomplete recording")
+        raise ValueError(f"incomplete recording for {job['match_id']} (exit_code={result['exit_code']}, summary=present)")
     checked = run_batch.verify_replay(godot, str(replay))
     end = result["summary"]
     if (not checked.get("ok") or checked["exit_code"] or checked.get("first_divergence") != -1
