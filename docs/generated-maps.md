@@ -38,6 +38,10 @@ In match setup "New map (experiment)" is the last in the list. It comes with its
 
 Homes come in four kinds, the same for all sides of one map: walled with gates (`walled`), walled with home and natural in one yard (`court`), behind water with bridges (`moat`), or with nothing round them (`open`).
 
+## Places
+
+Every district and every landmark of a made map has a name, so that people can say where something happened: "Under attack at the clock tower!", "Under attack in Tallow Row!". The name of the place in the middle of the picture stands above the small map, resting on the small map with the mouse shows the name of that spot, and landmarks are marked on it. Names come from the seed and from the districts and landmarks the map already carries (`game/sim/places.gd`), so maps, their digests and old replays are the same as before, and older maps have names too. The simulation does not read them, and models are not told them yet. Hand-made maps have none.
+
 ## What everybody knows
 
 Streets, houses, water, walls, masts and where the others start are known from the first second, to people, bots and models alike, as on a city plan. **Brass has to be found**: a field is shown, listed and told once somebody of the side has seen it. The scripted bot follows this rule too: on the hand-made maps it knows every field from the map file, here it sends a worker to look.

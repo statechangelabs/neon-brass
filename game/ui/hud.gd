@@ -26,6 +26,7 @@ var _help: PanelContainer
 var _menu: PanelContainer
 var _paused_label: Label
 var _vision_label: Label
+var _place: Label               # what the place in the middle of the picture is called (sim/places.gd)
 var _engine_note: Label
 var _think_scroll: ScrollContainer
 var _cmd_panel: PanelContainer
@@ -157,6 +158,11 @@ func set_clock(tick: int, speed: float, paused: bool) -> void:
 	_pause_btn.text = "▶" if paused else "❚❚"
 	_paused_label.visible = paused and not cinematic
 
+## The place in the middle of the picture, on maps whose places have names (sim/places.gd).
+func show_place(t: String) -> void:
+	if _place != null and _place.text != t:
+		_place.text = t
+
 func set_vision_text(t: String) -> void:
 	_vision_label.text = t
 
@@ -191,6 +197,12 @@ func _build_bottom(world: WorldView) -> void:
 		l.add_theme_constant_override("outline_size", 5)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(l)
+		_place = l.duplicate()       # above it the place one looks at
+		_place.offset_top -= 20
+		_place.offset_bottom -= 20
+		_place.add_theme_color_override("font_color", Art.AMBER)
+		_place.text = ""
+		root.add_child(_place)
 	_sel_panel = PanelContainer.new()
 	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel() if not MatchPanels.there() else BrassPlate.small())
 	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -556,11 +568,14 @@ var _recent_alerts := {}
 func alert_is_new(text: String) -> bool:
 	return Time.get_ticks_msec() - int(_recent_alerts.get(text, -100000)) >= 4000
 
-func alert(text: String, color: Color = Art.AMBER, secs: float = 3.0) -> void:
+## `what`: alerts with the same one are the same alert, whatever else their text says.
+func alert(text: String, color: Color = Art.AMBER, secs: float = 3.0, what: String = "") -> void:
 	var now := Time.get_ticks_msec()
-	if now - int(_recent_alerts.get(text, -100000)) < 4000:
+	if what == "":
+		what = text
+	if now - int(_recent_alerts.get(what, -100000)) < 4000:
 		return   # same alert still on screen
-	_recent_alerts[text] = now
+	_recent_alerts[what] = now
 	var l := UiTheme.neon_label(text, UiTheme.FS_ALERT, color)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))   # it often stands over flames
 	l.add_theme_constant_override("outline_size", 6)
