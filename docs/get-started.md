@@ -8,6 +8,8 @@ computer.
 
 ## 1. Download and open it
 
+**Windows and Linux** Keep the game in a folder of its own. If other files lie in that folder, do not press Update in versions up to 0.1.20: download the game again into a new folder, and leave your files where they are.
+
 | System | Download | What you get |
 |---|---|---|
 | macOS 11 or later, Apple Silicon or Intel | [/download/mac](https://neon-brass.pages.dev/download/mac) | a .zip holding `Neon Brass.app` |
