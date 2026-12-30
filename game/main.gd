@@ -86,7 +86,7 @@ func _ready() -> void:
 		if opts.has("close-after"):
 			_close_after(float(opts["close-after"]))
 	elif opts.has("shift"):
-		_start_match(ShiftPanel.config(ShiftPanel.FERRY if opts.shift == "ferry" else ShiftPanel.FIRST), _args)
+		_start_match(ShiftPanel.config(ShiftPanel.FERRY if str(opts.shift) == "ferry" else ShiftPanel.FIRST), _args)
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
@@ -303,7 +303,8 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	_clear()
 	var g := GameScreen.new()
 	add_child(g)
-	g.first_shift_finished.connect(func(crate: bool): Settings.save_value("shift", "crate", crate))
+	if not Runner.is_headless():
+		g.first_shift_finished.connect(func(crate: bool): Settings.save_value("shift", "crate", crate))
 	g.start(cfg, args)
 	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else GameExit.request(get_tree()))
 	g.rematch_requested.connect(_rematch)
