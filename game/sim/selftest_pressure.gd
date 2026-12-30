@@ -18,6 +18,7 @@ func run(tt) -> void:
 	test_hits()
 	test_chain()
 	test_vent()
+	test_on_its_legs()
 	test_orders()
 	test_seen()
 	test_match()
@@ -236,6 +237,26 @@ func test_vent() -> void:
 		s.step()
 		n += 1
 	t.check(s.debug_ent(tank).press == 0, "it follows a tank that moves")
+
+
+func test_on_its_legs() -> void:
+	t.section("overpressure: a Caravan building that bursts on the way")
+	var s := sim(true, 7, {"map": t.open_map(), "players": [{"faction": "caravan"}, {"faction": "suits"}]})
+	var shop := s.debug_spawn(0, "factory", 20, 20)
+	s._update_fog()
+	s.players[0].explored.fill(1)
+	t.check(s.submit(0, {"tool": "use_ability", "unit": shop, "ability": "walk", "x": 30, "y": 20}).ok, "it gets up")
+	steps(s, 30)
+	var e = s.debug_ent(shop)
+	var x: int = e.x
+	t.check(e.walking and x > 21500, "and is on its way")
+	e.press = 1000
+	steps(s, 2)
+	x = e.x
+	steps(s, 150)
+	t.check(events(s, "burst").size() == 1 and e.x == x, "a burst one stands in the street")
+	steps(s, 100)
+	t.check(e.x > x, "and walks on afterwards")
 
 
 func test_orders() -> void:

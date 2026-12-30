@@ -1221,7 +1221,7 @@ func _rise(b: Ent, tx: int, ty: int) -> void:
 ## was taken meanwhile. When something new stands in the street it looks for another way.
 func _stride() -> void:
 	for b: Ent in _order:
-		if not b.walking or not b.alive:
+		if not b.walking or not b.alive or b.still_until > tick:     # one that burst on the way stands there (docs/pressure.md)
 			continue
 		if b.way.is_empty():
 			if tick % 20 == 0:
