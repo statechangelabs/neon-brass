@@ -317,7 +317,7 @@ Two to four seats, everyone alone or with allies: [seats.md](seats.md) is the co
 
 Match config `"pressure": true`, v2 only, off by default; with it off, every hash, observation, prompt, tool schema and record is as before. The runner rejects it in a v1 match; CLI `--pressure`.
 
-- **Abilities** (`use_ability`): `open_valve` and `close_valve` with `unit` = an own finished machine of a type in `data/v2/pressure.json` `machines`; `vent` with `unit` = an own worker and `target` = a machine of its side with pressure. Errors: `no_ability` (no valve, or not a worker), `requires_building` (a construction site), `on_cooldown` (opening one that has burst), `bad_args`.
+- **Abilities** (`use_ability`) include `open_valve` and `close_valve` with `unit` = an own finished machine of a type in `data/v2/pressure.json` `machines`. For `vent`, `unit` is an own worker and `target` is a machine under pressure owned by the same player. Errors include `no_ability` (no valve, or not a worker), `requires_building` (a construction site), `on_cooldown` (opening one that has burst) and `bad_args`.
 - **State** per machine: valve, pressure (0 to `full`), the tick until which its gun counts as at work, the tick until which it stands still, the enemy whose hit filled it. All of it is in `state_hash` when the option is on. The only draw is for an open valve in the red, every `red_every` ticks, in id order, from the sim's `rng`.
 - **Order in a tick:** the pressure moves after shots, flights and lights and before the dead are cleared; all bursts of a tick are resolved after every pressure has moved, so a neighbour that a burst fills goes a tick later.
 - **Observation, events, records:** the table in docs/pressure.md.

@@ -38,8 +38,8 @@ where somebody took the risk, or stood in the fire with a hot one.
 ## Playing it
 
 **O** opens the valves of what is selected; when all are open, it shuts them. A worker selected and a right click on a hot
-machine of one's own lets the steam off. The gauge beside a machine shows its pressure, a green lamp in it that the valve is
-open: that lamp only its own side sees. Steam thickens with the pressure and glows in the red, a whistle blows when a machine
+machine of one's own lets the steam off. The gauge beside a machine shows its pressure. A green lamp means the valve is
+open. Teammates can see the lamp, but only the owner controls the valve. Steam thickens with the pressure and glows in the red, a whistle blows when a machine
 gets there, and a boiler is heard near one that is hot.
 
 ![A factory in the red: its gauge, the steam, the line in the panel and the button that shuts the valve](screens/pressure/red.jpg)
@@ -54,7 +54,7 @@ gets there, and a boiler is heard near one that is hot.
 |---|---|
 | command | `use_ability` with `unit` (the machine) and `ability` `open_valve` or `close_valve`; `unit` (a worker), `ability` `vent`, `target` (the machine) |
 | `observe()` | `pressure: true`; on an own machine that is open or hot `pressure` (percent) and `valve`; `burst`: ticks it still stands still; on a visible enemy `pressure` and `burst` (true); a row of grouped units has `hot`, the ids in the red |
-| `view()` | `pressure` (0 to 100), `valve`, `burst` on every machine that has a valve |
+| `view()` | `pressure` (0 to 100), `valve`, `burst` on every machine that has a valve. For enemies `valve` reads false even when open. |
 | events | `red` and `burst`, with `to`, `unit_type`, `owner`; `burst` also `radius` and `damage` |
 | `stats()` | `pressure`: `opened`, `bursts` |
 | trace `match_start`, summary | `pressure: true` |

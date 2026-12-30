@@ -282,11 +282,23 @@ func test_seen() -> void:
 	for id in [tank, eye]:
 		s.debug_ent(id).dmg = 0
 	s.debug_ent(tank).press = 500
+	s.debug_ent(tank).valve = true
 	s._update_fog()
 	var seen: Array = s.observe(0).visible_enemies.filter(func(e): return int(e.id) == tank)
 	t.check(seen.size() == 1 and int(seen[0].pressure) == 50 and not seen[0].has("valve"), "an enemy sees the pressure, not the valve")
 	var v: Array = s.view(0).entities.filter(func(e): return int(e.id) == tank)
-	t.check(v.size() == 1 and is_equal_approx(float(v[0].pressure), 50.0) and v[0].valve == false and v[0].burst == false, "the screen has all three")
+	t.check(v.size() == 1 and is_equal_approx(float(v[0].pressure), 50.0) and v[0].valve == false and v[0].burst == false, "a visible enemy's pressure dial hides the open lamp")
+	for viewer in [1, -1]:
+		t.check(s.view(viewer).entities.any(func(e): return e.id == tank and e.valve), "the owner and spectators still see the open lamp (%d)" % viewer)
+	var team := sim(true, 7, {"map": "both_banks", "players": [{"faction":"suits","team":"a"}, {"faction":"suits","team":"a"},
+		{"faction":"hackers","team":"b"}, {"faction":"hackers","team":"b"}]})
+	var w := team.debug_spawn(0, "worker", 27.5, 30.5)
+	var ally := team.debug_spawn(1, "tank", 28.5, 30.5)
+	team.debug_ent(ally).press = 740
+	team.debug_ent(ally).valve = true
+	team._update_fog()
+	t.check(team.view(0).entities.any(func(e): return e.id == ally and e.valve), "a teammate sees the lamp")
+	t.check(team.submit(0, {"tool": "use_ability", "unit": w, "ability": "vent", "target": ally}).get("error") == "bad_args", "a worker cannot shut a teammate's valve")
 
 
 ## Two bots who use it: the same match twice is the same, it is another one than without, and valves are used.

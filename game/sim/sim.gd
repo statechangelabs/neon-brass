@@ -5085,7 +5085,7 @@ func is_visible_to(p: int, id: int) -> bool:
 
 # ================================================================ view / observe
 
-func _ent_dict(e: Ent) -> Dictionary:
+func _ent_dict(e: Ent, viewer: int) -> Dictionary:
 	var d := {
 		"id": e.id, "owner": e.owner, "kind": KIND_NAMES[e.kind], "type": e.type,
 		"x": float(e.x) / MT, "y": float(e.y) / MT, "hp": e.hp, "max_hp": e.max_hp,
@@ -5146,7 +5146,8 @@ func _ent_dict(e: Ent) -> Dictionary:
 			d["loadout"] = e.parts.duplicate()
 	if e.valved:
 		d["pressure"] = float(e.press) * 100.0 / Pressure.rule("full")
-		d["valve"] = e.valve
+		# The dial is public in sight. Only the machine's side and spectators see the green lamp.
+		d["valve"] = e.valve and not is_foe(viewer, e.owner)
 		d["burst"] = e.still_until > tick
 	return d
 
@@ -5170,12 +5171,12 @@ func _view(p: int) -> Dictionary:
 		if not e.alive:
 			continue
 		if p < 0 or e.owner == p:
-			out.append(_ent_dict(e))
+			out.append(_ent_dict(e, p))
 		elif e.kind == K_RESOURCE:
 			if ex[e.ty * W + e.tx] != 0:
-				out.append(_ent_dict(e))
+				out.append(_ent_dict(e, p))
 		elif _vis(p, e):
-			out.append(_ent_dict(e))
+			out.append(_ent_dict(e, p))
 	if p >= 0:
 		var pl: Player = players[p]
 		for id in pl.known:
@@ -5952,7 +5953,7 @@ func _check_valve(p: int, e: Ent, ab: String, c: Dictionary, ex: bool) -> Dictio
 		if te != "":
 			return _err(te, "target %d" % tid)
 		var m: Ent = ents[tid]
-		if m.owner < 0 or _team[m.owner] != _team[p] or not m.valved:
+		if m.owner != p or not m.valved:
 			return _err("bad_args", "%d is not one of your machines with a valve" % tid)
 		if m.press <= 0:
 			return _err("bad_args", "%s %d has no pressure to let off" % [m.type, tid])
@@ -6069,7 +6070,7 @@ func _half_h(e: Ent) -> int:
 ## A worker on its way to a hot machine, or beside it: it shuts the valve and lets the steam off, then goes back to work.
 func _vent(u: Ent) -> void:
 	var m: Ent = ents.get(u.target)
-	if m == null or not m.alive or not m.valved or m.press <= 0 or _team[m.owner] != _team[u.owner]:
+	if m == null or not m.alive or not m.valved or m.press <= 0 or m.owner != u.owner:
 		var nid := u.gnode
 		_clear_orders(u)
 		if nid >= 0 and ents.has(nid) and ents[nid].alive:
