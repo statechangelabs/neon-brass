@@ -93,6 +93,16 @@ foreach ($p in (Get-CimInstance Win32_Process -Filter "Name='Neon Brass.exe' OR 
 				var entry := pid + "/exe"
 				if proc.is_link(entry) and proc.read_link(entry) == exe:
 					return false
+				# Under translation the link can name the interpreter. For a
+				# matching game name also check the executable file it mapped.
+				var name := FileAccess.open("/proc/" + pid + "/comm", FileAccess.READ)
+				if name and name.get_line() == exe.get_file().left(15):
+					var maps := FileAccess.open("/proc/" + pid + "/maps", FileAccess.READ)
+					if maps == null:
+						return false
+					while not maps.eof_reached():
+						if maps.get_line().ends_with(" " + exe):
+							return false
 			return true
 	return false
 
