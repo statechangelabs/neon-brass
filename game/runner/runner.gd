@@ -129,14 +129,11 @@ static func _version_async() -> void:
 	_tree().quit(0)
 
 
-## `--update-now` (tests only, needs NB_UPDATE_URL): the update flow without the menu. Checks, downloads, verifies and
-## installs, printing one JSON line per step; `--launch` also starts the new game afterwards. Exit 0 when installed,
-## 3 when there is nothing newer, 1 when a step failed (the install is untouched then).
+## `--update-now`: the update flow without the menu, at the address the menu asks (NB_UPDATE_URL names another for a test).
+## Checks, downloads, verifies and installs, printing one JSON line per step; `--launch` also starts the new game
+## afterwards. Exit 0 when installed, 3 when there is nothing newer, 1 when a step failed (the install is untouched then).
 static func _update_now_async(opts: Dictionary) -> void:
 	await _tree().process_frame
-	if Updater.override_url() == "":
-		_fail("--update-now is a test switch: set NB_UPDATE_URL to the manifest to use")
-		return
 	var r: Dictionary = await Updater.check()
 	_emit({"step": "check", "ok": r.get("ok", false), "update": r.get("update", false), "version": r.get("version", ""), "current": Updater.current_version(), "error": r.get("error", "")})
 	if not r.get("ok", false):

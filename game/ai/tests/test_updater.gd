@@ -1,9 +1,11 @@
 extends RefCounted
 ## The desktop updater's decisions (#104, docs/downloads.md): version order, manifest validation (only the
 ## site's own host, a fixed path, a real checksum), archive listings that stay inside their folder, and the
-## launches that must never check (a checkout, headless, an off switch). No network.
+## launches that must never check (a checkout, headless, an off switch); and against a server on this machine, a
+## package that lies elsewhere. No network beyond that.
 
 const Up = preload("res://runner/updater.gd")
+const MockServer = preload("res://ai/tests/mock_llm_server.gd")
 
 const SHA := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
@@ -32,9 +34,9 @@ func run(t) -> bool:
 	t.check(Up.is_newer("0.1.1", ""), "a build with no version is older than a release")
 	t.check(not Up.is_newer("garbage", "0.1.0"), "an unreadable latest is not newer")
 
-	var ok := Up.evaluate(_manifest(), "https://neonbrass.rakheja.xyz/download/latest.json", "0.1.0", "linux")
+	var ok := Up.evaluate(_manifest(), "https://neonbrass.statechange.ai/download/latest.json", "0.1.0", "linux")
 	t.check(ok.ok and ok.update, "a newer manifest offers an update")
-	t.eq(ok.file.url, "https://neonbrass.rakheja.xyz:443/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz", "the file is on the manifest's own host")
+	t.eq(ok.file.url, "https://neonbrass.statechange.ai:443/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz", "the file is on the manifest's own host")
 	var same := Up.evaluate(_manifest("0.1.0"), "https://x.test/download/latest.json", "0.1.0", "linux")
 	t.check(same.ok and not same.update, "same version: nothing to offer")
 	var nop := Up.evaluate(_manifest(), "https://x.test/download/latest.json", "0.1.0", "")
@@ -96,8 +98,49 @@ func run(t) -> bool:
 	Up.clear_leftover(spot.path_join("Neon Brass"))
 	DirAccess.remove_absolute(spot)
 
+	await _elsewhere(t)
+
 	# Launches that never check: this suite runs headless from a checkout.
 	t.check(not Up.should_check(), "a headless checkout never checks")
 	t.check(Up.manifest_url() == Up.MANIFEST_URL or Up.override_url() != "", "the manifest URL is the site's unless a test overrides it")
 	t.check(Up.MANIFEST_URL.begins_with("https://"), "the real manifest URL is https")
 	return true
+
+
+## The site sends the game on to where the package lies: that is followed, and only the promised bytes count. The
+## manifest, which says what is promised, comes from the site itself.
+func _elsewhere(t) -> void:
+	var site := MockServer.new()
+	var store := MockServer.new()
+	if not site.start() or not store.start():
+		t.check(false, "no port for the test's servers")
+		return
+	var name := "neon-brass-0.2.0-linux-x86_64.tar.gz"
+	var rel := "/download/files/0.2.0/" + name
+	var body := "the package"
+	var f := {"name": name, "size": body.length(), "sha256": body.sha256_text(), "url": rel}
+	site.routes["/download/latest.json"] = {"chunks": [JSON.stringify({"version": "0.2.0", "files": {Up.platform_key(): f}})]}
+	site.routes["/moved.json"] = {"status": 302, "headers": ["Location: /download/latest.json"]}
+	site.routes[rel] = {"status": 302, "headers": ["Location: " + store.url() + "/desktop/0.2.0/" + name]}
+	store.routes["/desktop/0.2.0/" + name] = {"chunks": [body]}
+
+	var found: Dictionary = await Up.check(site.url() + "/download/latest.json")
+	t.check(found.get("update", false), "the site offers the version")
+	var got: Dictionary = await Up.download(found.file)
+	t.check(got.ok and FileAccess.get_file_as_string(got.path) == body, "a package that lies elsewhere is downloaded (%s)" % got.error)
+	Up.cleanup_downloads()
+	for bad in [["the pakcage", "checksum"], ["the package and more", "size"], ["the pack", "size"]]:
+		store.routes["/desktop/0.2.0/" + name] = {"chunks": [bad[0]]}
+		got = await Up.download(found.file)
+		t.check(not got.ok and got.error.contains(bad[1]), "elsewhere lies '%s': refused for its %s (%s)" % [bad[0], bad[1], got.error])
+	store.routes.clear()
+	got = await Up.download(found.file)
+	t.check(not got.ok and got.error.contains("404"), "nothing lies there: refused (%s)" % got.error)
+	site.routes[rel] = {"status": 302, "headers": ["Location: " + rel]}
+	got = await Up.download(found.file)
+	t.check(not got.ok and got.error.contains("302"), "sent round in a circle: refused (%s)" % got.error)
+	t.check(DirAccess.get_files_at(Up.staging_root()).is_empty(), "nothing of a refused package stays")
+	found = await Up.check(site.url() + "/moved.json")
+	t.check(not found.ok and not found.update, "a manifest that lies elsewhere is not taken")
+	site.stop()
+	store.stop()

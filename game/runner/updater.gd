@@ -9,8 +9,10 @@ extends RefCounted
 ##     no machine id, no cookie, a fixed User-Agent.
 ##   * Only desktop exports check (OS.has_feature("template")), never headless, never the browser
 ##     build, never a source checkout, never when the game was started with command-line flags.
-##   * Files come only from the host the manifest came from, as a path under /download/files/.
-##     Redirects are refused.
+##   * A package is asked for only at the host the manifest came from, as a path under /download/files/.
+##     That host may send the game on to where the file lies (a storage that costs less to download from);
+##     what arrives counts only when its size and SHA-256 are the manifest's. The manifest itself is never
+##     taken from elsewhere: a redirect there is refused.
 ##   * Nothing downloaded is ever executed. Packages are unpacked with the system's own zip/tar
 ##     tools into a staging folder beside the install, checked, and swapped in by renaming.
 ##     Any failure before the swap leaves the install exactly as it was.
@@ -18,8 +20,11 @@ extends RefCounted
 
 const _Http = preload("res://ai/net/ai_http.gd")
 
-const MANIFEST_URL := "https://neonbrass.rakheja.xyz/download/latest.json"
-const DOWNLOAD_PAGE := "https://neonbrass.rakheja.xyz/#download"
+## Every copy keeps the address it was built with, so an address given up strands the copies that ask it.
+## Versions 0.1.2 to 0.1.18 ask https://neonbrass.rakheja.xyz and follow no redirect.
+const MANIFEST_URL := "https://neonbrass.statechange.ai/download/latest.json"
+const DOWNLOAD_PAGE := "https://neonbrass.statechange.ai/#download"
+const PACKAGE_REDIRECTS := 3
 const BUILD_INFO := "res://build_info.json"
 const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
@@ -236,15 +241,15 @@ static func download(file: Dictionary, progress: Callable = Callable(), abort: C
 		return st.over or (abort.is_valid() and abort.call())
 	var r: Dictionary = await _Http.request(HTTPClient.METHOD_GET, str(file.url),
 		PackedStringArray(["User-Agent: NeonBrass"]), "",
-		{"timeout_ms": 30 * 60 * 1000, "max_redirects": 0, "on_chunk": on_chunk, "should_abort": should_abort})
+		{"timeout_ms": 30 * 60 * 1000, "max_redirects": PACKAGE_REDIRECTS, "on_chunk": on_chunk, "should_abort": should_abort})
 	f.close()
 	var err := ""
 	if r.get("aborted", false) and not st.over:
 		err = "The update was cancelled."
+	elif st.over or (r.ok and st.n != size):
+		err = "The downloaded file is not the size the site promised."
 	elif not r.ok:
 		err = "The download failed (%s)." % str(r.get("error", ""))
-	elif st.over or st.n != size:
-		err = "The downloaded file is not the size the site promised."
 	elif ctx.finish().hex_encode() != str(file.sha256):
 		err = "The downloaded file does not match its checksum."
 	if err != "":
