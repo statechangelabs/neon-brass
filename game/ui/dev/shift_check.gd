@@ -226,6 +226,8 @@ func play() -> void:
 func ferry_build(zone: String, depot := false) -> void:
 	await hand._key(KEY_HOME)
 	await hand._click(point("worker"))
+	if step_id() == "outage":
+		await shot("06b-outage")
 	await hand._key(KEY_E if depot else KEY_N)
 	check(game.mode == "build" and game.build_type == ("depot" if depot else "lamp"), "place the supply at " + zone)
 	var z: Dictionary = game.config.scenario.zones[zone]
@@ -239,6 +241,10 @@ func play_ferry(island: bool) -> void:
 	var quay: Dictionary = game.config.scenario.zones.quay
 	var target := mini.global_position + mini._to_mini(Vector2(quay.x, quay.y))
 	check(game.factions[0] == "lamplighters" and game.sim.lamplighters, "Lamplighters on duty")
+	var plain := preload("res://sim/scenario.gd").load_spec(ShiftPanel.FERRY)
+	var with_crate := ShiftPanel.config(ShiftPanel.FERRY, true)
+	check(with_crate.scenario.sides[0].brass == plain.spec.sides[0].brass + GameData.cost("lamp", "lamplighters"), "credit in saved starting state")
+	check(with_crate.scenario.steps[0].say == plain.spec.crate, "the porter acknowledges the crate")
 	check(game.shift._mine("lamp").any(func(v): return not v.data.lit), "far end starts dark")
 	await shot("01-wages")
 	if clumsy:
@@ -310,7 +316,8 @@ func play_ferry(island: bool) -> void:
 		await elapse(220)
 		await ferry_build("yard")
 	await advance("isolate")
-	await elapse(220)
+	await hand._click(target)
+	await elapse(135)
 	await shot("09-morning")
 	await advance("morning")
 	var result: Dictionary = game.sim.scenario_result()
