@@ -14,7 +14,7 @@ static func mini(canvas: Control, p: Vector2, age: int) -> void:
 	canvas.draw_polyline(PackedVector2Array([p + Vector2(0, -3), p, p + Vector2(2, 1)]), ink, 1.2, true)
 
 
-static func draw(canvas: Control, anchor: Vector2, row: Dictionary, tick: int, used: Array, building := false) -> void:
+static func draw(canvas: Control, anchor: Vector2, row: Dictionary, faction: String, tick: int, used: Array, building := false) -> void:
 	# Camera projections and the health bars use viewport coordinates. The overlay
 	# control itself can have a zero-size layout rectangle.
 	var screen := canvas.get_viewport().get_visible_rect()
@@ -25,7 +25,7 @@ static func draw(canvas: Control, anchor: Vector2, row: Dictionary, tick: int, u
 	var alpha := 1.0 if building else _fade(age)
 	var ink := Color(INK, alpha)
 	var dark := Color(PAPER, PAPER.a * alpha)
-	var label := "%s  %d:%02d" % [str(row.type).to_upper(), secs / 60, secs % 60]
+	var label := "%s  %d:%02d" % [GameData.display_name(row.type, faction), secs / 60, secs % 60]
 	var font := canvas.get_theme_default_font()
 	var width := ceilf(font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 29.0
 	var origin := Vector2(clampf(anchor.x - width * 0.5, 2, maxf(2, screen.size.x - width - 2)), anchor.y - (25 if building else 46))

@@ -8,7 +8,7 @@ The option starts off. Use `"ruleset": "v2", "false_reports": true` in a local m
 
 ## Reading a fight
 
-The pink tank is firing. The grey tank on the right was last seen 27 seconds ago. Its dashed ring and clock mark the sighting. The empty square above its clock on the minimap is the remembered barracks.
+The pink tank is firing. The grey Brassback on the right was last seen 27 seconds ago. Its dashed ring and clock mark the sighting. The empty square above its clock on the minimap is the remembered Security Lobby. The names belong to the side that was seen.
 
 | [Foundry](reports/foundry.webp) | [First look](reports/first.webp) |
 |---|---|

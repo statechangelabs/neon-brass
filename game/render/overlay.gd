@@ -31,7 +31,7 @@ func _draw_inner() -> void:
 	for r in world.reports:
 		var xy := Vector2(r.x, r.y)
 		if not world.cam.camera.is_position_behind(Vector3(xy.x, 0.0, xy.y)):
-			Reports.draw(self, world.cam.tile_to_screen(xy), r, world._now, labels)
+			Reports.draw(self, world.cam.tile_to_screen(xy), r, world.factions[r.owner], world._now, labels)
 	var sel := {}
 	for i in selection:
 		sel[i] = true
@@ -51,7 +51,7 @@ func _draw_inner() -> void:
 		if v.last_known and world.reports_on:
 			var where = world.screen_pos(id)
 			if where != null:
-				Reports.draw(self, where, v.data, world._now, labels, true)
+				Reports.draw(self, where, v.data, world.factions[v.owner_id], world._now, labels, true)
 		if not show or v.last_known:
 			continue
 		var sp = world.screen_pos(id, 0.25)
