@@ -191,6 +191,8 @@ the same bucket, so a pull request's preview URL serves the same downloads as pr
 
 ## The game updates itself
 
+Keep the game in a folder of its own.
+
 The desktop game checks for a newer version and, if the player clicks Update, installs it
 (`game/runner/updater.gd`, the notice in `game/ui/main_menu.gd`).
 
