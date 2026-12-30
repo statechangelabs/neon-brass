@@ -14,8 +14,13 @@ python3 harness/training_record.py traces/run_default.jsonl --replay recordings/
 The input can also be a compressed trace (`.jsonl.gz`). Use the game that recorded
 the match. For an older revision, `--game path/to/game` selects the imported Godot
 project. That project needs the reader `runner/world_record.gd`. If it predates
-the reader, copy the reader into a separate checkout of the old game first.
+the reader, copy it and its companion `runner/record_pass.gd` into a separate checkout of the old game first.
 Replaying is local and calls no model.
+
+The [match timeline](match-moments.md) and this tool both use
+`game/runner/order_links.gd`. Recording or rebuilding links requires Godot.
+The Python harness passes the commands and events to the game and reads
+the resulting links. Existing completed records can be exported offline.
 
 ## Which file to open
 
@@ -195,7 +200,7 @@ The exporter writes only to local files.
   existing per-decision rewards, order facts and replay states. An `order`
   carries a command id. A `unit_order` marks a change in a unit's standing
   order, which can happen on arrival without a new command. The exporter
-  rechecks and rebuilds the command links from the world. Join by session,
+  reads the saved orders and checks their match, hash and commands against the trace. Join by session,
   decision and command id. Keep this file out of model input.
 
 To reproduce the example locally, play a one-second match with a fixed seed.

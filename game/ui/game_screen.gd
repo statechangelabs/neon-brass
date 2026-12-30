@@ -686,6 +686,10 @@ func _on_game_over(w: int) -> void:
 		hud.show_end(title, col, rest, table)
 	else:
 		hud.show_end(title, col, lines)
+	var review := preload("res://ui/moment_review.gd").new()
+	review.name = "MomentReview"
+	add_child(review)
+	review.begin(self)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
 func _scenario_over(sr: Dictionary) -> void:
