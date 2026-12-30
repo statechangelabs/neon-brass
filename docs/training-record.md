@@ -61,6 +61,142 @@ returns, those groups cannot teach a relative preference. A time-limit
 draw can still have a positive return from gathering brass. The KTO label
 therefore does not mean the seat won.
 
+### Full matches and what followed an order
+
+For a longer study, the collector plays a fixed set of 24 scripted Depth
+games in six blocks. It goes to the normal end of the game, with the
+standard one-hour limit. It checks each replay before keeping a compressed
+trace and replay. The archive is private. Use an imported checkout on a
+Unix system with 15 GB free. Rerunning the same command on the same revision
+resumes the collection.
+
+```sh
+python3 harness/full_matches.py --out traces/packed
+# Copy only full-matches.zip to the analysis machine and compare the printed digest.
+python3 harness/match_study.py traces/packed/full-matches.zip --sha256 DIGEST --out export/study
+```
+
+Open `export/study/index.html`. The second command resumes too. It checks
+the exact schedule and receipts and replays the games again for the world
+record. A missing game stops the import. Keep the archive and the directory
+`private-not-for-prompts` out of training. To check both commands quickly,
+use `--smoke` on **both** in fresh folders. That single 12-second game is
+outside the study.
+
+The [schedule](../harness/full_matches.py) swaps the two styles between
+Hackers and Suits on each hand-made map. A second pair of players exchanges
+starts on a fresh map. There are three hand-made maps, six generated maps,
+easy, normal, hard and Warlord bots, and hard bots with five styles. Boom
+can expand early, timing much later. Their actual orders decide which
+games enter each comparison. The number of games is fixed before reading
+the results.
+
+The page follows each side’s first qualifying order of each kind in each
+game that reached a natural end. This prevents a bot that repeats its
+orders from dominating the counts.
+
+| Order | What the page looks for |
+| --- | --- |
+| A new depot before 3:00 within two tiles on each axis of a known non-home expansion | Did a worker bank brass at that very depot? |
+| An attack-move within three tiles of a mast the side did not own | Did that side capture that mast within a minute, even if other orders followed? |
+| A new turret or bastion | Did that gun deal damage? |
+| Wait as the only command with an enemy visible | Did the side lose a unit within 30 seconds? |
+
+The page also counts wins among the same cases. A site and its deposits
+share an entity id. The mast and wait windows describe what happened later.
+No comparison here isolates the effect of an order. A game ending early
+shortens the time to see an event. The ranges resample whole blocks to
+keep starts, opponents and repeated decisions together. The calculation
+uses all 46,656 ordered draws of six blocks with replacement, omits samples
+with no qualifying case, and reports the central 95% of the remaining
+ratios. There is no range when eligible blocks show no variation. The
+maps and bots are deliberately selected, so these are sensitivity checks
+on this small set.
+
+Each progress row shows cumulative wins and the spread of whole-game
+returns across seats. For offline GRPO the page checks the exact prompt
+groups from the exporter. Changing only the plan or getting a different
+return after the same commands cannot supply two choices to rank. The
+summary also records the counts after each game.
+
+### Two answers from one position
+
+When the same prompt always gets the same answer, more copies have little
+to teach about alternatives. The [branch server](grpo_env.md) can restore
+a real decision and try two answers from there. Try the first game from
+the dozen above.
+
+```sh
+games=export/first-dozen/private-not-for-prompts/games
+id=series1__hs__s4300
+python3 harness/snapshot_trial.py "$games/$id.jsonl" "$games/replays/$id.replay.json" --out "$games/branches.json"
+```
+
+The probe compares the teacher’s calls with a five-second wait at up to
+three actual decisions of seat zero. Both use zero latency, the same
+five-second takeover and the same random stream. The scripted controllers
+then continue for at most 30 seconds from the question, stopping at game
+end. It checks acceptance and snapshot reuse, and rejects repairs, dropped
+calls and forced turns. It keeps these alternate histories separate.
+
+On the first one-minute game, all three pairs had different brass balances.
+At the opening, the seat had 473 brass after 30 seconds with its recorded
+commands and 437 with a wait. At the next sampled decision the balances
+at the time limit were 174 and 278. At the last they were 174 and 343.
+Spending changes the balance too. These short branches say nothing about
+which answer wins. A GRPO experiment could sample several legal answers
+to one prompt, carry them to a common horizon and compare returns within
+that group. Keep every branch in its source game’s split.
+
+### Try a hundred rows on a CPU
+
+The [Halo SFT wrapper](https://github.com/whitecircle/halo/blob/f8424d3e40b592094a49a57fd72e05b75739a84f/halo/trainers/sft.py)
+imports GPU kernels. On a Mac its import stopped at missing Triton. The
+local check uses Halo’s own JSONL loader, chat renderer, completion labels
+and loss measurement, and runs the underlying TRL SFTTrainer directly.
+It does not test a distributed Halo launch.
+
+Use a local checkout of White Circle Halo at
+`f8424d3e40b592094a49a57fd72e05b75739a84f` and a directory containing
+`tokenizer.json`, `tokenizer_config.json` and `config.json` from
+[Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca).
+No model weights are needed. These were the Python 3.12 environment’s
+main package versions. The game itself needs none of them.
+
+```sh
+python -m pip install torch==2.11.0 torchvision==0.26.0 transformers==5.26.0 \
+  datasets==5.2.0 trl==1.14.2 accelerate==1.11.0 peft==0.22.0 kernels==0.19.3 \
+  boto3==1.44.23 s3fs==2026.9.0
+PYTHONPATH=/path/to/halo python harness/halo_smoke.py \
+  export/first-dozen/training/actions-sft.jsonl /path/to/qwen3-tokenizer \
+  --out export/first-dozen/cpu.json
+```
+
+The command loads local files offline and writes measurements and a
+`cpu.qwen3.yaml` data snippet. It saves no weights. For one optimizer
+step use `--count 1`. The check compares every loaded prompt and tool
+schema with the source and measures the length of each complete chat.
+It samples evenly across the file, checks that the supervised tokens
+contain the plan and the original tool calls, and measures mean loss
+per answer token before and after one pass over those same rows.
+
+Two things were missing from the generic data snippet for this model.
+Completion masking needs the [assistant prefix](https://github.com/whitecircle/halo/blob/f8424d3e40b592094a49a57fd72e05b75739a84f/halo/configs/sft.py)
+`assistant_message_template: "<|im_start|>assistant\n"`. Halo’s
+[row processor](https://github.com/whitecircle/halo/blob/f8424d3e40b592094a49a57fd72e05b75739a84f/halo/data/pipeline/text_rows.py)
+drops rows over `max_length`. The new snippet includes that marker and a
+limit measured on this file. Other templates need their own marker. Longer
+games can need a different limit.
+
+On the first dozen, all 239 action rows loaded. The longest used 6,871
+tokens with tools. The 100 sampled rows covered all twelve games and used
+6,102 to 6,835 tokens each. None fit 4,096. All 239 fit 8,192 and the
+tokenizer’s accompanying model configuration allows 40,960. A randomly
+initialized one-layer Qwen3 with 2,429,344 parameters and the full tokenizer
+vocabulary took 264 seconds including both measurements. Over 9,434 answer
+tokens the loss fell from 11.93 to 1.51 in 100 CPU steps. This checks the
+training path. It says nothing about winning or performance on new games.
+
 ### Change the recipe
 
 Specify two players, each with a faction and an existing controller config.
