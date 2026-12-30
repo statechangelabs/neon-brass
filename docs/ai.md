@@ -385,6 +385,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `harass`, `harass_at` | raid squad size, from tick | 0, 2400 |
 | `counter_attack` | attack right after beating off a real enemy attack (new in v2) | false |
 | `focus_fire` | in fights, shoot the weakest armed enemies near the army (new in v2) | false |
+| `valve`, `valve_vent` | with overpressure ([pressure.md](pressure.md)): the pressure in percent at which it shuts a valve (0: opens none), and whether a worker lets the steam off | 72, true |
 
 v1 knobs the v2 bot ignores: `carry_scaled_workers` (v2 worker targets come from nodes × `workers_per_node`) and `pull_workers` (v2 never pulls workers into fights). The harness can drop them from its v2 knob table.
 

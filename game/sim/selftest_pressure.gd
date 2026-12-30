@@ -24,14 +24,12 @@ func run(tt) -> void:
 
 
 func sim(on := true, seed_v := 7, more := {}) -> SimScript:
-	var c := {"ruleset": "v2", "seed": seed_v, "map": t.std_map(), "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+	var c := {"ruleset": "v2", "seed": seed_v, "map": t.std_map(), "players": [{"faction": "hackers"}, {"faction": "suits"}],
+		"rules": {"start_brass": 5000}}
 	if on:
 		c["pressure"] = true
 	c.merge(more, true)
-	var s := SimScript.new(c)
-	s.players[0].brass = 5000
-	s.players[1].brass = 5000
-	return s
+	return SimScript.new(c)
 
 
 func steps(s: SimScript, n: int) -> void:

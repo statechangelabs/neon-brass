@@ -68,6 +68,8 @@ static func help_rows() -> Array:
 	var r: Array = (HELP_ROWS + HELP_ROWS_V2).duplicate()
 	if GameData.airships:
 		r[-1] = [r[-1][0], r[-1][1], "J", "let an airship fall (Hackers)"]
+	if GameData.pressure:
+		r.append(["O", "open / shut the valve", "Right-click", "worker on a hot machine: let steam off"])
 	return r
 
 func build(world: WorldView, spectate: bool) -> void:
