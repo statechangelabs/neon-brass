@@ -29,6 +29,10 @@ const SHARED_PROPS := {"rules": true, "udata": true, "bdata": true, "_map_data":
 const DIGEST_SKIP := {"rules": true, "udata": true, "bdata": true, "_map_data": true, "config": true,
 	"_circles": true, "_beams": true, "_beams_at": true, "tdata": true, "_teacher": true, "_teacher_notes": true, "_cfg": true}
 
+## Optional state has no bytes in older branch digests. Keep the copy intact, and include
+## the switch and every nonempty sighting book in the digest when Reports is in use.
+const DIGEST_DEFAULTS := {"reports_on": false, "sightings": {}}
+
 
 static func copy(v: Variant, memo: Dictionary) -> Variant:
 	match typeof(v):
@@ -137,6 +141,8 @@ static func _dig(v: Variant, skip: Dictionary, seen: Dictionary, ctx: HashingCon
 			ctx.update(("O%s;" % scr.resource_path).to_utf8_buffer())
 			for prop in v.get_property_list():
 				if not (int(prop.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE) or skip.has(prop.name):
+					continue
+				if DIGEST_DEFAULTS.has(prop.name) and v.get(prop.name) == DIGEST_DEFAULTS[prop.name]:
 					continue
 				ctx.update(("P%s;" % prop.name).to_utf8_buffer())
 				_dig(v.get(prop.name), skip, seen, ctx)

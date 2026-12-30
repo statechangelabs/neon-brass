@@ -806,6 +806,11 @@ func _begin_seats(obs: Dictionary) -> void:
 	_allies = obs.get("allies", []) if typeof(obs.get("allies", null)) == TYPE_ARRAY else []
 	for s in _seats:
 		_seat_fac[int(s.seat)] = String(s.faction)
+	if obs.has("reports"):
+		_seen_by.clear()
+		for r in _reported_army():
+			var worth := float(_Rules.cost(String(r.type), _fac_of(r), RS)) * _report_weight(int(r.last_seen_tick))
+			_seen_by[int(r.id)] = [int(r.owner), worth, int(r.last_seen_tick)]
 	for e in _enemies:
 		if ARMY.has(String(e.get("type", ""))) and String(e.get("kind", "unit")) != "building":
 			_seen_by[int(e.id)] = [int(e.owner), float(_Rules.cost(String(e.type), _fac_of(e), RS)), _t]
@@ -1245,7 +1250,24 @@ func _learn(results: Variant) -> void:
 # Intel and adaptation
 # ---------------------------------------------------------------------------
 
+## These sightings affect the strength estimate only. Target selection uses _enemies.
+func _reported_army() -> Array:
+	var reports: Array = _o.reports
+	if _mech_on:
+		reports = reports.map(_as_tank)
+	return reports.filter(func(r): return ARMY.has(String(r.type)))
+
+
+func _report_weight(last_seen: int) -> float:
+	return 1.0 if _t - last_seen < 400 else 0.5    # first 20 seconds
+
+
 func _update_intel() -> void:
+	if _o.has("reports"):
+		_e_seen.clear()
+		for r in _reported_army():
+			if not _multi or int(r.owner) == _foe:
+				_e_seen[int(r.id)] = [String(r.type), int(r.last_seen_tick)]
 	var dt := maxi(0, _t - _last_tick)
 	_last_tick = _t
 	var vis_val := 0.0
@@ -1262,12 +1284,14 @@ func _update_intel() -> void:
 			vis_val += _ecost(et)
 	var recent := 0.0
 	for id in _e_seen.keys():
-		if _t - int(_e_seen[id][1]) > 3000:
+		if _o.has("reports"):
+			recent += _ecost(String(_e_seen[id][0])) * _report_weight(int(_e_seen[id][1]))
+		elif _t - int(_e_seen[id][1]) > 3000:
 			_e_seen.erase(id)
 		elif _t - int(_e_seen[id][1]) <= 600:
 			recent += _ecost(String(_e_seen[id][0]))
 	# an army we stop seeing has not gone away: the estimate fades slowly (half in about a minute)
-	_e_val_est = maxf(maxf(vis_val, recent), _e_val_est * pow(0.95, dt / 100.0))
+	_e_val_est = recent if _o.has("reports") else maxf(maxf(vis_val, recent), _e_val_est * pow(0.95, dt / 100.0))
 	if _e_val_est >= 3.0 * _ecost("infantry") and not _e_first.has("army"):
 		_e_first["army"] = _t
 	_e_turrets = []
@@ -1329,8 +1353,9 @@ func _enemy_shares() -> Dictionary:
 	for id in _e_seen:
 		if _t - int(_e_seen[id][1]) <= 2400:
 			var t: String = _e_seen[id][0]
-			s[t] = float(s[t]) + _ecost(t)
-			tot += _ecost(t)
+			var weight := _report_weight(int(_e_seen[id][1])) if _o.has("reports") else 1.0
+			s[t] = float(s[t]) + weight * _ecost(t)
+			tot += weight * _ecost(t)
 	if tot > 0.0:
 		for t in ARMY:
 			s[t] = float(s[t]) / tot
@@ -2051,6 +2076,10 @@ func _army() -> void:
 	army = _free(army)
 	var my_val := _strength(army, faction)
 	var e_val := _e_val_est if bool(P.get("value_compare", true)) else float(_e_seen.size())
+	if _o.has("reports") and not bool(P.get("value_compare", true)):
+		e_val = 0.0
+		for entry in _e_seen.values():
+			e_val += _report_weight(int(entry[1]))
 	var field_pop := _workers.size()
 	for u in _army_all:
 		field_pop += _upop(String(u.type))

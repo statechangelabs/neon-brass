@@ -3,6 +3,8 @@ extends Control
 ## Top-down map: terrain, fog, entity blips, camera frustum, alert pings.
 ## Left click/drag: move camera. Right click: emits right_clicked(tile).
 
+const Reports := preload("res://render/report_marks.gd")
+
 signal jump(tile: Vector2)
 signal right_clicked(tile: Vector2)
 
@@ -126,6 +128,8 @@ func _draw_inner() -> void:
 			_fog_ver = world.fog_version
 			_fog.update(_fog_overlay(world.fog_image()))
 		draw_texture_rect(_fog, r, false)
+	for report in world.reports:
+		Reports.mini(self, _to_mini(Vector2(report.x, report.y)), world._now - int(report.last_seen_tick))
 	var s := _scale()
 	for m in Places.of(world.map).landmarks:      # everybody knows where they stand
 		draw_rect(Rect2(_to_mini(Vector2(m.x, m.y)), Vector2(m.w, m.h) * s), Art.BRASS)
@@ -141,6 +145,10 @@ func _draw_inner() -> void:
 			_draw_mast(v, p, s)
 		elif v.kind == "building":
 			var half := s * v.footprint * 0.5
+			if v.last_known and world.reports_on:
+				draw_rect(Rect2(p - half, half * 2.0), Color.BLACK, false, 3.0)
+				draw_rect(Rect2(p - half, half * 2.0), Reports.INK, false, 1.25)
+				continue
 			draw_rect(Rect2(p - half, half * 2.0), col.darkened(0.5) if v.last_known else col)
 			draw_rect(Rect2(p - half, half * 2.0), Color(1, 1, 1, 0.5), false, 1.0)
 			if v.type == "depot":

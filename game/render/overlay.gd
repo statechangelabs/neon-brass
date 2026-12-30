@@ -3,6 +3,7 @@ extends Control
 ## 2D layer over the 3D world: health/progress bars, selection box, rally lines,
 ## cursor mode hint. Pure drawing; state is pushed in by GameScreen.
 
+const Reports := preload("res://render/report_marks.gd")
 var world: WorldView
 var selection: Array = []
 var drag_rect := Rect2()
@@ -26,6 +27,11 @@ func _draw() -> void:
 	Perf.add("overlay", pt)
 
 func _draw_inner() -> void:
+	var labels := []
+	for r in world.reports:
+		var xy := Vector2(r.x, r.y)
+		if not world.cam.camera.is_position_behind(Vector3(xy.x, 0.0, xy.y)):
+			Reports.draw(self, world.cam.tile_to_screen(xy), r, world.factions[r.owner], world._now, labels)
 	var sel := {}
 	for i in selection:
 		sel[i] = true
@@ -44,6 +50,10 @@ func _draw_inner() -> void:
 		var mhp := maxi(1, int(v.data.get("max_hp", 1)))
 		var prog := float(v.data.get("progress", 1.0))
 		var show: bool = sel.has(id) or hp < mhp or show_all_bars or id == world.hovered_id or prog < 1.0
+		if v.last_known and world.reports_on:
+			var where = world.screen_pos(id)
+			if where != null:
+				Reports.draw(self, where, v.data, world.factions[v.owner_id], world._now, labels, true)
 		if not show or v.last_known:
 			continue
 		var sp = world.screen_pos(id, 0.25)
