@@ -31,7 +31,8 @@ const DIGEST_SKIP := {"rules": true, "udata": true, "bdata": true, "_map_data": 
 
 ## Optional state has no bytes in older branch digests. Keep the copy intact, and include
 ## the switch and every nonempty sighting book in the digest when Reports is in use.
-const DIGEST_DEFAULTS := {"reports_on": false, "sightings": {}, "guise": "", "found_by": 0, "_inspected": {}}
+const DIGEST_DEFAULTS := {"reports_on": false, "sightings": {}, "guise": "", "found_by": 0, "_inspected": {},
+	"apparent_finish": 0, "apparent_builder": -1}
 
 
 static func copy(v: Variant, memo: Dictionary) -> Variant:

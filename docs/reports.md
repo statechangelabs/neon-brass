@@ -34,6 +34,8 @@ Here the real machines stand on the left. A sweep shows what looks like another 
 
 Lamplighter light also exposes a disguise. One hit reveals it to the attacker and knocks it down. A shell cannot move, fire, train, grant population or vision, light territory, capture a mast or keep a defeated side in play. It leaves no wreck and gives no kill or value credit. A neutral mast staying neutral beside an apparent tank is a clue.
 
+Your worker can leave the factory shell after eight seconds. Until the other side inspects it, the health, construction bar and completion cue they see follow the ordinary factory's build time. A worker still standing idle at the site appears to finish that job.
+
 ## What players know
 
 The [observation contract](spec-v2.md#7-observation-additions-v2-only-v1-unchanged) separates current enemies, remembered buildings and unit reports. A report carries the unit's id, type, owner, last coordinates and the tick of that sighting. The state text can say “Reports, not in sight now: tank 41 at (30,22) 25 s ago.” A report gives no current health, orders or evidence of survival.

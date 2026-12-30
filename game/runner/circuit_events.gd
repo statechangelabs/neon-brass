@@ -97,7 +97,7 @@ func world(sim: Variant) -> Array:
 	var out: Array = []
 	for e in evs:
 		var what := str(e.type)
-		if not HAPPENINGS.has(what):
+		if not HAPPENINGS.has(what) and what != "facade_ready":
 			continue
 		var seen: Array = range(_factions.size()).filter(func(p): return _sees(sim, p, e))
 		if e.has("_found_by"):
@@ -156,7 +156,7 @@ func _sees(sim: Variant, p: int, e: Dictionary) -> bool:
 	if str(e.type) in PUBLIC or (int(e.get("owner", -1)) >= 0 and not sim.is_foe(p, int(e.owner))):
 		return true   # allies see all of each other's
 	# Something still standing is asked for by id: stealth can hide it on ground the player does see.
-	var id := int(e.get("to" if str(e.type) in ["train_done", "build_start", "build_done"] else "from", -1))
+	var id := int(e.get("to" if str(e.type) in ["train_done", "build_start", "build_done", "facade_ready"] else "from", -1))
 	if str(e.type) != "death" and id >= 0 and sim.ents.has(id) and sim.ents[id].alive:
 		return sim.is_visible_to(p, id)
 	var visible: PackedByteArray = sim.players[p].visible

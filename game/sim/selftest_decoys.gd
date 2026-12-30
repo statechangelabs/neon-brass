@@ -41,6 +41,7 @@ func _init() -> void:
 	_inert()
 	_near_home()
 	_sites()
+	_factory_clock()
 	print("DECOY CHECKS ", checks, " failed ", failed)
 	quit(int(failed > 0))
 
@@ -91,7 +92,7 @@ func _twins(kind: String, faction: String) -> void:
 	for i in 7:
 		a.step()
 		b.step()
-	_same(a,b,title + " in fog")
+		_same(a,b,title + " at tick %d" % a.tick)
 	var reports: Array = b.observe(0).reports if kind == D.TANK else b.observe(0).known_enemy_buildings
 	check(reports.any(func(r): return r.id == id and r.type == D.COVER[kind]), title + " remembered without a tell")
 	check(b.masts[0].progress == 0 and b.masts[0].owner == 1, title + " guarded mast")
@@ -162,7 +163,7 @@ func _build(kind: String) -> void:
 			check(not JSON.stringify(fact).contains("decoy_") and not fact.data.has("_found_by"), "public commentary and structured payload")
 			if fact.do in ["build_start", "build_done"]:
 				public_builds += 1
-	check(public_builds == (2 if kind == D.FACTORY else 0), "only a workshop advertises construction to the enemy")
+	check(public_builds == (1 if kind == D.FACTORY else 0), "only a workshop advertises construction, with no early finish")
 	check(not fixture().observe(0).has("world"), "no truth annotations in the seat record")
 
 
@@ -228,7 +229,7 @@ func _sites() -> void:
 		s.step()
 	_same(a,b,"factory construction and bar")
 	check(a._placement_detail(0,"barracks",30,30,false) == b._placement_detail(0,"barracks",30,30,false), "occupied tile detail")
-	var blind := b.event_for(0,{"type":"build_done","unit_type":D.FACTORY,"to":fake.id,"owner":1})
+	var blind := b.event_for(0,{"type":"build_start","unit_type":D.FACTORY,"to":fake.id,"owner":1})
 	check(blind.unit_type == real.type, "event names what the watcher sees")
 	check(b.event_for(0,{"type":"build_start","unit_type":D.TANK,"owner":1}).is_empty(), "a tank site cannot advertise building work")
 	check(b.event_for(0,{"type":"found_out","seat":1,"owner":1}).is_empty(), "other side's discovery is private")
@@ -237,3 +238,40 @@ func _sites() -> void:
 		var event := {"type":"death","unit_type":D.TANK,"kind":"building","owner":1,"to":target,"_found_by":i}
 		var visible := b.event_for(0,event)
 		check(visible.unit_type == ("tank" if i == 0 else D.TANK) and not visible.has("_found_by"), "death at event-time knowledge")
+
+
+## Stand beside the same site from the first hammer blow to the normal completion cue.
+## In particular a change from 192 to 600 hp on the eighth second used to reveal the trick.
+func _factory_clock() -> void:
+	var real := fixture("hackers")
+	var fake := fixture("hackers")
+	for s: S in [real, fake]:
+		s.debug_spawn(1, "barracks", 48, 50)
+		var worker := s.debug_spawn(1, "worker", 23.5, 24.5)
+		s.players[0].reveals.append([25500,25500,9000,800])
+		s.players[1].explored.fill(1)
+		var type := "factory" if s == real else D.FACTORY
+		var result := s.submit(1, {"tool":"build","unit":worker,"building":type,"x":24,"y":24})
+		check(result.ok, "place %s: %s" % [type, result])
+		if not result.ok:
+			return
+	var finish := int(real.bdata.factory.hackers.build_ticks)
+	var heard := []
+	for i in finish + 1:
+		real.step()
+		fake.step()
+		var a := real.events_since(i)
+		var b := []
+		for event in fake.events_since(i):
+			var shown := fake.event_for(0,event)
+			if not shown.is_empty():
+				b.append(shown)
+				if shown.type == "build_done":
+					heard.append(shown.tick)
+		if a != b:
+			check(false,"different public events at %d: %s vs %s" % [i,a,b])
+			break
+		_same(real,fake,"factory clock at %d" % real.tick)
+		if real.tick == 160:
+			check(fake._building_at(24,24).done and not real._building_at(24,24).done, "owner has the shell after eight seconds")
+	check(heard == [finish-1], "only the ordinary completion reaches the watcher")

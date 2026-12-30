@@ -96,6 +96,8 @@ class Ent:
 	var tcode := 0
 	var guise := ""           # the type shown to an unsuspecting opponent
 	var found_by := 0         # bit per team
+	var apparent_finish := 0  # a factory's ordinary completion tick for a watcher
+	var apparent_builder := -1
 	var faction := ""
 	var alive := true
 	var killer := -1
@@ -689,6 +691,9 @@ func state_hash() -> int:
 		if e.guise != "":
 			hsh = _mix(hsh, TYPE_CODES[e.guise])
 			hsh = _mix(hsh, e.found_by)
+			if e.apparent_finish:
+				hsh = _mix(hsh, e.apparent_finish)
+				hsh = _mix(hsh, e.apparent_builder)
 		hsh = _mix(hsh, e.x)
 		hsh = _mix(hsh, e.y)
 		hsh = _mix(hsh, e.hp)
@@ -4642,6 +4647,11 @@ func _construct(u: Ent) -> void:
 				_set_idle(u)
 				return
 			b.done = true
+			if b.type == Decoys.FACTORY:
+				# The owner gets the worker back after eight seconds. The enemy's bar,
+				# HP and completion sound must not jump at that private boundary.
+				b.apparent_finish = tick + 1 + int(bdata.factory[b.faction].build_ticks) - b.btotal
+				b.apparent_builder = u.id
 			var pl: Player = players[b.owner]
 			pl.buildings_built += 1
 			_event("build_done", b.x, b.y, {"to": b.id, "from": u.id, "unit_type": b.type, "owner": b.owner})
@@ -5042,6 +5052,12 @@ func _inspect_decoys() -> void:
 			var reach := mini(Decoys.REVEAL, u.vision)
 			if dx * dx + dy * dy <= reach * reach and _vis(u.owner, b):
 				_find_out(b, u.owner)
+		if b.apparent_finish == tick + 1:
+			_event("facade_ready", b.x, b.y, {"to": b.id, "from": b.apparent_builder, "unit_type": b.type, "owner": b.owner})
+		elif b.apparent_finish == tick and tick > 0:
+			# The worker's last hammer stroke lasts through the completion frame.
+			b.apparent_finish = 0
+			b.apparent_builder = -1
 
 
 func _find_out(b: Ent, seat: int) -> void:
@@ -5086,6 +5102,9 @@ func _appearance(p: int, b: Ent) -> Ent:
 	e.done = b.done or e.kind == K_UNIT
 	e.btotal = int(stats.get("build_ticks", 1))
 	e.bprog = e.btotal if e.done else mini(b.bprog, e.btotal)
+	if b.apparent_finish > tick:
+		e.done = false
+		e.bprog = e.btotal - (b.apparent_finish - tick)
 	_recompute(e, false)
 	e.hp = e.max_hp if e.done else maxi(1, e.max_hp / 10) + e.max_hp * 9 / 10 * e.bprog / e.btotal
 	if "valved" in e:    # Overpressure: an idle machine has a cold gauge
@@ -5106,7 +5125,11 @@ func event_for(p: int, ev: Dictionary) -> Dictionary:
 	var shown := ev.duplicate()
 	shown.erase("_found_by")
 	if p >= 0 and (not is_foe(p, ev.owner) or int(ev.get("_found_by", 0)) & (1 << _team[p])):
-		return shown
+		return {} if ev.type == "facade_ready" else shown
+	if type == Decoys.FACTORY and ev.type == "build_done":
+		return {}
+	if ev.type == "facade_ready":
+		shown.type = "build_done"
 	if type == Decoys.TANK and ev.type in ["build_start", "build_done"]:
 		return {}
 	shown.unit_type = Decoys.COVER[type]
@@ -5356,8 +5379,13 @@ func _view(p: int) -> Dictionary:
 	if reports_on:
 		if p >= 0:
 			frame["reports"] = _reports(players[p])
+		var workers := {}
 		for row in out:
-			if row.type != "worker" or row.order != "build":
+			if row.type != "worker":
+				continue
+			if row.order == "idle":
+				workers[row.id] = row
+			if row.order != "build":
 				continue
 			var site: Ent = ents.get(ents[row.id].site)
 			if site != null and site.type == Decoys.TANK and _appearance(p, site).type == "tank":
@@ -5365,6 +5393,15 @@ func _view(p: int) -> Dictionary:
 				row.order = "idle"
 				row.state = "idle"
 				row.target = -1
+		for row in out:
+			if row.type != "factory":
+				continue
+			var site: Ent = ents.get(row.id)
+			if site != null and site.apparent_finish >= tick and workers.has(site.apparent_builder):
+				var builder: Ent = ents[site.apparent_builder]
+				if _footprint_distance(builder, site) <= int(rules.get("build_range", 900)):
+					workers[builder.id].order = "build" if site.apparent_finish > tick else "idle"
+					workers[builder.id].state = "building"
 	return frame
 
 
