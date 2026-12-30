@@ -1,7 +1,7 @@
 extends SceneTree
 ## DEV: the screen in matches of more than two (docs/seats.md): the seat board, who is an enemy, surrender, endings, match
 ## setup. No window needed; prints one JSON line {"ok", "checks"} and exits 0 when all pass.
-##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd [-- --only=watch|ally|alone|setup]
+##   godot --headless --path game -s res://ui/dev/seats_ui_check.gd [-- --only=watch|ally|alone|setup|places]
 
 const MapGen := preload("res://sim/mapgen.gd")
 
@@ -85,13 +85,35 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
-	var parts := {"watch": _watch, "ally": _play_with_ally, "alone": _play_alone, "setup": _setup}
+	var parts := {"watch": _watch, "ally": _play_with_ally, "alone": _play_alone, "setup": _setup, "places": _map_places}
 	for k in parts:
 		if only in ["", k]:
 			await parts[k].call()
 	var bad: Array = checks.keys().filter(func(k): return checks[k] is String)
 	print(JSON.stringify({"ok": bad.is_empty(), "checks": checks}))
 	quit(0 if bad.is_empty() else 1)
+
+
+func _map_places() -> void:
+	var g := await _open(_config(["hard", "hard"], [], "new-avenue-104"))
+	await _frames(12)
+	var mm: Minimap = g.hud.minimap
+	_check("place_above_map", not g.hud._place.text.is_empty())
+	for mark in g.world.map.landmarks:
+		var r: Array = mark.rect
+		var tile := Vector2(r[0] + r[2] * 0.5, r[1] + r[3] * 0.5)
+		var label := mm._get_tooltip(mm._to_mini(tile))
+		_check("place_on_map_" + str(mark.kind), not label.is_empty())
+		if Foundry.houses():
+			var block: Dictionary = g.world._blocks[g.world._tower_at[Vector2i(tile)]]
+			_check("place_model_" + str(mark.kind), block.id, "landmark_" + str(mark.kind))
+		if mark.kind == "clock":
+			g._on_events([{"type": "alert", "owner": 0, "x": tile.x, "y": tile.y}])
+			_check("clock_label", label, "Clock tower")
+			_check("clock_alert", g.hud._alerts.get_child(-1).text, "P1 Under attack at the clock tower!")
+			_check("clock_alert_cooldown", not g.hud.alert_is_new("P1 Under attack!"))
+	_check("clock_present", checks.has("clock_label"))
+	await _close(g)
 
 
 func _watch() -> void:

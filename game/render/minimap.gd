@@ -6,6 +6,8 @@ extends Control
 signal jump(tile: Vector2)
 signal right_clicked(tile: Vector2)
 
+const Places := preload("res://sim/places.gd")
+
 var world: WorldView
 var map_w := 64
 var map_h := 64
@@ -125,6 +127,8 @@ func _draw_inner() -> void:
 			_fog.update(_fog_overlay(world.fog_image()))
 		draw_texture_rect(_fog, r, false)
 	var s := _scale()
+	for m in Places.of(world.map).landmarks:      # everybody knows where they stand
+		draw_rect(Rect2(_to_mini(Vector2(m.x, m.y)), Vector2(m.w, m.h) * s), Art.BRASS)
 	for id in world.visuals:
 		var v: EntityVisual = world.visuals[id]
 		var p := _to_mini(Vector2(v.position.x, v.position.z))
@@ -165,6 +169,11 @@ func _draw_inner() -> void:
 		draw_arc(_to_mini(p.pos), 4.0 + k * 18.0, 0, TAU, 24, c, 2.0)
 	if not Foundry.on():                          # there the panel's frame is enough
 		draw_rect(r, Art.BRASS_DARK, false, 2.0)
+
+## Resting on the map with the mouse says what the place is called (maps made from a seed).
+func _get_tooltip(at: Vector2) -> String:
+	var t := at / _scale()
+	return Places.name_at(world.map, t.x, t.y) if world != null and world.map.has("gen") else ""
 
 ## An army unit's dot, in the shape of its team (WorldView.team_shape).
 func _dot(p: Vector2, r: float, corners: int, c: Color) -> void:
