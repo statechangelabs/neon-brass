@@ -46,6 +46,8 @@ for it?
   score one skill in seconds ([docs/scenarios.md](docs/scenarios.md)). Friction has been measured
   only on 40 scripted matches (10 per level): enough to see that its effects fire at their set
   rates, not to say how it changes the balance.
+- **Overpressure** (an option of Depth, off): every workshop, tank and gun tower has a valve. Open, it works a third faster
+  while its pressure climbs in everybody's sight, and in the end it bursts ([docs/pressure.md](docs/pressure.md)).
 
 **Halo work.** With [White Circle's Halo](https://github.com/whitecircle/halo) framework we
 post-trained Gemma 4 E2B to play, in five stages: SFT, DAgger, imitation of the hard bot, a second

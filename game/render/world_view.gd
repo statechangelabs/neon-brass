@@ -1242,6 +1242,8 @@ func _process_inner(delta: float) -> void:
 	if _puff_t > 0.18:
 		_puff_t = 0.0
 		_puff_steam()
+		if GameData.pressure:
+			_valve_steam()
 	if not _jam_until.is_empty() or GameData.is_v2():
 		_jam_sparks(delta)
 	# Units grow a little as the camera pulls back so armies stay readable when zoomed out.
@@ -1343,6 +1345,28 @@ func _sink_all(alpha: float, delta: float, us: float) -> void:
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
+## Overpressure (docs/pressure.md): the hotter, the thicker the steam, and in the red the fire shows through it. A burst
+## machine smokes until it goes on.
+func _valve_steam() -> void:
+	for id in visuals:
+		var v: EntityVisual = visuals[id]
+		var hot := float(v.data.get("pressure", 0.0)) / 100.0
+		var burst := bool(v.data.get("burst", false))
+		if (hot < 0.12 and not burst) or v.last_known or not near.has_point(Vector2(v._cur.x, v._cur.z)):
+			continue
+		if _rng_steam.randf() > (0.5 if burst else 0.12 + 0.75 * hot * hot):
+			continue
+		var wide := v.footprint * 0.28 if v.kind == "building" else 0.2
+		var at := v.global_position + Vector3(_rng_steam.randf_range(-wide, wide), v.height * 0.85, _rng_steam.randf_range(-wide, wide))
+		var red := hot * 100.0 >= GameData.pressure_red()
+		if Foundry.on():
+			var c := Color(0.07, 0.07, 0.08, 0.5) if burst else (Color(0.95, 0.42, 0.22, 0.42) if red else Color(0.62, 0.65, 0.70, 0.20 + 0.25 * hot))
+			Foundry.puff(vfx, at, (0.7 if v.kind == "unit" else 1.1) * (0.7 + 0.6 * hot), 1.7, 0.0, c, 1.7, Vector3(0.25, 0, -0.08))
+		else:
+			vfx.steam_puff(at, 0.6 + 0.7 * hot)
+
+var _rng_steam := RandomNumberGenerator.new()
+
 func _puff_steam() -> void:
 	if visuals.is_empty() or cam == null:
 		return
@@ -1724,6 +1748,19 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"red":   # docs/pressure.md
+			vfx.steam_burst(p + Vector3(0, 0.9, 0), 14)
+		"burst":
+			var big := not str(ev.get("unit_type", "")) in ["tank", "siege"]
+			if havoc:
+				havoc.explosion(p, 1.5 if big else 1.0, col)
+			else:
+				vfx.explosion(p + Vector3(0, 0.6, 0), 1.8 if big else 1.2)
+			vfx.steam_burst(p + Vector3(0, 0.6, 0), 26)
+			vfx.pulse(p, Color(1.0, 0.45, 0.2), float(ev.get("radius", 2.5)), 0.6)
+			cam.add_shake(0.35)
+			if marks:
+				marks.debris(p, 9, 1.8, col)
 		"rise", "settle":   # docs/caravan.md
 			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
 			cam.add_shake(0.12)

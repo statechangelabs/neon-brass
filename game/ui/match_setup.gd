@@ -65,6 +65,7 @@ const SIDES := [
 var _sides: OptionButton
 var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
+var _press: CheckBox          # docs/pressure.md; the same, and off
 var _war: CheckBox            # docs/warlord.md; the same
 const _WarStart = preload("res://runner/war_start.gd")
 var _cards: Array = []         # the four seat cards; the first seats() of them show
@@ -252,6 +253,11 @@ func _ready() -> void:
 	_air.tooltip_text = "Hackers, Suits and the Caravan can build one at the factory, once they have a lab: strong against guns and buildings, weak against rifles, and it burns. New: how strong they are has not been measured yet"
 	_air.button_pressed = true
 	opts.add_child(_air)
+	_press = CheckBox.new()
+	_press.text = "Overpressure"
+	_press.tooltip_text = "Every workshop, tank and gun tower gets a valve (O). Open, it works a third faster and its pressure climbs. In the red it may burst, and every hit drives it further. New: how it changes the balance has not been measured yet"
+	_press.button_pressed = false
+	opts.add_child(_press)
 	_war = CheckBox.new()
 	_war.text = "At war"
 	_war.tooltip_text = "Begins in the middle of a war: %d brass, %d workers, room for %d, and masts that pay four times" % [
@@ -320,6 +326,7 @@ func _show_seats() -> void:
 	_sides.visible = online in ["", "create"] and is_v2()
 	_sides_lbl.visible = _sides.visible
 	_air.visible = online == "" and is_v2()
+	_press.visible = _air.visible
 	_war.visible = _air.visible
 	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
 		for k in range(2, slot.faction.item_count):
@@ -1257,6 +1264,8 @@ func build_config() -> Dictionary:
 		cfg = as_v2(cfg, str(_card.value()))
 		if _air.visible and _air.button_pressed:
 			cfg["airships"] = true
+		if _press.visible and _press.button_pressed:
+			cfg["pressure"] = true
 		if _war.visible and _war.button_pressed:
 			_WarStart.apply(cfg)
 	else:
