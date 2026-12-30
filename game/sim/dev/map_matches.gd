@@ -10,7 +10,8 @@ extends SceneTree
 ##
 ## --stagger: each bot makes its first decision at a tick below this, drawn from the match's seed (default 0: both at once).
 ## Without it two matches that differ only in their seed run alike until the first hits.
-## --every: ticks between two decisions of a bot, for all alike (default: the level's own). Their thinking is most of the
+## --align-first: ask both bots at the earlier tick, then return to the original schedule from decision two.
+## --every: requested wait after a decision (60 means another decision 61 ticks later). Their thinking is most of the
 ## cost of a match, so 60 makes one about half as dear.
 ## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
 ## --contact: reproduce an opening up to first damage, recording where the shooting started and who was in reach.
@@ -65,7 +66,7 @@ func _main() -> void:
 				var sd := int(o["seed-base"]) + job if o.has("seed-base") else 5000 + k * n + turn
 				var r: Dictionary = await _play(m, n, sd, turn, int(o.get("every", "0")), int(o.get("stagger", "0")),
 					facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()],
-					str(o.get("level", "hard")), int(o.get("max", "28800")), o.has("contact"), o.has("seed-base"))
+					str(o.get("level", "hard")), int(o.get("max", "28800")), o.has("contact"), o.has("seed-base"), o.has("align-first"))
 				if r.is_empty():
 					return
 				r.merge({"map": name, "k": k, "turn": turn})
@@ -75,7 +76,7 @@ func _main() -> void:
 
 
 func _play(m: Variant, n: int, sd: int, turn: int, every: int, stagger: int, fac: String, preset: String,
-		level: String, most: int, contact := false, record_schedule := false) -> Dictionary:
+		level: String, most: int, contact := false, record_schedule := false, align_first := false) -> Dictionary:
 	var t0 := Time.get_ticks_msec()
 	var teams := n == 4 and m is Dictionary and bool(m.get("gen", {}).get("teams", false))
 	var pl := []
@@ -104,7 +105,12 @@ func _play(m: Variant, n: int, sd: int, turn: int, every: int, stagger: int, fac
 		ctl.append(Factory.make_controller(pl[i].controller, i, cfg).controller)
 		ready.append(dice.randi_range(0, stagger - 1) if stagger > 0 else 0)
 		last.append([])
+	var drawn := ready.duplicate()
+	if align_first:
+		ready.fill(drawn.min())
 	var first_ready := ready.duplicate()
+	var second_ready := []
+	second_ready.resize(n)
 	var made := []
 	var army := []
 	for i in n:
@@ -136,7 +142,12 @@ func _play(m: Variant, n: int, sd: int, turn: int, every: int, stagger: int, fac
 				elif str(c.get("tool", "")) != "note":
 					ok = sim.submit(i, c, -1)
 				last[i].append({"cmd": c, "result": ok})
-			ready[i] = maxi(t + 1 + wait, t + 10)
+			# The matched test changes only the first call. Keep the clock of
+			# the old second decision even for the bot called early this time.
+			var base: int = drawn[i] if align_first and t == first_ready[i] else t
+			ready[i] = maxi(base + 1 + wait, base + 10)
+			if t == first_ready[i]:
+				second_ready[i] = ready[i]
 		sim.step()
 		if contact and first.is_empty():
 			if t % 10 == 0:   # where each side's armed units were, every half second
@@ -167,9 +178,11 @@ func _play(m: Variant, n: int, sd: int, turn: int, every: int, stagger: int, fac
 		won = pl[sim.winner()].start
 	var result := {"faction": fac, "preset": preset, "won": won, "starts": n, "teams": teams, "ticks": sim.tick,
 		"reason": sim.win_reason(), "met": met, "made": made, "army": army, "ms": Time.get_ticks_msec() - t0}
-	if record_schedule:
+	if record_schedule or align_first:
 		result.merge({"seed": sd, "first_ready": first_ready, "level": level, "every": every, "stagger": stagger,
 			"cap": most, "hash": U.hex64(sim.state_hash())})
+	if align_first:
+		result.merge({"drawn": drawn, "second_ready": second_ready})
 	return result
 
 

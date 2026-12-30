@@ -146,6 +146,55 @@ class EdgeTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resources"):
                 edge.check_mirror(m)
 
+    def test_timing_uses_seat_for_ticks_and_start_for_wins_and_brass(self):
+        base = dict(map="mirror-district_two", k=0, preset="rush", faction="suits",
+                    turn=1, made=[[25], [10]], army=[[20], [20]])
+        games = [dict(base, seed=i, first_ready=[gap, 0], won=int(i < 2))
+                 for i, gap in enumerate([10, 20, 30, 31])]
+        games += [dict(base, seed=4, first_ready=[3, 3], won=1, hash="same"),
+                  dict(base, seed=5, first_ready=[1, 2], won=-1)]
+        text = edge.timing_report(games)
+        self.assertIn("Earlier wins 2/4", text)
+        self.assertIn("1-10 ticks: 0/1, mean brass lead at minute one +15.00", text)
+        self.assertIn("31-59 ticks: 1/1", text)
+        self.assertIn("early_seat: 1 2/4", text)
+        self.assertIn("early_start: 0 2/4", text)
+        aligned = [dict(g, drawn=g["first_ready"], first_ready=[min(g["first_ready"])] * 2) for g in games]
+        aligned[2]["won"] = 1
+        report = edge.compare_timing(games, aligned[::-1])
+        self.assertIn("lost a win 1, gained a win 0", report)
+        self.assertIn("Excluded 1 equal openings and 1 other seeds with draws", report)
+        with self.assertRaisesRegex(ValueError, "unique seeds"):
+            edge.compare_timing(games, aligned[:-1])
+        aligned[4]["hash"] = "changed"
+        with self.assertRaisesRegex(ValueError, "changed hash"):
+            edge.compare_timing(games, aligned)
+
+    @patch.object(edge, "ROUNDS", 1)
+    def test_aligned_restores_the_original_second_decision_and_checks_draws(self):
+        for arm in ("mirror", "aligned"):
+            maps = edge.lines(edge.prepare_control(self.out, arm))
+            games = []
+            for i, m in enumerate(maps):
+                for turn in (0, 1):
+                    row = dict(map=m["name"], k=0, turn=turn, seed=24000 + len(games),
+                               preset=("rush", "timing")[i % 2], faction=("hackers", "suits")[i // 2],
+                               level="hard", every=60, stagger=60, cap=18000, first_ready=[8, 16],
+                               starts=2, teams=False, ticks=1700, reason="hq", won=turn)
+                    if arm == "aligned":
+                        row.update(drawn=[8, 16], first_ready=[8, 8], second_ready=[69, 77], won=1-turn)
+                    games.append(row)
+            path = self.out / f"won-{arm}.0"
+            write(path, games)
+        self.assertIn("lost a win 6, gained a win 0", edge.read_control(self.out, "aligned", self.out))
+        for change in (dict(first_ready=[8, 16]), dict(second_ready=[69, 69])):
+            write(path, [dict(games[0], **change), *games[1:]])
+            with self.assertRaisesRegex(ValueError, "changed later schedule"):
+                edge.read_control(self.out, "aligned", self.out)
+        write(path, [dict(games[0], drawn=[16, 8], second_ready=[77, 69]), *games[1:]])
+        with self.assertRaisesRegex(ValueError, "unmatched games"):
+            edge.read_control(self.out, "aligned", self.out)
+
     def test_control_plan_and_both_directions(self):
         for arm in edge.CONTROLS:
             maps = edge.lines(edge.prepare_control(self.out, arm))

@@ -6,6 +6,8 @@
     python3 harness/map_edge.py read look  --out DIR              # what came out, by the rules below
     python3 harness/map_edge.py run  mirror --out DIR --jobs 8    # 108 pairs on bare, symmetric ground
     python3 harness/map_edge.py run  hand   --out DIR --jobs 8    # the same 108 pairs on the originals
+    python3 harness/map_edge.py run  aligned --out DIR --jobs 2  # equal first ticks, later schedule preserved
+    python3 harness/map_edge.py read aligned --out DIR --mirror MIRROR_DIR
 
 The first two use the 20 maps of the seeds 4200 to 4219 (normal size, two players), which no earlier test has seen, and scripted
 bots only. A run that was stopped goes on where it was. The rules were written before the first match, on 2026-12-29.
@@ -38,6 +40,7 @@ import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from statistics import mean
 
 ROOT = Path(__file__).resolve().parent.parent
 GODOT = os.environ.get("GODOT", "godot")
@@ -46,6 +49,7 @@ MAPS = 20
 LOOK = {"as it is": "", "x first": "look_first:1", "y first": "look_first:2", "known": "look_knows:1"}
 PARTS = {"whole": "", "without homes' walls": "homes", "without the city": "city", "without both": "all"}
 CONTROLS = ("mirror", "hand")
+STUDIES = (*CONTROLS, "aligned")
 LAYOUTS = ("district_two", "canal_cross", "long_haul")
 ROUNDS = 36  # nine cycles of two factions by two plans per layout
 SEED_BASE = 24000
@@ -119,7 +123,7 @@ def control_maps(arm: str) -> list[dict]:
     for i, name in enumerate(LAYOUTS):
         m = json.loads((ROOT / "game/data/maps" / f"{name}.json").read_text())
         check_mirror(m)
-        if arm == "mirror":
+        if arm in ("mirror", "aligned"):
             m.update(name="mirror-" + name, tiles=["." * m["width"]] * m["height"],
                      frames=[[0, 0, 0], [0, 1, 1]], base="open", exits=[[], []],
                      gen={"control": name, "seed": i, "seats": 2, "teams": False})
@@ -152,11 +156,13 @@ def run(what: str, out: Path, jobs: int) -> None:
                         todo.append(("openings", f"--maps={maps}", "--way=both", "--minutes=4", "--every=60", f"--factions={fac}",
                                      f"--preset={preset}", f"--tune={tune}", f"--out={p}"))
     else:
-        arms = [what] if what in CONTROLS else list(PARTS)
+        arms = [what] if what in STUDIES else list(PARTS)
         for arm in arms:
-            control = arm in CONTROLS
+            control = arm in STUDIES
             maps = prepare_control(out, arm) if control else make(out, PARTS[arm])
             seeds = [f"--seeds={ROUNDS}", f"--seed-base={SEED_BASE}"] if control else ["--seeds=2"]
+            if arm == "aligned":
+                seeds.append("--align-first")
             for i in range(8):       # each part takes up its own file where it stopped
                 todo.append(("map_matches", f"--maps={maps}", f"--out={out / ('won-' + slug(arm))}", f"--part={i}/8", *seeds, "--max=18000",
                              "--every=60", "--stagger=60", "--presets=rush,timing"))
@@ -284,7 +290,7 @@ def pair_counts(by: dict) -> str:
             f"Repeat rate, exact 95% interval assuming independent pairs: {lo:.1%} to {hi:.1%}")
 
 
-def read_control(out: Path, arm: str) -> str:
+def control_rows(out: Path, arm: str) -> list[dict]:
     maps = control_maps(arm)
     if lines(out / f"maps-{arm}.jsonl") != maps:
         raise ValueError(f"{arm}: missing or changed control layouts")
@@ -295,9 +301,7 @@ def read_control(out: Path, arm: str) -> str:
                 expected[m["name"], k, turn] = (SEED_BASE + 2 * (k * len(maps) + i) + turn,
                                                 ("rush", "timing")[(i + k // 2) % 2],
                                                 ("hackers", "suits")[(k + i // 2) % 2])
-    pairs = defaultdict(dict)
-    early_starts = defaultdict(list)
-    first_wins = first_games = simultaneous = draws = 0
+    rows = []
     for path in sorted(out.glob(f"won-{arm}.[0-9]*")):
         for w in lines(path):
             key = w["map"], w["k"], w["turn"]
@@ -309,18 +313,132 @@ def read_control(out: Path, arm: str) -> str:
                     or not all(0 <= t < 60 for t in ready) or not 0 < w["ticks"] <= 18000
                     or (w["reason"] == "tick_cap" and w["ticks"] != 18000)):
                 raise ValueError(f"{path}: invalid control result {key}")
-            pairs[key[:2]][key[2]] = won
-            if ready[0] != ready[1]:
-                early_starts[key[:2]].append(w["turn"] ^ int(ready[1] < ready[0]))
-            if won < 0:
-                draws += 1
-            elif ready[0] == ready[1]:
-                simultaneous += 1
-            else:
-                first_games += 1
-                first_wins += (won ^ w["turn"]) == int(ready[1] < ready[0])
+            if arm == "aligned":
+                drawn = w["drawn"]
+                if (len(drawn) != 2 or not all(0 <= t < 60 for t in drawn) or ready != [min(drawn)] * 2
+                        or w["second_ready"] != [t + 61 for t in drawn]):
+                    raise ValueError(f"{path}: changed later schedule {key}")
+            elif "drawn" in w:
+                raise ValueError(f"{path}: unexpected aligned game {key}")
+            rows.append(w)
     if expected:
         raise ValueError(f"{arm}: missing {len(expected)} games")
+    return sorted(rows, key=lambda w: w["seed"])
+
+
+def timing_report(rows: list[dict]) -> str:
+    """Earlier bot wins by opening gap. Order of first_ready is seat, made and army are physical start."""
+    games = []
+    for w in rows:
+        a, b = w["first_ready"]
+        if w["won"] < 0 or a == b:
+            continue
+        seat = int(b < a)
+        s = seat ^ w["turn"]
+        game = dict(w, gap=abs(b - a), early_seat=seat, early_start=s, early_win=int(w["won"] == s))
+        for field in ("made", "army"):
+            if w.get(field) and all(w[field]):
+                game[field + "_lead"] = w[field][s][0] - w[field][1 - s][0]
+        games.append(game)
+    if not games:
+        return "  No decided games with unequal opening ticks."
+
+    def wins(group):
+        return f"{sum(w['early_win'] for w in group)}/{len(group)}"
+
+    n = len(games)
+    k = sum(w["early_win"] for w in games)
+    lo, hi = interval(k, n)
+    text = [f"  Earlier wins {k}/{n}, exact 95% interval {lo:.1%} to {hi:.1%}, one-sided p={tail(k, n):.6f}."]
+    for low, high in ((1, 10), (11, 20), (21, 30), (31, 59)):
+        group = [w for w in games if low <= w["gap"] <= high]
+        if not group:
+            continue
+        line = f"  {low}-{high} ticks: {wins(group)}"
+        if all("made_lead" in w for w in group):
+            line += f", mean brass lead at minute one {mean(w['made_lead'] for w in group):+.2f}"
+        text.append(line)
+    # Positive linear trend in the raw gaps. Standardise the covariance under
+    # random assignment of the observed total number of wins to these gaps.
+    centre = mean(w["gap"] for w in games)
+    ss = sum((w["gap"] - centre)**2 for w in games)
+    if ss and 0 < k < n:
+        cross = sum((w["gap"] - centre) * w["early_win"] for w in games)
+        z = cross / math.sqrt(ss * k * (n - k) / (n * (n - 1)))
+        text.append(f"  Slope {1000 * cross / ss:+.2f} percentage points per 10 ticks, "
+                    f"positive trend p≈{.5 * math.erfc(z / math.sqrt(2)):.3f}.")
+    for field in ("early_seat", "early_start", "faction", "preset", "map"):
+        by = defaultdict(list)
+        for w in games:
+            by[w[field]].append(w)
+        text.append(f"  {field}: " + ", ".join(f"{v} {wins(g)}" for v, g in sorted(by.items())))
+    for field in ("made", "army"):
+        groups = defaultdict(list)
+        for w in games:
+            d = w.get(field + "_lead")
+            if d is not None:
+                groups["level" if not d else "ahead" if d > 0 else "behind"].append(w)
+        if groups:
+            text.append(f"  Earlier bot at minute one ({field}): " + ", ".join(
+                f"{v} {wins(g)}" for v, g in sorted(groups.items())))
+    return "\n".join(text)
+
+
+def compare_timing(baseline: list[dict], rows: list[dict]) -> str:
+    """Track wins by the original early seat on matched game seeds, even after alignment."""
+    old = {w["seed"]: w for w in baseline}
+    if len(old) != len(baseline) or sorted(old) != sorted(w["seed"] for w in rows):
+        raise ValueError("expected the same unique seeds in both arms")
+    lost = gained = retained = neither = ties = draws = 0
+    for w in rows:
+        base = old[w["seed"]]
+        if (any(base[f] != w[f] for f in ("turn", "k", "faction", "preset"))
+                or base["map"] != "mirror-" + w["map"].removeprefix("mirror-")
+                or w.get("drawn", w["first_ready"]) != base["first_ready"]):
+            raise ValueError(f"unmatched games on seed {w['seed']}")
+        a, b = base["first_ready"]
+        if a == b:
+            if "drawn" in w and base["hash"] != w["hash"]:
+                raise ValueError(f"tied opening changed hash on seed {w['seed']}")
+            ties += 1
+        elif min(base["won"], w["won"]) < 0:
+            draws += 1
+        else:
+            s = int(b < a) ^ w["turn"]
+            before, after = base["won"] == s, w["won"] == s
+            lost += before and not after
+            gained += after and not before
+            retained += before and after
+            neither += not before and not after
+    return (f"  Original early side on {lost + gained + retained + neither} comparable seeds: "
+            f"won both {retained}, lost both {neither}, lost a win {lost}, gained a win {gained}. "
+            f"One-sided paired p for fewer wins={tail(lost, lost + gained):.5f}. "
+            f"Excluded {ties} equal openings and {draws} other seeds with draws.")
+
+
+def read_control(out: Path, arm: str, mirror: Path | None = None) -> str:
+    rows = control_rows(out, arm)
+    pairs = defaultdict(dict)
+    early_starts = defaultdict(list)
+    first_wins = first_games = simultaneous = draws = 0
+    for w in rows:
+        key = w["map"], w["k"]
+        won, ready = w["won"], w["first_ready"]
+        pairs[key][w["turn"]] = won
+        if ready[0] != ready[1]:
+            early_starts[key].append(w["turn"] ^ int(ready[1] < ready[0]))
+        if won < 0:
+            draws += 1
+        elif ready[0] == ready[1]:
+            simultaneous += 1
+        else:
+            first_games += 1
+            first_wins += (won ^ w["turn"]) == int(ready[1] < ready[0])
+    if arm == "aligned":
+        report = f"aligned: {simultaneous} decided games, {draws} draws.\n" + pair_counts(pairs)
+        if mirror is None:
+            return report + "\n  Supply --mirror DIR to compare the same seeds."
+        return report + "\n" + compare_timing(control_rows(mirror, "mirror"), rows)
     complete = [p for p in pairs.values() if min(p.values()) >= 0]
     n = len(complete)
     k = sum(p[0] == p[1] for p in complete)
@@ -329,25 +447,35 @@ def read_control(out: Path, arm: str) -> str:
     staggered = sum(len(a) == 2 for a in early_starts.values())
     cutoff = next((j for j in range(n + 1) if 2 * tail(j, n) <= .05), None)
     limits = f"at most {n - cutoff} or at least {cutoff}" if cutoff else "too few pairs"
+    extra = [timing_report(rows)]
+    for same in (True, False):
+        group = [pairs[key] for key, a in early_starts.items()
+                 if len(a) == 2 and (a[0] == a[1]) == same and min(pairs[key].values()) >= 0]
+        extra.append(f"  First decision {'at the same start' if same else 'at opposite starts'}: "
+                     f"{sum(p[0] == p[1] for p in group)}/{len(group)} repeated the winning start.")
+    if arm == "hand" and mirror is not None:
+        extra.append(compare_timing(control_rows(mirror, "mirror"), rows))
     return "\n".join([f"{arm}: {k} of {n} complete pairs repeated the start ({draws} drawn games in {len(pairs)} pairs). "
                       f"Two-sided p={p:.5f}, 5% cutoffs: {limits}.",
                       pair_counts(pairs),
                       f"  Earlier seat won {first_wins}/{first_games} decided games with a head start, "
                       f"{simultaneous} simultaneous starts in decided games.",
-                      f"  Same start got the first decision twice in {same_early}/{staggered} pairs with no tied opening tick."])
+                      f"  Same start got the first decision twice in {same_early}/{staggered} pairs with no tied opening tick.",
+                      *extra])
 
 
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("do", choices=["run", "read"])
-    a.add_argument("what", choices=["look", "parts", *CONTROLS])
+    a.add_argument("what", choices=["look", "parts", *STUDIES])
     a.add_argument("--out", type=Path, required=True)
+    a.add_argument("--mirror", type=Path, help="original mirror result directory for matched comparisons")
     a.add_argument("--jobs", type=int, default=2)
     o = a.parse_args()
     if o.do == "run":
         run(o.what, o.out.resolve(), o.jobs)
-    if o.what in CONTROLS:
-        print(read_control(o.out, o.what))
+    if o.what in STUDIES:
+        print(read_control(o.out, o.what, o.mirror))
     else:
         print({"look": read_look, "parts": read_parts}[o.what](o.out))
     return 0
