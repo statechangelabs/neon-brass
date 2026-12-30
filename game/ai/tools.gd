@@ -207,6 +207,10 @@ const EXTRAS := {
 		"enums": {"use_ability.ability": ["walk"], "research.tech": ["long_strides", "iron_knees"]},
 		"desc": {"use_ability": " Also walk (any finished Caravan building, its id as unit): it gets up and settles with its top-left corner at x,y.",
 			"use_ability.ability": " Or walk.", "research": " Caravan: long_strides or iron_knees."}},
+	"pressure": {   # docs/pressure.md
+		"enums": {"use_ability.ability": ["open_valve", "close_valve", "vent"]},
+		"desc": {"use_ability": " Also open_valve / close_valve (unit = the id of your machine), and vent (unit = a worker, target = your hot machine).",
+			"use_ability.ability": " Or open_valve, close_valve, vent."}},
 }
 
 static var _by_name: Dictionary = {}

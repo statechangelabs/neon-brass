@@ -169,6 +169,7 @@ func _begin() -> void:
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
+	GameData.set_pressure(bool(sim.get("pressure")) if sim != null and "pressure" in sim else bool(config.get("pressure", false)))
 	GameData.set_own_rules(sim.own_rules if sim != null and "own_rules" in sim else {})
 	var players: Array = config.get("players", [])
 	factions = []
@@ -783,6 +784,8 @@ func _update_selection_hud() -> void:
 			var dsc := intent.describe(v)
 			if str(dsc.text) != "":
 				lines.append(dsc)
+			if d.has("valve") and (float(d.get("pressure", 0.0)) > 0.0 or bool(d.valve) or bool(d.get("burst", false))):
+				lines.append(_pressure_line(v))
 			if float(d.get("progress", 1.0)) < 1.0:
 				lines.append("Under construction: %d%%" % int(float(d.progress) * 100))
 		if d.get("loadout") is Array and not (d.loadout as Array).is_empty():
@@ -1101,6 +1104,7 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"jam": _enter_mode("jam")                 # v2 Hackers tank (Overclock)
 		"crash": _crash_airships()                # Hackers airship (docs/airships.md)
 		"walk": _start_walk()                     # Caravan building (docs/caravan.md)
+		"valve": _turn_valves()                   # docs/pressure.md
 		"cancel":
 			var b := _own_selected().filter(func(i): return world.visuals[i].kind == "building")
 			if not b.is_empty():
@@ -1327,6 +1331,12 @@ func _right_click(sp: Vector2) -> void:
 			if not builders.is_empty():
 				_submit({"tool": "build", "unit": _closest(builders, v.position), "building": v.type,
 					"x": int(v.data.get("tx", 0)), "y": int(v.data.get("ty", 0))})
+				_marker(v.position, Art.AMBER)
+				return
+		if GameData.pressure and v.owner_id == local_player and float(v.data.get("pressure", 0.0)) > 0.0:
+			var crew := _own_units_selected("worker")   # one of them lets the steam off (docs/pressure.md)
+			if not crew.is_empty():
+				_submit({"tool": "use_ability", "unit": _closest(crew, v.position), "ability": "vent", "target": target})
 				_marker(v.position, Art.AMBER)
 				return
 		if v.kind == "resource":
@@ -1740,6 +1750,13 @@ func _update_command_card_v2() -> void:
 						"hotkey": "", "enabled": rb.is_empty(), "tooltip": tip + ("" if rb.is_empty() else "\n" + str(rb.long))})
 			if rally:
 				cmds.append({"id": "rally", "label": "Set rally", "hotkey": "R", "tooltip": "Right-click also sets rally"})
+		var vs := _valved_selected()
+		if not vs.is_empty():
+			var shut := _valves_to_open(vs)
+			var still := vs.all(func(i): return bool(world.visuals[i].data.get("burst", false)))
+			cmds.append({"id": "valve", "label": "Valve\nburst" if still else ("Open valve\n+33% speed" if not shut.is_empty() else "Shut valve\nlet it cool"), "hotkey": "O", "enabled": not still,
+				"tooltip": "Open, it works or fires a third faster and its pressure climbs. From %d%% it may burst: it loses a quarter of its strength, hurts what is beside it and stands still for %d s. A worker sent to it (right-click) lets the steam off." % [
+					GameData.pressure_red(), _secs(GameData.pressure_rule("still_ticks"))]})
 	var sig := str(cmds)
 	if sig != _cmd_sig:
 		_cmd_sig = sig
@@ -1904,7 +1921,33 @@ func _research(arg: String) -> void:
 		return
 	_submit({"tool": "research", "building": int(p[0]), "tech": p[1]})
 
-## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, Y refinery, V second unit, C third unit, X sweep, J jam.
+## What the panel says of a machine's pressure; whether its valve is open is told of friends only.
+func _pressure_line(v: EntityVisual) -> Dictionary:
+	if bool(v.data.get("burst", false)):
+		return {"text": "Burst: it stands still", "color": V2_RED}
+	var hot := int(float(v.data.get("pressure", 0.0)))
+	var t := "Pressure %d%%" % hot
+	if spectate or not world.hostile(v.owner_id):
+		t += ", valve %s" % ("open" if bool(v.data.valve) else "shut")
+	return {"text": t, "color": V2_RED if hot >= GameData.pressure_red() else Art.AMBER}
+
+## Own finished machines in the selection that have a valve (docs/pressure.md).
+func _valved_selected() -> Array:
+	if not GameData.pressure:
+		return []
+	return _own_selected().filter(func(i): return world.visuals[i].data.has("valve") and float(world.visuals[i].data.get("progress", 1.0)) >= 1.0)
+
+func _valves_to_open(ids: Array) -> Array:
+	return ids.filter(func(i): return not bool(world.visuals[i].data.valve) and not bool(world.visuals[i].data.get("burst", false)))
+
+## Opens what is shut; when all are open, shuts them.
+func _turn_valves() -> void:
+	var ids := _valved_selected()
+	var shut := _valves_to_open(ids)
+	for id in (shut if not shut.is_empty() else ids):
+		_submit({"tool": "use_ability", "unit": id, "ability": "open_valve" if not shut.is_empty() else "close_valve"})
+
+## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, Y refinery, V second unit, C third unit, X sweep, J jam, O valve.
 ## B / F / Q / R / H / A / S keep their v1 meaning (handled by _key). True when handled.
 func _key_v2(kc: int) -> bool:
 	if local_player < 0:
@@ -1927,6 +1970,11 @@ func _key_v2(kc: int) -> bool:
 					_train_selected(str(tl[nth]))
 					return true
 			return kc == KEY_V   # with nothing to train, C is the camera's key
+		KEY_O:
+			if _valved_selected().is_empty():
+				return false
+			_turn_valves()
+			return true
 		KEY_X:
 			if str(GameData.stat("hq", fac, "ability", "")) != "sweep":
 				return false
@@ -2143,6 +2191,17 @@ func _on_events_v2(evs: Array) -> void:
 				if owner == local_player and not spectate and not bool(ev.get("on", true)):
 					hud.alert("Your chain is cut: lamps beyond it are dark", V2_RED, 2.5)
 					hud.minimap.ping(pos, V2_RED)
+			"red", "burst":   # docs/pressure.md
+				var nm := GameData.display_name(str(ev.get("unit_type", "")), factions[owner])
+				var burst := str(ev.type) == "burst"
+				if spectate:
+					if burst:
+						hud.alert("P%d %s burst!" % [owner + 1, nm], Art.AMBER, 2.2)
+						hud.minimap.ping(pos, Art.AMBER)
+				elif owner == local_player:
+					hud.alert("%s burst: it stands still for %d s" % [nm, _secs(GameData.pressure_rule("still_ticks"))] if burst else "%s in the red: shut its valve or it bursts" % nm,
+						V2_RED if burst else Art.AMBER, 2.5)
+					hud.minimap.ping(pos, V2_RED if burst else Art.AMBER)
 			"seat_out":
 				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":

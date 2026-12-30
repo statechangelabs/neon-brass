@@ -13,7 +13,7 @@ const WAR := {
 	"comp": {"infantry": 1.2, "antiarmor": 0.8, "tank": 3, "siege": 1.4, "drone": 0, "raider": 0.8}, "counter": 0.25,
 	"turrets": 1, "turret_at": 1500, "bastions": 1, "bastion_at": 3000, "def_spread": true, "def_core": 1, "hold_home": false,
 	"mast_squad": 0, "harass": 0, "home_guard": 2, "scout_at": -1, "attack_after": 1100, "first_wave": 8,
-	"airships": 3, "airship_at": 1400,
+	"airships": 3, "airship_at": 1400, "valve": 78,
 }
 const KIN := {
 	"hackers": {"doctrine": "overclock", "scout_at": -1},
