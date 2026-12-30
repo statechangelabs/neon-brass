@@ -17,7 +17,7 @@
    },
    {
     "when": "site barracks",
-    "text": "The frame’s going up. Keep the builder on it."
+    "text": "Keep the builder on the frame."
    },
    {
     "when": "idle",
@@ -26,11 +26,11 @@
    },
    {
     "when": "short barracks",
-    "text": "The shop costs {cost:barracks} brass. We’ve got {brass}. Keep digging."
+    "text": "We’ve got {brass} brass. Keep digging until we have {cost:barracks}."
    },
    {
     "when": "picked worker",
-    "text": "Press {key:barracks} to place a {name:barracks} for {cost:barracks} brass."
+    "text": "Press {key:barracks}, then click clear ground near the {name:hq}."
    },
    {
     "when": "",
@@ -169,6 +169,11 @@
    "say": "The Suits want our street. We’ll need brass before they get here.",
    "now": [
     {
+     "when": "few_miners",
+     "text": "Some hands are idle. Drag a box around them and right-click brass.",
+     "mark": "idle_workers"
+    },
+    {
      "when": "digging",
      "text": "They’ll bring the brass back to the {name:hq}.",
      "mark": "hq"
@@ -229,7 +234,7 @@
   {
    "id": "shop",
    "title": "A SHOP",
-   "say": "The Suits hire guns. So do we, once we’ve built a {name:barracks}.",
+   "say": "A {name:barracks} costs {cost:barracks} brass. One {name:worker} builds it. The others can keep digging.",
    "now": [
     {
      "when": "",
@@ -317,17 +322,17 @@
    "now": [
     {
      "when": "aiming",
-     "text": "Left-click the gold ring here or on the little map. They’ll shoot on the way.",
+     "text": "Attack-move is armed. Left-click the gold ring to fire on the way.",
      "mark": "zone street"
     },
     {
      "when": "marching",
-     "text": "Watch the gap between the houses.",
+     "text": "They’re on the move. Watch the gap.",
      "mark": "zone street"
     },
     {
      "when": "picked army",
-     "text": "Press {key:attack_move}, then click the gold ring on the little map.",
+     "text": "Right-click the gold ring on the little map to move the crew.",
      "mark": "zone street"
     },
     {
@@ -402,11 +407,32 @@
     },
     {
      "when": "valve",
-     "text": "{left}s. Press {key:valve} to work faster, {key:infantry} to hire. Shut the valve before the red."
+     "text": "{left}s. Press {key:infantry} to hire. {key:valve} speeds up the shop. Shut the valve before the red."
+    },
+    {
+     "when": "placing turret",
+     "text": "{left}s. Click green ground inside the ring around the {name:hq}."
+    },
+    {
+     "when": "site turret",
+     "text": "{left}s. The {name:turret} is going up. Give the builder room."
+    },
+    {
+     "when": "covered",
+     "text": "{left}s. The {name:turret} fires on sight. Fall back under its gun if you need to.",
+     "mark": "turret"
+    },
+    {
+     "when": "picked worker",
+     "text": "{left}s. Press {key:turret} for a {name:turret} beside the {name:hq}. It costs {cost:turret} brass."
+    },
+    {
+     "when": "training infantry",
+     "text": "{left}s. More guns coming. For a {name:turret}, pick a {name:worker} and press {key:turret}."
     },
     {
      "when": "",
-     "text": "{left}s. Click the shop and press {key:infantry} for more guns. Or pick a {name:worker} and press {key:turret} for a {name:turret} by the {name:hq}.",
+     "text": "{left}s. Play it safe. Click the shop and press {key:infantry} to hire before the boiler goes.",
      "mark": "barracks"
     }
    ],

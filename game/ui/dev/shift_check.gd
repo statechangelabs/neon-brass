@@ -159,13 +159,17 @@ func play() -> void:
 	var ring: Dictionary = game.config.scenario.zones.street
 	var street := Vector2(ring.x, ring.y)
 	var mini := game.hud.minimap
-	await hand._click(mini.global_position + mini._to_mini(street))
-	await hand._key(KEY_A)
-	check(game.mode == "attack_move", "aiming")
-	await shot("05-street")
-	if OS.get_cmdline_user_args().has("--invite"):
-		await hand._click(mini.global_position + mini._to_mini(street))
+	var direct := OS.get_cmdline_user_args().has("--invite")
+	var target := mini.global_position + mini._to_mini(street)
+	if direct:
+		await shot("05-street")
+		await hand._click(target, MOUSE_BUTTON_RIGHT)
+		await hand._click(target)
 	else:
+		await hand._click(target)
+		await hand._key(KEY_A)
+		check(game.mode == "attack_move", "aiming")
+		await shot("05-street")
 		await hand._click(game.world.cam.tile_to_screen(street))
 	await advance("street")
 	await elapse(65)
@@ -206,7 +210,7 @@ func play() -> void:
 	check(result.result == "win" and result.shift.index == 10, "morning")
 	check(result.shift.ran_out == 0 and result.shift.helped == 0, "no missed step or emergency help")
 	check(result.shift.burst == "barracks", "shop failed")
-	check(orders.has("attack_move") and orders.has("build") and orders.has("gather") and orders.has("train"), "accepted orders")
+	check(orders.has("move" if direct else "attack_move") and orders.has("build") and orders.has("gather") and orders.has("train"), "accepted orders")
 	var replay := preload("res://runner/replay_io.gd").verify(game.driver.runner.replay_path)
 	print("replay ", replay)
 	check(replay.ok and replay.first_divergence == -1 and replay.rejected_on_replay == 0, "all replay checkpoints")

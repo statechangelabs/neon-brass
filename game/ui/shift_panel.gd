@@ -154,6 +154,8 @@ func holds(when: String, b: Dictionary) -> bool:
 	match when.get_slice(" ", 0):
 		"": return true
 		"placing": return gs.mode == "build" and gs.build_type == what
+		"few_miners": return holds("digging", b) and not _mine("idle_workers").is_empty()
+		"covered": return not holds("none turret", b)
 		"last_stand": return holds("none army", b) and holds("none barracks", b)
 		"reinforce": return holds("none army", b) and _mine("barracks").any(func(v: EntityVisual) -> bool:
 			return float(v.data.progress) >= 1.0 and not v.data.get("burst", false))
@@ -175,7 +177,7 @@ func holds(when: String, b: Dictionary) -> bool:
 			return v != null and gs._own_building_obs(v.id).get("builder", 0) == null
 		"short": return _brass() < GameData.cost(what, _side())
 		"training": return _mine("hq").any(_trains.bind(what)) or _mine("barracks").any(_trains.bind(what))
-		"marching": return _mine("army").any(func(v: EntityVisual) -> bool: return _orders(v.id) == "attack_move")
+		"marching": return _mine("army").any(func(v: EntityVisual) -> bool: return _orders(v.id) in ["move", "attack_move"])
 	return false
 
 func _trains(v: EntityVisual, what: String) -> bool:
@@ -192,6 +194,8 @@ func _is(id: int, what: String) -> bool:
 	return v != null and v.owner_id == 0 and (v.type == what or (what == "army" and v.kind == "unit" and v.type != "worker"))
 
 func _mine(what: String) -> Array:
+	if what == "idle_workers":
+		return _mine("worker").filter(func(v: EntityVisual) -> bool: return _orders(v.id) == "idle")
 	return gs.world.visuals.values().filter(func(v: EntityVisual) -> bool: return _is(v.id, what))
 
 func _site(what: String) -> EntityVisual:

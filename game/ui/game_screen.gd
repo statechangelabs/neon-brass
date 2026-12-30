@@ -727,7 +727,7 @@ func _shift_over(sr: Dictionary) -> void:
 	var won := str(sr.get("result", "")) == "win"
 	var w := ShiftPanel.last_words(config.scenario, sr)
 	var s: Dictionary = sim.stats()[0]
-	AudioManager.music("victory" if won else "defeat")
+	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	hud.end_next = w[2]
 	hud.end_again = w[3]
