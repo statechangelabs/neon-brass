@@ -14,6 +14,7 @@ Scenarios, run at the same time in setUpClass:
               model's turns never hold up the other player's game, and both clients still agree to the end.
 
 Needs Godot and npx (wrangler@4 is fetched on first use). NB_SKIP_GODOT=1 or NB_SKIP_ONLINE=1 skips it.
+NB_ONLINE_RUNTIME=node uses the local Node host and also exercises four seats and real process restarts.
 """
 import json
 import os
@@ -36,6 +37,7 @@ GAME = REPO / "game"
 SERVER_DIR = REPO / "web" / "online"
 GODOT = None if (os.environ.get("NB_SKIP_GODOT") or os.environ.get("NB_SKIP_ONLINE")) else find_godot()
 NPX = shutil.which("npx")
+NODE = os.environ.get("NB_ONLINE_RUNTIME", "worker") == "node"
 CANARY = "sk-canary-0f9e8d7c6b5a"
 GRACE_MS = 4000
 MODEL_SECS = 2.0
@@ -76,7 +78,7 @@ def free_port() -> int:
 
 
 def client_cmd(*args) -> list[str]:
-    return [GODOT, "--headless", "--path", str(GAME), "-s", "res://runner/online_cli.gd", "--", *args]
+    return [GODOT, "--headless", "--audio-driver", "Dummy", "--path", str(GAME), "-s", "res://runner/online_cli.gd", "--", *args]
 
 
 def events(path: Path) -> list[dict]:
@@ -96,19 +98,20 @@ def result(path: Path) -> dict:
     return ev[-1] if ev else {"event": "missing", "log": path.read_text(errors="replace")[-3000:]}
 
 
-@unittest.skipUnless(GODOT and NPX, "godot or npx not available")
+@unittest.skipUnless(GODOT and (NODE or NPX), "Godot or the test server is not available")
 class OnlineMatchTest(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
-        run_batch.ensure_imported(GODOT)
-        cls.tmp = Path(tempfile.mkdtemp(prefix="nb_online_"))
-        port = free_port()
-        cls.server_log = cls.tmp / "server.log"
+    def _start_server(cls, label):
+        cls.server_log = cls.tmp / f"{label}.log"
         cls._server_out = open(cls.server_log, "w")
-        cls.server = subprocess.Popen(
-            [NPX, "--yes", "wrangler@4", "dev", "--port", str(port), "--ip", "127.0.0.1",
-             "--var", f"NB_GRACE_MS:{GRACE_MS}", "--persist-to", str(cls.tmp / "state")],
-            cwd=SERVER_DIR, stdout=cls._server_out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        state = str(cls.tmp / "state")
+        if NODE:
+            cmd = ["node", str(REPO / "online-server/server.js"), "--port", str(cls.port), "--state", state]
+        else:
+            cmd = [NPX, "--yes", "wrangler@4", "dev", "--port", str(cls.port), "--ip", "127.0.0.1",
+                   "--var", f"NB_GRACE_MS:{GRACE_MS}", "--persist-to", state]
+        cls.server = subprocess.Popen(cmd, cwd=SERVER_DIR, stdout=cls._server_out, stderr=subprocess.STDOUT,
+                                      env=dict(os.environ, NB_GRACE_MS=str(GRACE_MS)), stdin=subprocess.DEVNULL)
         deadline = time.time() + 120
         while time.time() < deadline and "Ready on" not in cls.server_log.read_text(errors="replace"):
             if cls.server.poll() is not None:
@@ -116,8 +119,18 @@ class OnlineMatchTest(unittest.TestCase):
             time.sleep(0.5)
         if "Ready on" not in cls.server_log.read_text(errors="replace"):
             cls._stop_server()
+            if NODE:
+                raise RuntimeError(cls.server_log.read_text(errors="replace")[-1000:])
             raise unittest.SkipTest("wrangler dev did not start (offline?): " + cls.server_log.read_text(errors="replace")[-500:])
-        url = f"ws://127.0.0.1:{port}"
+
+    @classmethod
+    def setUpClass(cls):
+        run_batch.ensure_imported(GODOT)
+        cls.tmp = Path(tempfile.mkdtemp(prefix="nb_online_"))
+        cls.port = free_port()
+        cls._start_server("server")
+        cls.addClassCleanup(cls._stop_server)
+        url = f"ws://127.0.0.1:{cls.port}"
         t = cls.tmp
         cls.model_srv = ThreadingHTTPServer(("127.0.0.1", 0), SlowModel)
         threading.Thread(target=cls.model_srv.serve_forever, daemon=True).start()
@@ -147,7 +160,12 @@ class OnlineMatchTest(unittest.TestCase):
             "bad": client_cmd(f"--server={url}", "--join=ZZZZZZ", "--p=scripted:easy", "--timeout=60"),
         }
         cls.logs, cls.elapsed = {}, {}
-        cls._play(runs)
+        if NODE:
+            # Keep the local run to one match at a time, including on a busy development machine.
+            for scenario in ("code", "quick", "drop", "model", "bad"):
+                cls._play({name: cmd for name, cmd in runs.items() if name.split("_")[0] == scenario})
+        else:
+            cls._play(runs)
         # A match of three (docs/online.md): the third player leaves, the other two play on. After the others, so that
         # fewer copies of the game run at once.
         three = [f"--out={t / 'three'}", "--timeout=200"]
@@ -158,10 +176,27 @@ class OnlineMatchTest(unittest.TestCase):
                                   "--offline-secs=1", *three),
             "three_c": client_cmd(f"--server={url}", f"--join-file={t / 'three_code.txt'}", "--p=scripted:easy", "--leave-at=700", *three),
         })
+        if NODE:
+            cls._seats(url, "four", 4)
+            for count in (2, 3, 4):
+                cls._seats(url, f"restart{count}", count, restart=True)
         cls.res = {name: result(path) for name, path in cls.logs.items()}
 
     @classmethod
-    def _play(cls, runs: dict) -> None:
+    def _seats(cls, url, label, count, restart=False):
+        code = cls.tmp / f"{label}.txt"
+        players = {}
+        for i in range(count):
+            args = (["--create", f"--code-file={code}", f"--seats={count}", "--seed=7", "--speed=6",
+                     "--max-ticks=1800", "--input-delay=20"] if i == 0 else [f"--join-file={code}"])
+            if i == count - 1:
+                args += ["--drop-at=200", "--offline-secs=1"]
+            players[f"{label}_{i}"] = client_cmd(f"--server={url}", f"--out={cls.tmp / label}", "--p=scripted:normal",
+                                                  "--debug", "--timeout=120", *args)
+        cls._play(players, restart=label if restart else None)
+
+    @classmethod
+    def _play(cls, runs: dict, restart=None) -> None:
         t = cls.tmp
         procs, outs = {}, []
         for name, cmd in runs.items():
@@ -171,6 +206,14 @@ class OnlineMatchTest(unittest.TestCase):
             if name == "quick_a":
                 time.sleep(1.0)   # quick_a waits in the queue first, so it gets seat 0
         t0 = time.time()
+        if restart:
+            # Wait for progress *after* the reconnect. Reuse both port and saved room metadata.
+            while time.time() - t0 < 100 and all(p.poll() is None for p in procs.values()):
+                if all(any(e.get("tick", 0) >= 500 for e in events(cls.logs[name])) for name in runs):
+                    cls._stop_server()
+                    cls._start_server(restart)
+                    break
+                time.sleep(0.1)
         for name, p in procs.items():
             try:
                 p.wait(timeout=max(1, 300 - (time.time() - t0)))
@@ -194,7 +237,6 @@ class OnlineMatchTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.model_srv.shutdown()
         cls.model_srv.server_close()
-        cls._stop_server()
         os.environ.pop("NB_CANARY_ENV", None)
 
     def _result(self, name: str) -> dict:
@@ -292,6 +334,31 @@ class OnlineMatchTest(unittest.TestCase):
         self.assertEqual(r.get("event"), "error", r)
         self.assertEqual(r.get("error"), "no_such_code", r)
         self.assertIn("code", r.get("message", ""))
+
+    @unittest.skipUnless(NODE, "local Node integration")
+    def test_four_seats_catch_up_and_agree(self):
+        players = [self._result(f"four_{i}") for i in range(4)]
+        self.assertEqual({p["seat"] for p in players}, set(range(4)))
+        self.assertEqual(players[-1]["drops"], 1)
+        self.assertEqual({p["ticks"] for p in players}, {1800})
+        self.assertEqual(len({p["final_hash_hex"] for p in players}), 1)
+        self.assertTrue(all(p["server_end"].get("agree") for p in players), players)
+        self.assertTrue(any(e.get("connection") == "ok" for e in events(self.logs["four_3"])))
+
+    @unittest.skipUnless(NODE, "requires control of the local Node process")
+    def test_restart_after_catch_up_has_no_winner(self):
+        for count in (2, 3, 4):
+            with self.subTest(seats=count):
+                names = [f"restart{count}_{i}" for i in range(count)]
+                players = [self._result(name) for name in names]
+                self.assertEqual({p["seat"] for p in players}, set(range(count)))
+                self.assertEqual(players[-1]["drops"], 1)
+                self.assertTrue(any(e.get("connection") == "ok" for e in events(self.logs[names[-1]])))
+                for p in players:
+                    self.assertGreaterEqual(p["ticks"], 500)
+                    self.assertEqual(p["reason"], "server restarted", p)
+                    self.assertTrue(p["off_board"])
+                    self.assertEqual(p["server_end"].get("winner"), -1)
 
 
 if __name__ == "__main__":
