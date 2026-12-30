@@ -35,3 +35,22 @@ python3 scripts/quit_check.py
 The test starts 100 independent headless processes. It alternates a direct quit with the root window's close signal and submits native work as the scene leaves the tree. It requires a real exit, a successful status, the selected route and evidence that work was outstanding. Its subprocess watchdog counts a hang as a failure. The game has no watchdog.
 
 To compare with the unprotected engine, use a disposable project copy without the autoload and run the same check with `--count 1`. The low-priority backlog is intentional. To isolate the queue from the amount of work, change only the test job priority to high in that copy. Keep each run under the test harness so a hung child is collected.
+
+## Reproduction on 4.7.2
+
+On Apple silicon, the test submitted 16 native jobs, each encoding a 1 MiB buffer. Only the priority or the marker changed between trials. The direct headless reproducer submitted them during finalization. The window and regression checks submitted them from a child leaving the tree, before the autoload.
+
+| Test | Clean exits | Observation |
+|---|---|---|
+| Headless, empty or high-priority control | 2/2 | One each |
+| Headless, low priority | 0/2 | All 765 and 778 main-thread samples hit the same idle wait as the embedded game |
+| Headless, low priority and marker | 2/2 | Both returned normally |
+| Native macOS Metal window, low priority, no debugger | 1/2 | The close signal exited. Direct quit hung with all 748 samples in the same wait through AppKit termination. |
+| Same native display with the marker | 2/2 | Both direct quit and close signal exited |
+| Bounded shim on the game project, headless | 100/100 | 50 direct quits and 50 close signals in 51.6 seconds total |
+
+The native window test used the game engine's normal display driver in a minimal project. It isolates the shutdown path from match state. These samples do not measure how often an ordinary match leaves jobs queued.
+
+For the ceiling check, native tasks waited on a semaphore. Only the root window's `tree_exiting` signal, after the autoload had exited, released them. The shim logged its warning and returned after 1,999,659 microseconds. The test released the jobs and the process exited normally. This exercises the branch where waiting for the marker without a deadline would itself have hung.
+
+With no synthetic work, two otherwise identical minimal headless projects alternated, reversing order each pair. After a warm-up pair, 11 starts and exits per project gave medians of 277.5 ms without and 274.2 ms with the shim. The interval from the last test child's exit to the root's exit went from 0.002 to 0.197 ms. The extra work was about 0.2 ms and the overall timing did not show a slowdown. The comparison measures an idle queue on a shared machine.
