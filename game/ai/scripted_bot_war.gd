@@ -498,7 +498,7 @@ func _travel() -> void:
 		if String(b.type) in ["factory", "barracks"] and (_queue_len(b) > 1 or _bld.filter(func(x): return String(x.type) == String(b.type) and bool(x.get("done", true))).size() < 2):
 			continue
 		_no_walk[id] = _t + 1800
-		var tl := _settle_at({"x": int(post.x), "y": int(post.y)}, _fp(String(b.type)))
+		var tl := _settle_at({"x": int(post.x), "y": int(post.y)}, b)
 		if tl.x < 0:
 			continue
 		_march_at = _t + 500
