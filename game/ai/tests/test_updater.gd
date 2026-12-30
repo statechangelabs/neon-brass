@@ -66,6 +66,11 @@ func run(t) -> bool:
 	t.check(not Up.listing_ok("neon-brass/a\nother/b\n", "neon-brass"), "a second top-level folder")
 	t.check(not Up.listing_ok("C:/Windows/x\n", "neon-brass"), "a drive path")
 	t.check(not Up.listing_ok("", "neon-brass"), "an empty listing")
+	if OS.get_name() != "Windows":   # a warning of the unpacker is no name in the archive (#147); GNU tar prints this one and succeeds
+		for code in [0, 2]:
+			var ran: Dictionary = await Up._run("/bin/sh", ["-c", "echo neon-brass/a; echo 'tar: Ignoring unknown extended header keyword' >&2; exit %d" % code])
+			t.eq(ran.code, code, "whether it failed is what the exit code says")
+			t.eq(ran.out, "neon-brass/a\n", "a listing without the unpacker's warnings")
 
 	# What swaps the folders on Windows. harness/tests/test_windows_swap.py runs it; the fault behind the first check shows
 	# only on Windows, where Move-Item moves the files one by one when a folder in use cannot be renamed (#156).
