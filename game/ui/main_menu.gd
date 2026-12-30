@@ -7,6 +7,9 @@ extends Control
 signal start(config: Dictionary)
 signal start_online(client: OnlineClient, me: Dictionary)   # Play Online (docs/online.md): the server started a match
 signal quit
+signal shift_answered
+
+var offer_shift := false
 
 var _backdrop: Node3D
 var _art: TitleArt                # the painted page of the new look; then there is no _backdrop
@@ -41,6 +44,9 @@ func _ready() -> void:
 	_pages.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_pages)
+	if offer_shift:
+		start.connect(func(_cfg): _answer_shift())
+		start_online.connect(func(_client, _me): _answer_shift())
 	_build_main()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menu-page="):
@@ -107,7 +113,7 @@ func _build_main() -> void:
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pages.add_child(tr)
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 140)
+	v.position = Vector2(110, 88)
 	v.size = Vector2(560, 640)
 	v.add_theme_constant_override("separation", 12)
 	_pages.add_child(v)
@@ -137,6 +143,7 @@ func _entries() -> Array:
 	var all := [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
+		["First Shift", _start_shift, "A guided first match. Hold the street until morning."],
 		["Quick Battle", func(): start.emit(MatchSetup.default_quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
@@ -159,8 +166,8 @@ func _build_sign() -> void:
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pages.add_child(tr)
-	var title := BrassTitle.make("NEON\nBRASS", 158)
-	title.position = Vector2(66, 26)
+	var title := BrassTitle.make("NEON\nBRASS", 140)
+	title.position = Vector2(66, 12)
 	_pages.add_child(title)
 	var tag := UiTheme.label("A real-time strategy war of steam and neon. People and AIs give the same orders.", UiTheme.FS_TAGLINE, Color(0.80, 0.80, 0.78))
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -179,7 +186,45 @@ func _build_sign() -> void:
 		i += 1
 	_show_version()
 
+func _answer_shift() -> void:
+	if offer_shift:
+		offer_shift = false
+		shift_answered.emit()
+
+func _start_shift() -> void:
+	start.emit(ShiftPanel.config())
+
+## The invitation leaves every ordinary entry in reach. Visiting settings or credits is not an answer.
+func _invite() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", BrassPlate.panel(Art.BRASS))
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -80
+	panel.offset_bottom = -90
+	_pages.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	v.add_child(BrassPlate.heading("First Shift", 36, Art.BRASS))
+	var line := UiTheme.label("The Suits are coming down our street. Keep the Den standing until morning.", 22)
+	line.custom_minimum_size.x = 410
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(line)
+	v.add_child(UiTheme.label("Guided match  ·  About ten minutes  ·  Leave anytime", 16, Art.TEXT_DIM))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var play := UiTheme.button("Take the shift", _start_shift)
+	var skip := UiTheme.button("Not now", func(): _answer_shift(); panel.queue_free())
+	for b: Button in [play, skip]:
+		BrassPlate.dress(b, b == play)
+		row.add_child(b)
+
 func _show_version() -> void:
+	if offer_shift:
+		_invite()
 	var ver := UiTheme.label("%s · Godot %s" % [Updater.version_label(), Engine.get_version_info().string], UiTheme.FS_SMALL, Art.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.offset_left = -360

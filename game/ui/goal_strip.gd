@@ -37,6 +37,8 @@ func _chip() -> RichTextLabel:
 
 ## Called from GameScreen._update_resources (every 0.2 s).
 func refresh(gs: GameScreen) -> void:
+	if gs.is_shift():
+		return   # ShiftPanel speaks there
 	var sc: Dictionary = gs.scenario_obs()
 	if not sc.is_empty():
 		_scenario_chip(gs, sc)

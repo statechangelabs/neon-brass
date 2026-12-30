@@ -61,6 +61,7 @@ var _ended := false
 var director: Director
 ## #33 item 5: per-player goal chips, economy/intent overlay, match-start objective card.
 var goal_strip: GoalStrip
+var shift: ShiftPanel          # the words of a guided shift (docs/first-shift.md); null in every other match
 var intent: IntentOverlay
 var auto_cam := false
 var show_cam_label := true     # MovieMode turns it off (it runs its own camera)
@@ -269,7 +270,7 @@ func _begin() -> void:
 	if not coached.is_empty():
 		_setup_voice()
 	# Warlords have little to say and much to show: the picture gets the room, Tab brings their reasons back
-	if hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
+	if (is_shift() and not spectate) or hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
 			and players.all(func(pl): return str(pl.get("controller", {}).get("type", "")) == "scripted")):
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
@@ -278,14 +279,14 @@ func _begin() -> void:
 		_set_vision(agent_lock)
 	var starts: Array = map.get("starts", [])
 	var focus_p := local_player if local_player >= 0 else maxi(agent_lock, 0)
-	if is_scenario():
+	if is_scenario() and not is_shift():
 		# a microscenario's map is small: frame all of it
 		var w := float(map.get("width", 32))
 		var h := float(map.get("height", 32))
 		world.cam.dist = clampf(maxf(w, h * 1.6) * 1.45, 14.0, 60.0)
 		world.cam._target_dist = world.cam.dist
 		look_at_tile(Vector2(w * 0.5, h * 0.5), false)
-	elif focus_p < starts.size():
+	elif is_shift() or focus_p < starts.size():  # an inline scenario sets player starts without map.starts
 		# own base, centred in the part of the screen the HUD leaves free
 		world.cam.dist = 21.0
 		world.cam._target_dist = 21.0
@@ -306,7 +307,17 @@ func _begin() -> void:
 	_update_selection_hud()
 	AudioManager.music("battle")   # every match path, spectate included, opens with the dark battle piece (#117)
 	AudioManager.ambience(["city"])   # the rain and neon_buzz beds of #33 were too loud; rain is back, soft and with a switch (AudioManager.rain)
-	if not driver.replay_mode:
+	if is_shift():                     # it speaks for itself: no card, no line of advice beside it
+		goal_strip.visible = false
+		if not spectate:
+			shift = ShiftPanel.new()
+			hud.root.add_child(shift)
+			hud.root.move_child(shift, goal_strip.get_index() + 1)
+			# An unmoved pointer can rest on a corner until the player touches the mouse.
+			world.cam.edge_scroll = false
+			shift.setup(self)
+			_start_economy(local_player, false)
+	elif not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		card.add_to_group("objective_card")
 		hud.root.add_child(card)
@@ -372,7 +383,8 @@ func _setup_voice() -> void:
 
 ## Human player: starting workers go to the nearest brass and the HQ rallies new workers
 ## there too (two ordinary §5 commands, so they are traced and replayed like any click).
-func _start_economy(p: int) -> void:
+## `dig` false: only the rally, the workers wait for a first order (a guided shift).
+func _start_economy(p: int, dig := true) -> void:
 	# from the player's own view (in hotseat the other seat's base is under fog here)
 	var ents: Array = sim.view(p).get("entities", [])
 	var hq := {}
@@ -393,7 +405,7 @@ func _start_economy(p: int) -> void:
 			node = e
 	if node.is_empty():
 		return
-	if not workers.is_empty():
+	if dig and not workers.is_empty():
 		driver.submit_human(p, {"tool": "gather", "units": workers, "node": int(node.id)})
 	driver.submit_human(p, {"tool": "set_rally", "building": int(hq.id), "x": snappedf(float(node.x), 0.1), "y": snappedf(float(node.y), 0.1), "node": int(node.id)})
 
@@ -614,6 +626,10 @@ func winner_title(w: int) -> String:
 func is_scenario() -> bool:
 	return config.get("scenario") != null and not (config.get("scenario") is String and str(config.scenario) == "")
 
+## A guided shift (docs/first-shift.md): a scenario whose goal is its steps.
+func is_shift() -> bool:
+	return config.get("scenario") is Dictionary and config.scenario.get("goal", {}).get("type") == "steps"
+
 ## Seat 0's observe().scenario block ({} outside a scenario): brief, goal, fail conditions, zones, status.
 func scenario_obs() -> Dictionary:
 	if not is_scenario() or driver == null:
@@ -630,6 +646,9 @@ func _on_game_over(w: int) -> void:
 	_ended = true
 	get_tree().call_group("objective_card", "close")       # a match given up at once ends under its first page of advice
 	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
+	if sr.has("shift") and not spectate:
+		_shift_over(sr)
+		return
 	if not sr.is_empty():
 		_scenario_over(sr)
 		return
@@ -702,6 +721,18 @@ func _scenario_over(sr: Dictionary) -> void:
 	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	hud.show_end(title, col, lines)
+
+## The last word of a guided shift, and the way into a real match.
+func _shift_over(sr: Dictionary) -> void:
+	var won := str(sr.get("result", "")) == "win"
+	var w := ShiftPanel.last_words(config.scenario, sr)
+	var s: Dictionary = sim.stats()[0]
+	AudioManager.music("menu")
+	AudioManager.duck(10.0, 3.0)
+	hud.end_next = w[2]
+	hud.end_again = w[3]
+	hud.show_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
+		int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))]])
 
 func _clock(t: int) -> String:
 	var s := t / 20
@@ -964,6 +995,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		_mouse_button(event)
 	elif event is InputEventMouseMotion:
+		if shift and not world.cam.edge_scroll and event.relative != Vector2.ZERO:
+			world.cam.edge_scroll = get_viewport().get_visible_rect().grow(-world.cam.edge_margin).has_point(event.position)
 		if _mouse_down:
 			var mm := event as InputEventMouseMotion
 			if not _dragging and mm.position.distance_to(_drag_start) > 6.0 and mode == "":
@@ -1119,6 +1152,9 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"exit":
 			driver.end_match()
 			exit_requested.emit(false)
+		"next_match":                     # after a guided shift
+			driver.end_match()
+			rematch_requested.emit(ShiftPanel.next_match())
 		"rematch":
 			driver.end_match()
 			rematch_requested.emit(config)
