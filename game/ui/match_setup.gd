@@ -67,6 +67,7 @@ var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
 var _press: CheckBox          # docs/pressure.md; the same, and off
 var _war: CheckBox            # docs/warlord.md; the same
+var _reports: CheckBox
 const _WarStart = preload("res://runner/war_start.gd")
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
@@ -253,6 +254,10 @@ func _options() -> HBoxContainer:
 		_WarStart.RULES.start_brass, _WarStart.RULES.start_workers, _WarStart.RULES.pop_max]
 	_war.button_pressed = war_preset
 	opts.add_child(_war)
+	_reports = CheckBox.new()
+	_reports.text = "Reports"
+	_reports.tooltip_text = "Mark lost enemies in grey with the time since last sight. Unit reports fade in 60 seconds or clear when you check the spot. Buildings keep their age."
+	opts.add_child(_reports)
 	_fill_maps()
 	var speed_lbl := UiTheme.label("   Speed", UiTheme.FS_BODY, Art.TEXT_DIM)
 	speed_lbl.visible = online == ""
@@ -339,6 +344,7 @@ func _show_seats() -> void:
 	_air.visible = online == "" and is_v2()
 	_press.visible = _air.visible
 	_war.visible = _air.visible
+	_reports.visible = _air.visible
 	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
 		for k in range(2, slot.faction.item_count):
 			slot.faction.set_item_disabled(k, not is_v2() or online != "")
@@ -1302,6 +1308,8 @@ func build_config() -> Dictionary:
 			cfg["pressure"] = true
 		if _war.visible and _war.button_pressed:
 			_WarStart.apply(cfg)
+		if _reports.visible and _reports.button_pressed:
+			cfg["false_reports"] = true
 	else:
 		cfg["map"] = _card.value()
 	cfg["speed"] = [0.5, 1.0, 2.0, 4.0, 8.0][_speed.selected]

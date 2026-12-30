@@ -22,6 +22,7 @@ const MapGen := preload("res://sim/mapgen.gd")   # maps made from a seed (docs/g
 
 const TICK_MS := 50
 const TICKS_PER_SEC := 20
+const REPORT_TICKS := 60 * TICKS_PER_SEC
 const MT := 1000
 
 const K_UNIT := 0
@@ -244,6 +245,7 @@ class Player:
 	var visible := PackedByteArray()
 	var explored := PackedByteArray()
 	var known := {}            # enemy building id -> [type, tx, ty, w, h, last_seen_tick, x, y]
+	var sightings := {}        # enemy unit id -> [type, owner, x, y, last_seen_tick], including visible units
 	var groups := {}           # slot -> Array[int]
 	var last_decision := {"cost_ticks": 0, "cost_ms": 0, "thinking_tokens": 0}
 	var notes: Array = []      # [tick, String] human-readable recent happenings for observe()
@@ -345,6 +347,7 @@ var _ground := {}                 # a made map as everybody knows it (_new_groun
 # ruleset v2 (docs/spec-v2.md). Every v2 behaviour is gated on `v2` or on v2-only data fields.
 var ruleset := "v1"
 var v2 := false
+var reports_on := false
 var tdata := {}                   # tech.json
 var tech_ids: Array = []          # tech ids in file order (bit index of Player.tech_mask)
 var unit_types: Array = UNIT_TYPES
@@ -418,6 +421,7 @@ func _init(cfg: Dictionary = {}) -> void:
 		push_warning("Sim: unknown ruleset '%s', using v1" % str(rs))
 	if v2:
 		_init_v2_data(cfg)
+		reports_on = bool(cfg.get("false_reports", false)) and not cfg.has("online")
 		if bool(cfg.get("mechs", false)):
 			_init_mechs()
 		if bool(cfg.get("airships", false)):
@@ -485,6 +489,8 @@ func _init(cfg: Dictionary = {}) -> void:
 	if lamplighters:
 		_lamplighters_tick()   # the light burns from the first moment
 	_update_fog()
+	if reports_on:
+		_remember_units()
 
 
 ## Advance exactly one tick: apply commands due now, then simulate.
@@ -548,6 +554,12 @@ func step() -> void:
 	if t % 100 == 0:
 		_prune_events()
 	tick = t + 1
+	if reports_on:
+		# Units can cross a sight boundary between fog updates. Remember the end of each
+		# step even when no controller asks for an observation.
+		_remember_units()
+		for p: Player in players:
+			_remember_buildings(p)
 
 
 ## Validate + queue a command. apply_tick -1 = next step. Returns {"ok":bool, "error":String?}.
@@ -715,6 +727,15 @@ func state_hash() -> int:
 		hsh = _mix(hsh, p.resources_gathered)
 		hsh = _mix(hsh, p.kills)
 		hsh = _mix(hsh, p.known.size())
+		if reports_on:
+			for book: Dictionary in [p.sightings, p.known]:
+				hsh = _mix(hsh, book.size())
+				var ids := book.keys()
+				ids.sort()
+				for id in ids:
+					hsh = _mix(hsh, id)
+					for value in book[id]:
+						hsh = _mix(hsh, String(value).hash() if value is String else int(value))
 		hsh = _mix(hsh, p.ability_ready)
 		if v2:
 			hsh = _mix(hsh, p.tech_mask)
@@ -2209,7 +2230,12 @@ func _normalize(tool: String, c: Dictionary) -> Variant:
 	return n
 
 
-func _ent_err(id: int) -> String:
+func _ent_err(id: int, p: int = -1) -> String:
+	# Orders on a remembered id give the same answer if it moved or died behind the fog.
+	if reports_on and p >= 0:
+		var seat: Player = players[p]
+		if (seat.sightings.has(id) and seat.sightings[id][4] < tick) or (seat.known.has(id) and seat.known[id][5] < tick):
+			return "not_visible"
 	if ents.has(id) and ents[id].alive:
 		return ""
 	if _mast_ids.has(id):
@@ -2229,7 +2255,9 @@ func _check_units(p: int, ids: Array) -> Dictionary:
 	var first_err := ""
 	var first_id := -1
 	for id in ids:
-		var e := _ent_err(id)
+		var e := _ent_err(id, p)
+		if e == "not_visible":
+			return _err(e, "unit %d" % id)
 		if e == "bad_args":
 			return _err("bad_args", "%d is a mast, not a unit" % id)
 		if e != "":
@@ -2261,7 +2289,7 @@ func _units_ok(r: Dictionary) -> Dictionary:
 
 
 func _check_own_building(p: int, id: int) -> Dictionary:
-	var e := _ent_err(id)
+	var e := _ent_err(id, p)
 	if e != "":
 		return _err(e, "building %d" % id)
 	var b: Ent = ents[id]
@@ -2392,7 +2420,7 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			var tid: int = c["target"]
 			if _mast_ids.has(tid):
 				return _err("bad_args", "mast %d cannot be attacked: keep army units within %d tiles of it to capture it" % [tid, _mast_rule("capture_radius", 3000) / MT])
-			var e := _ent_err(tid)
+			var e := _ent_err(tid, p)
 			if e != "":
 				return _err(e, "target %d" % tid)
 			var t: Ent = ents[tid]
@@ -2425,7 +2453,7 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 				if ents[id].carry_cap <= 0:
 					return _err("bad_args", "unit %d cannot gather" % id)
 			var nid: int = c["node"]
-			var e := _ent_err(nid)
+			var e := _ent_err(nid, p)
 			if e != "":
 				return _err(e, "node %d" % nid)
 			var nd: Ent = ents[nid]
@@ -2545,7 +2573,7 @@ func _check(p: int, c: Dictionary, ex: bool) -> Dictionary:
 			var b: Ent = ents[c["building"]]
 			if c.has("node"):
 				var nid: int = c["node"]
-				var e := _ent_err(nid)
+				var e := _ent_err(nid, p)
 				if e != "":
 					return _err(e, "node %d" % nid)
 				var nd: Ent = ents[nid]
@@ -3004,7 +3032,7 @@ func _cancel_research(b: Ent) -> void:
 func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var pl: Player = players[p]
 	var uid: int = c["unit"]
-	var ee := _ent_err(uid)
+	var ee := _ent_err(uid, p)
 	if ee == "bad_args":
 		return _err("bad_args", "%d is a mast, not a unit or building" % uid)
 	if ee != "":
@@ -3069,7 +3097,7 @@ func _check_ability_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var tid: int = c["target"]
 	if _mast_ids.has(tid):
 		return _err("bad_args", "mast %d cannot be targeted" % tid)
-	var e := _ent_err(tid)
+	var e := _ent_err(tid, p)
 	if e != "":
 		return _err(e, "target %d" % tid)
 	var t: Ent = ents[tid]
@@ -4990,6 +5018,34 @@ func _remember_buildings(p: Player) -> void:
 		p.known.erase(id)
 
 
+## Capture only what was seen. Retire hidden ids by time or sight of the last tile,
+## independently of the current position or survival of the enemy.
+func _remember_units() -> void:
+	for p: Player in players:
+		for e: Ent in _order:
+			if not e.alive or e.kind != K_UNIT:
+				continue
+			if not is_foe(p.idx, e.owner):
+				p.sightings.erase(e.id)   # a hijacked worker now belongs to our side
+			elif _vis(p.idx, e):
+				p.sightings[e.id] = [e.type, e.owner, e.x, e.y, tick]
+		for id in p.sightings.keys():
+			var r: Array = p.sightings[id]
+			if r[4] < tick and (tick - r[4] >= REPORT_TICKS or p.visible[_tile_of_p(r[2], r[3], p.idx)] != 0):
+				p.sightings.erase(id)
+
+
+func _reports(p: Player) -> Array:
+	var out := []
+	var ids := p.sightings.keys()
+	ids.sort()
+	for id in ids:
+		var r: Array = p.sightings[id]
+		if r[4] < tick:
+			out.append({"id": id, "type": r[0], "x": _f1(r[2]), "y": _f1(r[3]), "last_seen_tick": r[4], "owner": r[1]})
+	return out
+
+
 ## v2 vision extras for player p's team: masts it holds and active sweeps (expired sweeps are dropped here).
 func _fog_extra_v2(p: Player, vis: PackedByteArray, ex: PackedByteArray) -> void:
 	for m: Mast in masts:
@@ -5192,13 +5248,16 @@ func _view(p: int) -> Dictionary:
 	if v2:
 		for m: Mast in masts:
 			out.append(_mast_dict(m))
-	return {
+	var frame := {
 		"tick": tick,
 		"entities": out,
 		"visible": _all_visible if p < 0 else players[p].visible,
 		"explored": _all_visible if p < 0 else players[p].explored,
 		"width": W, "height": H,
 	}
+	if reports_on and p >= 0:
+		frame["reports"] = _reports(players[p])
+	return frame
 
 
 func _clock(t: int) -> String:
@@ -5501,6 +5560,8 @@ func _observe_v2(p: int, o: Dictionary, waiting_ws: Array, omni: bool) -> Dictio
 		"available": o["available"],
 		"events": o["events"],
 	}
+	if reports_on:
+		o2["reports"] = [] if omni else _reports(pl)
 	if _map_data.has("gen"):
 		o2["map"]["new"] = _new_ground(p)
 	if _fr_on:

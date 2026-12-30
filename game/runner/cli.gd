@@ -215,6 +215,11 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("friction")
 		else:
 			cfg["friction"] = fr
+	if opts.has("false-reports"):
+		if str(opts["false-reports"]) in ["false", "0", "off"]:
+			cfg.erase("false_reports")
+		else:
+			cfg["false_reports"] = true
 	if opts.has("dev"):
 		cfg["dev_fakes"] = true
 	if opts.has("allow-fake-llm"):

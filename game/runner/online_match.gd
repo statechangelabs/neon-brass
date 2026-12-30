@@ -37,6 +37,7 @@ static func match_config(start: Dictionary, me: Dictionary, base: Dictionary) ->
 	var infos: Array = start.get("seats", [{}, {}])
 	var you := int(start.get("you", 0))
 	var cfg := base.duplicate(true)
+	cfg.erase("false_reports")
 	for k in ["ruleset", "map", "friction", "mechs", "scenario", "rules", "dev_fakes"]:
 		cfg.erase(k)
 	cfg["seed"] = int(rules.get("seed", 0))
