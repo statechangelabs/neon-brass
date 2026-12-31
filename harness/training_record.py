@@ -29,7 +29,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -119,24 +119,6 @@ def from_prompts(decs: list[dict]) -> list[dict]:
 
 
 # ------------------------------------------------------------------ what is Neon Brass's own
-def key(tick: int, seat: int, cmd: dict) -> tuple:
-    """The same command in trace and replay: one writes 28.0 where the other writes 28."""
-    def whole(v):
-        if isinstance(v, dict):
-            return {k: whole(x) for k, x in v.items()}
-        if isinstance(v, list):
-            return [whole(x) for x in v]
-        return int(v) if isinstance(v, float) and v.is_integer() else v
-
-    return tick, seat, json.dumps(whole(cmd), sort_keys=True)
-
-
-def units_of(cmd: dict) -> list[int]:
-    if cmd["tool"] in ("move", "attack", "attack_move", "stop", "gather") and "units" in cmd:
-        return [int(u) for u in cmd["units"]]
-    return [int(cmd["unit"])] if cmd["tool"] in ("build", "use_ability") and "unit" in cmd else []
-
-
 def commands(decs: list[dict]) -> list[dict]:
     """One entry per command of every decision, still without facts."""
     out = []
@@ -156,135 +138,42 @@ def commands(decs: list[dict]) -> list[dict]:
     return out
 
 
-def orders(decs: list[dict], world: list[dict]) -> list[dict]:
-    """One line per command, with the facts that hang on it."""
+def orders(decs: list[dict], world: list[dict], godot: str | None = None) -> list[dict]:
+    """Ask the game's order linker for replay indices and facts. It needs no map, prompts or hidden state."""
     out = commands(decs)
-    waiting: dict = defaultdict(list)
-    for o in out:
-        if o["cmd"]["tool"] not in ("wait", "note") and o.get("error") not in ("not_applied", "dropped_over_limit", "pending"):
-            waiting[key(o["tick"], o["seat"], o["cmd"])].append(o)
-    strangers = 0
-    for w in world:
-        if w["type"] == "action":
-            q = waiting.get(key(w["tick"], w["seat"], w["cmd"]))
-            if q:
-                o = q.pop(0)
-                if (o["ok"] != w["ok"] or o.get("error") != w.get("error")
-                        or ("skipped" in w and o.get("skipped") != w["skipped"])):
-                    raise SystemExit(f"{o['id']}: command result differs between replay and trace")
-                o["n"] = w["n"]
-            else:
-                strangers += 1
-    missing = sum(map(len, waiting.values()))
-    if strangers or missing:
-        raise SystemExit(f"unmatched commands ({strangers} replay only, {missing} trace only): do these two belong together?")
-
-    by_tick = defaultdict(list)
-    for o in sorted((o for o in out if o["ok"] and "n" in o), key=lambda o: o["n"]):
-        by_tick[o["tick"]].append(o)
-    standing: dict[int, dict] = {}             # unit -> the last order it was given
-    made: dict[int, list] = defaultdict(list)  # entity -> the orders that brought it into being
-    queues: dict[int, list] = defaultdict(list)
-    tech: dict = {}
-    mast: dict[int, list] = {}                 # mast -> the orders under which it was taken
-    done_ticks: set = set()
-    builds: dict = defaultdict(list)
-
-    def fact(o, tick, what, link, **kw):
-        o["facts"].append({"tick": tick, "what": what, "link": link, **kw})
-
-    def hand_over(tick):
-        for o in by_tick.get(tick, []):
-            c = o["cmd"]
-            for u in dict.fromkeys(units_of(c)):
-                if u in o.get("skipped", []):
-                    continue
-                old = standing.get(u)
-                if old is not None and old is not o:
-                    fact(old, tick, "replaced", "id", unit=u, by_order=o["id"])
-                standing[u] = o
-            if c["tool"] == "build":
-                builds[tick, o["seat"], int(c["unit"]), c["building"]].append(o)
-            elif c["tool"] == "train":
-                queues[int(c["building"])] += [o] * int(c.get("count", 1))
-            elif c["tool"] == "cancel":
-                q, i = queues[int(c["building"])], int(c.get("index", 0))
-                if 0 <= i < len(q):
-                    fact(q.pop(i), tick, "cancelled", "id", by_order=o["id"])
-            elif c["tool"] == "research":
-                tech[(o["seat"], c["tech"])] = o
-
-    for w in world:
-        t = w["tick"]
-        if w["type"] in ("action", "event", "order", "shots") and t not in done_ticks:
-            done_ticks.add(t)
-            hand_over(t)
-        if w["type"] == "order" and w["to"] == "idle" and w["unit"] in standing:
-            fact(standing[w["unit"]], t, "unit_idle", "while", unit=w["unit"])
-        elif w["type"] == "shots":
-            for a, b, hits, dmg in w["pairs"]:
-                if a in standing:
-                    fact(standing[a], t, "damage", "while", unit=a, target=b, hits=hits, damage=dmg)
-        if w["type"] != "event":
-            continue
-        e, a, b = w["event"], w.get("from"), w.get("to")
-        if e == "build_start":
-            pending = builds[t, w["owner"], a, w["unit_type"]]
-            if pending:
-                o = pending.pop(0)
-                fact(o, t, "resumed" if w.get("resume") else "site_placed", "id", entity=b, entity_type=w["unit_type"])
-                made[b].append(o)
-        elif e == "build_done":
-            for o in made[b]:
-                fact(o, t, "finished", "id", entity=b, entity_type=w["unit_type"])
-        elif e in ("train_done", "train_failed"):
-            i = next((i for i, o in enumerate(queues[a]) if o["cmd"]["unit"] == w["unit_type"]), None)
-            if i is not None:
-                o = queues[a].pop(i)
-                fact(o, t, "trained" if e == "train_done" else "failed", "id", entity=b, entity_type=w["unit_type"])
-                if e == "train_done":
-                    made[b].append(o)
-            if e == "train_done":
-                for o in made.get(a, []):
-                    fact(o, t, "trained_here", "id", entity=b, at=a, entity_type=w["unit_type"])
-        elif e == "build_failed":
-            for o in made.get(b, []):
-                fact(o, t, "failed", "id", entity=b, entity_type=w["unit_type"])
-        elif e == "research_done" and (w["owner"], w["tech"]) in tech:
-            fact(tech[(w["owner"], w["tech"])], t, "researched", "id", tech=w["tech"])
-        elif e == "deposit":
-            if a in standing:
-                fact(standing[a], t, "earned", "while", unit=a, at=b, brass=w["damage"])
-            for o in made.get(b, []):
-                fact(o, t, "banked_here", "id", unit=a, at=b, brass=w["damage"])
-        elif e == "mast_capture":
-            for o in mast.pop(b, []):
-                fact(o, t, "mast_lost", "id", mast=b, to_seat=w["owner"])
-            takers = {standing[u]["id"]: standing[u] for u in w.get("by_units", []) if u in standing}
-            mast[b] = list(takers.values())
-            for o in mast[b]:
-                fact(o, t, "mast_taken", "while", mast=b, units=[u for u in w["by_units"] if standing.get(u) is o])
-        elif e in ("death", "scuttled"):
-            by = {"by_units": w.get("by_units", []), "by_seat": w.get("by")}
-            for o in made.get(b, []):
-                fact(o, t, "fell", "id", entity=b, entity_type=w["unit_type"], **by)
-            if b in standing:
-                fact(standing.pop(b), t, "fell", "while", entity=b, entity_type=w["unit_type"], **by)
-            for u in by["by_units"]:
-                part = dict(unit=u, entity=b, entity_type=w["unit_type"], of_seat=w["owner"], shared_by=len(by["by_units"]))
-                if u in standing:
-                    fact(standing[u], t, "hit_on_death", "while", **part)
-                for o in made.get(u, []):
-                    fact(o, t, "hit_on_death", "id", **part)
-        elif e in ("ability", "jam", "sweep") and a in standing:
-            fact(standing[a], t, e, "while", unit=a, target=b)
-    for m in next((w.get("masts", []) for w in reversed(world) if w["type"] == "state"), []):
-        for o in mast.get(m["id"], []):
-            if m["seat"] == o["seat"]:
-                fact(o, world[-1]["tick"], "mast_held", "id", mast=m["id"])
-    for o in out:
-        o["facts"].sort(key=lambda f: f["tick"])
+    events = [r for r in world if r["type"] != "state"]
+    end_state = next((s for s in reversed(world) if s["type"] == "state"), {})
+    if world:
+        events.append(dict(type="state", tick=world[-1]["tick"], masts=end_state.get("masts", [])))
+    with tempfile.TemporaryDirectory() as tmp:
+        source, result = Path(tmp) / "input.json", Path(tmp) / "links.json"
+        source.write_text(json.dumps({"commands": out, "world": events}))
+        p = subprocess.run([godot or find_godot() or "godot", "--headless", "--path", str(GAME_DIR),
+                            "-s", "res://runner/link_cli.gd", "--", str(source), str(result)],
+                           capture_output=True, text=True)
+        if p.returncode or "SCRIPT ERROR" in p.stderr or not result.exists():
+            raise SystemExit(f"order links failed: {p.stderr[-1200:]}")
+        for row, (n, facts) in zip(out, json.loads(result.read_text()), strict=True):
+            if n is not None:
+                row["n"] = n
+            row["facts"] = facts
     return out
+
+
+def read_orders(trace: Path, rows: list[dict], decs: list[dict]) -> list[dict]:
+    """Consume verified links offline. Check commands too, since rejected actions need not affect the hash."""
+    path = beside(trace, "orders")
+    if not path.is_file():
+        raise SystemExit("run training_record.py to build orders before exporting outcomes")
+    header, *found = read_jsonl(path)
+    if (header.get("type") != "orders_start" or header.get("scope") != "world" or header.get("orders_v") != VERSION
+            or header.get("match_id") != rows[0]["match_id"] or header.get("watched_until") != rows[-1]["ticks"]
+            or header.get("final_hash_hex") != rows[-1]["final_hash_hex"]):
+        raise SystemExit("orders belong to a different record")
+    expected = commands(decs)
+    if len(found) != len(expected) or any(dict(o, facts=[], n=None) != dict(e, n=None) for o, e in zip(found, expected)):
+        raise SystemExit("orders disagree with trace")
+    return found
 
 
 def states(world: list[dict]) -> dict[int, dict]:
@@ -385,7 +274,7 @@ def make(trace: Path, replay: Path | None, game: Path = GAME_DIR, godot: str | N
                     if reports:
                         w.setdefault("reports", {})[d["id"]] = reports
             write_rows(tmp_world, world)
-        found = orders(decs, world)
+        found = orders(decs, world, godot)
         head = {"type": "orders_start", "scope": "world", "orders_v": VERSION, "match_id": rows[0]["match_id"],
                 "watched_until": world[-1]["tick"], "final_hash_hex": world[-1]["final_hash_hex"]}
         tmp_orders = Path(tmp) / "orders.ndjson"

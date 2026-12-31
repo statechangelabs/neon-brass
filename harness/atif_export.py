@@ -155,7 +155,7 @@ def outcomes(trace, session, rows, decs, messages):
         raise SystemExit("run training_record.py with --replay before exporting outcomes")
     world = list(read_jsonl(path))
     tr.check_pair(rows, world)
-    orders = tr.orders(decs, world)
+    orders = tr.read_orders(trace, rows, decs)
     end = rows[-1]
     yield header("world")
     yield {"type": "session", "session_id": session, "session": extra(scope="world", match_id=rows[0]["match_id"])}
