@@ -9,6 +9,9 @@
    },
    "breakers": {
     "notice": 0
+   },
+   "caravan": {
+    "hp": 72
    }
   },
   "antiarmor": {

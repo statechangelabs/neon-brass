@@ -57,6 +57,14 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   For each side its mean over the pairings with Hackers, Suits and Breakers decides. Step 1 if it lies between 47 and 53. If step 1 lies
   below 47: step 2, or, if that lies above 53, half way (a Lampman 49; an Outrider 80 hp and 9 damage). If step 1 lies above 53: half of step 1
   (a lamp 23; only the Harpooner).
+  Result (840 matches): Lamplighters 50 percent with step 1 and 53 with step 2, so step 1. Caravan 45 and 59, so half way.
+- **Trial 18** (`sides_trial18_door.json`, `_front.json`, seeds 51040 to 51045, 60 matches a pairing, only the Lamplighters, at the numbers trial 17
+  chose). Against the Caravan they won 30 and 42 percent in trial 17, and by map they win 60 of 96 matches on `canal_cross` and 62 on `roundhouse`,
+  but 24 on `district_two` and 20 on `long_haul`. There the enemy walks past the army, which gathers at a lamp in the middle of the map, into the natural. In
+  `front` the army gathers in front of its foremost base, as that of every other side does, at a lamp when one burns there, and the lamps
+  further out are no base to defend. In eight matches played both ways it lived longer on the two bad maps and lost three it had won on the others. `front`
+  is taken if its four pairings lie nearer to 50 percent than those of `door` by more than 3 points (root mean square). Whatever is
+  taken, the numbers stay for the table of round 2.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
