@@ -97,6 +97,10 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   The trial does not show that the Breakers' two changes brought them nearer to the aim: against Suits and the Caravan both steps together lie where round 2 lay (65 and 38 percent, then 62 and 40).
 - **After, round 3, the last:** `harness/batches/sides_after3.json`, seeds 63000 to 63019, the game at the commit that adds the plan. All ten pairings, at most 200 matches each in
   four looks of 50, stopped early only by the bounds in the file. This table stands, whatever it says.
+- **Trial 20, a measurement and no change** (`sides_trial20_guns.json`, seeds 51058 to 51069, 120 matches of Suits against Breakers). The Breakers strike from two tiles and should lose to Suits who stay behind
+  their guns ([below](#the-breakers)). The hard bot builds no guns: in the 800 matches of round 2 with Suits in them they put up none. The first wave of the Breakers comes at minute 4.8 on average and finds 39 of 60 places filled
+  against their own 46. In ten matches of trial 19 played again with two guns a base from minute 2.3 Suits won 7, and 2.5 without. The trial plays that setting on new seeds, to say what a next change could bring. It is played after the last table and
+  alters nothing in it: the bot stays without guns here, and what it says about the other pairings is unknown.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
