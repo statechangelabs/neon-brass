@@ -1,0 +1,582 @@
+{
+ "quay": "pier",
+ "crate": "Last night’s shop sent {cost:lamp} brass. Enough for a lamp. We still owe the watch.",
+ "format": 1,
+ "name": "last_ferry",
+ "title": "Last Ferry",
+ "skill": "fight inside the light",
+ "brief": "",
+ "ruleset": "v2",
+ "tick_limit": 21000,
+ "map": {
+  "width": 44,
+  "height": 30,
+  "tiles": [
+   "############################################",
+   "############################################",
+   "############################################",
+   ".######..........=============..............",
+   ".######....#####.====###======........#####.",
+   ".######....#####.====###====########..#####.",
+   "...........#####.====###====########..#####.",
+   "...........#####.====###====########..#####.",
+   ".................====###====########..#####.",
+   ".............####===========########..#####.",
+   "....~........####==##=======########.~#####.",
+   ".............####==##=======########........",
+   "...................##.......########........",
+   "............................................",
+   "........................~...................",
+   "............................................",
+   "....................~......~................",
+   "............~....................~..........",
+   "..........................##................",
+   ".................=========##==#####.........",
+   "..............###=========##==#####.........",
+   "......~.......###======#####==#####...######",
+   "..............###======#####==#####...######",
+   "....#############======####===#####...######",
+   "....#############======####===#####...######",
+   "....##########...======####===........######",
+   "....##########...=============........######",
+   "############################################",
+   "############################################",
+   "############################################"
+  ],
+  "resources": [
+   {"type": "brass_node", "x": 3, "y": 12, "amount": 1900},
+   {"type": "brass_node", "x": 2, "y": 15, "amount": 1900},
+   {"type": "brass_node", "x": 3, "y": 18, "amount": 1900},
+   {"type": "brass_node", "x": 5, "y": 20, "amount": 1900},
+   {"type": "brass_node", "x": 5, "y": 9, "amount": 1900},
+   {"type": "brass_node", "x": 2, "y": 20, "amount": 1900}
+  ]
+ },
+ "zones": {
+  "yard": {"x": 13.5, "y": 14.5, "r": 1.55},
+  "joint": {"x": 18.5, "y": 14.5, "r": 1.7},
+  "pier": {"x": 23.5, "y": 14.5, "r": 2},
+  "quay": {"x": 23.5, "y": 15.5, "r": 3.25},
+  "home": {"x": 10.5, "y": 15.5, "r": 3},
+  "far": {"x": 41.5, "y": 16.5, "r": 2}
+ },
+ "sides": [
+  {
+   "faction": "lamplighters",
+   "brass": 110,
+   "buildings": [
+    {"type": "hq", "tx": 6, "ty": 13, "tag": "works"},
+    {"type": "barracks", "tx": 11, "ty": 18},
+    {"type": "lamp", "tx": 13, "ty": 14},
+    {"type": "lamp", "tx": 23, "ty": 14}
+   ],
+   "units": [
+    {"type": "worker", "x": 11.5, "y": 12.5},
+    {"type": "worker", "x": 11.5, "y": 13.8},
+    {"type": "worker", "x": 11.5, "y": 15.3},
+    {"type": "worker", "x": 11.5, "y": 16.6},
+    {"type": "infantry", "x": 16.5, "y": 16.5}
+   ]
+  },
+  {
+   "faction": "suits",
+   "brass": 0,
+   "start": [
+    41,
+    16
+   ],
+   "units": []
+  }
+ ],
+ "goal": {"type": "steps"},
+ "fail": [
+  {
+   "type": "protect",
+   "tags": [
+    "works"
+   ]
+  }
+ ],
+ "opponent": {
+  "script": []
+ },
+ "steps": [
+  {
+   "id": "wages",
+   "title": "LAST FERRY",
+   "say": "The ferry’s paid for both ways. Nobody paid for the lamps.",
+   "now": [
+    {"when": "digging", "text": "The {name:worker}s carry brass to the {name:hq}. The dark end of the road is ours tonight.", "mark": "hq"},
+    {"when": "picked worker", "text": "Right-click a brass seam.", "mark": "brass"},
+    {"when": "", "text": "Drag a box around your {name:worker}s.", "mark": "worker", "later": "Click one under an arrow, then right-click brass."}
+   ],
+   "need": [
+    {"type": "gathered", "n": 130}
+   ],
+   "end": 2000,
+   "help": "The day crew started digging.",
+   "late": {
+    "ticks": 960,
+    "assist": true,
+    "do": [
+     {"type": "dig"}
+    ],
+    "idle_only": true
+   }
+  },
+  {
+   "id": "link",
+   "title": "THE MISSING POST",
+   "say": "One lamp’s missing. Everything beyond it is out.",
+   "now": [
+    {"when": "none worker", "text": "Click the {name:hq}. Press {key:worker} for a new {name:worker}.", "mark": "hq"},
+    {"when": "left lamp", "text": "Pick a {name:worker}. Right-click the unfinished post.", "mark": "zone joint"},
+    {"when": "left depot", "text": "Pick a {name:worker}. Right-click the unfinished tank.", "mark": "zone joint"},
+    {"when": "site lamp", "text": "The post’s going in. Watch the light run down the line.", "mark": "zone joint"},
+    {"when": "site depot", "text": "The {name:depot} takes time. Keep the crew close.", "mark": "zone joint"},
+    {"when": "placing lamp", "text": "Left-click the gold pin on the road while the ground is green.", "mark": "zone joint"},
+    {"when": "placing depot", "text": "Center the {name:depot} on the gold pin and left-click.", "mark": "zone joint"},
+    {"when": "short lamp", "text": "A {name:lamp} costs {cost:lamp} brass. We have {brass}. Send the {name:worker}s to dig.", "mark": "worker"},
+    {"when": "picked worker", "text": "Press {key:lamp} for a {name:lamp} ({cost:lamp} brass). Aim at the gold pin.", "mark": "zone joint", "later": "Pan with {key:pan} until the pin is in view. Build in the green."},
+    {"when": "", "text": "Click a {name:worker}.", "mark": "worker", "later": "Pick a {name:worker} and press {key:lamp}. The dock crew can help in {help_in}s."}
+   ],
+   "need": [
+    {"type": "lit", "zone": "pier"}
+   ],
+   "end": 1500,
+   "late": {
+    "ticks": 1300,
+    "assist": true,
+    "do": [
+     {
+      "type": "raise",
+      "zone": "yard",
+      "building": "lamp",
+      "at": [
+       [
+        13,
+        14
+       ],
+       [
+        13,
+        15
+       ],
+       [
+        13,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "joint",
+      "building": "lamp",
+      "at": [
+       [
+        18,
+        14
+       ],
+       [
+        18,
+        15
+       ],
+       [
+        18,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "pier",
+      "building": "lamp",
+      "at": [
+       [
+        23,
+        14
+       ],
+       [
+        23,
+        15
+       ],
+       [
+        23,
+        13
+       ]
+      ]
+     }
+    ]
+   },
+   "help": "The dock crew put the line together."
+  },
+  {
+   "id": "watch",
+   "title": "THE NIGHT WATCH",
+   "say": "There’s light on the quay. We need {need} on watch.",
+   "now": [
+    {"when": "full", "text": "Pick a {name:worker} and press {key:depot} for more room.", "mark": "worker"},
+    {"when": "ready", "text": "They’re coming out of the hall. Keep them together.", "mark": "barracks"},
+    {"when": "short infantry", "text": "Each {name:infantry} costs {cost:infantry} brass. Let the miners work."},
+    {"when": "picked barracks", "text": "Press {key:infantry} once per {name:infantry}. We need {missing} more."},
+    {"when": "", "text": "Click the {name:barracks}.", "mark": "barracks", "later": "Click the hall, then press {key:infantry} for each gun."}
+   ],
+   "need": [
+    {"type": "have", "unit": "infantry", "n": 5}
+   ],
+   "end": 1800,
+   "late": {
+    "ticks": 1640,
+    "assist": true,
+    "do": [
+     {"type": "dig"},
+     {"type": "hire", "unit": "infantry", "n": 5}
+    ]
+   },
+   "help": "Off-duty hands came down from the hall."
+  },
+  {
+   "id": "quay",
+   "title": "FERRY STEPS",
+   "say": "The Suits collect a toll here. They don’t run the ferry.",
+   "now": [
+    {"when": "marching", "text": "Left-click the ring on the little map to see the quay.", "mark": "zone quay"},
+    {"when": "picked army", "text": "Right-click the gold ring on the little map. Left-click it to follow.", "mark": "zone quay"},
+    {"when": "", "text": "Drag a box around the watch.", "mark": "army"}
+   ],
+   "need": [
+    {"type": "in_zone", "zone": "quay", "n": 2}
+   ],
+   "end": 840
+  },
+  {
+   "id": "crossing",
+   "title": "FIRST CROSSING",
+   "say": "The first boat’s loading. Keep the steps clear.",
+   "now": [
+    {"when": "none army", "text": "{left}s. Click the {name:barracks} and press {key:infantry} to send help.", "mark": "barracks"},
+    {"when": "", "text": "{left}s. Keep the crew in the glow. They hit harder there and their wounds close.", "mark": "zone quay", "later": "{left}s. Send replacements from the {name:barracks} with {key:infantry}. Keep them in the light."}
+   ],
+   "need": [
+    {"type": "wait", "ticks": 2440}
+   ],
+   "end": 2460,
+   "do": [
+    {
+     "type": "wave",
+     "wave": "scouts",
+     "to": "quay",
+     "units": [
+      {"type": "raider", "x": 39.5, "y": 14.75},
+      {"type": "raider", "x": 39.5, "y": 15.75}
+     ]
+    }
+   ],
+   "during": [
+    {
+     "type": "wave",
+     "wave": "patrol",
+     "to": "quay",
+     "units": [
+      {"type": "infantry", "x": 39.5, "y": 14.75}
+     ],
+     "tick": 820
+    },
+    {
+     "type": "wave",
+     "wave": "tail",
+     "to": "quay",
+     "units": [
+      {"type": "raider", "x": 39.5, "y": 14.75},
+      {"type": "infantry", "x": 39.5, "y": 15.75}
+     ],
+     "tick": 1640
+    }
+   ]
+  },
+  {
+   "id": "outage",
+   "title": "BLACK WATER",
+   "say": "A joint went under. A patch is cheap. A {name:depot} keeps us lit if the yard cuts out.",
+   "now": [
+    {"when": "none worker", "text": "Click the {name:hq}. Press {key:worker} for a new {name:worker}.", "mark": "hq"},
+    {"when": "left lamp", "text": "Pick a {name:worker}. Right-click the unfinished post.", "mark": "zone joint"},
+    {"when": "left depot", "text": "Pick a {name:worker}. Right-click the unfinished tank.", "mark": "zone joint"},
+    {"when": "site lamp", "text": "The post’s going in. Watch the light run down the line.", "mark": "zone joint"},
+    {"when": "site depot", "text": "The {name:depot} takes time. Keep the crew close.", "mark": "zone joint"},
+    {"when": "placing lamp", "text": "Left-click the gold pin on the road while the ground is green.", "mark": "zone joint"},
+    {"when": "placing depot", "text": "Center the {name:depot} on the gold pin and left-click.", "mark": "zone joint"},
+    {"when": "short lamp", "text": "A {name:lamp} costs {cost:lamp} brass. We have {brass}. Send the {name:worker}s to dig.", "mark": "worker"},
+    {"when": "picked worker", "text": "{key:lamp} patches the line for {cost:lamp}. {key:depot} puts a {name:depot} here for {cost:depot}. It feeds the quay on its own.", "mark": "zone joint", "later": "Press {key:lamp} for a quick patch or {key:depot} for an independent supply. Click the pin."},
+    {"when": "", "text": "Click a {name:worker}.", "mark": "worker", "later": "Pick a {name:worker} and press {key:lamp}. The dock crew can help in {help_in}s."}
+   ],
+   "need": [
+    {"type": "lit", "zone": "pier"}
+   ],
+   "end": 1900,
+   "do": [
+    {"type": "leave", "wave": "scouts", "to": "far"},
+    {"type": "leave", "wave": "patrol", "to": "far"},
+    {"type": "leave", "wave": "tail", "to": "far"},
+    {"type": "cut", "zone": "joint"}
+   ],
+   "min": 240,
+   "late": {
+    "ticks": 1400,
+    "assist": true,
+    "do": [
+     {
+      "type": "raise",
+      "zone": "yard",
+      "building": "lamp",
+      "at": [
+       [
+        13,
+        14
+       ],
+       [
+        13,
+        15
+       ],
+       [
+        13,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "joint",
+      "building": "lamp",
+      "at": [
+       [
+        18,
+        14
+       ],
+       [
+        18,
+        15
+       ],
+       [
+        18,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "pier",
+      "building": "lamp",
+      "at": [
+       [
+        23,
+        14
+       ],
+       [
+        23,
+        15
+       ],
+       [
+        23,
+        13
+       ]
+      ]
+     }
+    ]
+   },
+   "help": "The dock crew patched the pipe."
+  },
+  {
+   "id": "warning",
+   "title": "A KNOCK IN THE PIPE",
+   "say": "The yard’s losing gas. They’ll have to shut off our end.",
+   "now": [
+    {"when": "island", "text": "{left}s. Our {name:depot} feeds the quay. Keep the watch near it.", "mark": "depot"},
+    {"when": "", "text": "{left}s. A cheap patch leaves brass for guns. Press {key:infantry} at the {name:barracks}.", "mark": "barracks"}
+   ],
+   "need": [
+    {"type": "wait", "ticks": 1500}
+   ],
+   "end": 1520,
+   "during": [
+    {
+     "type": "wave",
+     "wave": "fees",
+     "to": "quay",
+     "units": [
+      {"type": "raider", "x": 39.5, "y": 14.75}
+     ],
+     "tick": 440
+    },
+    {
+     "type": "wave",
+     "wave": "pairs",
+     "to": "quay",
+     "units": [
+      {"type": "raider", "x": 39.5, "y": 14.75}
+     ],
+     "tick": 1080
+    }
+   ]
+  },
+  {
+   "id": "isolate",
+   "title": "THE YARD GOES DARK",
+   "say": "They’ve shut the yard off. Check the far lamp.",
+   "now": [
+    {"when": "lit", "text": "The quay stayed lit. The watch can hold its ground.", "mark": "zone quay"},
+    {"when": "none worker", "text": "Click the {name:hq}. Press {key:worker} for a new {name:worker}.", "mark": "hq"},
+    {"when": "left lamp", "text": "Pick a {name:worker}. Right-click the unfinished post.", "mark": "zone yard"},
+    {"when": "left depot", "text": "Pick a {name:worker}. Right-click the unfinished tank.", "mark": "zone yard"},
+    {"when": "site lamp", "text": "The post’s going in. Watch the light run down the line.", "mark": "zone yard"},
+    {"when": "site depot", "text": "The {name:depot} takes time. Keep the crew close.", "mark": "zone yard"},
+    {"when": "placing lamp", "text": "Left-click the gold pin on the road while the ground is green.", "mark": "zone yard"},
+    {"when": "placing depot", "text": "Center the {name:depot} on the gold pin and left-click.", "mark": "zone yard"},
+    {"when": "short lamp", "text": "A {name:lamp} costs {cost:lamp} brass. We have {brass}. Send the {name:worker}s to dig.", "mark": "worker"},
+    {"when": "picked worker", "text": "Press {key:lamp} for a {name:lamp} ({cost:lamp} brass). Aim at the gold pin.", "mark": "zone yard", "later": "Pan with {key:pan} until the pin is in view. Build in the green."},
+    {"when": "", "text": "Click a {name:worker}.", "mark": "worker", "later": "Pick a {name:worker} and press {key:lamp}. The dock crew can help in {help_in}s."}
+   ],
+   "need": [
+    {"type": "lit", "zone": "pier"}
+   ],
+   "end": 1600,
+   "do": [
+    {"type": "leave", "wave": "fees", "to": "far"},
+    {"type": "leave", "wave": "pairs", "to": "far"},
+    {"type": "cut", "zone": "yard"}
+   ],
+   "min": 300,
+   "late": {
+    "ticks": 1100,
+    "assist": true,
+    "do": [
+     {
+      "type": "raise",
+      "zone": "yard",
+      "building": "lamp",
+      "at": [
+       [
+        13,
+        14
+       ],
+       [
+        13,
+        15
+       ],
+       [
+        13,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "joint",
+      "building": "lamp",
+      "at": [
+       [
+        18,
+        14
+       ],
+       [
+        18,
+        15
+       ],
+       [
+        18,
+        13
+       ]
+      ]
+     },
+     {
+      "type": "raise",
+      "zone": "pier",
+      "building": "lamp",
+      "at": [
+       [
+        23,
+        14
+       ],
+       [
+        23,
+        15
+       ],
+       [
+        23,
+        13
+       ]
+      ]
+     }
+    ]
+   },
+   "help": "The fitters found a spare length of pipe."
+  },
+  {
+   "id": "morning",
+   "title": "DAY BOAT",
+   "say": "Last crossing. If the {name:hq} stands, we get paid.",
+   "now": [
+    {"when": "none army", "text": "{left}s. The {name:hq} fires on sight. Keep your {name:worker}s behind it.", "mark": "hq"},
+    {"when": "", "text": "{left}s. Fight under the lamps or fall back under the gun at the {name:hq}.", "mark": "wave rush"}
+   ],
+   "need": [
+    {"type": "wait", "ticks": 2640}
+   ],
+   "end": 2660,
+   "do": [
+    {
+     "type": "wave",
+     "wave": "rush",
+     "to": "home",
+     "units": [
+      {"type": "infantry", "x": 39.5, "y": 14.75},
+      {"type": "raider", "x": 39.5, "y": 15.75},
+      {"type": "infantry", "x": 39.5, "y": 16.75}
+     ]
+    }
+   ],
+   "during": [
+    {
+     "type": "wave",
+     "wave": "tax",
+     "to": "home",
+     "units": [
+      {"type": "infantry", "x": 39.5, "y": 14.75},
+      {"type": "infantry", "x": 39.5, "y": 15.75},
+      {"type": "raider", "x": 39.5, "y": 16.75},
+      {"type": "raider", "x": 39.5, "y": 17.75}
+     ],
+     "tick": 920
+    },
+    {
+     "type": "wave",
+     "wave": "last",
+     "to": "home",
+     "units": [
+      {"type": "infantry", "x": 39.5, "y": 14.75},
+      {"type": "infantry", "x": 39.5, "y": 15.75},
+      {"type": "infantry", "x": 39.5, "y": 16.75},
+      {"type": "raider", "x": 39.5, "y": 17.75},
+      {"type": "raider", "x": 37.5, "y": 14.75}
+     ],
+     "tick": 1840
+    }
+   ]
+  }
+ ],
+ "end": {
+  "won": [
+   "DAYLIGHT",
+   "Last boat’s gone. The night porter can go home."
+  ],
+  "carried": [
+   "DAYLIGHT",
+   "The dock crew held the steps. You owe them breakfast."
+  ],
+  "lost": [
+   "NO GAS",
+   "The {name:hq} fell. The early boat took the rest across."
+  ],
+  "next": "A real match",
+  "again": "Once more"
+ }
+}

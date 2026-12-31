@@ -1,0 +1,271 @@
+{
+ "format": 1,
+ "name": "scrap_rate",
+ "title": "Scrap Rate",
+ "skill": "keep the loads moving",
+ "brief": "",
+ "ruleset": "v2",
+ "tick_limit": 18000,
+ "map": "canal_cross",
+ "zones": {
+  "cart": {
+   "x": 17.5,
+   "y": 13.5,
+   "r": 2.5
+  },
+  "open": {
+   "x": 24.5,
+   "y": 14.5,
+   "r": 3.0
+  },
+  "home": {
+   "x": 12.0,
+   "y": 10.0,
+   "r": 4.0
+  },
+  "wrecks": {
+   "x": 19.0,
+   "y": 16.0,
+   "r": 5.0
+  },
+  "last": {
+   "x": 33.0,
+   "y": 30.0,
+   "r": 3.5
+  }
+ },
+ "favor_brass": 420,
+ "favor_line": "The Gasholder’s brass made it this far. Spend it before the wrecks go cold.",
+ "sides": [
+  {
+   "faction": "breakers",
+   "brass": 220,
+   "buildings": [
+    {
+     "type": "hq",
+     "tx": 12,
+     "ty": 8,
+     "tag": "yard"
+    }
+   ],
+   "units": [
+    {
+     "type": "worker",
+     "x": 10.5,
+     "y": 12.5
+    },
+    {
+     "type": "worker",
+     "x": 10.5,
+     "y": 13.6
+    },
+    {
+     "type": "worker",
+     "x": 10.5,
+     "y": 14.7
+    },
+    {
+     "type": "worker",
+     "x": 10.5,
+     "y": 15.8
+    },
+    {
+     "type": "crawler",
+     "x": 17.5,
+     "y": 13.5,
+     "hp": 1,
+     "tag": "first_cart"
+    },
+    {
+     "type": "crawler",
+     "x": 14.0,
+     "y": 13.5,
+     "tag": "spare_cart"
+    }
+   ]
+  },
+  {
+   "faction": "suits",
+   "brass": 0,
+   "start": [
+    55,
+    55
+   ],
+   "units": []
+  }
+ ],
+ "goal": {
+  "type": "steps"
+ },
+ "fail": [
+  {
+   "type": "protect",
+   "tags": [
+    "yard"
+   ]
+  }
+ ],
+ "opponent": {
+  "script": []
+ },
+ "steps": [
+  {
+   "id": "breakdown",
+   "title": "SCRAP RATE",
+   "say": "They left the wrecks. One cart’s already gone down.",
+   "now": [
+    {
+     "when": "",
+     "text": "The cart’s smoking. Wait for the wreck, then see what it paid.",
+     "mark": "zone cart"
+    }
+   ],
+   "need": [
+    {
+     "type": "wreck",
+     "of": "crawler",
+     "zone": "cart"
+    }
+   ],
+   "end": 1500,
+   "do": [
+    {
+     "type": "wave",
+     "wave": "breakers",
+     "to": "cart",
+     "units": [
+      {
+       "type": "raider",
+       "x": 18.5,
+       "y": 13.5
+      }
+     ]
+    }
+   ],
+   "late": {
+    "ticks": 1000,
+    "do": [
+     {
+      "type": "leave",
+      "wave": "breakers",
+      "to": "last"
+     }
+    ]
+   }
+  },
+  {
+   "id": "spare",
+   "title": "THE SPARE",
+   "say": "The crew kept one cart. Send it into the open before the wrecks go cold, or leave it behind the wall.",
+   "now": [
+    {
+     "when": "",
+     "text": "Pick the spare Crawler and right-click the gold ring. It will take brass where the fighting was.",
+     "mark": "zone open",
+     "later": "Leave it here and the crew can still carry the load farther."
+    },
+    {
+     "when": "picked crawler",
+     "text": "Right-click the gold ring to bring the Crawler closer to the wrecks.",
+     "mark": "zone open"
+    }
+   ],
+   "need": [
+    {
+     "type": "in_zone",
+     "unit": "crawler",
+     "zone": "open"
+    }
+   ],
+   "end": 800
+  },
+  {
+   "id": "loads",
+   "title": "THE LOADS",
+   "say": "The cart’s wreck is brass. Get the Pickers there before it goes cold.",
+   "now": [
+    {
+     "when": "none wreck",
+     "text": "It went cold. The yard still stands; hold on until the road clears.",
+     "mark": "hq"
+    },
+    {
+     "when": "wreck",
+     "text": "Box the Pickers and right-click the Crawler’s wreck. The load comes back here.",
+     "mark": "wreck"
+    }
+   ],
+   "need": [
+    {
+     "type": "salvaged",
+     "of": "crawler",
+     "n": 40
+    }
+   ],
+   "end": 3000,
+   "late": {
+    "ticks": 2400,
+    "assist": true,
+    "do": [
+     {
+      "type": "dig"
+     }
+    ]
+   }
+  },
+  {
+   "id": "daybreak",
+   "title": "DAYBREAK",
+   "say": "The next crew is already moving. Keep the yard standing until they clear the road.",
+   "now": [
+    {
+     "when": "",
+     "text": "The Breaking Yard holds. The carts do not have to win a fight to earn their keep.",
+     "mark": "hq"
+    }
+   ],
+   "need": [
+    {
+     "type": "wait",
+     "ticks": 8000
+    }
+   ],
+   "end": 8001,
+   "do": [
+    {
+     "type": "wave",
+     "wave": "toll",
+     "to": "last",
+     "units": [
+      {
+       "type": "infantry",
+       "x": 34.5,
+       "y": 30.5
+      },
+      {
+       "type": "raider",
+       "x": 34.5,
+       "y": 32.0
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "end": {
+  "won": [
+   "DAYBREAK",
+   "The yard stands. The road north is clear."
+  ],
+  "carried": [
+   "DAYBREAK",
+   "The Pickers got the loads home. The cart crew can take the next road."
+  ],
+  "lost": [
+   "SILENCE",
+   "The yard went dark. The wrecks will be there tomorrow."
+  ],
+  "next": "A real match",
+  "again": "Once more"
+ }
+}

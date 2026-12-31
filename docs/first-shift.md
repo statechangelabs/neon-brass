@@ -1,6 +1,6 @@
 # First shift
 
-A guided first match for #31. The city gives you one street to hold until morning. Start it from the optional invitation on the title screen, the permanent First Shift entry, or `--shift`. Leave through the match menu at any time.
+A guided first match for #31. The city gives you one street to hold until morning. Start it from the optional invitation on the title screen, the permanent **Night shifts** entry, or `--shift`. Leave through the match menu at any time.
 
 ## The ten minutes
 
