@@ -30,6 +30,12 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
 - **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan (16f28438).
   **Not met.** It was ended after the first look of every pairing, 500 matches, when two faults were found that change every
   match with airships ("What was changed, and why", 1 and 9). At that point it missed the aim: Hackers 60, Caravan 59, Breakers 49, Lamplighters 45, Suits 37, each ± 8.
+- **The intervals of the tables before round 2 are too narrow.** Both bots decided every 20 ticks from tick 0, so the seed changed nothing before
+  the first shots: in all 100 combinations of pairing, map and seating of round 1 the first contact fell on the same tick for all five
+  seeds, and in 28 of them all five matches ended alike (fair coins: about 6). A pairing of 50 matches is known to about 10 points
+  (standard error), not to the 7 that 50 separate matches would give, and more seeds would hardly have helped.
+- From round 2 on every seed has a decision wait of its own, from 12 to 31 ticks and the same for both bots, and every look goes over the
+  whole range (`waits` in the plan).
 - A second round takes seeds from 60000, a third from 61000, each with a plan of its own.
 - **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
   trial has touched, with a plan of its own.

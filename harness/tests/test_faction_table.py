@@ -37,6 +37,7 @@ class FactionTableTest(unittest.TestCase):
     def test_a_look_plays_every_seed_both_ways_and_new_seeds_each_time(self):
         with tempfile.TemporaryDirectory() as d:
             pl = self.plan(Path(d))
+            del pl["waits"]
             one, two = ft.batch(pl, "hackers", "suits", 0), ft.batch(pl, "hackers", "suits", 1)
             self.assertEqual(one["pairings"][0]["factions"], [["hackers", "suits"], ["suits", "hackers"]])
             self.assertEqual(set(one["seeds"]) & set(two["seeds"]), set())
@@ -49,8 +50,25 @@ class FactionTableTest(unittest.TestCase):
                 ft.main(["plan", str(f), "--sides", "hackers,suits,breakers", "--only", "suits", "--tune", '{"suits": {"airships": 1}}'])
             pl = json.loads(f.read_text())
             self.assertEqual(ft.pairs(pl), [("hackers", "suits"), ("suits", "breakers")])
-            self.assertEqual(ft.batch(pl, "suits", "breakers", 0)["pairings"][0]["p1"], {"type": "scripted", "level": "hard", "tune": {"suits": {"airships": 1}}})
-            self.assertEqual(ft.batch(self.plan(Path(d)), "hackers", "suits", 0)["pairings"][0]["p0"], {"type": "scripted", "level": "hard"})
+            self.assertEqual(ft.batch(pl, "suits", "breakers", 0)["pairings"][0]["p1"], {"type": "scripted", "level": "hard", "tune": {"suits": {"airships": 1}, "every": 12}})
+
+    def test_every_seed_has_a_wait_of_its_own_and_both_bots_have_the_same(self):
+        with tempfile.TemporaryDirectory() as d:
+            pl = self.plan(Path(d))
+            seen = {}
+            for look in range(pl["looks"]):
+                b = ft.batch(pl, "hackers", "suits", look)
+                self.assertTrue(all(p["p0"] == p["p1"] and len(p["seeds"]) == 1 for p in b["pairings"]))
+                waits = [p["p0"]["tune"]["every"] for p in b["pairings"][:pl["seeds_per_look"]]]
+                self.assertLess(waits[0], 17, "every look goes over the whole range")
+                self.assertGreater(waits[-1], 26)
+                seen.update({p["seeds"][0]: p["p0"]["tune"]["every"] for p in b["pairings"]})
+            self.assertEqual(sorted(seen.values()), list(range(12, 32)))
+            jobs = [m for m, _ in {(p["name"], p["seeds"][0]): 1 for p in b["pairings"]}.items()]
+            self.assertEqual(len(jobs), len(pl["maps"]) * pl["seeds_per_look"])
+            del pl["waits"]     # the plans of round 1: one wait for all, as they were played
+            self.assertEqual(ft.batch(pl, "hackers", "suits", 0)["pairings"][0]["p0"], {"type": "scripted", "level": "hard"})
+            self.assertEqual(len(ft.batch(pl, "hackers", "suits", 0)["pairings"]), len(pl["maps"]))
 
     def test_closing(self):
         pl = {"bounds": ft.BOUNDS[4], "band": [0.4, 0.6], "looks": 4}
