@@ -15,6 +15,8 @@ const DIR := "res://data/scenarios/"
 const FORMAT := 1
 const MT := 1000
 const Shift := preload("res://sim/shift.gd")   # goal "steps": a guided scenario (docs/first-shift.md)
+const Breakers := preload("res://sim/breakers.gd")
+const Airships := preload("res://sim/airships.gd")
 const GOALS := ["destroy", "survive", "hold", "gather", "steps"]
 const FAILS := ["lose_all", "protect", "enemy_in_zone"]
 const RESULTS := ["win", "lose", "timeout"]
@@ -181,19 +183,31 @@ static func validate(s: Dictionary) -> Array:
 		sides = []
 	var utypes: Array = UNIT_TYPES_V2 if v2 else UNIT_TYPES_V1
 	var btypes: Array = BUILD_TYPES_V2 if v2 else BUILD_TYPES_V1
+	utypes = utypes.duplicate()
 	var udata := _data(v2, "units")
 	var bdata := _data(v2, "buildings")
 	# Guided shifts use the Lamplighters' actual buildings. Existing drill rosters stay the same.
-	var lamps: bool = v2 and s.get("goal", {}).get("type") == "steps"
+	var guided: bool = v2 and s.get("goal", {}).get("type") == "steps"
+	var lamps: bool = guided
 	if lamps:
 		bdata["lamp"] = preload("res://sim/lamplighters.gd").lamp()
 		btypes = btypes + ["lamp"]
+	var side_list: Variant = s.get("sides", [])
+	var breakers: bool = guided and side_list is Array and side_list.any(func(sd): return sd is Dictionary and str(sd.get("faction", "")) == "breakers")
+	if breakers:
+		udata[Breakers.CRAWLER] = Breakers.crawler()
+		utypes.append(Breakers.CRAWLER)
+	var airships := guided and bool(s.get("airships", false))
+	if airships:
+		udata[Airships.TYPE] = Airships.unit()
+		utypes.append(Airships.TYPE)
 	for i in sides.size():
 		var sd: Variant = sides[i]
 		if not (sd is Dictionary):
 			e.append("side %d must be an object" % i)
 			continue
-		if sd.has("faction") and not str(sd["faction"]) in FACTIONS and not (lamps and sd.faction == "lamplighters"):
+		var guided_faction := guided and str(sd.get("faction", "")) in ["lamplighters", "breakers", "caravan"]
+		if sd.has("faction") and not str(sd["faction"]) in FACTIONS and not guided_faction:
 			e.append("side %d: unsupported faction" % i)
 		var fac := str(sd.get("faction", "hackers" if i == 0 else "suits"))
 		var n := 0
@@ -213,6 +227,8 @@ static func validate(s: Dictionary) -> Array:
 				e.append("side %d: unit on a blocked tile: %s" % [i, str(u)])
 			if u.has("hp") and int(u["hp"]) < 1:
 				e.append("side %d: unit hp must be >= 1: %s" % [i, str(u)])
+			if bool(u.get("burning", false)) and (not airships or str(u.get("type", "")) != Airships.TYPE):
+				e.append("side %d: only a configured airship can start burning: %s" % [i, str(u)])
 			_tag(e, tags, u, i)
 		for b in sd.get("buildings", []):
 			n += 1
@@ -323,6 +339,9 @@ static func _check_tags(e: Array, tags: Dictionary, v: Variant, side: int, what:
 static func sim_config(spec: Dictionary, cfg: Dictionary) -> Dictionary:
 	var c := cfg.duplicate()
 	c["scenario"] = spec
+	for k in ["airships", "pressure"]:
+		if spec.has(k):
+			c[k] = bool(spec[k])
 	if spec["ruleset"] == "v2":
 		c["ruleset"] = "v2"
 	else:
@@ -358,6 +377,9 @@ static func sim_config(spec: Dictionary, cfg: Dictionary) -> Dictionary:
 static func match_config(spec: Dictionary, base: Dictionary, keep_p1: bool = false) -> Dictionary:
 	var c := base.duplicate(true)
 	c["scenario"] = spec
+	for k in ["airships", "pressure"]:
+		if spec.has(k):
+			c[k] = bool(spec[k])
 	c["max_ticks"] = int(spec["tick_limit"])
 	if spec["ruleset"] == "v2":
 		c["ruleset"] = "v2"
@@ -442,6 +464,8 @@ class Run:
 				var ue: Object = sim._spawn_unit(i, str(u["type"]), px, py)
 				if u.has("hp"):
 					ue.hp = clampi(int(u["hp"]), 1, ue.max_hp)
+				if bool(u.get("burning", false)) and sim.airships and ue.type == Airships.TYPE:
+					sim._ignite(ue, -1)
 				if u.has("facing") and u["facing"] is Array and u["facing"].size() == 2:
 					ue.fx = _mt(u["facing"][0])
 					ue.fy = _mt(u["facing"][1])
@@ -476,6 +500,30 @@ class Run:
 			if n > 0:
 				pl.start_x = sx / n / MT
 				pl.start_y = sy / n / MT
+		# A generated map already contains its seat order and frame. A scenario replaces the normal HQ setup, so restore
+		# that map metadata from the scenario's actual starting places before the generated-map observation is built.
+		var map_spec: Variant = spec.get("map", null)
+		if map_spec is Dictionary and map_spec.has("gen"):
+			var map_starts: Array = map_spec.get("starts", [])
+			if map_starts.size() >= 2:
+				var where: Array = []
+				for p in 2:
+					var pl: Object = sim.players[p]
+					var best := -1
+					var best_distance := 1 << 60
+					for i in map_starts.size():
+						if where.has(i):
+							continue
+						var st: Dictionary = map_starts[i]
+						var dx: int = int(st.get("x", 0)) - pl.start_x
+						var dy: int = int(st.get("y", 0)) - pl.start_y
+						var distance: int = dx * dx + dy * dy
+						if distance < best_distance:
+							best = i
+							best_distance = distance
+					where.append(best if best >= 0 else p)
+				sim._where = where
+				sim._init_frames(where)
 		# workers that start mining: the nearest node (ties: lower id), no command involved
 		for u in gather_units:
 			var best: Object = null

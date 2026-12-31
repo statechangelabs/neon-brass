@@ -43,6 +43,7 @@ var spectate_preset := false
 var sides_preset := 0          # entry of SIDES the page opens with
 var bots_preset := false       # spectate_preset: scripted bots and no model
 var war_preset := false        # docs/warlord.md: the bots are Warlords, and "At war" is on
+var faction_preset := ""       # a guided shift can leave the player on its side with the full options visible
 ## Online matches (docs/online.md, #74): "create" | "join" | "quick" shows only this player's seat (the other player picks
 ## theirs on their own machine). "create" also sets the rules, map and seed; "join" asks for the code. START emits the
 ## same config as ever; its seat 0 is this player's seat, and online_rules() / online_code() say the rest.
@@ -415,6 +416,11 @@ func _slot_card(i: int) -> Control:
 			fac.set_item_tooltip(fac.item_count - 1, "An experiment: how strong this side is against the others has not been measured")
 		fac.set_item_metadata(fac.item_count - 1, f)
 	fac.select(i if war_preset and i < fac.item_count else i % 2)   # at war every seat has a side of its own, as far as there are sides
+	if i == 0 and faction_preset != "":
+		for k in fac.item_count:
+			if str(fac.get_item_metadata(k)) == faction_preset:
+				fac.select(k)
+				break
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)

@@ -5,7 +5,9 @@ extends Node
 
 signal exit_requested(to_menu: bool)
 signal first_shift_finished(crate: bool)
+signal night_shift_finished(night: String, favor: Dictionary)
 signal rematch_requested(config: Dictionary)
+signal full_match_setup_requested(faction: String)
 
 const SPEEDS := [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
 const ERR_TEXT := {
@@ -741,10 +743,15 @@ func _shift_over(sr: Dictionary) -> void:
 	var s: Dictionary = sim.stats()[0]
 	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
-	if config.scenario.name == "first_shift":
-		hud.end_shift = "Last Ferry"
-		hud.shift_crate = sim.view(0).entities.any(func(v): return v.owner == 0 and v.type == "barracks" and v.progress >= 1.0)
+	var current := str(config.scenario.get("name", ""))
+	var next := ShiftPanel.next_id(current)
+	var favor := ShiftPanel.handoff(config.scenario, sim)
+	hud.end_shift = ShiftPanel.title_for(next)
+	hud.shift_favor = favor
+	if current == "first_shift":
+		hud.shift_crate = bool(favor.get("crate", false))
 		first_shift_finished.emit(hud.shift_crate)
+	night_shift_finished.emit(current, favor)
 	hud.end_next = w[2]
 	hud.end_again = w[3]
 	hud.show_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
@@ -1169,11 +1176,16 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 			driver.end_match()
 			exit_requested.emit(false)
 		"next_shift":
-			driver.end_match()
-			rematch_requested.emit(ShiftPanel.config(ShiftPanel.FERRY, hud.shift_crate))
+			var next := ShiftPanel.next_id(str(config.scenario.get("name", "")))
+			if next != "":
+				driver.end_match()
+				rematch_requested.emit(ShiftPanel.config(ShiftPanel.path_for(next), hud.shift_favor))
 		"next_match":                     # after a guided shift
 			driver.end_match()
-			rematch_requested.emit(ShiftPanel.next_match(factions[0]))
+			if str(config.scenario.get("name", "")) == "falling_due":
+				full_match_setup_requested.emit(factions[0])
+			else:
+				rematch_requested.emit(ShiftPanel.next_match(factions[0]))
 		"rematch":
 			driver.end_match()
 			rematch_requested.emit(config)
