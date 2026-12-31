@@ -93,7 +93,9 @@ class DatasetTest(unittest.TestCase):
     def _build(self):
         with patch.object(dataset, "git_sha", return_value="test"), patch.object(dataset, "find_godot", return_value="fake"), \
                 patch.object(run_batch, "main", side_effect=self._play), \
-                patch.object(dataset.training_record, "play_again", side_effect=self._world):
+                patch.object(dataset.training_record, "play_again", side_effect=self._world), \
+                patch.object(dataset.training_record, "orders",
+                             side_effect=lambda decs, _world, _godot=None: dataset.training_record.commands(decs)):
             return dataset.build(self.plan, self.root)
 
     def test_resume_and_output_boundaries(self):

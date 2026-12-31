@@ -68,7 +68,8 @@ class StudyTest(unittest.TestCase):
             return {"id": job["match_id"], "git_sha": sha, "verified": True}
 
         output = io.StringIO()
-        with (patch.object(full_matches, "find_godot", return_value="godot"),
+        with (patch.object(full_matches, "require_fixed_game_tree"),
+              patch.object(full_matches, "find_godot", return_value="godot"),
               patch.object(full_matches, "play", side_effect=fake_play),
               patch.object(dataset, "recorded", return_value=True),
               redirect_stdout(output)):
@@ -110,7 +111,8 @@ class StudyTest(unittest.TestCase):
             replay.write_text("{}\n", encoding="utf-8")
             return {"id": job["match_id"], "git_sha": sha, "verified": True}
 
-        with (patch.object(full_matches, "find_godot", return_value="godot"),
+        with (patch.object(full_matches, "require_fixed_game_tree"),
+              patch.object(full_matches, "find_godot", return_value="godot"),
               patch.object(full_matches, "play", side_effect=fake_play),
               patch.object(dataset, "recorded", return_value=True)):
             report = full_matches.collect(out, godot="godot")
@@ -148,7 +150,8 @@ class StudyTest(unittest.TestCase):
             replay.write_text("{}\n", encoding="utf-8")
             return {"id": job["match_id"], "git_sha": sha, "verified": True}
 
-        with (patch.object(full_matches, "find_godot", return_value="godot"),
+        with (patch.object(full_matches, "require_fixed_game_tree"),
+              patch.object(full_matches, "find_godot", return_value="godot"),
               patch.object(full_matches, "play", side_effect=fake_play),
               patch.object(dataset, "recorded", return_value=True)):
             report = full_matches.collect(out, godot="godot")
