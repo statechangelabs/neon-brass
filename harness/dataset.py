@@ -190,13 +190,23 @@ def export_formats(root: Path, traces: list[Path], allow: bool) -> dict:
 
 
 def build(recipe: dict, root: Path, *, allowed=(), godot=None) -> dict:
+    batch, excluded = plan(recipe, set(allowed))
+    return build_plan(recipe, root, batch, excluded, git_sha(), godot, bool(allowed))
+
+
+def build_plan(recipe, root, batch, excluded, sha, godot, allow, study=None, job_ids=None):
+    """Share the record, resume ledger, exporters and page with an archived study."""
     root = root.resolve()
     private = root / PRIVATE
-    batch, excluded = plan(recipe, set(allowed))
     jobs = run_batch.expand_jobs(batch, private / "games")
+    if job_ids is not None:
+        selected = set(job_ids)
+        known = {job["match_id"] for job in jobs}
+        if len(selected) != len(job_ids) or not selected <= known:
+            raise ValueError("selected jobs do not match the fixed study")
+        jobs = [job for job in jobs if job["match_id"] in selected]
     if not jobs:
         raise ValueError("no eligible games after excluding evaluation seeds and maps")
-    sha = git_sha()
     identity = {"version": VERSION, "recipe": recipe, "git_sha": sha,
                 "jobs": [j["match_id"] for j in jobs]}
     status = private / "progress.json"
@@ -240,7 +250,11 @@ def build(recipe: dict, root: Path, *, allowed=(), godot=None) -> dict:
     godot = find_godot(godot)
     if not godot:
         raise ValueError("Godot not found. Set GODOT or --godot to its executable.")
-    if len(ready) < len(jobs):
+    if study is not None:
+        for job in jobs:
+            if job["match_id"] not in ready:
+                study.restore(job)
+    elif len(ready) < len(jobs):
         spec = private / "batch.json"
         save(spec, batch)
         parallel = min(_integer(recipe.get("parallel", 1), "parallel"), int(os.environ.get("GAME_JOBS", 4)))
@@ -254,9 +268,9 @@ def build(recipe: dict, root: Path, *, allowed=(), godot=None) -> dict:
         if mid in reusable:
             continue
         print(f"Recording {mid}", file=sys.stderr, flush=True)
-        done[mid] = record(root, job, sha, godot, bool(allowed))
+        done[mid] = record(root, job, sha, godot, allow)
         save(status, state)
-    counts = export_formats(root, [sources(j)[0] for j in jobs], bool(allowed))
+    counts = export_formats(root, [sources(j)[0] for j in jobs], allow)
     games = [done[j["match_id"]] for j in jobs]
     summary = {"version": VERSION, "git_sha": sha, "ruleset": batch["base_config"]["ruleset"],
                "verified": len(games), "decisions": sum(g["decisions"] for g in games),
@@ -264,8 +278,9 @@ def build(recipe: dict, root: Path, *, allowed=(), godot=None) -> dict:
                "wins": [sum(g["winner"] == p for g in games) for p in range(2)],
                "draws": sum(g["winner"] == 2 for g in games), "formats": counts,
                "games": [{k: v for k, v in g.items() if k not in ("sources", "products")} for g in games]}
+    extra = study.describe(root, jobs, summary) if study else {}
     save(root / "summary.json", summary)
-    save(root / "index.html", page(recipe, summary))
+    save(root / "index.html", page(recipe, summary, **extra))
     state["outputs"] = hashes(output_files)
     save(status, state)
     return summary
@@ -287,11 +302,34 @@ def main(argv=None):
                       "decisions": summary["decisions"], "wins": summary["wins"], "draws": summary["draws"]}))
 
 
-def page(recipe, summary):
+def page(recipe, summary, *, study_html="", study_css="", reproduce=None, player_labels=None):
     """Standalone dataset card. Only summaries and links to seat-side files belong here."""
     esc = lambda v: html.escape(str(v))
     games, formats = summary["games"], summary["formats"]
     n = len(games)
+    if study_html:
+        expected = int(summary.get("expected_matches", n))
+        heading = f"{n} of {expected} planned matches" if n != expected else f"{n} matches"
+        return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Brass · Match study</title>
+<style>
+:root{{color-scheme:light dark;--paper:#f8f8f4;--ink:#18272b;--sub:#425b60;--accent:#056659;--line:#c6d0cf;--wash:#e6f0ec}}
+@media(prefers-color-scheme:dark){{:root{{--paper:#10191e;--ink:#eef3f1;--sub:#adbfbe;--accent:#74daca;--line:#3c5158;--wash:#192d31}}}}
+*{{box-sizing:border-box}}body{{background:var(--paper);color:var(--ink);font:17px/1.55 system-ui,sans-serif;margin:0}}
+main{{max-width:1020px;margin:auto;padding:56px 40px 88px}}header{{color:var(--accent);font-size:14px;letter-spacing:.12em;font-weight:650}}
+h1{{font-size:clamp(32px,5vw,52px);line-height:1.15;margin:20px 0 14px;letter-spacing:-.035em}}h2{{margin:38px 0 8px;font-size:24px}}
+p,li{{max-width:78ch}}p{{margin:8px 0 16px}}a{{color:var(--accent);text-underline-offset:3px}}
+aside{{background:var(--wash);border-left:4px solid var(--accent);padding:14px 22px;margin:26px 0}}aside p{{margin:4px 0}}
+table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}}
+th,td{{padding:10px 12px 10px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}}
+thead th,small{{color:var(--sub)}}div{{overflow:auto}}details{{margin:24px 0}}summary{{cursor:pointer;color:var(--accent);font-weight:600}}
+@media(max-width:720px){{main{{padding:28px 18px 56px}}th,td{{min-width:84px}}}}
+{study_css}</style><main>
+<header>NEON BRASS &nbsp; / &nbsp; MATCH STUDY</header><h1>{heading}</h1>
+<p>These matches were played by scripted bots that pay nothing for thinking. They show rules and how the ground plays, but nothing about how AI commanders use their time.</p>
+{study_html}
+<details><summary>Machine-readable counts and receipts</summary><p><a href="summary.json">Study counts, match seeds, and replay hashes</a></p></details>
+</main></html>"""
     count = summary["decisions"]
     rows = formats["sft"]["rows"]
     actions = formats["actions-sft"]["rows"]
@@ -302,7 +340,7 @@ def page(recipe, summary):
     held = summary["excluded"]
     players = []
     for p, seat in enumerate(recipe["players"]):
-        name = controller_label(seat["controller"])
+        name = player_labels[p] if player_labels else controller_label(seat["controller"])
         decisions = sum(g["by_seat"][p] for g in games)
         players.append(f'<tr><th>{esc(seat["faction"].capitalize())}</th><td>{esc(name)}</td>'
                        f'<td>{decisions:,}</td><td>{summary["wins"][p]}</td></tr>')
@@ -335,7 +373,13 @@ def page(recipe, summary):
                     f'<td>{text}</td></tr>' for fmt, text in descriptions.items())
     caution = (f"All {n} matches ended at the time limit. These rows show openings. They cannot establish which player wins a full match."
                if capped == n and cap <= 2400 else f"{capped} of {n} matches ended at the time limit.")
+    if n == 1:
+        caution = "The game ended at the time limit." if capped else "The game reached a decision."
     version = esc(summary["git_sha"])
+    if reproduce is None:
+        reproduce = ('From that checkout, use the <a href="recipe.json">recipe</a> with '
+                     '<code>python3 harness/dataset.py recipe.json --out export/my-set</code>.\n'
+                     'Run the same command again to resume. Model responses and latency can vary across runs.')
     return f"""<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Neon Brass · Training dataset</title>
 <style>
@@ -350,10 +394,10 @@ table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;fon
 th,td{{padding:10px 12px 10px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}}
 thead th,small{{color:var(--sub)}}div{{overflow:auto}}li{{margin:8px 0}}code{{overflow-wrap:anywhere}}ul{{padding-left:24px}}
 @media(max-width:660px){{main{{padding:30px 18px}}th,td{{min-width:80px}}}}@media print{{main{{padding:0}}}}
-</style><main>
+{study_css}</style><main>
 <header>NEON BRASS &nbsp; / &nbsp; TRAINING DATASET &nbsp; / &nbsp; {esc(summary["ruleset"].upper())}</header>
-<h1>{n:,} matches · {count:,} decisions</h1>
-<p>All {n} replays reached the recorded final state and passed their checkpoints. The game linked {summary["orders"]:,} commands to their results.</p>
+<h1>{n:,} {"match" if n == 1 else "matches"} · {count:,} decisions</h1>
+<p>{"The replay reached the recorded final state and passed its checkpoints." if n == 1 else f"All {n} replays reached the recorded final state and passed their checkpoints."} The game linked {summary["orders"]:,} commands to their results.</p>
 <aside><strong>Where should I start?</strong>
 <p>For imitation, <a href="training/sft.jsonl">sft.jsonl</a> keeps all {rows:,} eligible decisions.
 Only {actions:,} contain a game action. To study those first, open
@@ -361,9 +405,9 @@ Only {actions:,} contain a game action. To study those first, open
 <p>Each decision is a fresh call. Give the model the tools, system and user messages. Train on the assistant answer and tool calls. Keep rewards, returns and metadata out of the input.</p>
 <p>For a sequence, choose one seat in an ATIF file below. Do not concatenate both players’ views or feed later answers into earlier turns.</p></aside>
 <h2>What the games show</h2>
-<p>{summary["draws"]} draws. {caution}</p>
+<p>{summary["draws"]} {"draw" if summary["draws"] == 1 else "draws"}. {caution}</p>
 <div><table><thead><tr><th>Faction</th><th>Player</th><th>Decisions</th><th>Wins</th></tr></thead><tbody>{"".join(players)}</tbody></table></div>
-<h2>Which file fits the job?</h2>
+{study_html}<h2>Which file fits the job?</h2>
 <div><table><thead><tr><th>Halo export</th><th>Rows</th><th>Use</th></tr></thead><tbody>{links}</tbody></table></div>
 <p>Of {groups["rows"]:,} GRPO groups, {groups["distinct_choices"]:,} have different completions
 and {groups["distinct_returns"]:,} have different returns. A group with equal returns gives no ranking signal.</p>
@@ -374,8 +418,7 @@ Halo uses the commands after repair. ATIF also preserves recorded model calls an
 <div><table><thead><tr><th>Match</th><th>Map</th><th>Starts</th><th>Decisions</th><th>Winner</th><th>End</th></tr></thead><tbody>{"".join(series)}</tbody></table></div>
 <h2>How to reproduce it</h2><p>Neon Brass commit <code>{version}</code> · {esc(summary["ruleset"])} · {cap:,} ticks maximum
 ({cap/20:g} seconds of game time). {("Repair versions " + esc(repair)) if repair else "No model repair was used."}</p>
-<p>From that checkout, use the <a href="recipe.json">recipe</a> with <code>python3 harness/dataset.py recipe.json --out export/my-set</code>.
-Run the same command again to resume. Model responses and latency can vary across runs.</p>
+<p>{reproduce}</p>
 <a href="summary.json">Machine-readable counts, seeds and replay hashes</a></main></html>"""
 
 
