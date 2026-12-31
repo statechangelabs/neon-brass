@@ -176,9 +176,10 @@ func _streets(t) -> void:
 
 
 ## Its people drive faster, so a place of theirs may be worth a little less in a standing fight than a place of the Suits, not much:
-## since they dig at the common rate nothing else makes up for it (docs/factions.md, "Balance"). Worth: root of strength times damage per tick.
+## since they dig at the common rate nothing else makes up for it (docs/factions.md, "Balance"). An Outrider with 80 hp was a little too good
+## for them. Worth: root of strength times damage per tick.
 func _place_for_place(t) -> void:
-	for row in [["infantry", 0.82], ["antiarmor", 0.90], ["tank", 0.96]]:
+	for row in [["infantry", 0.81, 0.83], ["antiarmor", 0.90, 1.0], ["tank", 0.96, 1.0]]:
 		var worth := ["caravan", "suits"].map(func(f): return sqrt(Rules.stat(row[0], f, "hp", 0.0, "v2") * Rules.stat(row[0], f, "dmg", 0.0, "v2")
 			/ Rules.stat(row[0], f, "cooldown", 1.0, "v2")) / Rules.stat(row[0], f, "pop", 1.0, "v2"))
-		t.check(worth[0] >= row[1] * worth[1], "a place of %s: %.2f of the Suits', at least %.2f" % [row[0], worth[0] / worth[1], row[1]])
+		t.check(worth[0] >= row[1] * worth[1] and worth[0] <= row[2] * worth[1], "a place of %s: %.3f of the Suits', from %.2f to %.2f" % [row[0], worth[0] / worth[1], row[1], row[2]])

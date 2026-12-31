@@ -92,6 +92,11 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   For each of the two sides the step is taken whose pairings with Hackers, Suits and Caravan lie nearer to 50 percent (root mean square); within 3 points of each other, step 1.
   The Caravan is counted from its pairings with both at the steps taken, and from round 2 against Hackers and Suits (48 and 56): above 55, an Outrider gets 77 hp, not 80. Then the table of
   round 3 is played, whatever the trial says about single pairings.
+  Result (960 matches): the Breakers won 40, 66 and 35 percent against Hackers, Suits and the Caravan with step 1 (13.9 off) and 43, 65 and 40 with step 2 (11.1 off): within 3 points, so step 1. The
+  Lamplighters won 57, 45 and 43 percent with step 1 (6.5 off) and 72, 50 and 42 with step 2 (13.4 off), so step 1. The Caravan comes to 56, so an Outrider has 77 hp.
+  The trial does not show that the Breakers' two changes brought them nearer to the aim: against Suits and the Caravan both steps together lie where round 2 lay (65 and 38 percent, then 62 and 40).
+- **After, round 3, the last:** `harness/batches/sides_after3.json`, seeds 63000 to 63019, the game at the commit that adds the plan. All ten pairings, at most 200 matches each in
+  four looks of 50, stopped early only by the bounds in the file. This table stands, whatever it says.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -133,7 +138,7 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
    Drover 29 percent more; both now get the same. What is left to the Caravan is faster workers and houses that walk to a fresh field.
 8. **The Caravan** had a Skiff cheaper and sturdier than the Moonshiner; it is a little weaker now. Its soldiers are the weakest of all at equal places
    and at equal brass, and quick digging had paid for that. Since it digs like the others (7) its Harpooner and its Land Barge are as strong as
-   at first, and an Outrider has 80 hp, not 72.
+   at first, and an Outrider has 77 hp, not 72 (80 in round 2, which was a little too much).
 9. **The time limit** goes to the higher share of headquarters strength. The Fortress doctrine's headquarters counted as 125 percent.
    With airships or a newer side it now counts as the share that is left.
 
@@ -141,7 +146,7 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
 
 10. **A headquarters does one thing at a time.** That of the Breakers trains Pickers and Crawlers, so in the first three minutes it spent 440 to 660 of 3,600 ticks on Crawlers. On the two large
    maps, where brass is not what is short, everybody else's headquarters trained workers without a pause: 16 to 21 workers there at minute three, the Breakers 15. On those two they won 9 of 80 matches against Hackers,
-   on the other three 63 of 120. A Crawler now takes 5.5 seconds.
+   on the other three 63 of 120. A Crawler now takes 5.5 seconds. That gave them one worker more at minute three, 16, and in trial 19 12 of 48 matches against Hackers on those two maps: a small part of the gap.
 11. **Plates.** The Breakers beat Suits and lost to everybody else. Those others fire many small shots, Suits few heavy ones. A Cutter now stops 2 of each shot, not 1, and has 85 hp, not 100. In equal fights that
    costs it 15 points against Suits when both attack, and against the others between nothing and a little gained.
 12. **Lamps for the enemy's guns.** The Lamplighters put up some 30 lamps in eight minutes and lost about 20. On the two maps where they win least, up to half went up beside one that had just been shot, with no
