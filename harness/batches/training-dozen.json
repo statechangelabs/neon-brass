@@ -1,0 +1,15 @@
+{
+  "ruleset": "v2",
+  "players": [
+    {"faction": "hackers", "controller": {"type": "scripted", "level": "hard"}},
+    {"faction": "suits", "controller": {"type": "scripted", "level": "normal"}}
+  ],
+  "series": [
+    {"map": "district_two", "matches": 2},
+    {"map": "canal_cross", "matches": 2},
+    {"fresh_maps": true, "matches": 8}
+  ],
+  "seed": 4300,
+  "max_ticks": 1200,
+  "parallel": 2
+}

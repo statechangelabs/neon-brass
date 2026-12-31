@@ -6,6 +6,13 @@ extends Control
 ## keys in them are {tokens}, filled here from the rules and the key tables. It only reads the match and never writes to it.
 
 const FIRST := "res://data/shifts/first_shift.json"
+const FERRY := "res://data/shifts/last_ferry.json"
+const SCRAP := "res://data/shifts/scrap_rate.json"
+const MOVING := "res://data/shifts/moving_day.json"
+const DUES := "res://data/shifts/falling_due.json"
+const NIGHTS := [FIRST, FERRY, SCRAP, MOVING, DUES]
+const TITLES := {"first_shift": "First Shift", "last_ferry": "Last Ferry", "scrap_rate": "Scrap Rate",
+	"moving_day": "Moving Day", "falling_due": "Falling Due"}
 const WIDE := 470.0
 const SECOND_CUE := 20 * Sim.TICKS_PER_SEC
 const SAID_SECS := 7.0           # how long the word on the last step stays
@@ -15,6 +22,7 @@ var gs: GameScreen
 var _box: PanelContainer
 var _said: Label
 var _title: Label
+var _quay: Label
 var _say: Label
 var _do: Label
 var _bar: ProgressBar
@@ -30,21 +38,99 @@ var _again := 0.0
 var _map_mark := Control.new()
 
 
-## The config of the guided first match, for a human in seat 0.
-static func config() -> Dictionary:
-	var c := MatchSetup.quick_config("hackers", "suits", {"type": "human"}, {})
-	c["scenario"] = FIRST
-	# Choose the rules once, at launch. Replays use their saved config even after installing Overpressure.
-	if ResourceLoader.exists("res://sim/pressure.gd"):
+## A guided match with the human in seat 0. The handoff is copied into its scenario, so the replay is self-contained.
+static func config(night := FIRST, favor: Variant = false) -> Dictionary:
+	var loaded: Dictionary = preload("res://sim/scenario.gd").load_spec(night)
+	if str(loaded.get("error", "")) != "":
+		return {}
+	var spec: Dictionary = loaded.spec.duplicate(true)
+	var carry: Dictionary = _carry(favor, str(spec.get("name", "")))
+	var changed := false
+	match str(spec.get("name", "")):
+		"last_ferry":
+			if bool(carry.get("crate", false)):
+				spec.sides[0].brass += int(preload("res://sim/lamplighters.gd").lamp().lamplighters.cost)
+				spec.steps[0].say = spec.crate
+				changed = true
+		"scrap_rate":
+			if bool(carry.get("brass", false)):
+				spec.sides[0].brass += int(spec.get("favor_brass", 420))
+				spec.steps[0].say = str(spec.get("favor_line", spec.steps[0].say))
+				changed = true
+		"moving_day":
+			if bool(carry.get("crew", false)):
+				spec.sides[0].units.append_array(spec.get("favor_units", []))
+				spec.steps[0].say = str(spec.get("favor_line", spec.steps[0].say))
+				changed = true
+		"falling_due":
+			if bool(carry.get("outriders", false)):
+				spec.sides[0].units.append_array(spec.get("favor_units", []))
+				spec.steps[0].say = str(spec.get("favor_line", spec.steps[0].say))
+				changed = true
+	var c := MatchSetup.quick_config(str(spec.sides[0].faction), "suits", {"type": "human"}, {})
+	c["scenario"] = spec if changed else night
+	if str(spec.get("name", "")) in ["first_shift", "last_ferry"]:
 		c["pressure"] = true
+	if str(spec.get("name", "")) == "falling_due":
+		c["airships"] = true
 	c.erase("map")
 	c["trace_path"] = str(c.trace_path).replace("/ui_", "/shift_")
 	c["replay_path"] = str(c.replay_path).replace("/ui_", "/shift_")
 	return c
 
+
+static func _carry(value: Variant, night: String) -> Dictionary:
+	if value is Dictionary:
+		return value.duplicate(true)
+	# Keep Monday's original call shape available to the existing start and menu paths.
+	return {"crate": bool(value)} if night == "last_ferry" else {}
+
+
+static func path_for(id: String) -> String:
+	var aliases := {"": "first_shift", "true": "first_shift", "first": "first_shift", "monday": "first_shift",
+		"ferry": "last_ferry", "tuesday": "last_ferry", "scrap": "scrap_rate", "wednesday": "scrap_rate",
+		"moving": "moving_day", "thursday": "moving_day", "dues": "falling_due", "friday": "falling_due"}
+	var wanted := str(aliases.get(id.to_lower(), id.to_lower()))
+	for path in NIGHTS:
+		var loaded: Dictionary = preload("res://sim/scenario.gd").load_spec(path)
+		if str(loaded.get("error", "")) == "" and str(loaded.spec.get("name", "")) == wanted:
+			return path
+	return FIRST
+
+
+static func next_id(id: String) -> String:
+	var order := ["first_shift", "last_ferry", "scrap_rate", "moving_day", "falling_due"]
+	var at := order.find(id)
+	return str(order[at + 1]) if at >= 0 and at + 1 < order.size() else ""
+
+
+static func title_for(id: String) -> String:
+	return str(TITLES.get(id, ""))
+
+
+static func handoff(spec: Dictionary, sim: Object) -> Dictionary:
+	match str(spec.get("name", "")):
+		"first_shift":
+			return {"crate": sim._order.any(func(e): return e.alive and e.owner == 0 and e.type == "barracks" and e.done)}
+		"last_ferry":
+			return {"brass": sim._order.any(func(e): return e.alive and e.owner == 0 and e.type == "depot" and e.done)}
+		"scrap_rate":
+			return {"crew": sim._order.any(func(e): return e.alive and e.owner == 0 and e.type == "crawler")}
+		"moving_day":
+			var z: Dictionary = spec.get("handoff_zone", {})
+			var zone := [int(roundf(float(z.get("x", -100)) * Sim.MT)), int(roundf(float(z.get("y", -100)) * Sim.MT)), int(roundf(float(z.get("r", 0)) * Sim.MT))]
+			return {"outriders": sim._order.any(func(e): return e.alive and e.owner == 0 and e.type == "depot" and e.done and not e.walking and _inside(e.x, e.y, zone))}
+	return {}
+
+
+static func _inside(x: int, y: int, z: Array) -> bool:
+	var dx := x - int(z[0])
+	var dy := y - int(z[1])
+	return dx * dx + dy * dy <= int(z[2]) * int(z[2])
+
 ## The match that is offered after it.
-static func next_match() -> Dictionary:
-	return MatchSetup.default_quick_config("hackers", "suits", {"type": "human"}, {"type": "scripted", "level": "easy"})
+static func next_match(side := "hackers") -> Dictionary:
+	return MatchSetup.default_quick_config(side, "suits", {"type": "human"}, {"type": "scripted", "level": "easy"})
 
 func setup(p_gs: GameScreen) -> void:
 	gs = p_gs
@@ -69,7 +155,17 @@ func setup(p_gs: GameScreen) -> void:
 	if f:
 		_title.add_theme_font_override("font", f)
 		_title.add_theme_font_size_override("font_size", 32)
-	v.add_child(_title)
+	if _spec().has("quay"):
+		var heading := HBoxContainer.new()
+		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(heading)
+		_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.add_child(_title)
+		_quay = UiTheme.label("", 16)
+		_quay.add_theme_font_override("font", UiTheme.bold_font())
+		heading.add_child(_quay)
+	else:
+		v.add_child(_title)
 	_say = _line(v, 17, Color(0.80, 0.80, 0.78))
 	_do = _line(v, 20, Color(1.0, 0.93, 0.80))
 	_do.add_theme_font_override("font", UiTheme.bold_font())
@@ -109,6 +205,9 @@ func refresh() -> void:
 	if not visible:
 		return
 	var s: Dictionary = steps[i]
+	if _quay:
+		_quay.text = "QUAY LIT" if b.quay_lit else "QUAY DARK"
+		_quay.add_theme_color_override("font_color", Art.LIME if b.quay_lit else Color("ff8363"))
 	if i != _step:
 		_step = i
 		_hint = {}
@@ -161,11 +260,17 @@ func holds(when: String, b: Dictionary) -> bool:
 	var what := when.get_slice(" ", 1) if " " in when else ""
 	match when.get_slice(" ", 0):
 		"": return true
+		"lit": return int(b.get("have", 0)) > 0
+		"island":
+			var pier: Dictionary = _spec().zones.pier
+			return _mine("depot").any(func(v: EntityVisual) -> bool:
+				return float(v.data.progress) >= 1.0 and Vector2(v.data.x, v.data.y).distance_to(Vector2(pier.x, pier.y)) <= GameData.light_radius("depot", _side()))
 		"placing": return gs.mode == "build" and gs.build_type == what
 		"few_miners": return holds("digging", b) and not _mine("idle_workers").is_empty()
 		"guarded": return holds("none army", b) and holds("covered", b)
 		"covered": return not holds("none turret", b)
 		"last_stand": return holds("none army", b) and holds("none barracks", b)
+		"wreck": return _has_crawler_wreck()
 		"reinforce": return holds("none army", b) and _mine("barracks").any(func(v: EntityVisual) -> bool:
 			return float(v.data.progress) >= 1.0 and not v.data.get("burst", false))
 		"idle": return holds("short barracks", b) and not holds("digging", b)
@@ -179,7 +284,8 @@ func holds(when: String, b: Dictionary) -> bool:
 		"aiming": return gs.mode == "attack_move"
 		"digging": return _mine("worker").any(func(v: EntityVisual) -> bool: return str(v.data.get("state", "")) in ["gathering", "returning"] or _orders(v.id) == "gather")
 		"picked": return gs.selection.any(func(id: int) -> bool: return _is(id, what))
-		"none": return not _mine(what).any(func(v: EntityVisual) -> bool: return v.kind == "unit" or float(v.data.get("progress", 1.0)) >= 1.0)
+		"none": return not _has_crawler_wreck() if what == "wreck" else \
+			not _mine(what).any(func(v: EntityVisual) -> bool: return v.kind == "unit" or float(v.data.get("progress", 1.0)) >= 1.0)
 		"site": return _site(what) != null
 		"left":
 			var v := _site(what)
@@ -207,6 +313,11 @@ func _mine(what: String) -> Array:
 		return _mine("worker").filter(func(v: EntityVisual) -> bool: return _orders(v.id) == "idle")
 	return gs.world.visuals.values().filter(func(v: EntityVisual) -> bool: return _is(v.id, what))
 
+
+func _has_crawler_wreck() -> bool:
+	return gs.world.visuals.values().any(func(v: EntityVisual) -> bool:
+		return v.kind == "resource" and v.type == "wreck" and str(v.data.get("of", "")) == "crawler")
+
 func _site(what: String) -> EntityVisual:
 	for v: EntityVisual in _mine(what):
 		if float(v.data.get("progress", 1.0)) < 1.0:
@@ -227,7 +338,7 @@ static func last_words(spec: Dictionary, result: Dictionary) -> Array:
 	var sh: Dictionary = result.get("shift", {})
 	var how := "lost" if str(result.get("result", "")) != "win" else ("carried" if int(sh.get("ran_out", 0)) + int(sh.get("helped", 0)) >= 3 else "won")
 	var w: Array = e.get(how, ["", ""])
-	return [str(w[0]), tokens(str(w[1]), "hackers"), str(e.get("next", "")), str(e.get("again", ""))]
+	return [str(w[0]), tokens(str(w[1]), str(spec.sides[0].faction)), str(e.get("next", "")), str(e.get("again", ""))]
 
 func fill(text: String, s: Dictionary, b: Dictionary) -> String:
 	var left := maxi(0, int(b.get("need", 0)) - int(b.get("have", 0))) / Sim.TICKS_PER_SEC
@@ -258,6 +369,8 @@ static func tokens(text: String, side: String) -> String:
 
 ## The key for building or training something, or for an order, from the tables the match itself uses.
 static func key_of(what: String, side: String) -> String:
+	if what == "walk":
+		return "J"      # Caravan building ability, the same key shown by the selected-building command strip.
 	if GameScreen.V2_BUILD_KEYS.has(what):
 		return GameScreen.V2_BUILD_KEYS[what]
 	for b: String in ["hq"] + GameData.buildable(side):
@@ -290,6 +403,10 @@ func _find_marks(mark: String) -> void:
 		"brass":
 			for v: EntityVisual in gs.world.visuals.values():
 				if v.kind == "resource":
+					_marks.append(v.global_position + Vector3(0, 1.0, 0))
+		"wreck":
+			for v: EntityVisual in gs.world.visuals.values():
+				if v.kind == "resource" and v.type == "wreck" and str(v.data.get("of", "")) == "crawler":
 					_marks.append(v.global_position + Vector3(0, 1.0, 0))
 		_:
 			for v: EntityVisual in _mine(mark):
@@ -349,6 +466,11 @@ func _arrow(tip: Vector2, dir: Vector2, k := 1.0) -> void:
 func _draw_ring(cam: Camera3D) -> void:
 	var c := Vector3(float(_ring.x), 0.06, float(_ring.y))
 	var r := float(_ring.r)
+	if r < 2.0:
+		# A lamp is one tile. The pin is the actual click point, even in a foreshortened view.
+		var pin := cam.unproject_position(c)
+		draw_circle(pin, 8, Color.BLACK)
+		draw_circle(pin, 5, AMBER)
 	var glow := 0.82 + 0.18 * sin(_t * 2.5)
 	for i in range(0, 64, 2):
 		var a := c + Vector3(cos(TAU * i / 64.0) * r, 0, sin(TAU * i / 64.0) * r)

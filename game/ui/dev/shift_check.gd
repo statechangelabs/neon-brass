@@ -1,6 +1,8 @@
 extends SceneTree
 ## Play the first match through the menu and the viewport. --out=/absolute/folder saves each beat.
 ## godot --path game -s res://ui/dev/shift_check.gd -- --look=first [--invite] [--loss]
+## --ferry plays Tuesday. --island builds the tank, --clumsy misses targets and abandons a site.
+## --continue uses Monday's result to start Tuesday, including after a loss.
 ## Use the ordinary match clock in bounded increments between moves. No player settings are written.
 
 class Hand extends "res://ui/dev/ui_selftest.gd":
@@ -123,7 +125,8 @@ func hire(n: int) -> void:
 
 func check_words() -> void:
 	var spec: Dictionary = game.config.scenario
-	for s: Dictionary in spec.steps + [{"now": spec.hints.build + spec.hints.hire}]:
+	var extra: Array = spec.hints.build + spec.hints.hire if spec.has("hints") else []
+	for s: Dictionary in spec.steps + [{"now": extra}]:
 		var lines := [s.get("title", ""), s.get("say", ""), s.get("say_hq", ""), s.get("say_stall", ""), s.get("help", "")]
 		for n in s.now:
 			lines.append(n.text)
@@ -220,8 +223,114 @@ func play() -> void:
 	print("replay ", replay)
 	check(replay.ok and replay.first_divergence == -1 and replay.rejected_on_replay == 0, "all replay checkpoints")
 
+func ferry_build(zone: String, depot := false) -> void:
+	await hand._key(KEY_HOME)
+	await hand._click(point("worker"))
+	if step_id() == "outage":
+		await shot("06b-outage")
+	await hand._key(KEY_E if depot else KEY_N)
+	check(game.mode == "build" and game.build_type == ("depot" if depot else "lamp"), "place the supply at " + zone)
+	var z: Dictionary = game.config.scenario.zones[zone]
+	await hand._click(game.world.cam.tile_to_screen(Vector2(z.x, z.y)))
+	await elapse(20)
+	check(game.mode == "", "accepted placement " + zone)
+
+func play_ferry(island: bool) -> void:
+	var clumsy := OS.get_cmdline_user_args().has("--clumsy")
+	var mini := game.hud.minimap
+	var quay: Dictionary = game.config.scenario.zones.quay
+	var target := mini.global_position + mini._to_mini(Vector2(quay.x, quay.y))
+	check(game.factions[0] == "lamplighters" and game.sim.lamplighters, "Lamplighters on duty")
+	var plain := preload("res://sim/scenario.gd").load_spec(ShiftPanel.FERRY)
+	var with_crate := ShiftPanel.config(ShiftPanel.FERRY, true)
+	check(with_crate.scenario.sides[0].brass == plain.spec.sides[0].brass + GameData.cost("lamp", "lamplighters"), "credit in saved starting state")
+	check(with_crate.scenario.steps[0].say == plain.spec.crate, "the porter acknowledges the crate")
+	check(game.shift._mine("lamp").any(func(v): return not v.data.lit), "far end starts dark")
+	await shot("01-wages")
+	if clumsy:
+		await hand._click(point("hq"))
+		await elapse(540)
+		await hand._click(game.world.cam.tile_to_screen(Vector2(14, 16)))
+		await elapse(460)
+		check(game.shift.holds("digging", {}), "the day crew covered the missed miners")
+	else:
+		await elapse(340)
+		await box("worker")
+		await hand._click(point("resource"), MOUSE_BUTTON_RIGHT)
+	await advance("wages")
+	await elapse(280)
+	await hand._click(point("worker"))
+	await shot("02-link")
+	if clumsy:
+		await hand._key(KEY_N)
+		await hand._click(game.world.cam.tile_to_screen(game.start_of(0)))
+		check(game.mode == "build", "occupied ground keeps the post in hand")
+		await hand._key(KEY_ESCAPE)
+		await elapse(140)
+	await ferry_build("joint")
+	if clumsy:
+		await hand._key(KEY_S)
+		await elapse(340)
+		check(game.shift.holds("left lamp", {}), "abandoned post gets a repair cue")
+		var site := game.shift._site("lamp")
+		if site:
+			await hand._click(point("worker"))
+			await hand._click(hand._sp(site.id), MOUSE_BUTTON_RIGHT)
+			await elapse(40)
+			check(not game.shift.holds("left lamp", {}), "work resumed on the same post")
+	await advance("link")
+	check(game.shift._mine("lamp").all(func(v): return v.data.lit), "joined the line")
+	await elapse(180)
+	await hire(4)
+	await elapse(150)
+	await shot("03-watch")
+	await advance("watch")
+	await elapse(240)
+	await box("infantry")
+	await shot("04-quay")
+	if clumsy:
+		await hand._click(target - mini._to_mini(Vector2(6, 0)), MOUSE_BUTTON_RIGHT)
+		await elapse(360)
+		check(step_id() == "quay", "a move short of the quay does not count")
+	await hand._click(target, MOUSE_BUTTON_RIGHT)
+	await hand._click(target)
+	await advance("quay")
+	await elapse(130)
+	await shot("05-crossing")
+	await advance("crossing")
+	await elapse(90)
+	check(game.sim.scenario_result().shift.have == 0, "first cut darkens the landing")
+	await shot("06-outage")
+	await elapse(290)
+	await ferry_build("joint", island)
+	await advance("outage")
+	await elapse(150)
+	await shot("07-warning")
+	check(game.shift.holds("island", {}) == island, "which supply now feeds the quay")
+	await hire(3)
+	await advance("warning")
+	await elapse(90)
+	check((game.sim.scenario_result().shift.have > 0) == island, "independent supply survives second cut")
+	await shot("08-isolate")
+	if not island:
+		await elapse(220)
+		await ferry_build("yard")
+	await advance("isolate")
+	await hand._click(target)
+	await elapse(135)
+	await shot("09-morning")
+	await advance("morning")
+	var result: Dictionary = game.sim.scenario_result()
+	check(result.result == "win" and result.shift.index == 9, "last ferry")
+	check(result.shift.ran_out == 0 and result.shift.helped == (1 if clumsy else 0), "only the intended help")
+	check(orders.has("move") and orders.has("build") and (clumsy or orders.has("gather")) and orders.has("train"), "crew orders")
+	var replay := preload("res://runner/replay_io.gd").verify(game.driver.runner.replay_path)
+	print("replay ", replay)
+	check(replay.ok and replay.first_divergence == -1 and replay.rejected_on_replay == 0, "ferry replay")
+
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var ferry := args.has("--ferry")
 	for a in args:
 		if a.begins_with("--out="):
 			out = a.trim_prefix("--out=")
@@ -238,15 +347,24 @@ func _run() -> void:
 	for item in menu._entries():
 		var b := button(menu, item[0])
 		check(b != null and root.get_visible_rect().encloses(b.get_global_rect()), "fits " + item[0])
-	if args.has("--invite"):
+	if ferry:
+		await press(menu, "Night shifts")
+		await shot("00-nights")
+		check(button(menu, "First Shift") != null, "Monday available")
+		await press(menu, "Last Ferry")
+	elif args.has("--invite"):
 		await press(menu, "Take the shift")
 	else:
 		await press(menu, "Not now")
 		menu._build_main()
 		await hand._frames(4)
 		check(button(menu, "Take the shift") == null, "invitation dismissed")
+		await press(menu, "Night shifts")
+		check(button(menu, "Last Ferry") != null, "second night available")
 		await press(menu, "First Shift")
-	check(answers == 1 and chosen.get("scenario") == ShiftPanel.FIRST, "one answer and shift selected")
+	var spec_name: Variant = chosen.get("scenario")
+	var selected: bool = spec_name == ShiftPanel.FIRST if not ferry else (spec_name is Dictionary and spec_name.name == "last_ferry") or (spec_name is String and spec_name == ShiftPanel.FERRY)
+	check(answers == 1 and selected, "one answer and shift selected")
 	menu.queue_free()
 	await hand._frames(2)
 	if not chosen.is_empty():
@@ -255,7 +373,7 @@ func _run() -> void:
 			var spec: Dictionary = preload("res://sim/scenario.gd").load_spec(chosen.scenario).spec
 			spec.sides[0].units = []  # the last Enforcer has a clear shot at the Den
 			spec.sides[0].buildings[0].hp = 1
-			spec.sides[1].units = [{"type": "infantry", "x": 12.5, "y": 16.5}]
+			spec.sides[1].units = [{"type": "infantry", "x": 8.5, "y": 12.5}]
 			chosen.scenario = spec
 		game = GameScreen.new()
 		root.add_child(game)
@@ -276,14 +394,24 @@ func _run() -> void:
 		if args.has("--loss"):
 			await elapse(100)
 			check(game.sim.scenario_result().result == "lose", "lost Den")
+		elif ferry:
+			await play_ferry(args.has("--island"))
 		else:
 			await play()
 		await create_timer(Hud.END_WAIT + 1.6).timeout
-		await shot("lost" if args.has("--loss") else "11-morning")
+		await shot("lost" if args.has("--loss") else ("10-daylight" if ferry else "11-morning"))
 		check(game.hud._end_panel.visible, "end page")
+		check((button(game.hud, "Last Ferry") != null) == (not ferry), "tomorrow is offered after Monday")
 		chosen = {}
 		game.rematch_requested.connect(func(c): chosen = c)
-		if args.has("--loss"):
+		if args.has("--continue") and not ferry:
+			await press(game.hud, "Last Ferry")
+			var next := preload("res://sim/scenario.gd").load_spec(chosen.scenario)
+			check(next.error == "" and next.spec.name == "last_ferry", "continued to Tuesday")
+			var base := preload("res://sim/scenario.gd").load_spec(ShiftPanel.FERRY)
+			var credit := GameData.cost("lamp", "lamplighters") if game.hud.shift_crate else 0
+			check(next.spec.sides[0].brass == base.spec.sides[0].brass + credit, "one lamp from a surviving shop")
+		elif args.has("--loss"):
 			await press(game.hud, "Once more")
 			check(chosen.has("scenario"), "retry")
 		else:

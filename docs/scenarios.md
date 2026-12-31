@@ -127,7 +127,9 @@ A guided match uses the same fail checks, action log, trace and replay as a dril
 
 Each step has a unique `id`, a list of conditions in `need`, and a deadline in `end` (ticks since entry). All conditions must hold after `min` ticks, or the deadline advances the step. The conditions are brass delivered (`gathered`), units standing (`have`), finished buildings (`built`), an army in a zone (`in_zone`), attackers dead or withdrawn (`gone`) and elapsed ticks (`wait`).
 
-Entry effects in `do` and help in `late.do` run once, the latter after `late.ticks`. They can send or withdraw a named wave, start idle miners, finish a shop, recruit reinforcements, strain a building or burst its boiler. State changes happen inside the simulation. The HUD can point to a position but gives no orders.
+Entry effects in `do` and help in `late.do` run once, the latter after `late.ticks`. They can send or withdraw a named wave, start idle miners, finish a shop, recruit reinforcements, strain a building or burst its boiler. State changes happen inside the simulation. The HUD points to a position while the player gives the orders.
+
+[Last Ferry](last-ferry.md) also uses `during` for effects at a positive `tick` relative to entry. Its `lit` condition tests the center of a zone against the team's light. A `cut` removes lamps in a zone and the usual light chain decides what goes dark. A `raise` with a zone considers only sites in that neighborhood. Other goals and the original shifts without these fields take their existing paths.
 
 ### Fail conditions
 

@@ -41,6 +41,9 @@ var allow_rematch := true
 var _speed_btns: Array = []
 ## After a guided shift (docs/first-shift.md): the button into a real match, and what playing it again is called.
 var end_next := ""
+var end_shift := ""
+var shift_crate := false
+var shift_favor := {}
 var end_again := "Rematch"
 var _net: Label
 
@@ -684,8 +687,9 @@ func close_modals() -> bool:
 	return false
 
 ## `table` is for the page of the new look: one row for each seat, [place, name, color, [gathered, built, lost, kills]].
-func show_end(title: String, color: Color, lines: Array, table: Array = []) -> void:
+func show_end(title: String, color: Color, lines: Array, table: Array = [], fade := true) -> void:
 	for c in _end_panel.get_children():
+		_end_panel.remove_child(c)
 		c.queue_free()
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -693,7 +697,7 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 	_end_panel.add_child(v)
 	var painted := TitleArt.there()
 	if painted:
-		_paint_end(v, title, color)
+		_paint_end(v, title, color, fade)
 	else:
 		var t := UiTheme.neon_label(title, 52, color)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -708,9 +712,13 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
+	if end_shift != "":
+		var night := UiTheme.button(end_shift, func(): action.emit("next_shift", null))
+		BrassPlate.dress(night, true)
+		hb.add_child(night)
 	if end_next != "":
 		var on := UiTheme.button(end_next, func(): action.emit("next_match", null))
-		BrassPlate.dress(on, true)
+		BrassPlate.dress(on, end_shift == "")
 		hb.add_child(on)
 	var again := UiTheme.button(end_again, func(): action.emit("rematch", null)) if allow_rematch else null
 	if again:                              # what most want next is the largest, and stands first on the painted page
@@ -730,6 +738,9 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 		hb.add_child(b)
 	v.add_child(hb)
 	_end_panel.visible = true
+	if not fade:
+		_end_panel.reset_size()
+		return
 	_end_panel.modulate.a = 0.0
 	var tw := _end_panel.create_tween()
 	if painted:                            # first one sees the last headquarters come down
@@ -740,18 +751,19 @@ const END_WAIT := 2.2
 var _end_art: TitleArt
 
 ## The last page of the new look (docs/new-look.md, "Pages"): the square after the battle, and the word in brass over it.
-func _paint_end(v: VBoxContainer, title: String, color: Color) -> void:
-	if _end_art:
-		_end_art.queue_free()
-	_end_art = TitleArt.make("end_street", false)
-	_end_art.rain = bool(Settings.get_value("render", "rain", true))
-	_end_art.mouse_filter = Control.MOUSE_FILTER_STOP       # what lies under the page gets no clicks
-	root.add_child(_end_art)
-	root.move_child(_end_art, _end_panel.get_index())
-	_end_art.modulate.a = 0.0
-	var tw := _end_art.create_tween()
-	tw.tween_interval(END_WAIT)
-	tw.tween_property(_end_art, "modulate:a", 1.0, 1.4)
+func _paint_end(v: VBoxContainer, title: String, color: Color, fade: bool) -> void:
+	if fade or not _end_art:
+		if _end_art:
+			_end_art.queue_free()
+		_end_art = TitleArt.make("end_street", false)
+		_end_art.rain = bool(Settings.get_value("render", "rain", true))
+		_end_art.mouse_filter = Control.MOUSE_FILTER_STOP       # what lies under the page gets no clicks
+		root.add_child(_end_art)
+		root.move_child(_end_art, _end_panel.get_index())
+		_end_art.modulate.a = 0.0
+		var tw := _end_art.create_tween()
+		tw.tween_interval(END_WAIT)
+		tw.tween_property(_end_art, "modulate:a", 1.0, 1.4)
 	_end_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	v.add_theme_constant_override("separation", 18)
 	if color == Art.LIME:                                   # won: the two colors of the city; anything else keeps its own

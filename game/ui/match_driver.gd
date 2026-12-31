@@ -126,6 +126,17 @@ func start_replay(path: String) -> bool:
 	_refresh_obs()
 	return true
 
+## A bounded excerpt of an already verified replay. Each viewing owns a fresh copy.
+func start_excerpt(cfg: Dictionary, actions: Array, moment: Dictionary) -> void:
+	replay_mode = true
+	config = cfg
+	sim = preload("res://runner/state_clone.gd").copy(moment.state, {})
+	_actions = actions
+	_ai = moment.next_action
+	_end_tick = moment.until
+	_last_event_tick = sim.tick
+	_refresh_obs()
+
 func _load_sidecar(side: String) -> void:
 	if not FileAccess.file_exists(side):
 		return
