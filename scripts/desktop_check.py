@@ -197,6 +197,20 @@ def main():
         return check(a, work)
 
 
+def accepts_own_folder(exe, env, work):
+    """Ask this build's updater. A layout change must not strand its new installations."""
+    code, text = run([exe, "--headless", "--audio-driver", "Dummy", "--", "--version"], 120, env, cwd=work)
+    for line in text.splitlines():
+        if line.startswith("{"):
+            try:
+                info = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(info, dict) and "version" in info:
+                return code == 0 and info.get("install_folder_ok") is True
+    return False
+
+
 def check(a, work):
     results = {"platform": a.platform, "ok": False}
     failures = []
@@ -239,6 +253,9 @@ def check(a, work):
     else:
         # As a player's game runs: no NB_OUT_ROOT, so traces go to the user data folder (RunnerUtil.repo_root).
         env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA")}
+        results["install_folder_ok"] = accepts_own_folder(exe, env, work)
+        if not results["install_folder_ok"]:
+            failures.append("the packaged updater did not accept its own fresh installation")
         # 1. A headless match from the packaged game, started from another folder.
         code, text = run([exe, "--headless", "--"] + MATCH_ARGS, 300, env, cwd=work)
         line = next((l for l in reversed(text.splitlines()) if l.startswith("{") and "final_hash_hex" in l), None)

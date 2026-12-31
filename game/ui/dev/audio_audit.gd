@@ -48,7 +48,7 @@ func _initialize() -> void:
 				lens.append(snappedf((s as AudioStream).get_length(), 0.01))
 			row.len_s = lens
 		rows[id] = row
-	# Ray Deck's three tracks (MIT, #109): the menu rotates the two "Neon Brass" versions, a match opens with
+	# Ray Deck's three tracks (MIT, #109): the vocal theme plays outside matches, a match opens with
 	# the dark generated piece, "Clockwork Brass" follows (first_fixed 2), and the audit wants that order; it shuffles the three CC-BY tracks behind them, a playlist with no tracks at all is silence (no error), and
 	# the credits line says "by Ray Deck" without naming a tool.
 	var M := "res://assets/audio/music/"
@@ -95,8 +95,7 @@ func _initialize() -> void:
 				break
 			AudioManager.music("menu")
 			var mp: Array = inst._playlist.filter(func(p): return not str(p).begins_with(M + "local/"))
-			var want := [RD + "neon_brass_a.ogg", RD + "neon_brass_b.ogg"]
-			mp.sort()
+			var want := [RD + "neon_brass_b.ogg"]
 			if mp != want or not inst._music_a.playing:
 				bad.append("music.menu playlist: " + str(inst._playlist))
 				break
@@ -106,12 +105,37 @@ func _initialize() -> void:
 			bad.append("the CC-BY tail after Clockwork Brass never shuffled in 16 matches")
 		if not has_local_menu and seen_menu.size() < 1:
 			bad.append("menu playlist never played")
-		# the menu playlist rotates to the other version when a track ends
 		AudioManager.music("menu")
-		var first_menu: String = str(inst._playlist[inst._track % inst._playlist.size()])
+		var plays := int(inst.stats.played.get("music.menu", 0))
+		AudioManager.music("menu")
+		if int(inst.stats.played.get("music.menu", 0)) != plays:
+			bad.append("returning from results restarted the song")
 		inst._next_track()
-		if inst._playlist.size() >= 2 and str(inst._playlist[inst._track % inst._playlist.size()]) == first_menu:
-			bad.append("menu music did not rotate to the other version")
+		if int(inst.stats.played.get("music.menu", 0)) != plays + 1 or not is_zero_approx(inst._music_a.volume_db):
+			bad.append("the song should repeat at normal level")
+		if not has_local_menu and inst._music_a.stream.resource_path != RD + "neon_brass_b.ogg":
+			bad.append("menu must repeat the vocal version")
+		# Only two pictures in the first second. Use the mix clock directly so
+		# this also catches a fade that is still waiting for its first tween.
+		inst._movie = true
+		inst._movie_time = inst._fade_until
+		inst._process(0.5)
+		inst._process(0.5)
+		if not is_zero_approx(inst._music_a.volume_db):
+			bad.append("slow menu start left the song quiet")
+		AudioManager.music("battle")
+		inst._process(0.5)
+		inst._process(0.5)
+		if not is_equal_approx(inst._music_a.volume_db, -10.0):
+			bad.append("battle fade stalled with two frames in one second")
+		inst._process(0.5)
+		AudioManager.duck(8.0, 0.6)
+		inst._process(0.5)
+		if not is_equal_approx(inst._music_a.volume_db, -8.0):
+			bad.append("announcement did not lower music")
+		inst._process(0.5)
+		if not is_zero_approx(inst._music_a.volume_db):
+			bad.append("announcement left the music quiet")
 		# no tracks at all: silence, and no crash
 		AudioManager.music("no_such_playlist")
 		if inst._music_a.playing or not inst._playlist.is_empty():
@@ -123,10 +147,15 @@ func _initialize() -> void:
 	if not Art.entry("music.spectate").is_empty():
 		bad.append("music.spectate must not exist: spectate matches use music.battle")
 	var gs := FileAccess.get_file_as_string("res://ui/game_screen.gd")
-	if gs.count("AudioManager.music(") != 3 or not gs.contains('AudioManager.music("battle")'):
-		bad.append('game_screen.gd must start every match with AudioManager.music("battle") (and no other match playlist)')
+	var screens := {"_begin": "battle", "_on_game_over": "menu", "_scenario_over": "menu"}
+	if gs.contains("func _shift_over("):
+		screens["_shift_over"] = "menu"
+	for method in screens:
+		var body := gs.get_slice("func " + method + "(", 1).get_slice("\nfunc ", 0)
+		if not body.contains('AudioManager.music("%s")' % screens[method]):
+			bad.append("GameScreen.%s should play %s" % [method, screens[method]])
 	var manifest_text := FileAccess.get_file_as_string("res://ui/art_manifest.json")
-	for n in ["neon_brass_a", "neon_brass_b", "clockwork_brass"]:
+	for n in ["neon_brass_b", "clockwork_brass"]:
 		if not manifest_text.contains("ray_deck/" + n + ".ogg"):
 			bad.append("art_manifest.json does not point at " + n)
 	var credits := Credits.text()

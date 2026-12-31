@@ -19,6 +19,7 @@ const DEFAULT_POP := {"worker": 1, "infantry": 1, "tank": 3}
 const RULESETS := ["v1", "v2"]
 const _Mechs = preload("res://sim/mechs.gd")
 const _Airships = preload("res://sim/airships.gd")
+const _Pressure = preload("res://sim/pressure.gd")
 const _Breakers = preload("res://sim/breakers.gd")
 const _OwnRules = preload("res://sim/own_rules.gd")
 const _MapGen = preload("res://sim/mapgen.gd")
@@ -436,7 +437,29 @@ static func extras_of(obs: Variant) -> Array:
 		out.append("lamplighters")
 	if seats_of(obs).any(func(s): return String(s.get("faction", "")) == _Caravan.FACTION):
 		out.append("caravan")
+	if pressure_of(obs):
+		out.append("pressure")
 	return out
+
+
+## True when an observation comes from a match with overpressure (docs/pressure.md).
+static func pressure_of(obs: Variant) -> bool:
+	return typeof(obs) == TYPE_DICTIONARY and bool(obs.get("pressure", false))
+
+
+## The OVERPRESSURE section of the v2 rules prompt, every number from data/v2/pressure.json.
+static func pressure_reference() -> PackedStringArray:
+	var L := PackedStringArray()
+	var full := float(_Pressure.rule("full"))
+	var red := _Pressure.red_pct()
+	L.append("OVERPRESSURE (use_ability; valve on: %s)" % ", ".join(PackedStringArray(_Pressure.data().machines)))
+	L.append("- open_valve: it trains, researches or fires 1/%d faster. While it works its pressure climbs %d%% a second; shut or idle it falls %d%%. close_valve shuts it." % [
+		_Pressure.rule("boost_every"), int(_Pressure.rule("rise") * 2000 / full), int(_Pressure.rule("cool") * 2000 / full)])
+	L.append("- From %d%% an open one may burst any second, at 100%% it does. From %d%% each hit adds pressure, also with the valve shut: fire at hot enemy machines, shut yours in time." % [red, red])
+	L.append("- A burst machine loses %d%% of its hp and stands still for %s s; everything within %s tiles takes %d damage, yours too." % [
+		_Pressure.rule("own_pct"), _secs(float(_Pressure.rule("still_ticks"))), _tiles(float(_Pressure.rule("radius"))), _Pressure.rule("blast")])
+	L.append("- vent: a worker walks to it, shuts the valve and lets off %d%% a second." % int(_Pressure.rule("vent") * 2000 / full))
+	return L
 
 
 ## A number of a faction's airship ("cost", "pop", ...), 0 when it has none.

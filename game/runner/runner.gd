@@ -125,7 +125,8 @@ static func _verify_async(path: String) -> void:
 ## `--version`: print the build's version, commit and engine as one JSON line (scripts/desktop_update_test.py, docs/downloads.md).
 static func _version_async() -> void:
 	await _tree().process_frame
-	_emit({"version": Updater.current_version(), "commit": U.git_sha(), "godot": Engine.get_version_info().string})
+	_emit({"version": Updater.current_version(), "commit": U.git_sha(), "godot": Engine.get_version_info().string,
+		"install_folder_ok": OS.has_feature("template") and Updater.InstallFiles.game_only(Updater.install_dir())})
 	_tree().quit(0)
 
 

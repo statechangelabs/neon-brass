@@ -28,6 +28,12 @@ Friction (docs/friction.md, #59): a match played with friction (match_start "fri
 tagged metadata.friction = its level; rows without friction stay as they were. One export never mixes friction levels
 unknowingly: finding two is an error unless --friction LEVEL keeps one level's matches (off = no friction) or
 --friction any keeps them all, each row tagged.
+
+Repair (game/ai/repair.gd, #176): what a model writes passes a step that mends small mistakes, and the rows carry the
+mended commands. A model seat's rows say which version of that step played, metadata.repair_version, when the trace
+does; a trace without one is version 1, and its rows stay as they were. On ruleset v2 one export never mixes versions
+unknowingly: finding two among the rows it keeps is an error unless --repair N keeps one or --repair any keeps all.
+Scripted seats pass no repair, so their rows carry no version and mix freely.
 """
 from __future__ import annotations
 
@@ -40,7 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halo_adapter  # noqa: E402
-from common import (GAME_DIR, has_omniscient_seat, is_eval_seed, is_held_out_map, iter_trace_files, read_jsonl,  # noqa: E402
+from common import (GAME_DIR, LLM_TYPES, has_omniscient_seat, is_eval_seed, is_held_out_map, iter_trace_files, read_jsonl,  # noqa: E402
                     trace_ruleset, write_jsonl)
 from tool_schema import load_tools  # noqa: E402
 
@@ -106,6 +112,14 @@ def orders_mode(d: dict) -> str:
     if str((pm.get("prompt_opts") or {}).get("orders") or ""):
         return "record_prompt"
     return "benchmark"
+
+
+def repair_version(d: dict, start: dict) -> int | None:
+    """The version of the repair step a model's decision went through (0 = switched off), None for any other seat."""
+    if d.get("controller") not in LLM_TYPES:
+        return None
+    raw = d.get("raw") if isinstance(d.get("raw"), dict) else {}
+    return int(raw.get("repair_version", start.get("repair_version", 1)))
 
 
 def returns_to_go(decisions: list[dict], gamma: float) -> list[float]:
@@ -179,6 +193,9 @@ def build_records(match: dict, args, tools: list[dict], system_default: str) -> 
                 recs[-1]["metadata"].update(ruleset=ruleset, map=str(start.get("map_name") or start.get("map", "")))
             if friction != "off":   # rows without friction stay as they were
                 recs[-1]["metadata"]["friction"] = friction
+            rv = repair_version(d, start)
+            if rv is not None and rv != 1:   # rows from before the version was recorded stay as they were
+                recs[-1]["metadata"]["repair_version"] = rv
             om = orders_mode(d)
             if om != "benchmark":   # benchmark rows stay as they were; export() skips these unless --include-orders
                 recs[-1]["metadata"]["orders_mode"] = om
@@ -215,6 +232,8 @@ def export(paths, args) -> dict:
     want = getattr(args, "ruleset", None)
     want_fr = getattr(args, "friction", None)
     other_fr, seen_fr = 0, set()
+    want_rv = getattr(args, "repair", None)
+    other_rv, seen_rv = 0, set()
     tools_by_rs = {}
     system_default = default_system_prompt(args.system_prompt)
     recs, n_matches, skipped, held_out = [], 0, 0, 0
@@ -256,8 +275,18 @@ def export(paths, args) -> dict:
             if om and not getattr(args, "include_orders", False):
                 orders_skipped[om] = orders_skipped.get(om, 0) + 1   # player orders in the prompt: not benchmark play
                 continue
-            if keep(r, args):
-                recs.append(r)
+            if not keep(r, args):
+                continue
+            if rs == "v2" and r["metadata"]["controller"] in LLM_TYPES:
+                rv = r["metadata"].get("repair_version", 1)
+                if want_rv not in (None, "any") and rv != int(want_rv):
+                    other_rv += 1
+                    continue
+                seen_rv.add(rv)
+                if len(seen_rv) > 1 and want_rv is None:
+                    raise SystemExit(f"halo_export: the traces mix versions {sorted(seen_rv)} of the repair step ({f}); pass "
+                                     f"--repair N to keep one, or --repair any to keep them all (rows carry metadata.repair_version)")
+            recs.append(r)
     if args.format == "neutral":
         rows = recs
     elif args.format == "sft":
@@ -283,6 +312,10 @@ def export(paths, args) -> dict:
         info["friction"] = sorted(seen_fr)
     if other_fr:
         info["other_friction_matches"] = other_fr
+    if seen_rv - {1}:
+        info["repair_versions"] = sorted(seen_rv)
+    if other_rv:
+        info["other_repair_version_decisions"] = other_rv
     if omni:
         info["omniscient_matches"] = omni
     if orders_skipped:
@@ -331,6 +364,9 @@ def make_parser() -> argparse.ArgumentParser:
                                                   "else the spec mirror)")
     ap.add_argument("--ruleset", choices=("v1", "v2"), default=None,
                     help="export only this ruleset's matches (default: all, which must share one ruleset)")
+    ap.add_argument("--repair", default=None, metavar="N|any",
+                    help="v2 model seats: export only decisions played with this version of the repair step, or any to allow "
+                         "mixing (default: all, which must share one version)")
     ap.add_argument("--friction", choices=FRICTION_CHOICES, default=None,
                     help="export only matches at this friction level (off = none), or any to allow mixing (default: all, "
                          "which must share one level; docs/friction.md)")

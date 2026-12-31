@@ -5,7 +5,7 @@ The game prints "[audio] music.<playlist> -> <path>" when it starts a track and 
 given. This launches the build (or the Godot editor on game/, --godot=...) once per way into a
 match and once for the menu, and fails unless:
 
-  - the main menu starts one of Ray Deck's "Neon Brass" versions;
+  - the main menu starts the vocal version of "Neon Brass";
   - Spectate AI vs AI, Quick Battle / Play (--play) under Depth and under Rush (--ruleset=v1)
     each start with the dark battle piece and nothing else first.
 
@@ -18,12 +18,13 @@ per case (add --headless to the game with --extra=--headless where there is no d
 import argparse, json, os, re, subprocess, sys, tempfile, time
 
 RD = "res://assets/audio/music/ray_deck/"
-MENU = {RD + "neon_brass_a.ogg", RD + "neon_brass_b.ogg"}
+MENU = {RD + "neon_brass_b.ogg"}
 OPENS = "res://assets/audio/music/neon_brass_generated/battle_brass.ogg"
 LINE = re.compile(r"\[audio\] music\.(\w+) -> (\S+)")
 # (case, extra game args, playlist, accepted first streams)
 CASES = [
     ("menu", [], "menu", MENU),
+    ("setup", ["--menu-page=setup"], "menu", MENU),
     ("play-depth", ["--play"], "battle", {OPENS}),
     ("play-rush", ["--play", "--ruleset=v1"], "battle", {OPENS}),
     ("spectate-depth", ["--spectate"], "battle", {OPENS}),
@@ -40,6 +41,8 @@ def first_stream(cmd, seconds, log):
             time.sleep(0.5)
             m = LINE.search(open(log, errors="replace").read())
             got = m.groups() if m else None
+            if p.poll() is not None:
+                break
         p.terminate()
         try:
             p.wait(10)

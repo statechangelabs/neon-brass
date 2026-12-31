@@ -93,12 +93,13 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 	if not _mats.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = THING_FADE if fade else (THING_CUT if bool(facts(id).get("cut", false)) else THING)
-		m.set_shader_parameter("color_tex", load(DIR + id + "_color.webp"))
-		m.set_shader_parameter("mask_tex", load(DIR + id + "_mask.webp"))
+		var tex := str(facts(id).get("sheet", id))          # the landmarks share one sheet
+		m.set_shader_parameter("color_tex", load(DIR + tex + "_color.webp"))
+		m.set_shader_parameter("mask_tex", load(DIR + tex + "_mask.webp"))
 		if bool(facts(id).get("relief", false)):
-			m.set_shader_parameter("relief_tex", load(DIR + id + "_relief.webp"))
+			m.set_shader_parameter("relief_tex", load(DIR + tex + "_relief.webp"))
 			m.set_shader_parameter("relief", 1.6)
-			if not id in HOUSES:
+			if not id in HOUSES and not id.begins_with("landmark_"):
 				m.set_shader_parameter("lift", 1.55)              # what belongs to a side stands out from the dark city
 			var size: Array = facts(id).size
 			m.set_shader_parameter("body", Vector3(float(size[0]), float(size[1]) * float(facts(id).get("eaves", 1.0)), float(size[2])))
@@ -124,6 +125,8 @@ static func material(id: String, fade := false) -> ShaderMaterial:
 			m.set_shader_parameter("grade", g if not id.begins_with("hq") else g.lerp(Vector3.ONE, 0.35))
 		if id in HOUSES:
 			m.set_shader_parameter("grade", Vector3(0.38, 0.52, 0.80))      # slate and wet brick: the city is the dark behind the fight
+		if id.begins_with("landmark_"):
+			m.set_shader_parameter("grade", Vector3(0.54, 0.64, 0.86))      # of the same city, a little lighter: one looks for them
 		if is_instance_valid(world):
 			world._register_fog(m)
 			if world.lightmap and world.lightmap.texture:
@@ -275,6 +278,12 @@ static func _rails(tile: Callable, w: int, h: int, columns: bool) -> Vector4:
 # ------------------------------------------------------------------ city
 const HOUSES := ["city_a", "city_b", "city_c", "city_d", "city_e"]
 const RARE := {"city_c": 0.55}        # the bright glass halls are the spice, not the meal
+# what stands in a district of a map made from a seed (docs/generated-maps.md, "Places"): less is more often
+const WARD_HOUSES := {"homes": {"city_d": -0.7, "city_b": -0.5, "city_a": 0.2, "city_e": 0.8, "city_c": 1.2},
+	"works": {"city_c": -0.9, "city_e": -0.5, "city_a": 0.2, "city_d": 1.0, "city_b": 0.9}, "harbor": {"city_e": -0.9, "city_c": -0.2, "city_a": 0.4, "city_d": 0.9, "city_b": 0.9},
+	"market": {"city_b": -0.8, "city_a": -0.5, "city_d": 0.1, "city_c": 0.6, "city_e": 0.9}, "yard": {"city_c": -0.4, "city_e": -0.6, "city_d": 0.8, "city_b": 0.8}}
+const WARD_SIGNS := {"homes": 0.30, "works": 0.40, "harbor": 0.40, "market": 1.0, "yard": 0.25}
+const Places := preload("res://sim/places.gd")
 
 static func houses() -> bool:
 	return has(HOUSES[0]) and has(HOUSES[1]) and has(HOUSES[2])
@@ -292,6 +301,9 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 		for r in _rectangles(comp):
 			_split(r, rng, lots)
 	var last := ""
+	var middle := Vector2(mn + mx + Vector2i.ONE) * 0.5
+	var ward := str(Places.district_at(w.map, middle.x, middle.y).get("kind", ""))
+	var likes: Dictionary = WARD_HOUSES.get(ward, {})
 	for lot: Rect2i in lots:
 		var best := ""
 		var score := 1e9
@@ -300,7 +312,7 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 				continue
 			var size: Array = facts(id).size
 			var d := absf(log((lot.size.x / float(lot.size.y)) / (float(size[0]) / float(size[2])))) + rng.randf() * 0.6 \
-				+ float(RARE.get(id, 0.0)) + (0.9 if id == last else 0.0)
+				+ float(RARE.get(id, 0.0)) + (0.9 if id == last else 0.0) + float(likes.get(id, 0.0))
 			if d < score:
 				score = d
 				best = id
@@ -326,8 +338,37 @@ static func block(w: WorldView, comp: Array, mn: Vector2i, mx: Vector2i, whole: 
 			for i in lot.size.x * 2:
 				w.lightmap.add_core(Vector2(lot.position.x + 0.25 + i * 0.5, lot.end.y + 0.1), Color(1.0, 0.56, 0.22), 0.16, rng.randf_range(0.2, 1.1))
 			w.lightmap.add_light(Vector2(lot.position.x + lot.size.x * 0.5, lot.end.y + 0.5), Color(1.0, 0.58, 0.26), 0.8 + lot.size.x * 0.5, 0.55)
-			if lot.size.x >= 2 and rng.randf() < 0.75:
+			if lot.size.x >= 2 and rng.randf() < float(WARD_SIGNS.get(ward, 0.75)):
 				_sign(w, lot, top, rng)
+
+## A landmark on its place (map.landmarks, sim/mapgen.gd). It cannot be shot to pieces: one finds one's way by it.
+static func landmark(w: WorldView, mark: Dictionary) -> bool:
+	var id := "landmark_" + str(mark.kind)
+	if not has(id):
+		return false
+	var r := Rect2i(int(mark.rect[0]), int(mark.rect[1]), int(mark.rect[2]), int(mark.rect[3]))
+	var n := thing(id, Color.BLACK, maxf(r.size.x, r.size.y))
+	n.position = Vector3(r.position.x + r.size.x * 0.5, 0, r.position.y + r.size.y * 0.5)
+	w.add_child(n)
+	var meshes := n.find_children("*", "MeshInstance3D", true, false)
+	for c: MeshInstance3D in meshes:
+		c.set_instance_shader_parameter("lit", 1.15)
+	for y in r.size.y:
+		for x in r.size.x:
+			w._tower_at[r.position + Vector2i(x, y)] = w._blocks.size()
+	var top := float(facts(id).solid)
+	w._blocks.append({"meshes": meshes, "tank": null, "faded": false, "hold": 0.0, "id": id, "model": n,
+		"box": AABB(Vector3(r.position.x, 0, r.position.y), Vector3(r.size.x, top, r.size.y))})
+	w._max_tower_h = maxf(w._max_tower_h, top)
+	w._fade_mats[material(id)] = material(id, true)
+	# its light lies on the street all round it, stronger before its front
+	for k in [Vector3(0.5, 1.0, 1.0), Vector3(0.0, 0.5, 0.6), Vector3(1.0, 0.5, 0.6), Vector3(0.5, 0.0, 0.5)]:
+		var at := Vector2(r.position) + Vector2(r.size) * Vector2(k.x, k.y)
+		at += (at - Vector2(r.get_center())).normalized() * 0.7
+		w.lightmap.add_light(at, Color(1.0, 0.66, 0.32), 2.0 + r.size.x * 0.35, 0.95 * k.z)
+	for i in r.size.x * 2:
+		w.lightmap.add_core(Vector2(r.position.x + 0.25 + i * 0.5, r.end.y + 0.1), Color(1.0, 0.62, 0.26), 0.16, 0.8)
+	return true
 
 ## A shop sign on two iron posts at the front edge of a roof; the street below shows its light.
 static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenerator) -> void:
@@ -346,6 +387,8 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 	var m := MeshInstance3D.new()
 	m.mesh = q
 	w._register_fog(mat)
+	w._fade_mats[mat] = Mats.faded(mat)
+	w._register_fog(w._fade_mats[mat])
 	m.material_override = mat
 	m.rotation.x = -0.5
 	var at := Vector3(lot.position.x + lot.size.x * 0.5, top * 0.80 + high * 0.55, lot.end.y - 0.05)
@@ -353,13 +396,16 @@ static func _sign(w: WorldView, lot: Rect2i, top: float, rng: RandomNumberGenera
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(m)
 	var parts: Array = [m]
-	w._blocks[-1]["sign"] = parts                       # it comes down with its wall (Havoc)
+	w._blocks[-1]["sign"] = parts                       # it comes down with its wall (Havoc) and turns see-through with it
+	var iron := Mats.metal(Color(0.10, 0.09, 0.08), 0.6, 0.4)
+	if not w._fade_mats.has(iron):
+		w._fade_mats[iron] = Mats.faded(iron)
 	for side in [-1, 1]:
 		var post := MeshInstance3D.new()
 		var b := BoxMesh.new()
 		b.size = Vector3(0.05, high * 1.3, 0.05)
 		post.mesh = b
-		post.material_override = Mats.metal(Color(0.10, 0.09, 0.08), 0.6, 0.4)
+		post.material_override = iron
 		post.position = at + Vector3(side * wide * 0.36, -high * 0.35, -0.14)
 		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.add_child(post)

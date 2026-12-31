@@ -39,6 +39,7 @@ var _agent_wait_t := -1.0       # >= 0: the clock is held until the agent looks 
 const AGENT_WAIT_S := 120.0
 const _AgentSession := preload("res://ui/webmcp/webmcp_session.gd")
 const _AgentBridge := preload("res://ui/webmcp/webmcp_bridge.gd")
+const Places := preload("res://sim/places.gd")
 var factions: Array = ["hackers", "suits"]
 var selection: Array = []
 var groups: Dictionary = {}
@@ -61,6 +62,7 @@ var _ended := false
 var director: Director
 ## #33 item 5: per-player goal chips, economy/intent overlay, match-start objective card.
 var goal_strip: GoalStrip
+var shift: ShiftPanel          # the words of a guided shift (docs/first-shift.md); null in every other match
 var intent: IntentOverlay
 var auto_cam := false
 var show_cam_label := true     # MovieMode turns it off (it runs its own camera)
@@ -169,6 +171,7 @@ func _begin() -> void:
 	GameData.set_ruleset(str(rs) if rs is String and rs != "" else str(config.get("ruleset", "v1")))
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
+	GameData.set_pressure(bool(sim.get("pressure")) if sim != null and "pressure" in sim else bool(config.get("pressure", false)))
 	GameData.set_own_rules(sim.own_rules if sim != null and "own_rules" in sim else {})
 	var players: Array = config.get("players", [])
 	factions = []
@@ -268,7 +271,7 @@ func _begin() -> void:
 	if not coached.is_empty():
 		_setup_voice()
 	# Warlords have little to say and much to show: the picture gets the room, Tab brings their reasons back
-	if hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
+	if (is_shift() and not spectate) or hud.thinking.cards.is_empty() or (spectate and players.any(func(pl): return str(pl.get("controller", {}).get("level", "")) == "warlord") \
 			and players.all(func(pl): return str(pl.get("controller", {}).get("type", "")) == "scripted")):
 		hud.toggle_thinking()
 	if spectate and not coached.is_empty():
@@ -277,14 +280,14 @@ func _begin() -> void:
 		_set_vision(agent_lock)
 	var starts: Array = map.get("starts", [])
 	var focus_p := local_player if local_player >= 0 else maxi(agent_lock, 0)
-	if is_scenario():
+	if is_scenario() and not is_shift():
 		# a microscenario's map is small: frame all of it
 		var w := float(map.get("width", 32))
 		var h := float(map.get("height", 32))
 		world.cam.dist = clampf(maxf(w, h * 1.6) * 1.45, 14.0, 60.0)
 		world.cam._target_dist = world.cam.dist
 		look_at_tile(Vector2(w * 0.5, h * 0.5), false)
-	elif focus_p < starts.size():
+	elif is_shift() or focus_p < starts.size():  # an inline scenario sets player starts without map.starts
 		# own base, centred in the part of the screen the HUD leaves free
 		world.cam.dist = 21.0
 		world.cam._target_dist = 21.0
@@ -305,7 +308,17 @@ func _begin() -> void:
 	_update_selection_hud()
 	AudioManager.music("battle")   # every match path, spectate included, opens with the dark battle piece (#117)
 	AudioManager.ambience(["city"])   # the rain and neon_buzz beds of #33 were too loud; rain is back, soft and with a switch (AudioManager.rain)
-	if not driver.replay_mode:
+	if is_shift():                     # it speaks for itself: no card, no line of advice beside it
+		goal_strip.visible = false
+		if not spectate:
+			shift = ShiftPanel.new()
+			hud.root.add_child(shift)
+			hud.root.move_child(shift, goal_strip.get_index() + 1)
+			# An unmoved pointer can rest on a corner until the player touches the mouse.
+			world.cam.edge_scroll = false
+			shift.setup(self)
+			_start_economy(local_player, false)
+	elif not driver.replay_mode:
 		var card := ObjectiveCard.new()
 		card.add_to_group("objective_card")
 		hud.root.add_child(card)
@@ -371,7 +384,8 @@ func _setup_voice() -> void:
 
 ## Human player: starting workers go to the nearest brass and the HQ rallies new workers
 ## there too (two ordinary §5 commands, so they are traced and replayed like any click).
-func _start_economy(p: int) -> void:
+## `dig` false: only the rally, the workers wait for a first order (a guided shift).
+func _start_economy(p: int, dig := true) -> void:
 	# from the player's own view (in hotseat the other seat's base is under fog here)
 	var ents: Array = sim.view(p).get("entities", [])
 	var hq := {}
@@ -392,7 +406,7 @@ func _start_economy(p: int) -> void:
 			node = e
 	if node.is_empty():
 		return
-	if not workers.is_empty():
+	if dig and not workers.is_empty():
 		driver.submit_human(p, {"tool": "gather", "units": workers, "node": int(node.id)})
 	driver.submit_human(p, {"tool": "set_rally", "building": int(hq.id), "x": snappedf(float(node.x), 0.1), "y": snappedf(float(node.y), 0.1), "node": int(node.id)})
 
@@ -406,6 +420,9 @@ func _process(delta: float) -> void:
 		var pt := Perf.t0()
 		_refresh_view()
 		Perf.add("view_sync", pt)
+	if Engine.get_process_frames() % 12 == 0 and world.map.has("gen"):
+		var look := world.cam.focus_tile()
+		hud.show_place(Places.name_at(world.map, look.x, look.y))
 	world.alpha = driver.alpha if not driver.paused else 1.0
 	AudioManager.rain(world.raining())
 	hud.overlay.selection = selection
@@ -490,7 +507,10 @@ func _on_events(evs: Array) -> void:
 				if owner == local_player or spectate:
 					if not spectate and hud.alert_is_new("Under attack!"):
 						AudioManager.sfx("ack.under_attack", -2.0, 0.0)
-					hud.alert(("P%d " % (owner + 1) if spectate else "") + "Under attack!", Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2))
+					var who := "P%d " % (owner + 1) if spectate else ""
+					var place := Places.at(world.map, pos.x, pos.y)
+					hud.alert(who + ("Under attack!" if place == "" else "Under attack %s!" % place),
+						Color(1, 0.3, 0.3) if not (spectate and multi()) else Art.team_color(owner).lightened(0.2), 3.0, who + "Under attack!")
 					hud.minimap.ping(pos, Color(1, 0.3, 0.3))
 					_last_alert_pos = pos
 			"build_done":
@@ -613,6 +633,10 @@ func winner_title(w: int) -> String:
 func is_scenario() -> bool:
 	return config.get("scenario") != null and not (config.get("scenario") is String and str(config.scenario) == "")
 
+## A guided shift (docs/first-shift.md): a scenario whose goal is its steps.
+func is_shift() -> bool:
+	return config.get("scenario") is Dictionary and config.scenario.get("goal", {}).get("type") == "steps"
+
 ## Seat 0's observe().scenario block ({} outside a scenario): brief, goal, fail conditions, zones, status.
 func scenario_obs() -> Dictionary:
 	if not is_scenario() or driver == null:
@@ -629,6 +653,9 @@ func _on_game_over(w: int) -> void:
 	_ended = true
 	get_tree().call_group("objective_card", "close")       # a match given up at once ends under its first page of advice
 	var sr: Dictionary = sim.scenario_result() if sim.has_method("scenario_result") else {}
+	if sr.has("shift") and not spectate:
+		_shift_over(sr)
+		return
 	if not sr.is_empty():
 		_scenario_over(sr)
 		return
@@ -678,7 +705,7 @@ func _on_game_over(w: int) -> void:
 	elif decided:
 		title = winner_title(w)
 		col = Art.team_color(w)
-	AudioManager.music("victory" if (won or seat < 0 or hotseat) else "defeat")
+	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	if seat >= 0 and not hotseat:
 		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
@@ -698,10 +725,21 @@ func _scenario_over(sr: Dictionary) -> void:
 		"Score %d / 100 · goal %d%% done · %d%% of your units' value kept" % [int(sr.get("score", 0)), int(sr.get("progress", 0)), int(sr.get("preserved", 0))],
 		"%s of %s (%d ticks)" % [_clock(int(sr.get("ticks", sim.tick))), _clock(int(sr.get("tick_limit", 0))), int(sr.get("ticks", sim.tick))],
 	]
-	var me_won := res == "win"
-	AudioManager.music("victory" if (me_won or spectate) else "defeat")
+	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
 	hud.show_end(title, col, lines)
+
+## The last word of a guided shift, and the way into a real match.
+func _shift_over(sr: Dictionary) -> void:
+	var won := str(sr.get("result", "")) == "win"
+	var w := ShiftPanel.last_words(config.scenario, sr)
+	var s: Dictionary = sim.stats()[0]
+	AudioManager.music("menu")
+	AudioManager.duck(10.0, 3.0)
+	hud.end_next = w[2]
+	hud.end_again = w[3]
+	hud.show_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
+		int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))]])
 
 func _clock(t: int) -> String:
 	var s := t / 20
@@ -784,6 +822,8 @@ func _update_selection_hud() -> void:
 			var dsc := intent.describe(v)
 			if str(dsc.text) != "":
 				lines.append(dsc)
+			if d.has("valve") and (float(d.get("pressure", 0.0)) > 0.0 or bool(d.valve) or bool(d.get("burst", false))):
+				lines.append(_pressure_line(v))
 			if float(d.get("progress", 1.0)) < 1.0:
 				lines.append("Under construction: %d%%" % int(float(d.progress) * 100))
 		if d.get("loadout") is Array and not (d.loadout as Array).is_empty():
@@ -962,6 +1002,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		_mouse_button(event)
 	elif event is InputEventMouseMotion:
+		if shift and not world.cam.edge_scroll and event.relative != Vector2.ZERO:
+			world.cam.edge_scroll = get_viewport().get_visible_rect().grow(-world.cam.edge_margin).has_point(event.position)
 		if _mouse_down:
 			var mm := event as InputEventMouseMotion
 			if not _dragging and mm.position.distance_to(_drag_start) > 6.0 and mode == "":
@@ -1102,6 +1144,7 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"jam": _enter_mode("jam")                 # v2 Hackers tank (Overclock)
 		"crash": _crash_airships()                # Hackers airship (docs/airships.md)
 		"walk": _start_walk()                     # Caravan building (docs/caravan.md)
+		"valve": _turn_valves()                   # docs/pressure.md
 		"cancel":
 			var b := _own_selected().filter(func(i): return world.visuals[i].kind == "building")
 			if not b.is_empty():
@@ -1116,6 +1159,9 @@ func _on_hud_action(name: String, arg: Variant) -> void:
 		"exit":
 			driver.end_match()
 			exit_requested.emit(false)
+		"next_match":                     # after a guided shift
+			driver.end_match()
+			rematch_requested.emit(ShiftPanel.next_match())
 		"rematch":
 			driver.end_match()
 			rematch_requested.emit(config)
@@ -1328,6 +1374,12 @@ func _right_click(sp: Vector2) -> void:
 			if not builders.is_empty():
 				_submit({"tool": "build", "unit": _closest(builders, v.position), "building": v.type,
 					"x": int(v.data.get("tx", 0)), "y": int(v.data.get("ty", 0))})
+				_marker(v.position, Art.AMBER)
+				return
+		if GameData.pressure and v.owner_id == local_player and float(v.data.get("pressure", 0.0)) > 0.0:
+			var crew := _own_units_selected("worker")   # one of them lets the steam off (docs/pressure.md)
+			if not crew.is_empty():
+				_submit({"tool": "use_ability", "unit": _closest(crew, v.position), "ability": "vent", "target": target})
 				_marker(v.position, Art.AMBER)
 				return
 		if v.kind == "resource":
@@ -1741,6 +1793,13 @@ func _update_command_card_v2() -> void:
 						"hotkey": "", "enabled": rb.is_empty(), "tooltip": tip + ("" if rb.is_empty() else "\n" + str(rb.long))})
 			if rally:
 				cmds.append({"id": "rally", "label": "Set rally", "hotkey": "R", "tooltip": "Right-click also sets rally"})
+		var vs := _valved_selected()
+		if not vs.is_empty():
+			var shut := _valves_to_open(vs)
+			var still := vs.all(func(i): return bool(world.visuals[i].data.get("burst", false)))
+			cmds.append({"id": "valve", "label": "Valve\nburst" if still else ("Open valve\n+33% speed" if not shut.is_empty() else "Shut valve\nlet it cool"), "hotkey": "O", "enabled": not still,
+				"tooltip": "Open, it works or fires a third faster and its pressure climbs. From %d%% it may burst: it loses a quarter of its strength, hurts what is beside it and stands still for %d s. A worker sent to it (right-click) lets the steam off." % [
+					GameData.pressure_red(), _secs(GameData.pressure_rule("still_ticks"))]})
 	var sig := str(cmds)
 	if sig != _cmd_sig:
 		_cmd_sig = sig
@@ -1905,7 +1964,33 @@ func _research(arg: String) -> void:
 		return
 	_submit({"tool": "research", "building": int(p[0]), "tech": p[1]})
 
-## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, Y refinery, V second unit, C third unit, X sweep, J jam.
+## What the panel says of a machine's pressure; whether its valve is open is told of friends only.
+func _pressure_line(v: EntityVisual) -> Dictionary:
+	if bool(v.data.get("burst", false)):
+		return {"text": "Burst: it stands still", "color": V2_RED}
+	var hot := int(float(v.data.get("pressure", 0.0)))
+	var t := "Pressure %d%%" % hot
+	if spectate or not world.hostile(v.owner_id):
+		t += ", valve %s" % ("open" if bool(v.data.valve) else "shut")
+	return {"text": t, "color": V2_RED if hot >= GameData.pressure_red() else Art.AMBER}
+
+## Own finished machines in the selection that have a valve (docs/pressure.md).
+func _valved_selected() -> Array:
+	if not GameData.pressure:
+		return []
+	return _own_selected().filter(func(i): return world.visuals[i].data.has("valve") and float(world.visuals[i].data.get("progress", 1.0)) >= 1.0)
+
+func _valves_to_open(ids: Array) -> Array:
+	return ids.filter(func(i): return not bool(world.visuals[i].data.valve) and not bool(world.visuals[i].data.get("burst", false)))
+
+## Opens what is shut; when all are open, shuts them.
+func _turn_valves() -> void:
+	var ids := _valved_selected()
+	var shut := _valves_to_open(ids)
+	for id in (shut if not shut.is_empty() else ids):
+		_submit({"tool": "use_ability", "unit": id, "ability": "open_valve" if not shut.is_empty() else "close_valve"})
+
+## v2 hotkeys: E depot, T turret, L lab, N sensor, G bastion, Y refinery, V second unit, C third unit, X sweep, J jam, O valve.
 ## B / F / Q / R / H / A / S keep their v1 meaning (handled by _key). True when handled.
 func _key_v2(kc: int) -> bool:
 	if local_player < 0:
@@ -1928,6 +2013,11 @@ func _key_v2(kc: int) -> bool:
 					_train_selected(str(tl[nth]))
 					return true
 			return kc == KEY_V   # with nothing to train, C is the camera's key
+		KEY_O:
+			if _valved_selected().is_empty():
+				return false
+			_turn_valves()
+			return true
 		KEY_X:
 			if str(GameData.stat("hq", fac, "ability", "")) != "sweep":
 				return false
@@ -2144,6 +2234,17 @@ func _on_events_v2(evs: Array) -> void:
 				if owner == local_player and not spectate and not bool(ev.get("on", true)):
 					hud.alert("Your chain is cut: lamps beyond it are dark", V2_RED, 2.5)
 					hud.minimap.ping(pos, V2_RED)
+			"red", "burst":   # docs/pressure.md
+				var nm := GameData.display_name(str(ev.get("unit_type", "")), factions[owner])
+				var burst := str(ev.type) == "burst"
+				if spectate:
+					if burst:
+						hud.alert("P%d %s burst!" % [owner + 1, nm], Art.AMBER, 2.2)
+						hud.minimap.ping(pos, Art.AMBER)
+				elif owner == local_player:
+					hud.alert("%s burst: it stands still for %d s" % [nm, _secs(GameData.pressure_rule("still_ticks"))] if burst else "%s in the red: shut its valve or it bursts" % nm,
+						V2_RED if burst else Art.AMBER, 2.5)
+					hud.minimap.ping(pos, V2_RED if burst else Art.AMBER)
 			"seat_out":
 				_seat_out(owner, str(ev.get("reason", "")))
 			"train_failed", "build_failed":

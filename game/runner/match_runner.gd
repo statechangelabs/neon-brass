@@ -67,6 +67,7 @@ const U := preload("res://runner/rutil.gd")
 const Factory := preload("res://runner/factory.gd")
 const TraceWriterScript := preload("res://runner/trace_writer.gd")
 const OrdersScript := preload("res://ai/orders.gd")
+const RepairScript := preload("res://ai/repair.gd")
 const ReplayIOScript := preload("res://runner/replay_io.gd")
 const Mechs := preload("res://sim/mechs.gd")
 const Airships := preload("res://sim/airships.gd")
@@ -102,6 +103,7 @@ var summary: Dictionary = {}
 var ruleset: String = "v1"        # config "ruleset" (missing = v1)
 var mechs := false                # config "mechs": the v2 mechs prototype (docs/mechs.md); recorded only when on
 var airships := false             # config "airships" (docs/airships.md); recorded only when on
+var pressure := false             # config "pressure" (docs/pressure.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
 var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
 
@@ -142,6 +144,9 @@ func setup(cfg: Dictionary) -> String:
 	airships = bool(config.get("airships", false))
 	if airships and ruleset != "v2":
 		return "\"airships\" needs ruleset v2 (docs/airships.md)"
+	pressure = bool(config.get("pressure", false))
+	if pressure and ruleset != "v2":
+		return "\"pressure\" needs ruleset v2 (docs/pressure.md)"
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err
@@ -193,10 +198,15 @@ func setup(cfg: Dictionary) -> String:
 	if not trace.open(trace_path, match_id):
 		return "cannot open trace %s" % trace_path
 	var start_extra := {"ruleset": ruleset, "map_name": map_name}
+	# Only model seats have a repair step. Pure scripted traces are locked byte for byte.
+	if agents.any(func(a): return a["type"] in ["llm", "remote_api", "webmcp"]):
+		start_extra["repair_version"] = RepairScript.VERSION
 	if mechs:
 		start_extra["mechs"] = true
 	if airships:
 		start_extra["airships"] = true
+	if pressure:
+		start_extra["pressure"] = true
 	if multi:
 		start_extra["teams"] = teams()
 	if sim.has_method("friction_level"):
@@ -801,6 +811,8 @@ func finish() -> Dictionary:
 		summary["mechs"] = true
 	if airships:
 		summary["airships"] = true
+	if pressure:
+		summary["pressure"] = true
 	if reason != null:
 		summary["end_reason"] = reason
 	if friction != "off":

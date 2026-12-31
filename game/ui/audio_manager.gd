@@ -6,6 +6,7 @@ extends Node
 ## Self-installing singleton (no project.godot autoload needed): call
 ## AudioManager.install(root) once, then use the static helpers anywhere.
 
+const MUSIC_DEFAULT := 0.6
 const BUSES := ["Music", "SFX", "Ambience"]
 const BattleSound := preload("res://ui/battle_sound.gd")
 const POOL := 16
@@ -22,16 +23,10 @@ const ALIAS := {
 static var faction := "hackers"
 
 static var _inst: AudioManager
-## install() adds the node deferred, so calls made during startup (menu / --play in the same
-## frame) are remembered and applied in _ready instead of being dropped.
-static var _pending_music := ""
-static var _pending_amb: Array = []
-
 const MAX_PER_ID := 4        # same sound playing at once
 const MAX_NEW_PER_FRAME := 6 # new one-shots started per frame
 
 var _music_a: AudioStreamPlayer
-var _music_b: AudioStreamPlayer
 var _playlist: Array = []
 var _playlist_name := ""
 var _track := 0
@@ -43,7 +38,7 @@ var _rng := RandomNumberGenerator.new()
 ## output level seen per bus (real mixer peaks, so "it played" means audio left the mixer).
 var stats := {"played": {}, "missing": {}, "throttled": 0, "peak_db": {}, "frames_audible": {}}
 var meter := false
-var _duck := 0.0
+var _duck_until := 0.0
 ## Whether the new battle sounds play for someone who never touched the switch. false = back to the old ones for everybody.
 const NEW_SOUNDS_DEFAULT := true
 ## The new battle sounds (docs/sound.md), only while their switch is on; null = everything sounds as it always did.
@@ -65,7 +60,7 @@ static func install(root: Node) -> void:
 		return
 	_inst = AudioManager.new()
 	_inst.name = "AudioManager"
-	root.add_child.call_deferred(_inst)
+	root.add_child(_inst)
 
 static func is_live() -> bool:
 	return _inst != null and is_instance_valid(_inst) and _inst.is_inside_tree()
@@ -118,26 +113,26 @@ static func rain(amount: float) -> void:
 ## Briefly lower the music under a big moment (HQ alarm, big explosion).
 static func duck(amount_db: float = 8.0, secs: float = 1.2) -> void:
 	if is_live():
-		_inst._duck = maxf(_inst._duck, secs)
+		_inst._duck_until = maxf(_inst._duck_until, _inst._now() + secs)
 		_inst._duck_db = amount_db
 
 var _duck_db := 8.0
-var _fading := false
+var _fade_until := 0.0
+var _last_mix := 0.0
+var _movie := OS.has_feature("movie")
+var _movie_time := 0.0
 var _frame := -1
 var _last_ack := -100000
 var _new_this_frame := 0
 
+## Godot caps frame delta during stalls. The mixer keeps playing at real speed,
+## except in Movie Maker where the audio advances by exactly one frame.
+func _now() -> float:
+	return _movie_time if _movie else Time.get_ticks_usec() / 1000000.0
+
 func _process(delta: float) -> void:
-	_rain_step(delta)
-	if _duck > 0.0:
-		_duck = maxf(0.0, _duck - delta)
-	var mi := AudioServer.get_bus_index("Music")
-	if mi >= 0:
-		# Music bus volume is the user's setting; ducking rides on the players instead
-		var target := -_duck_db if _duck > 0.0 else 0.0
-		for mp in [_music_a, _music_b]:
-			if mp.playing and not _fading:
-				mp.volume_db = move_toward(mp.volume_db, target, delta * 30.0)
+	_movie_time += delta
+	_mix_at(_now())
 	if meter:
 		for b in ["Master"] + BUSES:
 			var i := AudioServer.get_bus_index(b)
@@ -148,7 +143,25 @@ func _process(delta: float) -> void:
 			if pk > -60.0:
 				stats.frames_audible[b] = int(stats.frames_audible.get(b, 0)) + 1
 
+func _mix_at(now: float) -> void:
+	var before := _last_mix
+	_last_mix = now
+	_rain_step(now - before)
+	if not _music_a.playing:
+		return
+	# Match opener: -30 to 0 dB over 1.5 s, then the usual 30 dB/s under announcements.
+	# The Music bus itself belongs to the player's volume slider.
+	if now < _fade_until:
+		_music_a.volume_db = (now - _fade_until) * 20.0
+		return
+	var level := _music_a.volume_db if before >= _fade_until else 0.0
+	var elapsed := now - maxf(before, _fade_until)
+	var down := clampf(_duck_until - maxf(before, _fade_until), 0.0, elapsed)
+	level = move_toward(level, -_duck_db, down * 30.0)
+	_music_a.volume_db = move_toward(level, 0.0, (elapsed - down) * 30.0)
+
 func _ready() -> void:
+	_last_mix = _now()
 	for b in BUSES:
 		if AudioServer.get_bus_index(b) == -1:
 			AudioServer.add_bus()
@@ -156,12 +169,10 @@ func _ready() -> void:
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
 	_music_a = _player("Music")
-	_music_b = _player("Music")
 	_music_a.finished.connect(_next_track)
-	_music_b.finished.connect(_next_track)
 	for i in POOL:
 		_pool.append(_player("SFX"))
-	set_volume("Music", 0.6)
+	set_volume("Music", MUSIC_DEFAULT)
 	set_volume("Ambience", 0.2)   # city bed only (#33); sits well under the music
 	set_volume("SFX", 0.75)
 	# brick-wall limiter on Master: dense fights at 8x stack dozens of one-shots
@@ -175,17 +186,13 @@ func _ready() -> void:
 		lim.ceiling_db = -1.0
 		lim.pre_gain_db = 0.0
 		AudioServer.add_bus_effect(mi, lim)
-	# saved volumes: Settings.apply() at startup ran before these buses existed
+	# Restore levels after the buses exist and before any track starts.
 	Settings.apply()
 	_sfx_log = "--sfx-log" in OS.get_cmdline_user_args()      # one line per world sound started, to compare old and new
 	if "--no-music" in OS.get_cmdline_user_args():            # films that compare sound effects
 		set_volume("Music", 0.0)
 	use_new_sounds(new_sounds_wanted())
 	_rain_on = rain_wanted()
-	if _pending_music != "":
-		_play_list(_pending_music)
-	if not _pending_amb.is_empty():
-		_set_ambience(_pending_amb)
 
 func _player(bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
@@ -201,13 +208,10 @@ static func _load_stream(path: String) -> AudioStream:
 static func music(playlist: String) -> void:
 	if is_live():
 		_inst._play_list(playlist)
-	else:
-		_pending_music = playlist
 
 static func stop_music() -> void:
 	if is_live():
 		_inst._music_a.stop()
-		_inst._music_b.stop()
 		_inst._playlist_name = ""
 
 static func sfx(id: String, volume_db: float = 0.0, pitch_var: float = 0.08) -> void:
@@ -229,8 +233,6 @@ static func ui(id: String) -> void:
 static func ambience(ids: Array) -> void:
 	if is_live():
 		_inst._set_ambience(ids)
-	else:
-		_pending_amb = ids.duplicate()
 
 static func set_volume(bus: String, linear: float) -> void:
 	var i := AudioServer.get_bus_index(bus)
@@ -240,7 +242,17 @@ static func set_volume(bus: String, linear: float) -> void:
 
 static func get_volume(bus: String) -> float:
 	var i := AudioServer.get_bus_index(bus)
-	return db_to_linear(AudioServer.get_bus_volume_db(i)) if i >= 0 else 1.0
+	if i < 0:
+		return 1.0
+	return 0.0 if AudioServer.is_bus_mute(i) else db_to_linear(AudioServer.get_bus_volume_db(i))
+
+## The start switch and Settings sliders share the same mute and remembered level.
+static func save_volume(bus: String, linear: float) -> void:
+	var before := get_volume(bus)
+	if linear == 0.0 and before > 0.001 and bus in ["Music", "Master"]:
+		Settings.save_value("audio", bus + "_before_mute", before)
+	set_volume(bus, linear)
+	Settings.save_value("audio", bus, linear)
 
 ## Map §4 sim events to sounds; quieter with distance from the camera focus.
 ## factions: per-player faction names (for faction-flavoured weapons).
@@ -311,6 +323,8 @@ static func event_sfx(ev: Dictionary, factions: Array) -> String:
 			return "sfx.explosion"
 		# ruleset v2 (research_done has no world sound: GameScreen toasts it for its owner)
 		"jam": return "sfx.emp"
+		"red": return "sfx.steam_hiss"        # docs/pressure.md
+		"burst": return "sfx.explosion_big"
 		"sweep": return "sfx.alert"
 		"mast_capture": return "sfx.steam_whistle"
 		"mast_victory": return "sfx.alarm"
@@ -352,16 +366,14 @@ func _start_track() -> void:
 	var s := _load_stream(_playlist[_track % _playlist.size()])
 	if s == null:
 		return
+	_fade_until = _now() + (0.0 if _playlist_name == "menu" else 1.5)
 	_music_a.stream = s
-	_music_a.volume_db = -30.0
+	# The song has its own lead-in. A second fade buried its opening under the city.
+	_music_a.volume_db = 0.0 if _playlist_name == "menu" else -30.0
 	_music_a.play()
 	if "--audio-log" in OS.get_cmdline_user_args():   # scripts/music_check.py reads this from an exported build (#117)
 		print("[audio] music.", _playlist_name, " -> ", _playlist[_track % _playlist.size()])
 	stats.played["music." + _playlist_name] = int(stats.played.get("music." + _playlist_name, 0)) + 1
-	_fading = true
-	var tw := create_tween()
-	tw.tween_property(_music_a, "volume_db", 0.0, 1.5)
-	tw.tween_callback(func(): _fading = false)
 
 func _next_track() -> void:
 	if _playlist.is_empty() or not bool(Art.entry("music." + _playlist_name).get("loop", true)):

@@ -215,3 +215,47 @@ class OrdersRowsTest(unittest.TestCase):
             outs.append((self.tmp / "out.jsonl").read_bytes())
         self.assertEqual(outs[0], outs[1])
         self.assertNotIn(b"orders_mode", outs[0])
+
+
+class RepairVersionTest(unittest.TestCase):
+    """The repair step's version (game/ai/repair.gd): rows name it, and a v2 export never mixes two unnoticed (#176)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def trace(self, version, mid):
+        rows = make_trace(match_id=mid)
+        rows[0]["ruleset"] = "v2"
+        if version is not None:
+            rows[0]["repair_version"] = max(version, 1)
+            for r in rows:
+                if r["type"] == "decision" and r["controller"] == "llm":
+                    r["raw"] = {"repair_version": version}
+        return rows
+
+    def test_rows_name_it_and_old_rows_do_not_change(self):
+        _, rows = run_export(self.tmp, ["--format", "neutral"], [self.trace(2, "new")])
+        self.assertEqual({(r["metadata"]["controller"], r["metadata"].get("repair_version")) for r in rows},
+                         {("llm", 2), ("scripted", None)})
+        info, rows = run_export(self.tmp, ["--format", "neutral"], [self.trace(None, "old")])
+        self.assertFalse(any("repair_version" in r["metadata"] for r in rows))
+        self.assertNotIn("repair_versions", info)
+
+    def test_mixing_needs_a_word(self):
+        both = [self.trace(None, "old"), self.trace(2, "new")]
+        with self.assertRaises(SystemExit):
+            run_export(self.tmp, ["--format", "neutral"], both)
+        info, rows = run_export(self.tmp, ["--format", "neutral", "--repair", "2"], both)
+        self.assertEqual({r["metadata"].get("repair_version") for r in rows if r["metadata"]["controller"] == "llm"}, {2})
+        self.assertEqual(info["other_repair_version_decisions"], 3)
+        info, _ = run_export(self.tmp, ["--format", "neutral", "--repair", "any"], both)
+        self.assertEqual(info["repair_versions"], [1, 2])
+
+    def test_scripted_rows_mix_freely(self):
+        info, rows = run_export(self.tmp, ["--format", "neutral", "--controller-type", "scripted"],
+                                [self.trace(None, "old"), self.trace(2, "new")])
+        self.assertEqual(len(rows), 6)
+
+    def test_the_game_and_its_number(self):
+        src = (halo_export.GAME_DIR / "ai" / "repair.gd").read_text()
+        self.assertRegex(src, r"(?m)^const VERSION := [2-9]")

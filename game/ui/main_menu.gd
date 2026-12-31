@@ -7,6 +7,9 @@ extends Control
 signal start(config: Dictionary)
 signal start_online(client: OnlineClient, me: Dictionary)   # Play Online (docs/online.md): the server started a match
 signal quit
+signal shift_answered
+
+var offer_shift := false
 
 var _backdrop: Node3D
 var _art: TitleArt                # the painted page of the new look; then there is no _backdrop
@@ -14,12 +17,14 @@ var _shade: ColorRect
 var _pages: Control
 var _main: VBoxContainer
 var _t := 0.0
+var _still := false
 var _update: Dictionary = {}      # Updater.check() result when a newer version exists (#104)
 var _notice: PanelContainer
 var _update_busy := false
 var _update_cancel := false
 
 func _ready() -> void:
+	AudioManager.music("menu")  # the mixer can play while the artwork loads
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.get_theme()
 	Look.new_world()                  # a look chosen on the settings page holds from here on
@@ -40,6 +45,9 @@ func _ready() -> void:
 	_pages.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_pages)
+	if offer_shift:
+		start.connect(func(_cfg): _answer_shift())
+		start_online.connect(func(_client, _me): _answer_shift())
 	_build_main()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--menu-page="):
@@ -55,7 +63,6 @@ func _ready() -> void:
 				"spectate": _open_setup(true)
 				"credits": _open_credits()
 				"settings": _open_settings()
-	AudioManager.music("menu")
 	AudioManager.ambience(["city"])
 	_check_for_update()
 
@@ -75,7 +82,7 @@ func _build_backdrop() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _backdrop:
+	if _backdrop and not _still:
 		var w := _backdrop as WorldView
 		w.cam.position = Vector3(32 + sin(_t * 0.05) * 18.0, 0, 34 + cos(_t * 0.04) * 12.0)
 
@@ -89,6 +96,13 @@ func _clear_page() -> void:
 
 func _build_main() -> void:
 	_clear_page()
+	if DisplayServer.get_name() != "headless":
+		var gallery := preload("res://ui/menu_gallery.gd").new()
+		gallery.name = "MenuGallery"
+		gallery.city = _art if _art else _backdrop
+		gallery.notice_visible = func(): return is_instance_valid(_notice) and _notice.visible
+		_pages.add_child(gallery)
+		_still = gallery.reduced()
 	if _art:
 		_art.dim = 1.0
 		_build_sign()
@@ -107,15 +121,15 @@ func _build_main() -> void:
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pages.add_child(tr)
 	var v := VBoxContainer.new()
-	v.position = Vector2(110, 140)
+	v.position = Vector2(110, 88)
 	v.size = Vector2(560, 640)
 	v.add_theme_constant_override("separation", 12)
 	_pages.add_child(v)
 	var title := UiTheme.neon_label("NEON BRASS", 78, Art.MAGENTA)
 	v.add_child(title)
-	var sub := UiTheme.neon_label("HACKERS  vs  CORPORATE SUITS", UiTheme.FS_SUBTITLE, Art.CYAN)
+	var sub := UiTheme.neon_label("FIVE FACTIONS   ·   2–4 PLAYERS", UiTheme.FS_SUBTITLE, Art.CYAN)
 	v.add_child(sub)
-	var tag := UiTheme.label("A steam-and-neon real-time strategy duel. Humans and AIs share one action space.", UiTheme.FS_TAGLINE, Art.TEXT)
+	var tag := UiTheme.label("A real-time strategy war of steam and neon. People and AIs give the same orders.", UiTheme.FS_TAGLINE, Art.TEXT)
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tag.custom_minimum_size = Vector2(560, 0)
 	tag.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
@@ -137,6 +151,7 @@ func _entries() -> Array:
 	var all := [
 		["Play", func(): _open_setup(false), "Set up a match: factions, controllers, models"],
 		["Play Online", func(): _open_online(""), "Play someone on another computer: match code or quick match"],
+		["First Shift", _start_shift, "A guided first match. Hold the street until morning."],
 		["Quick Battle", func(): start.emit(MatchSetup.default_quick_config("hackers", "suits")), "You (Hackers) vs scripted Suits"],
 		["Spectate AI vs AI", func(): _open_setup(true), "Watch two AIs fight with live thinking panels"],
 		["Settings", func(): _open_settings(), "Audio volumes, unit visuals, voice orders"],
@@ -159,8 +174,8 @@ func _build_sign() -> void:
 	tr.stretch_mode = TextureRect.STRETCH_SCALE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pages.add_child(tr)
-	var title := BrassTitle.make("NEON\nBRASS", 158)
-	title.position = Vector2(66, 26)
+	var title := BrassTitle.make("NEON\nBRASS", 140)
+	title.position = Vector2(66, 12)
 	_pages.add_child(title)
 	var tag := UiTheme.label("A real-time strategy war of steam and neon. People and AIs give the same orders.", UiTheme.FS_TAGLINE, Color(0.80, 0.80, 0.78))
 	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -179,7 +194,45 @@ func _build_sign() -> void:
 		i += 1
 	_show_version()
 
+func _answer_shift() -> void:
+	if offer_shift:
+		offer_shift = false
+		shift_answered.emit()
+
+func _start_shift() -> void:
+	start.emit(ShiftPanel.config())
+
+## The invitation leaves every ordinary entry in reach. Visiting settings or credits is not an answer.
+func _invite() -> void:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", BrassPlate.panel(Art.BRASS))
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = -80
+	panel.offset_bottom = -90
+	_pages.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	v.add_child(BrassPlate.heading("First Shift", 36, Art.BRASS))
+	var line := UiTheme.label("The Suits are coming down our street. Keep the Den standing until morning.", 22)
+	line.custom_minimum_size.x = 410
+	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(line)
+	v.add_child(UiTheme.label("Guided match  ·  About ten minutes  ·  Leave anytime", 16, Art.TEXT_DIM))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var play := UiTheme.button("Take the shift", _start_shift)
+	var skip := UiTheme.button("Not now", func(): _answer_shift(); panel.queue_free())
+	for b: Button in [play, skip]:
+		BrassPlate.dress(b, b == play)
+		row.add_child(b)
+
 func _show_version() -> void:
+	if offer_shift:
+		_invite()
 	var ver := UiTheme.label("%s · Godot %s" % [Updater.version_label(), Engine.get_version_info().string], UiTheme.FS_SMALL, Art.TEXT_DIM)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.offset_left = -360
@@ -187,6 +240,7 @@ func _show_version() -> void:
 	ver.offset_right = -16
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_pages.add_child(ver)
+	_music_switch()
 	if _notice != null:
 		_notice.visible = true
 
@@ -259,7 +313,7 @@ func _open_settings() -> void:
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_pages.add_child(p)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	p.add_child(v)
 	v.add_child(BrassPlate.heading("Settings", 30, Art.CYAN))
 	for bus in ["Master", "Music", "SFX", "Ambience"]:
@@ -274,7 +328,10 @@ func _open_settings() -> void:
 		sl.value = AudioManager.get_volume(bus)
 		sl.custom_minimum_size = Vector2(320, 28)
 		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sl.value_changed.connect(func(val): AudioManager.set_volume(bus, val); Settings.save_value("audio", bus, val))
+		if bus == "Music" and "--no-music" in OS.get_cmdline_user_args():
+			sl.value = 0.0
+			sl.editable = false
+		sl.value_changed.connect(func(val): AudioManager.save_volume(bus, val))
 		h.add_child(sl)
 		v.add_child(h)
 	var snd := CheckBox.new()
@@ -287,6 +344,12 @@ func _open_settings() -> void:
 	cb.button_pressed = Art.use_unit_sprites
 	cb.toggled.connect(func(on): Art.use_unit_sprites = on; Settings.save_value("render", "unit_sprites_v2", on))
 	v.add_child(cb)
+	var motion := CheckBox.new()
+	motion.name = "ReduceMotion"
+	motion.text = "Reduce motion on the start screen (show stills)"
+	motion.button_pressed = Settings.get_value("render", "reduce_motion", false)
+	motion.toggled.connect(func(on): Settings.save_value("render", "reduce_motion", on))
+	v.add_child(motion)
 	var rain := CheckBox.new()
 	rain.text = "Rain"
 	rain.button_pressed = Settings.get_value("render", "rain", true)
@@ -329,6 +392,13 @@ func _open_settings() -> void:
 # ---------------------------------------------------------------------------
 
 func _check_for_update() -> void:
+	if OS.has_feature("template") and not OS.has_feature("web"):
+		var kept := Updater.InstallFiles.take_notice(Updater.install_dir())
+		if kept != "":
+			var box := _notice_box()
+			box.add_child(_notice_text(kept))
+			box.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
+			return
 	if OS.has_feature("windows") and OS.has_feature("template"):
 		Updater.clear_leftover(OS.get_executable_path().get_base_dir())
 	if not Updater.should_check():
@@ -353,7 +423,7 @@ func _notice_box() -> VBoxContainer:
 		_notice.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_notice.offset_left = -440
 		_notice.offset_right = -24
-		_notice.offset_top = 24
+		_notice.offset_top = 88
 		_notice.custom_minimum_size = Vector2(416, 0)
 		add_child(_notice)
 	for c in _notice.get_children():
@@ -439,7 +509,7 @@ func _start_update() -> void:
 func _show_update_failure(why: String) -> void:
 	var v := _notice_box()
 	v.add_child(UiTheme.neon_label("UPDATE FAILED", 20, Art.MAGENTA))
-	v.add_child(_notice_text(why + " Your game was not changed."))
+	v.add_child(_notice_text(why))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var open := UiTheme.button("Open download page", func(): OS.shell_open(Updater.DOWNLOAD_PAGE), "Download the new version in your browser")
@@ -450,3 +520,35 @@ func _show_update_failure(why: String) -> void:
 	ok.custom_minimum_size = Vector2(110, 40)
 	h.add_child(ok)
 	v.add_child(h)
+
+func _music_switch() -> void:
+	var b := UiTheme.button("", Callable())
+	b.name = "MusicSwitch"
+	BrassPlate.dress(b, false)
+	b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	b.offset_left = -246
+	b.offset_right = -24
+	b.offset_top = 22
+	b.offset_bottom = 76
+	b.focus_mode = Control.FOCUS_ALL
+	b.disabled = "--no-music" in OS.get_cmdline_user_args()
+	b.pressed.connect(func():
+		var bus := "Master" if AudioManager.get_volume("Master") == 0.0 else "Music"
+		var level := 1.0 if bus == "Master" else AudioManager.MUSIC_DEFAULT
+		var restore := float(Settings.get_value("audio", bus + "_before_mute", level))
+		AudioManager.save_volume(bus, restore if AudioManager.get_volume(bus) == 0.0 else 0.0)
+		_music_label(b))
+	_pages.add_child(b)
+	_music_label(b)
+
+func _music_label(b: Button) -> void:
+	if b.disabled:
+		b.text = "Music off"
+		b.tooltip_text = "Started with --no-music"
+	elif AudioManager.get_volume("Master") == 0.0:
+		b.text = "Sound off · Unmute"
+		b.tooltip_text = "Restore the master volume for all sounds. Music keeps its own setting."
+	else:
+		var on := AudioManager.get_volume("Music") > 0.001
+		b.text = "Music on" if on else "Music off"
+		b.tooltip_text = "Mute music" if on else "Turn music on"

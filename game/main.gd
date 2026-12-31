@@ -15,6 +15,7 @@ extends Node
 ##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
+##   --shift                   the guided first match (docs/first-shift.md)
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
 ##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
@@ -60,8 +61,7 @@ func _ready() -> void:
 	if Runner.run_from_args(OS.get_cmdline_user_args()):
 		return
 	_args = OS.get_cmdline_user_args()
-	AudioManager.install(get_tree().root)
-	Settings.apply()
+	AudioManager.install(self)  # lives through screen changes, ready before the first one loads
 	var mic_note := MicInput.startup_check()   # voice orders: input was on but the microphone is gone (docs/voice.md)
 	if mic_note != "":
 		printerr("[voice] ", mic_note)
@@ -85,6 +85,8 @@ func _ready() -> void:
 		_start_match({}, _args)
 		if opts.has("close-after"):
 			_close_after(float(opts["close-after"]))
+	elif opts.has("shift"):
+		_start_match(ShiftPanel.config(), _args)
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
@@ -233,6 +235,8 @@ func _ruleset_cfg(cfg: Dictionary, opts: Dictionary) -> Dictionary:
 		out["mechs"] = true
 	if opts.has("airships") and not str(opts.airships) in ["false", "0", "off"]:   # docs/airships.md
 		out["airships"] = true
+	if opts.has("pressure") and not str(opts.pressure) in ["false", "0", "off"]:   # docs/pressure.md
+		out["pressure"] = true
 	if opts.has("war") and not str(opts.war) in ["false", "0", "off"]:   # docs/warlord.md
 		load("res://runner/war_start.gd").apply(out)
 	return out
@@ -248,6 +252,8 @@ func _clear() -> void:
 func _show_menu() -> void:
 	_clear()
 	var m := MainMenu.new()
+	m.offer_shift = not bool(Settings.get_value("shift", "offered", false))
+	m.shift_answered.connect(func(): Settings.save_value("shift", "offered", true))
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): get_tree().quit())
 	m.start_online.connect(_start_online)

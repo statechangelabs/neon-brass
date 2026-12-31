@@ -11,11 +11,11 @@
 Every music track in the repository is licensed for distribution (see [ASSETS.md](../ASSETS.md) and
 [CREDITS.md](../CREDITS.md)):
 
-- **Menu:** the two "Neon Brass" versions (instrumental, with vocals) by Ray Deck rotate.
+- **Menu, setup and results:** the vocal version of "Neon Brass" by Ray Deck repeats. The instrumental stays in the source tree.
 - **Match:** a dark generated piece (`neon_brass_generated/battle_brass.ogg`, 90 seconds) opens and "Clockwork Brass" by Ray Deck follows
   (`first_fixed` 2 in `art_manifest.json`). Then one of the three CC-BY battle tracks (Act of War, Airship Battle Theme, Heart of
   Machine), picked at random, repeats until the match ends.
-- **Spectate:** Midnight Drive (unchanged).
+- **Spectate:** the same battle playlist as Play.
 - Ray Deck's three tracks are MIT-licensed: Ray granted it in the team Telegram group on 2026-12-20
   (02:38 UTC); `game/assets/audio/music/ray_deck/SOURCE.txt` records the grant. They were out of the
   repository from #99 to #109. Their `.import` files use `loop=false` on purpose (a finished track hands

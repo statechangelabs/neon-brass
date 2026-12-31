@@ -385,6 +385,7 @@ The sim lane fixed it for v2 (docs/sim.md, "Movement (v2)"): a unit that needs a
 | `harass`, `harass_at` | raid squad size, from tick | 0, 2400 |
 | `counter_attack` | attack right after beating off a real enemy attack (new in v2) | false |
 | `focus_fire` | in fights, shoot the weakest armed enemies near the army (new in v2) | false |
+| `valve`, `valve_vent` | with overpressure ([pressure.md](pressure.md)): the pressure in percent at which it shuts a valve (0: opens none), and whether a worker lets the steam off | 72, true |
 
 v1 knobs the v2 bot ignores: `carry_scaled_workers` (v2 worker targets come from nodes × `workers_per_node`) and `pull_workers` (v2 never pulls workers into fights). The harness can drop them from its v2 knob table.
 
@@ -491,7 +492,7 @@ Each decision runs these steps:
 1. Build the prompt: system prompt, then the compacted observation, last cost ("X ms = Y ticks"), rolling notes and the `available` hints.
 2. Call `client.chat`, streaming thinking through `thinking_partial`. The call is aborted at `max_think_ms`.
 3. Extract reasoning and tool calls (`reasoning.gd`).
-4. Repair common mistakes (`repair.gd`).
+4. Repair common mistakes (`repair.gd`). `Repair.VERSION` goes up when the same answer would come out as other commands. Matches with a model seat name it in `match_start.repair_version` and, per model decision, `raw.repair_version` (0 = switched off, missing = 1). Scripted matches have no repair step and keep their trace unchanged.
 5. Validate with `validate_batch`.
 
 The output is at most 12 commands, counting `note` (first) and `wait` (last).

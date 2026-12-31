@@ -54,6 +54,7 @@ var last_close_code := 0
 var last_close_reason := ""
 
 var _ws: WebSocketPeer = null
+var _bot_script: GDScript   # keep the loaded script in Godot's resource cache until the bot takes its first turn
 var _open := false
 var _opened_at := 0
 var _sent: Array = []      # outgoing "in" frames, for resending after a reconnect
@@ -99,30 +100,34 @@ static func seat_summary(faction: String, ccfg: Dictionary, label: String = "") 
 
 func create(p_seat: Dictionary, p_rules: Dictionary) -> void:
 	mode = "create"
-	seat_info = _clean_seat(p_seat)
+	_prepare_seat(p_seat, p_rules.get("ruleset", "v2") != "v1")
 	rules = p_rules.duplicate(true)
 	_connect_to("/v1/create")
 
 
 func join(p_code: String, p_seat: Dictionary) -> void:
 	mode = "join"
-	seat_info = _clean_seat(p_seat)
+	_prepare_seat(p_seat)
 	code = p_code.strip_edges().to_upper().replace("-", "").replace(" ", "")
 	_connect_to("/v1/join/" + code.uri_encode())
 
 
 func quick(p_seat: Dictionary) -> void:
 	mode = "quick"
-	seat_info = _clean_seat(p_seat)
+	_prepare_seat(p_seat)
 	_connect_to("/v1/quick")
 
 
-static func _clean_seat(s: Dictionary) -> Dictionary:
-	var out := {}
+## Loading the Depth bot on tick zero can exhaust the other player's initial input buffer.
+## A code join learns the rules only when the game starts, so prepare for Depth in that case too.
+func _prepare_seat(s: Dictionary, may_play_depth := true) -> void:
+	seat_info = {}
 	for k in SEAT_KEYS:
 		if s.has(k):
-			out[k] = str(s[k])
-	return out
+			seat_info[k] = str(s[k])
+	_bot_script = null
+	if may_play_depth and seat_info.get("type") == "scripted":
+		_bot_script = ScriptedBot.depth_script(seat_info.get("model") == "warlord")
 
 
 ## Stop waiting in the lobby or the queue (no match was started).

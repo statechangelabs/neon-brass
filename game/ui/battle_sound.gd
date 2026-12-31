@@ -26,6 +26,7 @@ const OWN := [
 	["fall", "", "", "sfx.airship_fall"], ["crash", "", "", "sfx.airship_crash"], ["rise", "", "", "sfx.rise"], ["settle", "", "", "sfx.settle"], ["flare", "", "", "sfx.flare"],
 	["shot", "infantry", "breakers", "sfx.torch"], ["shot", "antiarmor", "breakers", "sfx.shears"], ["shot", "tank", "breakers", "sfx.crusher"],
 	["shot", "siege", "breakers", "sfx.slinger"], ["grab", "", "", "sfx.grab"], ["seat_out", "", "", "sfx.seat_out"],
+	["red", "", "", "sfx.valve_red"], ["burst", "", "", "sfx.valve_burst"],
 ]
 const LOOP_FADE := 40.0         # dB per second
 const LOOP_STALE_S := 0.5       # no new picture for this long (paused, match over): the loops fall silent
@@ -71,14 +72,14 @@ func _ready() -> void:
 		var e: Dictionary = d.sounds[id]
 		var list: Array = []
 		for f in e.get("files", []):
-			var p := str(d.get("folder", "")) + str(f)
+			var p := _path(d, str(f))
 			if ResourceLoader.exists(p):
 				list.append(load(p))
 		if not list.is_empty():     # no file: the id keeps its old sound
 			sounds[id] = e
 			_streams[id] = list
 	for id in d.get("loops", {}):
-		var p := str(d.get("folder", "")) + str(d.loops[id].file)
+		var p := _path(d, str(d.loops[id].file))
 		if ResourceLoader.exists(p):
 			var s: AudioStream = load(p).duplicate()
 			s.loop = true
@@ -89,6 +90,10 @@ func _ready() -> void:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), float(d.get("level", 0.0)))
 	for i in VOICES:
 		_voices.append(_player())
+
+## A file of the set's folder, or one from elsewhere with its whole path.
+static func _path(d: Dictionary, f: String) -> String:
+	return f if f.begins_with("res://") else str(d.get("folder", "")) + f
 
 func _player() -> AudioStreamPlayer2D:
 	var p := AudioStreamPlayer2D.new()
@@ -123,6 +128,8 @@ func on_view(entities: Array, focus: Vector2, dist: float, factions: Array) -> v
 			if (spec.type != "" and str(e.get("type", "")) != spec.type) or (spec.has("faction") and (owner < 0 or owner >= factions.size() or factions[owner] != spec.faction)):
 				continue
 			if (spec.has("flag") and not bool(e.get(spec.flag, false))) or (spec.has("state") and e.get("state") != spec.state):
+				continue
+			if spec.has("over") and float(e.get(spec.over[0], 0.0)) < float(spec.over[1]):     # hot enough to be heard (docs/pressure.md)
 				continue
 			if spec.has("at") and type_of.get(int(e.get("target", -1)), "") != spec.at:
 				continue

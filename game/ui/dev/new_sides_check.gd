@@ -2,7 +2,7 @@ extends SceneTree
 ## DEV: airships (docs/airships.md), Breakers (docs/breakers.md) Lamplighters (docs/lamplighters.md) and the Caravan (docs/caravan.md) played by hand: every order is a click, a key or a
 ## button. Units and buildings are put on the map with the sim's test helpers. No window needed; prints one JSON line
 ## {"ok", "checks"} and exits 0 when all pass.
-##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner|breakers|lamplighters|caravan]
+##   godot --headless --path game -s res://ui/dev/new_sides_check.gd [-- --only=dividend|moonshiner|breakers|lamplighters|caravan|pressure]
 
 var checks := {}
 var g: Node
@@ -20,7 +20,7 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=")
-	var parts := {"dividend": _dividend, "moonshiner": _moonshiner, "breakers": _breakers, "lamplighters": _lamplighters, "caravan": _caravan}
+	var parts := {"dividend": _dividend, "moonshiner": _moonshiner, "breakers": _breakers, "lamplighters": _lamplighters, "caravan": _caravan, "pressure": _pressure}
 	for k in parts:
 		if only in ["", k]:
 			await parts[k].call()
@@ -39,11 +39,13 @@ func _frames(n: int) -> void:
 
 
 ## The other seat is a person too, so nothing happens that the check did not ask for.
-func _open(faction: String, against: String) -> void:
+func _open(faction: String, against: String, more := {}) -> void:
 	g = load("res://ui/game_screen.gd").new()
 	root.add_child(g)
-	g.start({"seed": 4, "ruleset": "v2", "airships": true, "map": "canal_cross", "max_ticks": 72000, "time_mode": "realtime", "speed": 1.0, "headless": false,
-		"players": [{"faction": faction, "controller": {"type": "human"}}, {"faction": against, "controller": {"type": "scripted", "level": "easy", "tune": {"attack_after": 70000}}}]})
+	var cfg := {"seed": 4, "ruleset": "v2", "airships": true, "map": "canal_cross", "max_ticks": 72000, "time_mode": "realtime", "speed": 1.0, "headless": false,
+		"players": [{"faction": faction, "controller": {"type": "human"}}, {"faction": against, "controller": {"type": "scripted", "level": "easy", "tune": {"attack_after": 70000}}}]}
+	cfg.merge(more, true)
+	g.start(cfg)
 	sent.clear()
 	g.driver.human_result.connect(func(cmd, r): sent.append("%s:%s" % [cmd.tool, "ok" if r.get("ok", false) else str(r.get("error", "?"))]))
 	g.world.cam.edge_scroll = false
@@ -155,6 +157,55 @@ func _hp(id: int) -> int:
 func _title() -> String:
 	var l: Array = g.hud._sel_box.find_children("*", "Label", true, false).filter(func(x): return not x.is_queued_for_deletion() and not x.get_parent().is_queued_for_deletion())
 	return "" if l.is_empty() else str(l[0].text).to_lower()
+
+
+## Valves by key, by button and by a worker's right click; without the option there is no button and O does nothing (docs/pressure.md).
+func _pressure() -> void:
+	await _open("suits", "hackers")
+	var plain: int = g.sim.debug_spawn(0, "factory", 26, 30)
+	await _ticks(2)
+	await _look(28, 32)
+	await _click(_at(plain))
+	await _key(KEY_O)
+	_check("no_valve_without_the_option", [_button("valve").is_empty(), sent, g.world.visuals[plain].data.has("valve")], [true, [], false])
+	await _close()
+	await _open("suits", "hackers", {"pressure": true})
+	var shop: int = g.sim.debug_spawn(0, "factory", 26, 30)
+	var tank: int = g.sim.debug_spawn(0, "tank", 32.5, 33.5)
+	var man: int = g.sim.debug_spawn(0, "worker", 29.5, 34.5)
+	await _ticks(2)
+	await _look(29, 33)
+	await _click(_at(shop))
+	_check("valve_offered", [_button("valve").get("label"), _button("valve").get("hotkey")], ["Open valve\n+33% speed", "O"])
+	await _key(KEY_O)
+	await _ticks(2)
+	_check("o_opens", [sent, g.sim.debug_ent(shop).valve], [["use_ability:ok"], true])
+	g._update_command_card()
+	await _frames(3)
+	_check("then_it_can_be_shut", _button("valve").get("label"), "Shut valve\nlet it cool")
+	await _press("valve")
+	await _ticks(2)
+	_check("the_button_shuts", g.sim.debug_ent(shop).valve, false)
+	sent.clear()
+	g._set_selection([shop, tank])
+	await _key(KEY_O)
+	await _ticks(2)
+	_check("o_opens_all_selected", [sent.size(), g.sim.debug_ent(shop).valve, g.sim.debug_ent(tank).valve], [2, true, true])
+	g.sim.debug_ent(shop).press = 500
+	await _ticks(2)
+	await _click(_at(man))
+	sent.clear()
+	await _click(_at(shop), MOUSE_BUTTON_RIGHT)
+	_check("a_worker_is_sent", [g.selection, sent], [[man], ["use_ability:ok"]])
+	await _ticks(160)
+	_check("and_lets_the_steam_off", [g.sim.debug_ent(shop).press, g.sim.debug_ent(shop).valve], [0, false])
+	g.sim.debug_ent(tank).press = 1000
+	await _ticks(2)
+	g._set_selection([tank])
+	g._update_command_card()
+	await _frames(3)
+	_check("a_burst_one_cannot_be_opened", [g.world.visuals[tank].data.burst, _button("valve").get("enabled")], [true, false])
+	await _close()
 
 
 ## The Suits build an airship, it wrecks a gun, and riflemen set it on fire.

@@ -26,6 +26,7 @@ var _help: PanelContainer
 var _menu: PanelContainer
 var _paused_label: Label
 var _vision_label: Label
+var _place: Label               # what the place in the middle of the picture is called (sim/places.gd)
 var _engine_note: Label
 var _think_scroll: ScrollContainer
 var _cmd_panel: PanelContainer
@@ -38,6 +39,9 @@ var cinematic := false
 ## Online (docs/online.md): no Rematch on the end screen (the other player went back to their menu).
 var allow_rematch := true
 var _speed_btns: Array = []
+## After a guided shift (docs/first-shift.md): the button into a real match, and what playing it again is called.
+var end_next := ""
+var end_again := "Rematch"
 var _net: Label
 
 const HELP_ROWS := [
@@ -68,6 +72,8 @@ static func help_rows() -> Array:
 	var r: Array = (HELP_ROWS + HELP_ROWS_V2).duplicate()
 	if GameData.airships:
 		r[-1] = [r[-1][0], r[-1][1], "J", "let an airship fall (Hackers)"]
+	if GameData.pressure:
+		r.append(["O", "open / shut the valve", "Right-click", "worker on a hot machine: let steam off"])
 	return r
 
 func build(world: WorldView, spectate: bool) -> void:
@@ -157,6 +163,11 @@ func set_clock(tick: int, speed: float, paused: bool) -> void:
 	_pause_btn.text = "▶" if paused else "❚❚"
 	_paused_label.visible = paused and not cinematic
 
+## The place in the middle of the picture, on maps whose places have names (sim/places.gd).
+func show_place(t: String) -> void:
+	if _place != null and _place.text != t:
+		_place.text = t
+
 func set_vision_text(t: String) -> void:
 	_vision_label.text = t
 
@@ -191,6 +202,12 @@ func _build_bottom(world: WorldView) -> void:
 		l.add_theme_constant_override("outline_size", 5)
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(l)
+		_place = l.duplicate()       # above it the place one looks at
+		_place.offset_top -= 20
+		_place.offset_bottom -= 20
+		_place.add_theme_color_override("font_color", Art.AMBER)
+		_place.text = ""
+		root.add_child(_place)
 	_sel_panel = PanelContainer.new()
 	_sel_panel.add_theme_stylebox_override("panel", UiTheme.panel() if not MatchPanels.there() else BrassPlate.small())
 	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -556,11 +573,14 @@ var _recent_alerts := {}
 func alert_is_new(text: String) -> bool:
 	return Time.get_ticks_msec() - int(_recent_alerts.get(text, -100000)) >= 4000
 
-func alert(text: String, color: Color = Art.AMBER, secs: float = 3.0) -> void:
+## `what`: alerts with the same one are the same alert, whatever else their text says.
+func alert(text: String, color: Color = Art.AMBER, secs: float = 3.0, what: String = "") -> void:
 	var now := Time.get_ticks_msec()
-	if now - int(_recent_alerts.get(text, -100000)) < 4000:
+	if what == "":
+		what = text
+	if now - int(_recent_alerts.get(what, -100000)) < 4000:
 		return   # same alert still on screen
-	_recent_alerts[text] = now
+	_recent_alerts[what] = now
 	var l := UiTheme.neon_label(text, UiTheme.FS_ALERT, color)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))   # it often stands over flames
 	l.add_theme_constant_override("outline_size", 6)
@@ -688,12 +708,18 @@ func show_end(title: String, color: Color, lines: Array, table: Array = []) -> v
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 12)
-	var again := UiTheme.button("Rematch", func(): action.emit("rematch", null)) if allow_rematch else null
+	if end_next != "":
+		var on := UiTheme.button(end_next, func(): action.emit("next_match", null))
+		BrassPlate.dress(on, true)
+		hb.add_child(on)
+	var again := UiTheme.button(end_again, func(): action.emit("rematch", null)) if allow_rematch else null
 	if again:                              # what most want next is the largest, and stands first on the painted page
 		if painted:
-			BrassPlate.dress(again, true)
+			BrassPlate.dress(again, end_next == "")
 			hb.add_child(again)
 	for q in [["Keep watching", hide_end], ["Rematch", Callable()], ["Main menu", func(): action.emit("quit_to_menu", null)]]:
+		if q[0] == "Keep watching" and end_next != "":
+			continue
 		if q[0] == "Rematch":
 			if again and not painted:
 				hb.add_child(again)

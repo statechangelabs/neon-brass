@@ -499,8 +499,14 @@ func _prewarm_spawn() -> void:
 					v.set_cloak(t == "sensor")
 					_warm_nodes.append(v)
 	var faded := {}
+	var sign_seen := false
 	for b in _blocks:
-		for part: MeshInstance3D in b.meshes:
+		var parts: Array = []
+		parts.append_array(b.meshes)
+		if b.has("sign") and not sign_seen:            # one stands for all: they share their shaders
+			sign_seen = true
+			parts.append_array(b.sign)
+		for part: MeshInstance3D in parts:
 			var twin := [part.mesh, _fade_mats.get(part.material_override)]
 			if twin[1] and not faded.has(twin):
 				faded[twin] = true
@@ -662,6 +668,13 @@ func _build_city() -> void:
 	var mats := [_tower_mat(1.0, true), _tower_mat(2.0, true), _tower_mat(3.0, true)]
 	var neon_cols := [Art.CYAN, Art.MAGENTA, Art.AMBER, Art.VIOLET, Art.LIME]
 	var light_budget := 14
+	var marks := {}                # tiles of the landmarks, which are no houses
+	if Foundry.houses():
+		for m in map.get("landmarks", []):
+			if Foundry.landmark(self, m):
+				for y in int(m.rect[3]):
+					for x in int(m.rect[2]):
+						marks[Vector2i(int(m.rect[0]) + x, int(m.rect[1]) + y)] = true
 	for comp in _components():
 		# render-only height (blocked tiles come from the map); drawn 2.5..4.5 so blocks hide less
 		# of the street behind them. Same _rng call as before, so the layout is unchanged.
@@ -675,7 +688,11 @@ func _build_city() -> void:
 		var mat: ShaderMaterial = mats[_rng.randi() % mats.size()]
 		var blk := {"meshes": [], "tank": null, "box": AABB(Vector3(mn.x, 0, mn.y), Vector3(mx.x - mn.x + 1, h, mx.y - mn.y + 1)), "faded": false, "hold": 0.0}
 		if Foundry.houses():
-			Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			var rest: Array = comp if marks.is_empty() else comp.filter(func(p): return not marks.has(p))
+			if rest.size() == comp.size():
+				Foundry.block(self, comp, mn, mx, rect_full)   # each house is a block of its own
+			elif not rest.is_empty():                          # houses that touch a landmark
+				Foundry.block(self, rest, mn, mx, false)
 			for hm in Foundry.HOUSES.filter(Foundry.has):
 				_fade_mats[Foundry.material(hm)] = Foundry.material(hm, true)
 		elif not kit.is_empty():
@@ -942,6 +959,14 @@ func _tower(box: BoxMesh, mat: Material, corner: Vector3, size: Vector3) -> Mesh
 	add_child(mi)
 	return mi
 
+func _see_through(mi: MeshInstance3D, on: bool) -> void:
+	var m := mi.material_override
+	if on:
+		mi.set_meta("opaque_mat", m)
+		mi.material_override = _fade_mats.get(m, m)
+	else:
+		mi.material_override = mi.get_meta("opaque_mat", m)
+
 ## Fade the blocks that hide units/buildings from the camera (#33). For each entity, walk the
 ## ground track of its sight line toward the camera until the line is above every tower, and
 ## test only the blocks on those tiles. The FADE_MAX blocks hiding the most entities fade;
@@ -997,12 +1022,10 @@ func _update_tower_fade(dt: float) -> void:
 		if on != bool(b.faded):
 			b.faded = on
 			for mi in b.meshes:
-				var m: Material = (mi as MeshInstance3D).material_override
-				if on:
-					mi.set_meta("opaque_mat", m)
-					mi.material_override = _fade_mats.get(m, m)
-				else:
-					mi.material_override = mi.get_meta("opaque_mat", m)
+				_see_through(mi, on)
+			for part in b.get("sign", []):      # what a battle has torn off is no longer on the house
+				if is_instance_valid(part) and (not on or part.get_parent() == self):
+					_see_through(part, on)
 			if b.tank:
 				(b.tank as Node3D).visible = not on
 	tower_hidden.clear()
@@ -1230,6 +1253,8 @@ func _process_inner(delta: float) -> void:
 	if _puff_t > 0.18:
 		_puff_t = 0.0
 		_puff_steam()
+		if GameData.pressure:
+			_valve_steam()
 	if not _jam_until.is_empty() or GameData.is_v2():
 		_jam_sparks(delta)
 	# Units grow a little as the camera pulls back so armies stay readable when zoomed out.
@@ -1331,6 +1356,28 @@ func _sink_all(alpha: float, delta: float, us: float) -> void:
 
 var _puff_t := 0.0
 ## Steam from a random on-screen building vent (and city vent props).
+## Overpressure (docs/pressure.md): the hotter, the thicker the steam, and in the red the fire shows through it. A burst
+## machine smokes until it goes on.
+func _valve_steam() -> void:
+	for id in visuals:
+		var v: EntityVisual = visuals[id]
+		var hot := float(v.data.get("pressure", 0.0)) / 100.0
+		var burst := bool(v.data.get("burst", false))
+		if (hot < 0.12 and not burst) or v.last_known or not near.has_point(Vector2(v._cur.x, v._cur.z)):
+			continue
+		if _rng_steam.randf() > (0.5 if burst else 0.12 + 0.75 * hot * hot):
+			continue
+		var wide := v.footprint * 0.28 if v.kind == "building" else 0.2
+		var at := v.global_position + Vector3(_rng_steam.randf_range(-wide, wide), v.height * 0.85, _rng_steam.randf_range(-wide, wide))
+		var red := hot * 100.0 >= GameData.pressure_red()
+		if Foundry.on():
+			var c := Color(0.07, 0.07, 0.08, 0.5) if burst else (Color(0.95, 0.42, 0.22, 0.42) if red else Color(0.62, 0.65, 0.70, 0.20 + 0.25 * hot))
+			Foundry.puff(vfx, at, (0.7 if v.kind == "unit" else 1.1) * (0.7 + 0.6 * hot), 1.7, 0.0, c, 1.7, Vector3(0.25, 0, -0.08))
+		else:
+			vfx.steam_puff(at, 0.6 + 0.7 * hot)
+
+var _rng_steam := RandomNumberGenerator.new()
+
 func _puff_steam() -> void:
 	if visuals.is_empty() or cam == null:
 		return
@@ -1712,6 +1759,19 @@ func _play_event(ev: Dictionary, p: Vector3, owner: int, col: Color) -> void:
 			if marks:
 				marks.scorch(p, 4.5, 1.0)
 				marks.debris(p, 16, 2.2, col)
+		"red":   # docs/pressure.md
+			vfx.steam_burst(p + Vector3(0, 0.9, 0), 14)
+		"burst":
+			var big := not str(ev.get("unit_type", "")) in ["tank", "siege"]
+			if havoc:
+				havoc.explosion(p, 1.5 if big else 1.0, col)
+			else:
+				vfx.explosion(p + Vector3(0, 0.6, 0), 1.8 if big else 1.2)
+			vfx.steam_burst(p + Vector3(0, 0.6, 0), 26)
+			vfx.pulse(p, Color(1.0, 0.45, 0.2), float(ev.get("radius", 2.5)), 0.6)
+			cam.add_shake(0.35)
+			if marks:
+				marks.debris(p, 9, 1.8, col)
 		"rise", "settle":   # docs/caravan.md
 			vfx.steam_burst(p + Vector3(0, 0.4, 0), 7)
 			cam.add_shake(0.12)

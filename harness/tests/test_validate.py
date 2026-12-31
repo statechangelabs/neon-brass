@@ -54,6 +54,52 @@ class ValidateTraceTest(unittest.TestCase):
         errs, _ = self.check(rows)
         self.assertTrue(any("returns[0]" in e for e in errs))
 
+    def test_first_shift_human_commands_have_no_decision_reward(self):
+        for winner, terminal in [(0, 1), (1, -1), (2, 0)]:
+            with self.subTest(winner=winner):
+                rows = make_trace(winner=winner)
+                rows[0]["controllers"][0] = {"type": "human"}
+                for d in rows[1:-1]:
+                    if d["player"] == 0:
+                        d.update(controller="human", obs={}, reward={"step": 0.0, "shaping": {}})
+                rows[-1].update(end_reason="scenario", returns=[terminal, rows[-1]["returns"][1]])
+                self.assertEqual(self.check(rows)[0], [])
+                rows[-1]["returns"][0] = terminal + 1
+                self.assertTrue(any("returns[0]" in e for e in self.check(rows)[0]))
+                rows[1]["reward"]["step"] = 1.0
+                self.assertTrue(self.check(rows)[0], "an invented step reward cannot explain a bad return")
+
+    def test_human_team_win_and_lower_places_in_a_draw(self):
+        rows = make_trace(n=1)
+        rows[0].update(teams=["a", "b", "a", "c"], factions=["hackers", "suits"] * 2,
+                       controllers=[{"type": "human"}] * 4)
+        rows[1:-1] = [dict(rows[1], player=p, controller="human", obs={},
+                           reward={"step": 0.0, "shaping": {}}) for p in range(4)]
+        rows[-1].update(winner=0, winners=[0, 2], places=[1, 2, 1, 3], returns=[1, -1, 1, -1])
+        self.assertEqual(self.check(rows)[0], [])
+        rows[-1].update(winner=4, winners=[], places=[1, 1, 1, 4], returns=[0, 0, 0, -1])
+        self.assertEqual(self.check(rows)[0], [])
+        rows[-1]["returns"][3] = 0
+        self.assertTrue(any("returns[3]" in e for e in self.check(rows)[0]))
+
+    def test_online_peer_uses_the_same_immediate_command_path(self):
+        rows = make_trace(n=1)
+        rows[0]["controllers"][1] = {"type": "online"}
+        rows[2].update(controller="online", obs={}, reward={"step": 0.0, "shaping": {}})
+        rows[-1]["returns"][1] = -1
+        self.assertEqual(self.check(rows)[0], [])
+        rows[-1]["returns"][1] = 0
+        self.assertTrue(any("returns[1]" in e for e in self.check(rows)[0]))
+
+    def test_human_without_orders_still_gets_the_outcome(self):
+        rows = make_trace(n=1)
+        rows[0]["controllers"][0] = {"type": "human"}
+        del rows[1]
+        rows[-1]["returns"][0] = 1
+        self.assertEqual(self.check(rows)[0], [])
+        rows[-1]["returns"][0] = 0
+        self.assertTrue(any("returns[0]" in e for e in self.check(rows)[0]))
+
     def test_match_id_change(self):
         rows = make_trace()
         rows[3]["match_id"] = "other"
