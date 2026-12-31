@@ -302,6 +302,31 @@ I would recommend dropping **experiment** for this two-player setting only if al
 
 Even a 55% repeat bound can accommodate about 16 percentage points of root-mean-square per-map advantage under the independent model. A pass would support these aggregate margins for the tested bots. It would give no assurance about every map, human or model play, or larger tables.
 
+#### Many games to a map: the rules, before the first game
+
+Two games to a map can say how often one start wins both, and little about which map is uneven or why. The next series plays
+**each map ten times**, five from each seating, so that every map has a win rate of its own (`harness/map_spread.py`). Every game has
+its own seed, both bots decide from tick 0 and then every 60 ticks, the limit is 24 minutes, and nothing is staggered.
+
+- **Series A finds.** 48 maps the maker lets through, map seeds 6000 to 6047, normal size, two players. Hackers and Suits with the plans
+  plain, boom, rush and timing take the maps in turn, six maps to each. 480 games, all of them counted, no replacements.
+- **How unequal the starts are** is the root mean square of a start's advantage over the 48 maps with the luck of ten games taken
+  off, and its 95 % interval over maps. Even starts would show this much in some share of cases, which is printed beside it. Below 16
+  points at the upper end the maps are already as even as the test of the 400 pairs can ask for (its 55 % of repeats is a
+  root mean square of 16 points).
+- **What goes with winning.** 32 numbers of a start, in the order in which a bot needs them: the way to its natural and thirds, where
+  the army gathers and how far that is for the enemy, masts, room to build, gates, the enemy's way in. Each is compared with the win rates.
+  With so many looks the best one always looks good, so the tool says how often the best of all would look as good by luck.
+- **Series B tests**, on 48 maps nobody has played (6100 to 6147): at most three numbers from A, each with its sign, written down here
+  before B begins. A number is confirmed when it goes with winning on B in the same direction with at most 5 % by luck, one-sided, divided
+  by how many are tested. Only a confirmed number may change the maker or its measure.
+- Series C (6200 to 6247) and D (6300 to 6347) are for the maker after a change. No series touches the 400 held-out maps.
+
+```sh
+GAME_JOBS=12 python3 harness/map_spread.py play A --out DIR     # the same command goes on where it stopped
+python3 harness/map_spread.py fit A --out DIR
+```
+
 #### When did the fighting start in December?
 
 In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.
