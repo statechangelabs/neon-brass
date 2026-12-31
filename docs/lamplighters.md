@@ -10,8 +10,8 @@ scripts/play.sh --play --f0=lamplighters
 godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 --f0=lamplighters --p0=scripted:hard --p1=scripted:hard
 ```
 
-In the first look they wear the Suits' models; in the new look they have their own ([new-look.md](new-look.md)). Still to come:
-the balance. Numbers are a first guess.
+In the first look they wear the Suits' models; in the new look they have their own ([new-look.md](new-look.md)). How their
+numbers were found: [factions.md](factions.md), "What was changed, and why".
 
 ## Rules
 

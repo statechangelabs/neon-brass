@@ -29,7 +29,7 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   in that file.
 - **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan (16f28438).
   **Not met.** It was ended after the first look of every pairing, 500 matches, when two faults were found that change every
-  match with airships (below). At that point it missed the aim: Hackers 60, Caravan 59, Breakers 49, Lamplighters 45, Suits 37, each ± 8.
+  match with airships ("What was changed, and why", 1 and 9). At that point it missed the aim: Hackers 60, Caravan 59, Breakers 49, Lamplighters 45, Suits 37, each ± 8.
 - A second round takes seeds from 60000, a third from 61000, each with a plan of its own.
 - **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
   trial has touched, with a plan of its own.
@@ -37,6 +37,42 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
 - At most three rounds of changes. After the third the table stands as it is, and what is still off is said.
+
+**What was changed, and why.** Each cause was read from recorded matches first. A bot that plays a side badly is mended in the bot and
+not paid for in prices. A recording made before these changes keeps its numbers (`game/data/v2/sides_1.json`, `sim/sides.gd`) and plays
+back to its recorded end; Hackers against Suits without airships is unchanged, tick for tick.
+
+*The bots.*
+
+1. **A wave was counted by heads.** Fourteen soldiers go together, three to a mast: tuned on Hackers, whose soldiers take 1.3 places
+   each. Those of Suits, Breakers and Caravan take two or three, so fourteen are more than the house holds beside its workers. In the
+   recorded matches looked at, these three were short of heads all the time they waited, and never short of strength. In 200
+   matches a side did not attack at all 62 times, and it won none of those. Now a soldier counts by its places, in matches with airships or a newer
+   side. Airships' places also count towards a full house, which attacks: two Dividends hold ten.
+2. **A full house with brass to spare.** Everybody is at 60 places by minute five to seven. From then on places are short and not
+   brass, but the Caravan went on buying the cheapest soldiers and sat on 2,800 to 5,200 brass. Hard Caravan and Breakers now
+   choose by what a place is worth (knob `dense`).
+3. **The Breakers' Pickers died at wrecks under fire,** 28 workers a match. They now leave a wreck that guns reach, and one too far
+   from a drop-off. Their army gathers in front of a Crawler that stands on its field, no longer behind one that rolls (17 moves in
+   eight minutes had strung it out).
+
+*The rules.*
+
+4. **What a place holds.** The Lampman had the strength of a two-place soldier for one place, the Limelighter too. The Lampman is
+   now a one-place soldier (52 brass, 52 hp, 7 damage) and the Limelighter takes two.
+5. **The Lamplighters' light went where the army went.** 71 to 86 percent of their shots fell inside their own light, so its bonus was
+   simply theirs (25 to 15 percent, 30 with Limelight). The chain carried the army to the enemy's door; a lamp now costs 27 brass, not
+   20. That moved their results more than any number of a soldier.
+6. **The Breakers strike from two tiles** and noticed an enemy at three and a half, so a waiting army was shot from five without moving.
+   It now notices one at 7.5 tiles. A dead Crawler could not be replaced in a full house, and five Crawlers made room for only 55:
+   a unit that takes no place can now always be ordered, and the house reaches 60. A Crawler blocks the Scrapworks for 11 seconds, not 21.
+   In turn the Crusher and the Can Opener, which had been made strong to make up for all this, are weaker.
+7. **Every node pays the same,** 1 brass in 12 ticks for Hackers and Suits ([depth.md](depth.md)). A Picker got 14 percent less, a
+   Drover 29 percent more; both now get the same. What is left to the Caravan is faster workers and houses that walk to a fresh field.
+8. **The Caravan** had a Skiff cheaper and sturdier than the Moonshiner, and a Land Barge and a Harpooner strong for their places; all three
+   are a little weaker.
+9. **The time limit** goes to the higher share of headquarters strength. The Fortress doctrine's headquarters counted as 125 percent.
+   With airships or a newer side it now counts as the share that is left.
 
 ## Airships
 
