@@ -4,6 +4,7 @@ import unittest
 
 import helpers  # noqa: F401
 import map_spread as ms
+from common import is_held_out_map
 
 
 def mirrored(w: int = 60, h: int = 40) -> dict:
@@ -56,11 +57,12 @@ class MapSpreadTest(unittest.TestCase):
                 self.assertEqual(seeds, ms.SERIES["A"][0], "the maps of A once more")
             else:
                 self.assertFalse(seen & set(range(a, b + 1)))
+            self.assertEqual(name in ms.PROOF, all(is_held_out_map(f"gen5-2-medium-square-{x}", 1) for x in (a, b)), "only the proof has held-out maps")
             seen |= set(range(a, b + 1))
-            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.rounds(name) * ((b - a + 1) // (1 if name in ms.WIDE else 8)))}
+            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.rounds(name) * ((b - a + 1) // (1 if name in ms.WIDE else 2 if name in ms.PROOF else 8)))}
             self.assertFalse(games & mine)
             games |= mine
-        self.assertTrue(max(games) < 900000 and max(seen) < 900000, "nothing held out is touched")
+        self.assertTrue(max(games) < 900000, "and no match seed is one of those kept for evaluation")
 
     def test_a_better_start_comes_again_and_a_copied_game_does_not(self):
         r = random.Random(7)
@@ -92,6 +94,31 @@ class MapSpreadTest(unittest.TestCase):
         self.assertAlmostEqual(ms.shared(rows, True, True)["rms"], .3, delta=.04)
         self.assertAlmostEqual(ms.shared(rows, True, False)["rms"], .3, delta=.04)
         self.assertLess(abs(ms.shared(rows, False, True)["rms"]), .1)
+
+    @staticmethod
+    def played(edge: float, seat: float = 0.0, seed: int = 3) -> list:
+        """400 maps, four plans, two games: a start that suits a plan wins .5 + edge, a seat .5 + seat; every fifth game has no winner."""
+        r, rows = random.Random(seed), []
+        for m in range(400):
+            for c, p in enumerate(("", "boom", "rush", "timing")):
+                e = r.choice((edge, -edge))
+                for turn in (0, 1):
+                    w = 0 if r.random() < .5 + e + (seat if turn == 0 else -seat) else 1
+                    rows.append({"map": m, "faction": ("hackers", "suits")[m % 2], "preset": p, "turn": turn, "won": -1 if r.random() < .2 else w, "hash": len(rows), "seed": len(rows), "every": 40 + turn, "first_ready": [0, 0]})
+        return rows
+
+    def test_the_proof_lets_even_maps_pass_and_no_others(self):
+        self.assertEqual([ms.most_repeats(n) for n in (400, 304)], [199, 149])      # 199 of 400: docs/generated-maps.md
+        self.assertGreaterEqual(sum(ms.proof(self.played(0, seed=s), tries=80)["ok"] for s in range(10)), 7)
+        self.assertEqual(sum(ms.proof(self.played(.21, seed=s), tries=80)["ok"] for s in range(5)), 0)
+        self.assertEqual([ms.proof(self.played(0, seat=.12), tries=80)["checks"][k] for k in (1, 2)], [True, False])
+
+    def test_the_proof_stays_open_when_a_game_is_missing_or_played_twice(self):
+        rows = self.played(0)
+        self.assertIsNone(ms.proof(rows[1:], tries=80)["ok"])
+        self.assertIsNone(ms.proof(rows[8:], tries=80)["ok"])
+        self.assertIsNone(ms.proof([{**r, "every": 60} for r in rows], tries=80)["ok"])
+        self.assertIsNone(ms.proof([{**rows[0], "first_ready": [0, 9]}, *rows[1:]], tries=80)["ok"])
 
     def test_the_rows_of_a_map_are_renamed_together(self):
         rows = [[m, p, .5, 1, {}] for m in range(40) for p in ms.PLANS]

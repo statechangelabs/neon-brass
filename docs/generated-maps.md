@@ -302,6 +302,24 @@ I would recommend dropping **experiment** for this two-player setting only if al
 
 Even a 55% repeat bound can accommodate about 16 percentage points of root-mean-square per-map advantage under the independent model. A pass would support these aggregate margins for the tested bots. It would give no assurance about every map, human or model play, or larger tables.
 
+**How it is played was changed on 2026-12-31, before any of these maps was made or played.** The three checks and their limits stay as they
+are. Series A, V and M below showed two faults:
+
+- *Two games at the same decision wait are one game up to the first shots*, seats exchanged or not, so one fight counted twice. Now the two
+  games of a pair have different waits (between 40 and 76 ticks), the same for both bots of a game.
+- *Even maps would mostly have failed.* About a quarter of the pairs end without two winners. With 400 pairs, 304 are left and at most 149
+  repeats allowed: maps whose starts are truly even pass check 1 in 39 % of cases. Now every map is played with all four plans, 1,600 pairs
+  and 3,200 games, Hackers and Suits by turns from map to map. Even maps then pass check 1 in 93 % of cases, maps with 16 points of advantage
+  still in 2 %.
+
+The pairs of one map are not quite separate, so the upper end is also drawn by maps, and both have to lie below 55 %. The maps are seeds 905000 to 905399. They
+are played once, with the maker as it then is, and only after series C or D allows it (below).
+
+```sh
+GAME_JOBS=4 python3 harness/map_spread.py play P --out DIR      # once; goes on where it stopped
+python3 harness/map_spread.py proof P --out DIR
+```
+
 #### Many games to a map: the rules, before the first game
 
 Two games to a map can say how often one start wins both, and little about which map is uneven or why. The next series plays

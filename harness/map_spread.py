@@ -10,6 +10,7 @@ bots decide from tick 0.
     python3 harness/map_spread.py read A --out DIR            # how far the starts are from even, beyond luck
     python3 harness/map_spread.py fit  A --out DIR            # which difference between the starts goes with winning
     python3 harness/map_spread.py check B --out DIR --by=+room@plain+boom,-natural@rush   # do they name the winner on other maps?
+    python3 harness/map_spread.py proof P --out DIR           # the three checks on 400 held-out maps; play P only once
     python3 harness/map_spread.py again V --out DIR           # do A's better starts win again when no two games are alike?
 
 GAME_JOBS says how many games run side by side (default 2), GODOT where the engine is. Stdlib only."""
@@ -42,18 +43,21 @@ SERIES = {"A": ("6000..6047", 700000), "B": ("6100..6195", 710000), "C": ("6200.
 AGAIN = {"V": ("6000..6047", 740000), "M": ("6000..6047", 750000)}
 SERIES.update(AGAIN)
 WIDE = "MBCD"                                 # every map in all eight ways, two games each
+# The proof on held-out maps (harness/eval_split.json), to be played once: every map with all four plans, Hackers and Suits by turns.
+PROOF = {"P": ("905000..905399", 760000)}
+SERIES.update(PROOF)
 
 
 def waits(name: str, c: int) -> str:
     """The decision waits of cell c: one for all in A, spread over a map's ten games in V, another pair for each cell in the wide series."""
-    if name in WIDE:
+    if name in WIDE or name in PROOF:
         ends = (40 + 4 * (c % 5), 76 - 4 * (c % 5))
         return "--vary=%d..%d" % (ends if c % 2 == 0 else ends[::-1])
     return "--every=60" if name == "A" else "--vary=40..76"
 
 
 def rounds(name: str) -> int:
-    return 1 if name in WIDE else ROUNDS
+    return 1 if name in WIDE or name in PROOF else ROUNDS
 
 
 def lines(p: Path) -> list:
@@ -86,7 +90,7 @@ def play(d: Path, name: str, minutes: float) -> None:
     ms, end, jobs = maps(d, name), time.time() + 60 * minutes, []
     for c, (side, plan) in enumerate(CELLS):
         f = d / f"maps-{c}.jsonl"
-        f.write_text("".join(json.dumps(m) + "\n" for m in (ms if name in WIDE else ms[c::len(CELLS)])))
+        f.write_text("".join(json.dumps(m) + "\n" for m in (ms if name in WIDE else ms[c % 2::2] if name in PROOF else ms[c::len(CELLS)])))
         jobs += [(k, c, side, plan, f) for k in range(PARTS)]
 
     def go(job):
@@ -167,6 +171,66 @@ def read(d: Path, name: str) -> None:
     for side, plan in CELLS if name not in WIDE else []:
         v = [t[m["map"]["name"]] for m in ms if m["map"]["name"] in t and t[m["map"]["name"]][2:] == [side, plan or "plain"]]
         print(f"  {side:<8}{plan or 'plain':<7}" + " ".join(f"{w}/{n}" for w, n, *_ in v))
+
+
+def most_repeats(n: int, limit: float = .55) -> int:
+    """The most pairs out of n that one start may win twice while the exact two-sided 95% interval still ends below the limit."""
+    k = -1
+    while at_most(k + 1, n, limit) < .025:
+        k += 1
+    return k
+
+
+def at_most(k: int, n: int, p: float) -> float:
+    """The chance of k or fewer out of n."""
+    return sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * math.log(p) + (n - i) * math.log(1 - p)) for i in range(k + 1))
+
+
+def proof(rows: list, maps_wanted: int = 400, tries: int = 2000) -> dict:
+    """The three checks of docs/generated-maps.md, "Before spending the 400 fresh pairs". ok is None while anything is missing or wrong."""
+    pairs, start, seat = defaultdict(list), defaultdict(list), defaultdict(list)
+    for r in rows:
+        pairs[r["map"], r["faction"], r["preset"]].append(r)
+        w = .5 if r["won"] < 0 else float(r["won"] == 0)
+        start[r["map"]].append(w)
+        seat[r["map"]].append(.5 if r["won"] < 0 else float((r["won"] - r["turn"]) % 2 == 0))
+    wrong = [f"{len(start)} of {maps_wanted} maps"] if len(start) != maps_wanted else []
+    odd = sum(len(v) != 2 or {r["turn"] for r in v} != {0, 1} for v in pairs.values()) + abs(len(pairs) - len(PLANS) * maps_wanted)
+    wrong += [f"{odd} pairs are not two games with the starts exchanged"] if odd else []
+    same = sum(len(v) == 2 and (v[0]["hash"] == v[1]["hash"] or v[0]["seed"] == v[1]["seed"] or v[0]["every"] == v[1]["every"]) for v in pairs.values())
+    wrong += [f"{same} pairs are one game twice"] if same else []
+    late = sum(r["first_ready"] != [0, 0] for r in rows)
+    wrong += [f"in {late} games a bot did not decide at tick 0"] if late else []
+    both = {k: [r["won"] for r in v] for k, v in pairs.items() if len(v) == 2 and min(r["won"] for r in v) >= 0}
+    n, k = len(both), sum(a == b for a, b in both.values())
+
+    def share(d):
+        v = [sum(x) / len(x) for x in d.values()]
+        m = sum(v) / len(v)
+        e = 1.96 * math.sqrt(sum((x - m) ** 2 for x in v) / max(1, len(v) - 1) / len(v))
+        return m, m - e, m + e
+
+    by, rnd = defaultdict(list), random.Random(5)
+    for (m, *_), (a, b) in both.items():
+        by[m].append(a == b)
+    vals = list(by.values())
+    boot = sorted((lambda q: sum(map(sum, q)) / sum(map(len, q)))(rnd.choices(vals, k=len(vals))) for _ in range(tries if n else 0))
+    s0, p0 = share(start), share(seat)
+    inside = [.45 < lo and hi < .55 for _, lo, hi in (s0, p0)]
+    checks = [bool(n) and k <= most_repeats(n) and boot[int(.975 * len(boot))] < .55, inside[0], inside[1] and bool(n) and at_most(k, n, .5) >= .025]
+    return {"pairs": n, "repeats": k, "most": most_repeats(n) if n else 0, "by_map": boot[int(.975 * len(boot))] if boot else 1.0, "start": s0, "seat": p0, "few": at_most(k, n, .5) if n else 0.0,
+            "checks": checks, "wrong": wrong, "ok": None if wrong else all(checks), "both": both}
+
+
+def say_proof(d: Path, name: str) -> None:
+    r = proof(games(d))
+    print(f"1. One start won both games of {r['repeats']} of {r['pairs']} pairs with two winners ({100 * r['repeats'] / max(1, r['pairs']):.1f}%); at most {r['most']} are allowed, and counted by maps the upper end is {100 * r['by_map']:.1f}%: {'passed' if r['checks'][0] else 'NOT passed'}")
+    print(f"2. Start 0 has {100 * r['start'][0]:.1f}% of the points ({100 * r['start'][1]:.1f} to {100 * r['start'][2]:.1f}): {'passed' if r['checks'][1] else 'NOT passed'}")
+    print(f"3. Seat 0 has {100 * r['seat'][0]:.1f}% ({100 * r['seat'][1]:.1f} to {100 * r['seat'][2]:.1f}), and so few repeats come by luck in {100 * r['few']:.0f}% of cases: {'passed' if r['checks'][2] else 'NOT passed'}")
+    for side, plan in CELLS:
+        v = [a == b for (_, f, p), (a, b) in r["both"].items() if (f, p) == (side, plan)]
+        print(f"   {side:<8}{plan or 'plain':<7}{sum(v)} of {len(v)}")
+    print("UNRESOLVED: " + "; ".join(r["wrong"]) if r["wrong"] else "ALL THREE PASSED" if r["ok"] else "NOT PASSED")
 
 
 def returns(old: dict, new: dict, seed: int = 2) -> dict:
@@ -358,7 +422,7 @@ def check(d: Path, name: str, by: list, tries: int = 10000) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["play", "read", "again", "fit", "check"])
+    ap.add_argument("cmd", choices=["play", "read", "again", "fit", "check", "proof"])
     ap.add_argument("series", choices=sorted(SERIES))
     ap.add_argument("--out", required=True)
     ap.add_argument("--minutes", type=float, default=600)
@@ -369,7 +433,9 @@ def main(argv=None) -> int:
     d.mkdir(parents=True, exist_ok=True)
     if a.cmd == "play":
         play(d, a.series, a.minutes)
-        read(d, a.series)
+        (say_proof if a.series in PROOF else read)(d, a.series)
+    elif a.cmd == "proof":
+        say_proof(d, a.series)
     elif a.cmd == "read":
         read(d, a.series)
     elif a.cmd == "again":
