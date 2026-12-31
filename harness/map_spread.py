@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """How unequal are the two starts of made maps, and what goes with winning? docs/generated-maps.md, "Many games to a map".
 
-Two games to a map say little about one map. Here every map is played ten times by two equal bots, five times from each seating,
-each game with a seed of its own, both bots deciding from tick 0. Eight ways of playing (two sides, four plans) take the maps in turn.
+Two games to a map say little about one map. In series A and V every map is played ten times by two equal bots, five times from each
+seating, and eight ways of playing (two sides, four plans) take the maps in turn. In M, B, C and D every map is played in all eight
+ways, twice each: a start can be the better one for one plan and the worse one for another. Every game has a seed of its own, and both
+bots decide from tick 0.
 
     python3 harness/map_spread.py play A --out DIR            # makes the maps, plays 480 games; goes on where it stopped
     python3 harness/map_spread.py read A --out DIR            # how far the starts are from even, beyond luck
     python3 harness/map_spread.py fit  A --out DIR            # which difference between the starts goes with winning
-    python3 harness/map_spread.py check B --out DIR --by natural,room   # do those differences name the winner on other maps?
+    python3 harness/map_spread.py check B --out DIR --by=+room@plain+boom,-natural@rush   # do they name the winner on other maps?
     python3 harness/map_spread.py again V --out DIR           # do A's better starts win again when no two games are alike?
 
 GAME_JOBS says how many games run side by side (default 2), GODOT where the engine is. Stdlib only."""
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import itertools
 import json
 import math
 import os
@@ -30,25 +33,27 @@ ROOT = Path(__file__).resolve().parent.parent
 GODOT = os.environ.get("GODOT", "godot")
 CELLS = [(f, p) for p in ("", "boom", "rush", "timing") for f in ("hackers", "suits")]
 ROUNDS = 5                                    # each is two games, the seats exchanged
+PLANS = ("plain", "boom", "rush", "timing")
 PARTS = 5                                     # pieces a cell is cut into, so that games run side by side
 # series: map seeds, first game seed. A finds, B, C and D are for testing what was found, or what was changed after it.
-SERIES = {"A": ("6000..6047", 700000), "B": ("6100..6147", 710000), "C": ("6200..6247", 720000), "D": ("6300..6347", 730000)}
+SERIES = {"A": ("6000..6047", 700000), "B": ("6100..6195", 710000), "C": ("6200..6295", 720000), "D": ("6300..6395", 730000)}
 # The maps of A once more. V: the same bots on the same maps, but every game of a map with a decision wait of its own (the same for
 # both bots). M: every map with all eight ways of playing, two games each, waits varied as well.
 AGAIN = {"V": ("6000..6047", 740000), "M": ("6000..6047", 750000)}
 SERIES.update(AGAIN)
+WIDE = "MBCD"                                 # every map in all eight ways, two games each
 
 
 def waits(name: str, c: int) -> str:
-    """The decision waits of cell c: one for all in A, spread over a map's ten games in V, B, C and D, another pair for each cell in M."""
-    if name == "M":
+    """The decision waits of cell c: one for all in A, spread over a map's ten games in V, another pair for each cell in the wide series."""
+    if name in WIDE:
         ends = (40 + 4 * (c % 5), 76 - 4 * (c % 5))
         return "--vary=%d..%d" % (ends if c % 2 == 0 else ends[::-1])
     return "--every=60" if name == "A" else "--vary=40..76"
 
 
 def rounds(name: str) -> int:
-    return 1 if name == "M" else ROUNDS
+    return 1 if name in WIDE else ROUNDS
 
 
 def lines(p: Path) -> list:
@@ -81,7 +86,7 @@ def play(d: Path, name: str, minutes: float) -> None:
     ms, end, jobs = maps(d, name), time.time() + 60 * minutes, []
     for c, (side, plan) in enumerate(CELLS):
         f = d / f"maps-{c}.jsonl"
-        f.write_text("".join(json.dumps(m) + "\n" for m in (ms if name == "M" else ms[c::len(CELLS)])))
+        f.write_text("".join(json.dumps(m) + "\n" for m in (ms if name in WIDE else ms[c::len(CELLS)])))
         jobs += [(k, c, side, plan, f) for k in range(PARTS)]
 
     def go(job):
@@ -126,17 +131,40 @@ def tally(rows: list) -> dict:
     return out
 
 
+def shared(rows: list, plan: bool, side: bool, seed: int = 1) -> dict:
+    """What two different games on one map have in common: a start's advantage (root mean square; a draw counts nothing) and how often one
+    start won both. plan, side: whether the two were played with the same plan and side, or with others. No luck to take off."""
+    by = defaultdict(list)
+    for r in rows:
+        by[r["map"]].append((r["preset"], r["faction"], 0 if r["won"] < 0 else 1 if r["won"] == 0 else -1))
+    per = [[a[2] * b[2] / 4 for a, b in itertools.combinations(v, 2) if (a[0] == b[0]) == plan and (a[1] == b[1]) == side] for v in by.values()]
+    per = [(sum(x), len(x), sum(y > 0 for y in x), sum(y != 0 for y in x)) for x in per if x]
+    rnd = random.Random(seed)
+
+    def mean(q):
+        return sum(x[0] for x in q) / sum(x[1] for x in q)
+
+    boot = sorted(mean([rnd.choice(per) for _ in per]) for _ in range(2000))
+    return {"rms": root(mean(per)), "lo": root(boot[50]), "hi": root(boot[1949]), "both": sum(x[2] for x in per), "of": sum(x[3] for x in per)}
+
+
 def read(d: Path, name: str) -> None:
     rows, ms = games(d), maps(d, name)
     t = tally(rows)
     s = spread([(w, n) for w, n, *_ in t.values()])
     dec = [r for r in rows if r["won"] >= 0]
-    print(f"{name}: {len(rows)} of {len(ms) * 2 * (len(CELLS) if name == 'M' else ROUNDS)} games on {len(t)} maps, {len(rows) - len(dec)} without a winner, {sum(r['ticks'] for r in rows) / 1200 / max(1, len(rows)):.1f} minutes on average")
+    print(f"{name}: {len(rows)} of {len(ms) * 2 * (len(CELLS) if name in WIDE else ROUNDS)} games on {len(t)} maps, {len(rows) - len(dec)} without a winner, {sum(r['ticks'] for r in rows) / 1200 / max(1, len(rows)):.1f} minutes on average")
     print(f"A start's advantage beyond luck: {100 * s['rms']:.0f} points root mean square, 95% interval {100 * s['lo']:.0f} to {100 * s['hi']:.0f}; even starts look like this in {100 * s['luck']:.1f}% of cases")
     print(f"Start 0 won {sum(r['won'] == 0 for r in dec)} and seat 0 {sum((r['won'] - r['turn']) % 2 == 0 for r in dec)} of {len(dec)}")
-    if name == "M":
-        print("  start 0 won, map by map: " + " ".join(f"{t[m['map']['name']][0]}/{t[m['map']['name']][1]}" for m in ms if m["map"]["name"] in t))
-    for side, plan in CELLS if name != "M" else []:
+    if name in WIDE:
+        print("Two games on one map:")
+        for what, plan, side in (("same plan and side", True, True), ("same plan, other side", True, False), ("other plan, same side", False, True), ("other plan and side", False, False)):
+            c = shared(rows, plan, side)
+            print(f"  {what:<22} a start's advantage {100 * c['rms']:3.0f} points ({100 * c['lo']:.0f} to {100 * c['hi']:.0f}); one start won both {c['both']} of {c['of']} times ({100 * c['both'] / max(1, c['of']):.0f}%)")
+        for p in PLANS:
+            c = shared([r for r in rows if (r["preset"] or "plain") == p], True, True)
+            print(f"  {p:<22} a start's advantage {100 * c['rms']:3.0f} points ({100 * c['lo']:.0f} to {100 * c['hi']:.0f}); one start won both {c['both']} of {c['of']} times")
+    for side, plan in CELLS if name not in WIDE else []:
         v = [t[m["map"]["name"]] for m in ms if m["map"]["name"] in t and t[m["map"]["name"]][2:] == [side, plan or "plain"]]
         print(f"  {side:<8}{plan or 'plain':<7}" + " ".join(f"{w}/{n}" for w, n, *_ in v))
 
@@ -263,38 +291,46 @@ def has(m: dict) -> list:
 
 
 def joined(d: Path, name: str, more: list = ()) -> list:
-    """[map, start 0's win rate less one half, games decided, side, plan, {number: start 0 less start 1}] for every map with four or more decided."""
-    t, out = tally(games(d) + [r for x in more for r in games(d.parent / f"spread-{x}")]), []
+    """[map, plan, start 0's win rate less one half, weight, {number: start 0 less start 1}], a row for each map and plan. The weight is the
+    number of games decided, and grows ever more slowly where some rows have two games and some twenty: maps differ, games of one map less."""
+    t, out, wide = defaultdict(lambda: [0, 0]), [], any(x in WIDE for x in (name, *more))
+    for r in games(d) + [r for x in more for r in games(d.parent / f"spread-{x}")]:
+        if r["won"] >= 0:
+            c = t[r["map"], r["preset"] or "plain"]
+            c[0] += r["won"] == 0
+            c[1] += 1
     for m in maps(d, name):
-        x = t.get(m["map"]["name"])
-        if x and x[1] >= 4:
+        mine = [(p, *t[m["map"]["name"], p]) for p in PLANS if t.get((m["map"]["name"], p), (0, 0))[1] >= (1 if wide else 4)]
+        if mine:
             a, b = has(m)
-            out.append([m["map"]["name"], x[0] / x[1] - .5, x[1], x[2], x[3], {k: a[k] - b[k] for k in a}])
+            out += [[m["map"]["name"], p, w / n - .5, n / (1 + n / 5) if wide else n, {k: a[k] - b[k] for k in a}] for p, w, n in mine]
     return out
 
 
 def goes_with(rows: list, k: str) -> float:
     """Weighted correlation through zero: which start is called 0 means nothing."""
     sxx, syy, sxy = 0.0, 0.0, 0.0
-    for _, y, n, _, _, f in rows:
+    for _, _, y, n, f in rows:
         sxx, syy, sxy = sxx + n * f[k] ** 2, syy + n * y * y, sxy + n * f[k] * y
     return sxy / math.sqrt(sxx * syy) if sxx > 1e-9 and syy > 1e-9 else 0.0
 
 
-GROUPS = {"all plans": ("plain", "boom", "rush", "timing"), "early second field": ("plain", "boom"), "none": ("rush", "timing")}
+GROUPS = {"all plans": PLANS, "early second field": ("plain", "boom"), "none": ("rush", "timing"), **{p: (p,) for p in PLANS}}
 
 
 def flipped(rows: list, rnd: random.Random) -> list:
-    return [[m, y * rnd.choice((1, -1)), *rest] for m, y, *rest in rows]
+    """The same games with the starts of each map renamed at random: all rows of a map together."""
+    sign = {}
+    return [[m, p, y * sign.setdefault(m, rnd.choice((1, -1))), *rest] for m, p, y, *rest in rows]
 
 
 def fit(d: Path, name: str, more: list = (), tries: int = 2000) -> None:
     rows, rnd = joined(d, name, more), random.Random(3)
     for g, plans in GROUPS.items():
-        if "M" in (name, *more) and g != "all plans":
-            continue            # there every map has all plans
-        s = [r for r in rows if r[4] in plans]
-        c = {k: goes_with(s, k) for k in s[0][5]}
+        s = [r for r in rows if r[1] in plans]
+        if len({r[0] for r in s}) < 20:
+            continue            # A and V have twelve maps to a plan
+        c = {k: goes_with(s, k) for k in s[0][4]}
         top, best, null = max(abs(v) for v in c.values()), 0, defaultdict(int)
         for _ in range(tries):
             z = flipped(s, rnd)
@@ -302,19 +338,22 @@ def fit(d: Path, name: str, more: list = (), tries: int = 2000) -> None:
             best += max(e.values()) >= top
             for k in c:
                 null[k] += e[k] >= abs(c[k]) - 1e-12
-        print(f"{g}: {len(s)} maps. The best of {len(c)} numbers looks this good by luck in {100 * best / tries:.0f}% of cases")
+        print(f"{g}: {len({r[0] for r in s})} maps. The best of {len(c)} numbers looks this good by luck in {100 * best / tries:.0f}% of cases")
         print("   " + ", ".join(f"{k} {c[k]:+.2f} (p {null[k] / tries:.3f})" for k in sorted(c, key=lambda k: -abs(c[k]))[:7]))
 
 
-def check(d: Path, name: str, by: list, group: str, tries: int = 4000) -> None:
-    """by: numbers with their sign, +room or -natural, fixed before the games. One-sided."""
-    rows, rnd = [r for r in joined(d, name) if r[4] in GROUPS[group]], random.Random(4)
+def check(d: Path, name: str, by: list, tries: int = 10000) -> None:
+    """by: numbers with their sign and plans, +room@plain+boom or -natural, fixed before the games. One-sided, 5% shared among them."""
+    rows, rnd = joined(d, name), random.Random(4)
     for k in by:
-        s, key = (-1 if k[0] == "-" else 1), k.lstrip("+-")
-        c = s * goes_with(rows, key)
-        p = sum(s * goes_with(flipped(rows, rnd), key) >= c for _ in range(tries)) / tries
-        named = [(r[1] * r[5][key] * s > 0) for r in rows if r[1] * r[5][key]]
-        print(f"{k} ({group}, {len(rows)} maps): goes with winning {c:+.2f}, by luck in {100 * p:.1f}%; names the better start on {sum(named)} of {len(named)} maps")
+        key, _, plans = k.partition("@")
+        s, key = (-1 if key[0] == "-" else 1), key.lstrip("+-")
+        mine = [r for r in rows if r[1] in (plans.split("+") if plans else PLANS)]
+        c = s * goes_with(mine, key)
+        p = sum(s * goes_with(flipped(mine, rnd), key) >= c for _ in range(tries)) / tries
+        named = [(r[2] * r[4][key] * s > 0) for r in mine if r[2] * r[4][key]]
+        print(f"{k} ({len({r[0] for r in mine})} maps): goes with winning {c:+.2f}, by luck in {100 * p:.2f}%, {'CONFIRMED' if p <= .05 / len(by) else 'not confirmed'} (at most {5 / len(by):.2f}%);"
+              f" names the better start on {sum(named)} of {len(named)}")
 
 
 def main(argv=None) -> int:
@@ -323,9 +362,8 @@ def main(argv=None) -> int:
     ap.add_argument("series", choices=sorted(SERIES))
     ap.add_argument("--out", required=True)
     ap.add_argument("--minutes", type=float, default=600)
-    ap.add_argument("--by", default="", help="check: numbers with their sign, e.g. --by=-natural,+room")
+    ap.add_argument("--by", default="", help="check: numbers with their sign and the plans they are meant for, e.g. --by=-natural@rush,+room")
     ap.add_argument("--with", dest="more", default="", help="fit: other series on the same maps whose games count too, e.g. V")
-    ap.add_argument("--group", default="all plans", choices=sorted(GROUPS))
     a = ap.parse_args(argv)
     d = Path(a.out) / f"spread-{a.series}"
     d.mkdir(parents=True, exist_ok=True)
@@ -339,7 +377,7 @@ def main(argv=None) -> int:
     elif a.cmd == "fit":
         fit(d, a.series, [x for x in a.more.split(",") if x])
     else:
-        check(d, a.series, a.by.split(","), a.group)
+        check(d, a.series, a.by.split(","))
     return 0
 
 

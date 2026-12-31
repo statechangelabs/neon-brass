@@ -321,6 +321,7 @@ its own seed, both bots decide from tick 0 and then every 60 ticks, the limit is
   before B begins. A number is confirmed when it goes with winning on B in the same direction with at most 5 % by luck, one-sided, divided
   by how many are tested. Only a confirmed number may change the maker or its measure.
 - Series C (6200 to 6247) and D (6300 to 6347) are for the maker after a change. No series touches the 400 held-out maps.
+- *B, C and D were laid out anew after series M and before their first game:* see "Series V and M" below.
 
 ```sh
 GAME_JOBS=12 python3 harness/map_spread.py play A --out DIR     # the same command goes on where it stopped
@@ -358,6 +359,55 @@ event counted ten times. The proof with the 400 pairs plays its two games in the
 GAME_JOBS=12 python3 harness/map_spread.py play V --out DIR     # DIR holds spread-A; then the same with M
 python3 harness/map_spread.py again V --out DIR
 python3 harness/map_spread.py fit A --with V --out DIR
+```
+
+#### Series V and M: a start suits a plan (2026-12-31)
+
+480 and 768 games on the 48 maps of A, 51 and 134 of them without a winner.
+
+**With the same side and plan the starts really are unequal, by less than A said.** V finds 22 points (95 % interval 15.7 to 27) where A found 32. About
+half of A's advantage came again (48 %, 30 to 67), and the better start of A was the better one again on 32 of 38 maps. V's lower end is
+just under the 16 of the rule, so the rule's answer is: both are said, and the search goes on.
+
+**No start is better whatever is played on it.** In M the advantage of a map over all eight ways of playing is 7 points (-7 to 13). Two games on one map
+tell where it goes:
+
+| Two games of M on one map, played with | A start's advantage | One start won both |
+|---|---:|---:|
+| the same plan and side | 21 points (15 to 25) | 179 of 292, 61 % |
+| the same plan, the other side | 16 (8 to 21) | 316 of 552, 57 % |
+| another plan, the same side | none (-12 to 9) | 764 of 1,557, 49 % |
+| another plan and side | none (-12 to 8) | 746 of 1,538, 49 % |
+
+A start that is better for a rush is no better for a boom. That is why no number explained series A, which mixed the plans: a cause that helps
+one plan and hurts another cancels out. The proof with the 400 pairs gives both games of a pair the same plan, so it does see this.
+
+**Plan by plan there are causes** (`fit A --with V,M`; the correlation, and how often the best of 32 numbers looks this good by luck):
+
+- *Plain and boom, the long games:* the start with more masts on its own side wins (+0.44, luck under 1 %). With one more it won 70 % of 362
+  games. The two starts have unequal masts on 32 of the 48 maps. On the other 16 the advantage left is 6 points (-17 to 19).
+- *Rush:* the start whose diggers stand far from the enemy's way in wins (+0.48; the best of 32, whose home faces the enemy, looks as good by
+  luck in 1 % of cases and says the same).
+- *Timing:* the start whose second field lies less toward the enemy (-0.41, luck 15 %), and with plain and boom the same way (-0.28 for the three).
+
+These were found by looking, so they are only guesses until other maps say the same.
+
+**Series B: the rules, before its first game.** 96 maps nobody has played (6100 to 6195), each in all eight ways like M, two games each, waits
+varied: 1,536 games. This differs from the first plan (48 maps, one way each), for the cause is looked for plan by plan now, and
+48 maps would miss an effect like the third one about half the time. Three numbers are tested, with their signs and plans:
+
+1. `+own_masts@plain+boom`
+2. `+way_past_diggers@rush`
+3. `-natural_forward@plain+boom+timing`
+
+Each is confirmed when it goes with winning in this direction with at most 1.67 % by luck (5 % shared among three), one-sided, the starts of a map
+renamed together. Only confirmed numbers change the maker. **Series C** (6200 to 6295, played like B) then measures the new maker. The 400
+pairs are spent only if in C the advantage of a start with the same plan and side has its upper end below 16 points. If it has not, one more change
+and series D (6300 to 6395) follow, and after D it is said how it stands.
+
+```sh
+GAME_JOBS=4 python3 harness/map_spread.py play B --out DIR
+python3 harness/map_spread.py check B --out DIR --by=+own_masts@plain+boom,+way_past_diggers@rush,-natural_forward@plain+boom+timing
 ```
 
 #### When did the fighting start in December?

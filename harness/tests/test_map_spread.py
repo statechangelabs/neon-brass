@@ -42,10 +42,10 @@ class MapSpreadTest(unittest.TestCase):
         r, rows = random.Random(6), []
         for i in range(48):
             x, z = r.uniform(-5, 5), r.uniform(-5, 5)
-            rows.append([f"m{i}", max(-.5, min(.5, .08 * x + r.uniform(-.1, .1))), 10, "suits", "plain", {"decides": x, "idle": z}])
+            rows.append([f"m{i}", "plain", max(-.5, min(.5, .08 * x + r.uniform(-.1, .1))), 10, {"decides": x, "idle": z}])
         self.assertGreater(ms.goes_with(rows, "decides"), 0.8)
         self.assertLess(abs(ms.goes_with(rows, "idle")), 0.4)
-        turned = [[m, -y, n, s, p, {k: -v for k, v in f.items()}] for m, y, n, s, p, f in rows]
+        turned = [[m, p, -y, n, {k: -v for k, v in f.items()}] for m, p, y, n, f in rows]
         self.assertAlmostEqual(ms.goes_with(rows, "decides"), ms.goes_with(turned, "decides"))
 
     def test_every_series_has_maps_and_seeds_of_its_own(self):
@@ -57,7 +57,7 @@ class MapSpreadTest(unittest.TestCase):
             else:
                 self.assertFalse(seen & set(range(a, b + 1)))
             seen |= set(range(a, b + 1))
-            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.rounds(name) * ((b - a + 1) // (1 if name == "M" else 8)))}
+            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.rounds(name) * ((b - a + 1) // (1 if name in ms.WIDE else 8)))}
             self.assertFalse(games & mine)
             games |= mine
         self.assertTrue(max(games) < 900000 and max(seen) < 900000, "nothing held out is touched")
@@ -80,8 +80,24 @@ class MapSpreadTest(unittest.TestCase):
         self.assertAlmostEqual(sum(copied) / 12, 0.0, delta=0.15)
 
     def test_no_two_games_of_a_map_have_one_wait_and_no_seating_gets_the_short_ones(self):
-        self.assertEqual([ms.waits(s, 0) for s in "ABV"], ["--every=60", "--vary=40..76", "--vary=40..76"])
-        self.assertEqual([ms.waits("M", c) for c in (0, 1, 7)], ["--vary=40..76", "--vary=72..44", "--vary=68..48"])
+        self.assertEqual([ms.waits(s, 0) for s in "AV"], ["--every=60", "--vary=40..76"])
+        for s in ms.WIDE:
+            self.assertEqual([ms.waits(s, c) for c in (0, 1, 7)], ["--vary=40..76", "--vary=72..44", "--vary=68..48"])
+
+    def test_a_start_that_suits_one_plan_is_not_taken_for_a_better_start(self):
+        r, rows = random.Random(8), []
+        for m in range(300):
+            suits = {p: r.choice((.3, -.3)) for p in ms.PLANS}
+            rows += [{"map": m, "faction": f, "preset": p, "won": 0 if r.random() < .5 + suits[p] else 1} for p in ms.PLANS for f in ("hackers", "suits") for _ in range(2)]
+        self.assertAlmostEqual(ms.shared(rows, True, True)["rms"], .3, delta=.04)
+        self.assertAlmostEqual(ms.shared(rows, True, False)["rms"], .3, delta=.04)
+        self.assertLess(abs(ms.shared(rows, False, True)["rms"]), .1)
+
+    def test_the_rows_of_a_map_are_renamed_together(self):
+        rows = [[m, p, .5, 1, {}] for m in range(40) for p in ms.PLANS]
+        got = ms.flipped(rows, random.Random(9))
+        self.assertTrue(all(len({y for m, _, y, *_ in got if m == k}) == 1 for k in range(40)))
+        self.assertEqual({y for _, _, y, *_ in got}, {.5, -.5})
 
 
 if __name__ == "__main__":
