@@ -192,6 +192,9 @@ const SURRENDER := {"name": "surrender", "sim": true,
 ## What a part of the game that only some matches have adds to the v2 tools: values for an enum, a sentence for a
 ## description. AiGameRules.extras_of(obs) says which a match has. Each is exported as tools_v2_<name>.json.
 const EXTRAS := {
+	"false_reports": {
+		"enums": {"build.building": ["decoy_tank", "decoy_factory"]},
+		"desc": {"build": " Sheet-metal decoy_tank (1x1, 25 brass, 4 s) or decoy_factory (3x3, 45 brass, 8 s) on explored ground. Six total."}},
 	"airships": {   # docs/airships.md
 		"enums": {"train.unit": ["airship"], "use_ability.ability": ["crash"]},
 		"desc": {"train": " Also at the factory, once you have a lab: airship (Hackers, Suits).",

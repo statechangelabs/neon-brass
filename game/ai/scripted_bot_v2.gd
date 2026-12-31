@@ -17,6 +17,7 @@ const _Rules = preload("res://ai/game_rules.gd")
 const _Tools = preload("res://ai/tools.gd")
 const _LlmPrompt = preload("res://ai/llm_controller.gd")
 const _PromptLib = preload("res://ai/prompt.gd")
+const _Decoys = preload("res://sim/decoys.gd")
 const _V1 = preload("res://ai/scripted_bot.gd")
 const _Mechs = preload("res://sim/mechs.gd")
 const _Pressure = preload("res://sim/pressure.gd")
@@ -267,6 +268,7 @@ var _eco_done := false
 var _target_kind := "hq"
 var _last_stage_order := -100000
 var _mast_ids: Array = []
+var _inspected := {}        # ids a unit has checked from three tiles away in this match
 var _mast_target := -1
 var _last_mast_order := -100000
 var _mast_hot: Dictionary = {}   # mast id -> tick until which the squad leaves it alone (it lost units there)
@@ -693,6 +695,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_valves()
 	# spending order: essential builds and commitments, workers, the army, then extras from what is left
 	_build(true)
+	if obs.has("reports"):
+		_guarded_decoy()
 	if _brk:
 		_drive_crawlers()
 		_salvage()
@@ -806,6 +810,11 @@ func _begin_seats(obs: Dictionary) -> void:
 	_allies = obs.get("allies", []) if typeof(obs.get("allies", null)) == TYPE_ARRAY else []
 	for s in _seats:
 		_seat_fac[int(s.seat)] = String(s.faction)
+	if obs.has("reports"):
+		_seen_by.clear()
+		for r in _reported_army():
+			var worth := float(_Rules.cost(String(r.type), _fac_of(r), RS)) * _report_weight(int(r.last_seen_tick))
+			_seen_by[int(r.id)] = [int(r.owner), worth, int(r.last_seen_tick)]
 	for e in _enemies:
 		if ARMY.has(String(e.get("type", ""))) and String(e.get("kind", "unit")) != "building":
 			_seen_by[int(e.id)] = [int(e.owner), float(_Rules.cost(String(e.type), _fac_of(e), RS)), _t]
@@ -1108,7 +1117,8 @@ func _mark_explored() -> void:
 	for e in _units:
 		_mark_cells(_v(e))
 	for e in _bld:
-		_mark_cells(_v(e))
+		if not String(e.type) in _Decoys.TYPES:
+			_mark_cells(_v(e))
 
 
 func _mark_cells(p: Vector2) -> void:
@@ -1145,7 +1155,8 @@ func _compute_bases() -> void:
 	_bases = []
 	for b in _bld:
 		var bt := String(b.type)
-		if (bt == "hq" or bt == "depot") and bool(b.get("done", true)):
+		# A walking Caravan base cannot receive brass or anchor a turret until it settles.
+		if (bt == "hq" or bt == "depot") and bool(b.get("done", true)) and not b.get("walking", false):
 			_bases.append({"id": int(b.id), "type": bt, "pos": _v(b), "nodes": [], "miners": 0, "waiting": 0})
 	for ob in _o.get("bases", []):
 		for B in _bases:
@@ -1244,7 +1255,80 @@ func _learn(results: Variant) -> void:
 # Intel and adaptation
 # ---------------------------------------------------------------------------
 
+## These sightings affect the strength estimate only. Target selection uses _enemies.
+func _reported_army() -> Array:
+	var reports: Array = _o.reports
+	if _mech_on:
+		reports = reports.map(_as_tank)
+	return reports.filter(func(r): return ARMY.has(String(r.type)))
+
+
+func _report_weight(last_seen: int) -> float:
+	return 1.0 if _t - last_seen < 400 else 0.5    # first 20 seconds
+
+
+## One convincing extra defender per guarded mast. Use the ordinary worker and spend
+## only what remains after essential buildings. All positions come from the seat view.
+func _guarded_decoy() -> void:
+	if _brass - _reserve < _cost(_Decoys.TANK) or _defending or not _Decoys.TANK in _o.available.build:
+		return
+	var shells := _bld.filter(func(b): return b.type in _Decoys.TYPES)
+	var pending := _pending.filter(func(b): return b.type in _Decoys.TYPES)
+	if shells.size() + pending.size() >= _Decoys.LIMIT or not pending.is_empty():
+		return
+	for mast in _masts():
+		var at := _v(mast)
+		if mast.owner != "you" or not _army_all.any(func(u): return _v(u).distance_to(at) <= 5.0):
+			continue
+		if shells.any(func(b): return _v(b).distance_to(at) <= 6.0):
+			continue
+		var axes := _turn()
+		for off in [Vector2i(2,1), Vector2i(1,2), Vector2i(-2,1), Vector2i(1,-2), Vector2i(-1,-2), Vector2i(-2,-1)]:
+			var tile: Vector2i = Vector2i(at) + axes[0] * off.x + axes[1] * off.y
+			if not _is_explored(tile.x,tile.y) or not _spot_ok(tile, Vector2i.ONE, 0.5, false):
+				continue
+			var w := _pick_builder(_free(_workers), Vector2(tile) + Vector2(0.5,0.5))
+			if w >= 0:
+				_issue_build(w, _Decoys.TANK, tile)
+			return
+
+
+## One rifleman approaches an uninspected contact ahead of the rest of the wave.
+## The scout walks toward the last report rather than targeting an invisible id.
+func _inspect_ahead(army: Array, centre: Vector2, target: Vector2) -> void:
+	if army.size() < 2:
+		return
+	var rifles := army.filter(func(u): return u.type == "infantry")
+	if rifles.is_empty():
+		return
+	var nearest := INF
+	var goal := Vector2.ZERO
+	for contact in _enemies + _o.reports + _o.get("known_enemy_buildings", []):
+		if contact.type not in ["tank","factory"] or _inspected.has(int(contact.id)):
+			continue
+		var spot := _v(contact)
+		if _units.any(func(u): return _v(u).distance_to(spot) <= 3.0):
+			_inspected[int(contact.id)] = true
+			continue
+		var d := centre.distance_to(spot)
+		if d < nearest and d <= 24.0 and _dist_to_segment(spot, centre, target) <= 6.0:
+			nearest = d
+			goal = spot
+	if nearest == INF:
+		return
+	rifles.sort_custom(func(a,b): return _v(a).distance_squared_to(goal) < _v(b).distance_squared_to(goal))
+	var scout: Dictionary = rifles[0]
+	var near := goal + (_v(scout) - goal).normalized() * 2.2
+	_order(PR_ARMY, "move", [int(scout.id)], _sp(near), "send one rifleman ahead to inspect the contact")
+	army.erase(scout)
+
+
 func _update_intel() -> void:
+	if _o.has("reports"):
+		_e_seen.clear()
+		for r in _reported_army():
+			if not _multi or int(r.owner) == _foe:
+				_e_seen[int(r.id)] = [String(r.type), int(r.last_seen_tick)]
 	var dt := maxi(0, _t - _last_tick)
 	_last_tick = _t
 	var vis_val := 0.0
@@ -1261,12 +1345,14 @@ func _update_intel() -> void:
 			vis_val += _ecost(et)
 	var recent := 0.0
 	for id in _e_seen.keys():
-		if _t - int(_e_seen[id][1]) > 3000:
+		if _o.has("reports"):
+			recent += _ecost(String(_e_seen[id][0])) * _report_weight(int(_e_seen[id][1]))
+		elif _t - int(_e_seen[id][1]) > 3000:
 			_e_seen.erase(id)
 		elif _t - int(_e_seen[id][1]) <= 600:
 			recent += _ecost(String(_e_seen[id][0]))
 	# an army we stop seeing has not gone away: the estimate fades slowly (half in about a minute)
-	_e_val_est = maxf(maxf(vis_val, recent), _e_val_est * pow(0.95, dt / 100.0))
+	_e_val_est = recent if _o.has("reports") else maxf(maxf(vis_val, recent), _e_val_est * pow(0.95, dt / 100.0))
 	if _e_val_est >= 3.0 * _ecost("infantry") and not _e_first.has("army"):
 		_e_first["army"] = _t
 	_e_turrets = []
@@ -1328,8 +1414,9 @@ func _enemy_shares() -> Dictionary:
 	for id in _e_seen:
 		if _t - int(_e_seen[id][1]) <= 2400:
 			var t: String = _e_seen[id][0]
-			s[t] = float(s[t]) + _ecost(t)
-			tot += _ecost(t)
+			var weight := _report_weight(int(_e_seen[id][1])) if _o.has("reports") else 1.0
+			s[t] = float(s[t]) + weight * _ecost(t)
+			tot += weight * _ecost(t)
 	if tot > 0.0:
 		for t in ARMY:
 			s[t] = float(s[t]) / tot
@@ -2050,6 +2137,10 @@ func _army() -> void:
 	army = _free(army)
 	var my_val := _strength(army, faction)
 	var e_val := _e_val_est if bool(P.get("value_compare", true)) else float(_e_seen.size())
+	if _o.has("reports") and not bool(P.get("value_compare", true)):
+		e_val = 0.0
+		for entry in _e_seen.values():
+			e_val += _report_weight(int(entry[1]))
 	var field_pop := _workers.size()
 	for u in _army_all:
 		field_pop += _upop(String(u.type))
@@ -2130,6 +2221,8 @@ func _army() -> void:
 	if _siege_push(army, ac):
 		return
 	var target := _wave_target(ac)
+	if _o.has("reports"):
+		_inspect_ahead(army, ac, target)
 	var ehq: Dictionary = {}
 	for e in _enemies:
 		if String(e.get("type", "")) == "hq":
@@ -3656,7 +3749,7 @@ func _travel() -> void:
 			var key := "%s to %d,%d" % [String(B.type), int(site.x), int(site.y)]
 			if not bool(site.get("explored", false)) or _t < int(_no_way.get(key, 0)):
 				continue
-			var tl := _settle_at(site, _fp(String(B.type)))
+			var tl := _settle_at(site, b)
 			if tl.x < 0:
 				continue
 			_walk_at = _t
@@ -3666,8 +3759,37 @@ func _travel() -> void:
 			return
 
 
-## Where a building of size fp can settle at a site, as near to its middle as it goes; (-1,-1) when nowhere.
-func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
+## Each grid point is the top-left tile of the walking building. An obstacle
+## rules out every placement that overlaps it. Only use what this seat knows.
+func _streets_for(b: Dictionary, fp: Vector2i) -> AStarGrid2D:
+	var streets := AStarGrid2D.new()
+	var pad := fp - Vector2i.ONE
+	streets.region = Rect2i(Vector2i.ZERO, Vector2i(_mw, _mh) - pad)
+	# The sim allows a diagonal only if both cardinal steps fit. That gives
+	# the same reachable places as cardinal steps alone.
+	streets.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	streets.update()
+	if not _terrain.is_empty():
+		for y in _mh:
+			for x in _mw:
+				if _Rules.tile_blocked(_terrain, x, y):
+					streets.fill_solid_region(Rect2i(Vector2i(x, y) - pad, fp))
+	for node: Vector2i in _map_nodes:
+		streets.fill_solid_region(Rect2i(node - pad, fp))
+	for other in _bld + _o.get("known_enemy_buildings", []):
+		if other.id == b.id or other.get("walking", false):
+			continue   # the house lifts off its own ground
+		streets.fill_solid_region(Rect2i(_tile_of(other) - pad, _fp(other.type) + pad))
+	for site in _pending:
+		streets.fill_solid_region(Rect2i(site.tl - pad, _fp(site.type) + pad))
+	return streets
+
+
+## Nearest explored spot at the site that this building can walk to.
+func _settle_at(site: Dictionary, b: Dictionary) -> Vector2i:
+	var fp := _fp(b.type)
+	var start := _tile_of(b)
+	var streets: AStarGrid2D
 	var best := Vector2i(-1, -1)
 	var bd := INF
 	for dy in range(-3, 4):
@@ -3675,6 +3797,10 @@ func _settle_at(site: Dictionary, fp: Vector2i) -> Vector2i:
 			var tl := Vector2i(int(site.x) + dx, int(site.y) + dy)
 			var d := Vector2(dx, dy).length()
 			if d < bd and _drop_spot_ok(tl, fp) and range(fp.y).all(func(y): return range(fp.x).all(func(x): return _is_explored(tl.x + x, tl.y + y))):
+				if streets == null:
+					streets = _streets_for(b, fp)
+				if streets.get_id_path(start, tl).is_empty():
+					continue
 				bd = d
 				best = tl
 	return best

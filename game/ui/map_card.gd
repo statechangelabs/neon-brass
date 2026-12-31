@@ -5,6 +5,9 @@ extends PanelContainer
 ## knows at the start, so no brass.
 
 signal changed
+signal preview_changed
+
+var mast_count := -1
 
 const MapGen := preload("res://sim/mapgen.gd")
 const Picture := preload("res://ui/map_picture.gd")
@@ -23,7 +26,7 @@ var _ground := OptionButton.new()
 var _again: Button
 var _pic := TextureRect.new()
 var _name := UiTheme.label("", 15, Art.TEXT)
-var _facts := UiTheme.label("", 12, Art.TEXT_DIM)
+var _facts := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 var _made_row := HBoxContainer.new()
 var _values: Array = []
 var _seats := 2
@@ -63,18 +66,25 @@ func _init() -> void:
 	v.add_child(_made_row)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	row.add_child(UiTheme.label("Seed", 14, Art.TEXT_DIM))
+	row.add_child(UiTheme.label("Seed", UiTheme.FS_BODY, Art.TEXT_DIM))
 	seed_box.max_value = 999999999
 	seed_box.value = randi() % SEED_ROOF
 	seed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(seed_box)
 	_again = UiTheme.button("Another", another, "A new seed, and with it a new map")
+	_again.focus_mode = FOCUS_ALL
 	row.add_child(_again)
 	v.add_child(row)
 	maps.item_selected.connect(func(_i): _refresh(); changed.emit())
 	_size.item_selected.connect(func(_i): _refresh())
 	_ground.item_selected.connect(func(_i): _refresh())
 	seed_box.value_changed.connect(func(_x): _refresh())
+
+
+func _ready() -> void:
+	# The setup can offer the map list before putting this card into a page.
+	if not _values.is_empty():
+		_refresh()
 
 
 ## The maps to choose from: [[label, config "map" value], ..], for this many seats.
@@ -126,9 +136,14 @@ func _refresh() -> void:
 	_again.visible = is_new
 	_only_even_kinds()
 	var v := str(value())
+	if v == "pool":
+		var pool := GameData.v2_map_pool() if _seats == 2 else GameData.v2_seat_maps(_seats, _teams)
+		if not pool.is_empty():
+			v = str(pool[posmod(int(seed_box.value), pool.size())])
 	if v == _shown or not is_inside_tree():
 		return
 	_shown = v
+	mast_count = -1
 	_name.text = ""
 	_facts.text = ""
 	if not is_new:
@@ -145,6 +160,7 @@ func _refresh() -> void:
 		_show(MapGen.known[v], {})
 		return
 	_facts.text = "Building the streets…"
+	preview_changed.emit()
 	_pic.modulate.a = 0.3            # the map before, until this one is there
 	_make()
 
@@ -170,6 +186,7 @@ func _process(_delta: float) -> void:
 			_show(r.map, r.report)
 		else:
 			_facts.text = str(r.get("error", ""))
+			preview_changed.emit()
 	elif picked() is String and picked() == NEW:
 		_make()
 
@@ -196,3 +213,5 @@ func _show(m: Dictionary, report: Dictionary) -> void:
 	if made:
 		f.append("An experiment: new, and not shown to be fair, so one start can be better than the other. Brass has to be found.")
 	_facts.text = ". ".join(f).replace("..", ".")
+	mast_count = m.get("masts", []).size()
+	preview_changed.emit()

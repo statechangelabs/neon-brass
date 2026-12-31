@@ -495,6 +495,12 @@ Each decision runs these steps:
 4. Repair common mistakes (`repair.gd`). `Repair.VERSION` goes up when the same answer would come out as other commands. Matches with a model seat name it in `match_start.repair_version` and, per model decision, `raw.repair_version` (0 = switched off, missing = 1). Scripted matches have no repair step and keep their trace unchanged.
 5. Validate with `validate_batch`.
 
+In Depth, repair version 3 reserves workers named by explicit orders anywhere in the answer.
+Builds that need a worker take distinct remaining workers in observation order, idle first.
+If none remain, the repair log says so and validation rejects the build. An explicit
+second order for the same worker stays as written. The next answer starts fresh.
+Rush keeps its original worker choices.
+
 The output is at most 12 commands, counting `note` (first) and `wait` (last).
 
 On timeout the controller returns no commands and a latency of `max_think_ms`, and the runner calls `cancel()`. Models without native tool support (for example gemma3, or llama-server without a tool template) use a `<tool_call>{json}</tool_call>` text protocol. Support is detected through `/api/show` on Ollama and `/props` on llama-server.

@@ -1283,6 +1283,8 @@ func _process_inner(delta: float) -> void:
 ## their "death" event. id -> {visual, ring, from, to, tick, ticks, facing}, in game time, so pause and speed hold.
 var _sinking := {}
 var _now := 0
+var reports_on := false
+var reports: Array = []   # drawings only, never selectable EntityVisuals
 
 func _sink(ev: Dictionary, p: Vector3, owner: int) -> void:
 	var id := int(ev.get("to", -1))
@@ -1400,12 +1402,15 @@ func sync(view: Dictionary) -> void:
 	_seconds = float(view.get("tick", 0)) / Sim.TICKS_PER_SEC
 	_visible = view.get("visible", PackedByteArray())
 	_now = int(view.get("tick", 0))
+	reports_on = view.has("reports")
+	reports = view.get("reports", [])
 	for e in view.get("entities", []):
 		var id := int(e.id)
 		seen[id] = true
 		var v: EntityVisual = visuals.get(id)
-		if v == null or v.owner_id != int(e.get("owner", -1)):
+		if v == null or v.owner_id != int(e.get("owner", -1)) or (GameData.false_reports and v.type != str(e.type)):
 			if v:
+				v.visible = false
 				v.queue_free()
 			v = EntityVisual.new()
 			add_child(v)

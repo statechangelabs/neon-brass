@@ -229,4 +229,4 @@ func _run() -> void:
 		get_viewport().get_texture().get_image().save_png(out_png)
 	var ok := checks.values().all(func(v): return v)
 	print(JSON.stringify({"ui_selftest": "pass" if ok else "fail", "checks": checks, "commands": _tools()}))
-	get_tree().quit(0 if ok else 1)
+	GameExit.request(get_tree(), 0 if ok else 1)

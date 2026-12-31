@@ -1,6 +1,7 @@
 extends RefCounted
 ## repair.gd against an observation shaped like the real sim's (game/sim/sim.gd observe()).
 
+const Ctl = preload("res://ai/llm_controller.gd")
 const Repair = preload("res://ai/repair.gd")
 
 const OBS := {
@@ -44,4 +45,38 @@ func run(t) -> bool:
 	no_spots.available.erase("build_spots")
 	r = Repair.repair({"name": "build", "arguments": {"unit": 4, "building": "barracks", "x": 30, "y": 30}}, no_spots)
 	t.eq([r.call.arguments.x, r.call.arguments.y], [30, 30], "no spots given -> coordinates left alone")
+	_workers(t)
 	return true
+
+
+func _workers(t) -> void:
+	var obs := OBS.duplicate(true)
+	obs["ruleset"] = "v2"
+	obs.own.units.append({"id": 5, "type": "worker", "state": "idle"})
+	var builds := []
+	for i in 3:
+		var id := 53 + 2 * i
+		obs.own.buildings.append({"id": id, "type": "barracks", "tile": [15, 4 + 4 * i], "x": 16.5, "y": 5.5 + 4 * i, "done": false})
+		builds.append({"name": "build", "arguments": {"unit": id, "building": "barracks", "x": 15, "y": 4 + 4 * i}})
+	var answer := func(calls, enabled = true, rules = "v2"): return Ctl.commands_from_reply("", "", calls, obs, {}, enabled, 12, rules)
+	var r: Dictionary = answer.call(builds)
+	t.eq(r.batch.commands.map(func(c): return c.unit), [4, 5, 3], "three resumed sites, distinct workers, idle first")
+	t.eq(r.batch.commands.map(func(c): return c.y), [4, 8, 12], "keep each original site")
+	t.eq(r.ex.calls[0].arguments.unit, 53, "keep the original model call beside the repairs")
+	t.eq(r.repairs, ["build.unit -> worker 4", "build.unit -> worker 5", "build.unit -> worker 3"], "repair log follows call order")
+	var gather := {"name": "gather", "arguments": {"units": [4], "node": 11}}
+	var explicit := {"name": "build", "arguments": {"builder": 3, "building": "sensor", "x": 15, "y": 1}}
+	r = answer.call([builds[0], gather, explicit, builds[1]])
+	t.eq(r.batch.commands.map(func(c): return c.get("unit", 0)), [5, 0, 3], "later explicit orders take priority")
+	t.eq(r.batch.rejected.size(), 1, "reject surplus build instead of taking an assigned worker")
+	t.eq(r.repairs.back(), "build.unit: no unassigned worker", "record why")
+	r = answer.call([gather, builds[0], builds[1]])
+	t.eq([r.batch.commands[1].unit, r.batch.commands[2].unit], [5, 3], "earlier gather protected")
+	r = answer.call([explicit, explicit])
+	t.eq(r.batch.commands.map(func(c): return c.unit), [3, 3], "explicit repeated ids remain explicit")
+	t.eq(answer.call(builds, false).batch.commands[0].unit, 53, "repair off")
+	t.eq(answer.call(builds, true, "v1").batch.commands.map(func(c): return c.unit), [4, 4, 4], "v1 unchanged")
+	obs.own.units = [{"ids": [6, 7], "type": "worker", "center": [5, 5]}]
+	r = answer.call(builds)
+	t.eq(r.batch.commands.map(func(c): return c.unit), [6, 7], "grouped workers, none idle")
+	t.eq(Repair.VERSION, 3, "distinct worker repair version")

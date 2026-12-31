@@ -26,7 +26,9 @@ static func make_sim(config: Dictionary) -> Variant:
 	if not uses_fake_sim(config):
 		var s: Script = load(SIM_PATH)
 		if s != null and s.can_instantiate():
-			return s.new(config)
+			# MatchRunner stamps new matches. Replay, film and record readers
+			# also come through here with their original saved configs.
+			return s.new(preload("res://sim/decoys.gd").recorded_config(config))
 		push_warning("runner: %s failed to load, falling back to dev fake sim" % SIM_PATH)
 	return load(FAKE_SIM_PATH).new(config)
 

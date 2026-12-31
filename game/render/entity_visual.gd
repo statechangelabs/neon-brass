@@ -74,7 +74,9 @@ func setup(e: Dictionary, fac: String, fp: float) -> void:
 				if not (Art.use_unit_sprites and _build_unit_sprite()):
 					_build_unit()
 		"building":
-			if type in V2_BUILDINGS and not Foundry.has("%s_%s" % [type, faction]):
+			if type in GameData.Decoys.TYPES:
+				_build_sheet_metal()
+			elif type in V2_BUILDINGS and not Foundry.has("%s_%s" % [type, faction]):
 				_build_v2_building()
 			elif not _build_building_model():
 				_build_building()
@@ -118,6 +120,9 @@ func update_from(e: Dictionary) -> void:
 		position = _cur
 	if kind == "unit":
 		_facing = float(e.get("facing", _facing))
+	elif type == GameData.Decoys.TANK:
+		# The exposed shell's barrel was modelled along -X.
+		_model_root.rotation.y = PI - float(e.facing)
 	if _light or lit_radius > 0.0:
 		var on := bool(e.get("lit", true)) and float(e.get("progress", 1.0)) >= 1.0 and not last_known
 		lit_on = on
@@ -1164,6 +1169,57 @@ func _stack(pos: Vector3, r: float, h: float, mat: Material, cap: Material) -> v
 
 ## Distinct silhouettes: HQ = tall tower, barracks = low arched hall + banner,
 ## factory = sawtooth works with chimneys and crane. Team neon trim on base + roofline.
+## A riveted shell on a steel skid, with an amber cross on the top. An opponent
+## who has yet to inspect it gets the normal tank or factory model instead.
+func _build_sheet_metal() -> void:
+	_body = _model_root
+	var iron := Mats.metal(Color("404b56"), 0.56, 0.52)
+	var zinc := Mats.metal(Color("81939c"), 0.43, 0.48)
+	var brass := Mats.metal(Art.BRASS, 0.36, 0.8)
+	var warning := Mats.glow(Color("ffb64a"), 1.12)
+	var trim := Mats.glow(_team, 1.35)
+	var tank := type == GameData.Decoys.TANK
+	var w := 1.48 if tank else 2.78
+	var d := 0.98 if tank else 2.70
+	var roof := 0.78 if tank else 1.42
+	_box(_body, Vector3(w, 0.10, d), iron, Vector3(0, 0.08, 0))
+	for side in [-1, 1]:
+		_box(_body, Vector3(w, 0.06, 0.045), trim, Vector3(0, 0.17, side * d * 0.5), true)
+		_box(_body, Vector3(w * 0.94, roof - 0.19, 0.05), zinc, Vector3(0, (roof + 0.15) / 2, side * d * 0.4))
+		_box(_body, Vector3(0.05, roof - 0.19, d * 0.8), iron, Vector3(side * w * 0.46, (roof + 0.15) / 2, 0))
+		for i in 5:
+			_box(_body, Vector3(0.035, roof - 0.2, 0.035), iron, Vector3(w * (i-2) * 0.2, (roof + 0.16) / 2, side * (d * 0.4 + 0.03)))
+	_box(_body, Vector3(w * 0.98,0.06,d * 0.89), zinc, Vector3(0,roof,0))
+	# Standing seams on the roof and two brass retaining straps.
+	for k in range(-4,5):
+		_box(_body, Vector3(0.023,0.03,d * 0.88), iron, Vector3(k * w * 0.10,roof+0.035,0))
+	for side in [-1,1]:
+		_box(_body, Vector3(w,0.04,0.055), brass, Vector3(0,roof+0.04,side * d * 0.42))
+		_box(_body, Vector3(0.055,0.04,d * 0.91), brass, Vector3(side * w * 0.47,roof+0.04,0))
+	if tank:
+		for side in [-1, 1]:
+			_box(_body, Vector3(w,0.36,0.23), iron, Vector3(0,0.31,side * 0.52))
+			for i in range(-3,4):
+				_box(_body,Vector3(0.055,0.04,0.23),brass,Vector3(i*0.21,0.51,side*0.52))
+		_cyl(_body,0.39,0.46,0.24,iron,Vector3(0,0.95,0),Vector3.ZERO,8)
+		_cyl(_body,0.08,0.085,0.92,zinc,Vector3(-0.73,0.95,0),Vector3(0,0,PI/2),8)
+		_cyl(_body,0.11,0.11,0.19,brass,Vector3(-1.11,0.95,0),Vector3(0,0,PI/2),8)
+		roof = 1.08
+	else:
+		for i in 3:
+			_cyl(_body,0.13,0.17,0.72,iron,Vector3(-0.92 + i * 0.46,roof + 0.36,-0.85))
+			_cyl(_body,0.15,0.15,0.08,warning,Vector3(-0.92 + i * 0.46,roof + 0.67,-0.85),Vector3.ZERO,8,true)
+		_box(_body,Vector3(1.2,0.98,0.07),iron,Vector3(0,0.65,1.13))
+		for k in 5:
+			_box(_body,Vector3(1.16,0.035,0.05),zinc,Vector3(0,0.25+k*0.19,1.18))
+		for side in [-1,1]:
+			_box(_body,Vector3(0.13,1.18,0.13),brass,Vector3(side*0.67,0.70,1.15))
+	for side in [-1, 1]:
+		var stripe := _box(_body,Vector3(w * (0.46 if tank else 0.72),0.025,0.08 if tank else 0.16),warning,Vector3(0,roof+0.07,0 if tank else 0.19),true)
+		stripe.rotation.y = side * PI / 4
+	height = 1.15 if tank else 2.18
+
+
 func _build_building() -> void:
 	_body = _model_root
 	var s := footprint

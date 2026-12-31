@@ -67,10 +67,11 @@ var _sides_lbl: Label
 var _air: CheckBox            # docs/airships.md; Depth only, not online yet
 var _press: CheckBox          # docs/pressure.md; the same, and off
 var _war: CheckBox            # docs/warlord.md; the same
+var _reports: CheckBox
 const _WarStart = preload("res://runner/war_start.gd")
 var _cards: Array = []         # the four seat cards; the first seats() of them show
 var _all_slots: Array = []     # their slots; _slots holds the ones that play
-var _panel: PanelContainer
+var _pages: Control
 var _slots: Array = []     # [{faction:OptionButton, ctrl:OptionButton, model:OptionButton, model_box, remote_box, provider:OptionButton, remote_pick:OptionButton, remote_model:LineEdit, key_env:LineEdit}]
 ## Fetched model lists (#77), by provider + the key's hash (in memory only; the key itself is never kept here):
 ## {status: loading|ok|failed, models, error}.
@@ -190,48 +191,37 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_catalog = SimFactory.model_choices()
 	_load_profiles()
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", BrassPlate.panel())
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.offset_left = -700 if online in ["", "create"] else -560
-	p.offset_right = 700 if online in ["", "create"] else 560
-	p.offset_top = -430   # tall enough for the orders form (docs/orders.md); cards scroll past that
-	p.offset_bottom = 430
-	add_child(p)
-	_panel = p
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
-	p.add_child(v)
-	v.add_child(BrassPlate.heading(ONLINE_TITLES.get(online, "SPECTATE: AI vs AI" if spectate_preset else "MATCH SETUP"), 32, Art.CYAN))
 	var slots := GridContainer.new()   # two seats side by side, four in two rows
 	slots.columns = 2
 	slots.add_theme_constant_override("h_separation", 20)
 	slots.add_theme_constant_override("v_separation", 12)
-	var body := HBoxContainer.new()   # the seats, and beside them the map
-	body.add_theme_constant_override("separation", 20)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.size_flags_stretch_ratio = 12.0
-	v.add_child(body)
-	body.add_child(slots)
-	slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_card = MapCard.new()
 	_seed = _card.seed_box
 	_card.visible = online in ["", "create"]      # joining and quick match: the other player's map, or the default one
 	_card.changed.connect(func(): _refresh())
-	body.add_child(_card)
 	for i in (2 if online != "" else 4):
 		_cards.append(_slot_card(i))
 		slots.add_child(_cards[i])
 	_all_slots = _slots
 	_slots = _all_slots.slice(0, 2)
-	if online != "":
-		_cards[1].visible = false   # the other player's seat is theirs to pick
-		slots.add_child(_online_card())
+	_warn = UiTheme.label("", UiTheme.FS_BODY, Art.AMBER)
+	_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var opts := _options()
+	_show_seats()  # the overview reads all active seats, including four-seat presets
+	if online == "":
+		_pages = preload("res://ui/setup_pages.gd").new()
+		add_child(_pages)
+		_pages.build(self, slots, opts)
+	else:
+		_build_online(slots, opts)
+	_refresh()
+	if not web_build():
+		_detect_backends()
+
+func _options() -> HBoxContainer:
 	var opts := HBoxContainer.new()
 	opts.add_theme_constant_override("separation", 14)
-	v.add_child(opts)
-	_sides_lbl = UiTheme.label("Players", 14, Art.TEXT_DIM)
+	_sides_lbl = UiTheme.label("Players", UiTheme.FS_BODY, Art.TEXT_DIM)
 	opts.add_child(_sides_lbl)
 	_sides = OptionButton.new()
 	for sd in SIDES:
@@ -239,7 +229,7 @@ func _ready() -> void:
 	_sides.select(sides_preset)
 	_sides.item_selected.connect(func(_i): _show_seats(); _fill_maps(); _refresh())
 	opts.add_child(_sides)
-	opts.add_child(UiTheme.label("   Rules", 14, Art.TEXT_DIM))
+	opts.add_child(UiTheme.label("   Rules", UiTheme.FS_BODY, Art.TEXT_DIM))
 	_ruleset = OptionButton.new()
 	_ruleset.add_item("Depth (v2)")
 	_ruleset.add_item("Rush (v1)")
@@ -264,22 +254,50 @@ func _ready() -> void:
 		_WarStart.RULES.start_brass, _WarStart.RULES.start_workers, _WarStart.RULES.pop_max]
 	_war.button_pressed = war_preset
 	opts.add_child(_war)
+	_reports = CheckBox.new()
+	_reports.text = "False reports"
+	_reports.tooltip_text = "Grey clocks mark lost contacts for up to 60 seconds. Build sheet-metal tanks and factories to mislead the enemy. Inspect them within 3 tiles, in lamplight or with a hit."
+	opts.add_child(_reports)
 	_fill_maps()
-	var speed_lbl := UiTheme.label("   Speed", 14, Art.TEXT_DIM)
+	var speed_lbl := UiTheme.label("   Speed", UiTheme.FS_BODY, Art.TEXT_DIM)
+	speed_lbl.visible = online == ""
 	opts.add_child(speed_lbl)
 	_speed = OptionButton.new()
 	for s in ["0.5x", "1x", "2x", "4x", "8x"]:
 		_speed.add_item(s)
 	_speed.select(1)
 	opts.add_child(_speed)
-	if online != "":
-		speed_lbl.visible = false   # online matches run at 1x on both machines
-		_speed.visible = false
-		opts.visible = online == "create"   # joining or quick match: the creator's rules (quick: the defaults)
-		if online == "join":
-			v.add_child(_online_code_row())
-	_warn = UiTheme.label("", 13, Art.AMBER)
-	_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return opts
+
+func _build_online(slots: GridContainer, opts: HBoxContainer) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", BrassPlate.panel())
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.offset_left = -700 if online == "create" else -560
+	p.offset_right = 700 if online == "create" else 560
+	p.offset_top = -430   # tall enough for the orders form (docs/orders.md); cards scroll past that
+	p.offset_bottom = 430
+	add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	p.add_child(v)
+	v.add_child(BrassPlate.heading(ONLINE_TITLES[online], 32, Art.CYAN))
+	var body := HBoxContainer.new()   # the seats, and beside them the map
+	body.add_theme_constant_override("separation", 20)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_stretch_ratio = 12.0
+	v.add_child(body)
+	body.add_child(slots)
+	slots.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(_card)
+	_cards[1].visible = false
+	slots.add_child(_online_card())
+	_speed.visible = false
+	opts.visible = online == "create"
+	v.add_child(opts)
+	if online == "join":
+		v.add_child(_online_code_row())
 	v.add_child(_warn)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -290,6 +308,7 @@ func _ready() -> void:
 	var bk := UiTheme.button("‹ Back", func(): back.emit())
 	bk.custom_minimum_size = Vector2(140, 44)
 	BrassPlate.dress(bk, false)
+	bk.focus_mode = Control.FOCUS_ALL
 	row.add_child(bk)
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -298,11 +317,8 @@ func _ready() -> void:
 	go.custom_minimum_size = Vector2(240, 48)
 	go.add_theme_font_size_override("font_size", 20)
 	BrassPlate.dress(go, true)
+	go.focus_mode = Control.FOCUS_ALL
 	row.add_child(go)
-	_show_seats()
-	_refresh()
-	if not web_build():
-		_detect_backends()
 
 func _exit_tree() -> void:
 	_alive.on = false
@@ -328,6 +344,7 @@ func _show_seats() -> void:
 	_air.visible = online == "" and is_v2()
 	_press.visible = _air.visible
 	_war.visible = _air.visible
+	_reports.visible = _air.visible
 	for slot in _all_slots:     # Rush has the first two sides only, and so do online matches: their server knows no others yet
 		for k in range(2, slot.faction.item_count):
 			slot.faction.set_item_disabled(k, not is_v2() or online != "")
@@ -340,7 +357,6 @@ func _show_seats() -> void:
 		if not is_v2() and fac.selected > 1:
 			fac.select(i % 2)
 		_cards[i].visible = i < n
-		_cards[i].custom_minimum_size.y = 300 if n == 2 else 270
 		_all_slots[i].title.text = "PLAYER %d" % (i + 1) + ("" if not in_teams() else ("  ·  TEAM A" if i < 2 else "  ·  TEAM B"))
 	_slots = _all_slots.slice(0, n)
 
@@ -389,10 +405,12 @@ func _slot_card(i: int) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UiTheme.panel(col.darkened(0.3)))
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.custom_minimum_size = Vector2(0, 300)
+	pc.custom_minimum_size = Vector2(0, 225 if online == "" else 300)
+	pc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# Scrolls when the orders form makes the card taller than the panel.
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.follow_focus = true
 	pc.add_child(sc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
@@ -415,10 +433,12 @@ func _slot_card(i: int) -> Control:
 			fac.set_item_tooltip(fac.item_count - 1, "An experiment: how strong this side is against the others has not been measured")
 		fac.set_item_metadata(fac.item_count - 1, f)
 	fac.select(i if war_preset and i < fac.item_count else i % 2)   # at war every seat has a side of its own, as far as there are sides
+	fac.fit_to_longest_item = false
+	fac.clip_text = true
 	fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fh.add_child(fac)
 	v.add_child(fh)
-	var how := UiTheme.label("", 13, Art.TEXT_DIM)   # how that side plays
+	var how := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)   # how that side plays
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(how)
 	var tell := func(k: int) -> void: how.text = str(GameData.faction_info(str(fac.get_item_metadata(k))).get("how", ""))
@@ -440,6 +460,9 @@ func _slot_card(i: int) -> Control:
 		ctrl.select(0 if i == 0 else 4 if war_preset else 2)
 	ch.add_child(ctrl)
 	v.add_child(ch)
+	var role := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT)
+	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(role)
 	var ab := _agent_box() if web_build() else {}
 	if not ab.is_empty():
 		v.add_child(ab.box)
@@ -459,7 +482,7 @@ func _slot_card(i: int) -> Control:
 	prof.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(prof)
 	pb.add_child(ph)
-	var pn := UiTheme.label("", 12, Art.TEXT_DIM)
+	var pn := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	pn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pb.add_child(pn)
 	v.add_child(pb)
@@ -475,12 +498,13 @@ func _slot_card(i: int) -> Control:
 	model.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mb.add_child(model)
 	v.add_child(mb)
-	var mh := UiTheme.label("Checking which models are installed…", 11, Art.TEXT_DIM)
+	var mh := UiTheme.label("Checking which models are installed…", UiTheme.FS_BODY, Art.TEXT_DIM)
 	mh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(mh)
 	var gr := HBoxContainer.new()
 	gr.add_theme_constant_override("separation", 10)
 	var get_btn := UiTheme.button("Get model", func(): _on_get_pressed(i))
+	get_btn.focus_mode = Control.FOCUS_ALL
 	get_btn.custom_minimum_size = Vector2(150, 34)
 	gr.add_child(get_btn)
 	var gv := VBoxContainer.new()
@@ -491,12 +515,12 @@ func _slot_card(i: int) -> Control:
 	bar.show_percentage = false
 	bar.max_value = 1.0
 	gv.add_child(bar)
-	var gst := UiTheme.label("", 12, Art.TEXT_DIM)
+	var gst := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	gst.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	gv.add_child(gst)
 	gr.add_child(gv)
 	v.add_child(gr)
-	var note := UiTheme.label("", 12, Art.TEXT_DIM)
+	var note := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(note)
 	var rb := VBoxContainer.new()
@@ -526,7 +550,7 @@ func _slot_card(i: int) -> Control:
 	pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rp.add_child(pick)
 	rb.add_child(rp)
-	var mi := UiTheme.label("", 11, Art.TEXT_DIM)
+	var mi := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	mi.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rb.add_child(mi)
 	var r1 := HBoxContainer.new()
@@ -552,12 +576,12 @@ func _slot_card(i: int) -> Control:
 	ke.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r2.add_child(ke)
 	rb.add_child(r2)
-	var ks := UiTheme.label("", 12, Art.TEXT_DIM)
+	var ks := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	ks.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rb.add_child(ks)
-	rb.add_child(UiTheme.label("A pasted key lives only in this game process; configs, traces and replays store just the env var name.", 11, Art.TEXT_DIM))
+	rb.add_child(UiTheme.label("Only the variable name is saved. The key stays in memory.", UiTheme.FS_SMALL, Art.TEXT_DIM))
 	v.add_child(rb)
-	slot = {"title": head, "banner": banner, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
+	slot = {"title": head, "role": role, "how": how, "banner": banner, "faction": fac, "ctrl": ctrl, "model": model, "model_box": mb, "note": note,
 		"get_row": gr, "get_btn": get_btn, "bar": bar, "get_status": gst, "remote_box": rb, "remote_model": rm,
 		"key_env": ke, "key_value": kv, "key_status": ks, "model_hint": mh, "model_touched": false,
 		"remote_model_row": r1, "provider": prov_btn, "provider_row": r0, "remote_pick": pick, "remote_pick_row": rp,
@@ -597,7 +621,7 @@ func _slot_card(i: int) -> Control:
 func _orders_section(slot: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
-	box.add_child(UiTheme.label("ORDERS FROM YOU", 12, Art.TEXT_DIM))
+	box.add_child(UiTheme.label("ORDERS FROM YOU", UiTheme.FS_BODY, Art.TEXT_DIM))
 	var mr := HBoxContainer.new()
 	mr.add_child(_lbl("Mode"))
 	var mode := OptionButton.new()
@@ -630,7 +654,7 @@ func _orders_section(slot: Dictionary) -> Control:
 	nr.add_child(notes)
 	form.add_child(nr)
 	box.add_child(form)
-	var prev := UiTheme.label("", 12, Art.TEXT_DIM)
+	var prev := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	prev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(prev)
 	slot.merge({"orders_box": box, "order_mode": mode, "order_form": form, "order_preset": preset,
@@ -741,7 +765,7 @@ func _seat_kind(s: Dictionary) -> Dictionary:
 func _agent_box() -> Dictionary:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	var note := UiTheme.label("", 12, Art.TEXT_DIM)
+	var note := UiTheme.label("", UiTheme.FS_BODY, Art.TEXT_DIM)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note)
 	var btn := UiTheme.button("Connect a local agent", func(): _connect_agent())
@@ -877,23 +901,20 @@ func _profile_config(s: Dictionary, si: int) -> Dictionary:
 	return c
 
 func _lbl(t: String) -> Label:
-	var l := UiTheme.label(t, 14, Art.TEXT_DIM)
+	var l := UiTheme.label(t, UiTheme.FS_BODY, Art.TEXT_DIM)
 	l.custom_minimum_size = Vector2(110, 0)
 	return l
 
 func _refresh() -> void:
 	var humans := 0
-	if _slots[0].banner and online == "":           # two seats without forms need less room than the orders form does
-		var plain := _slots.size() == 2 and _slots.all(func(s: Dictionary) -> bool: return slot_type(s) in ["human", "scripted"])
-		for c: Control in _cards.slice(0, 2):
-			c.custom_minimum_size.y = 452 if plain else (482 if _slots.size() == 2 else 270)
-		_panel.offset_top = -369 if plain else -430
-		_panel.offset_bottom = 369 if plain else 430
 	for s in _slots:
-		if s.banner:
-			# where a model or a profile is set up, the portrait makes room for it
-			(s.banner as FactionBanner).show_side(slot_faction(s), 92.0 if seats() > 2 else (268.0 if slot_type(s) in ["human", "scripted"] else 104.0))
 		var t := slot_type(s)
+		var room: bool = seats() == 2 and t in ["human", "scripted"]
+		if s.banner:
+			(s.banner as FactionBanner).show_side(slot_faction(s), 155.0 if room else 0.0)
+			s.banner.visible = room
+		s.how.visible = room
+		s.role.text = controller_hint(s)
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)
 		_refresh_orders(s, t in ["llm", "remote_api"] and not prof)
@@ -979,8 +1000,27 @@ func _refresh() -> void:
 		w.append("Coached AI: your view is locked to its side's fog; give orders from its thinking card (Enter focuses the order box). Coached games are unrated.")
 	if _ruleset != null and is_v2():
 		var vw := v2_warning()
-		w.append(vw if vw != "" else "Ruleset v2: depots, turrets, research, siege, drones, sensors and Neon Masts (hold most of them long enough to win).")
+		if vw != "":
+			w.append(vw)
 	_warn.text = "  ".join(w)
+	if _pages:
+		_pages.refresh()
+
+static func controller_hint(s: Dictionary) -> String:
+	var kind: Dictionary = CONTROLLERS[s.ctrl.get_selected_id()][1]
+	match str(kind.type):
+		"human": return "You give the orders. Share the screen with F4 if another human joins."
+		"scripted":
+			match str(kind.level):
+				"easy": return "This bot gives you time to get your base running."
+				"normal": return "A bot runs this army. You can play without a model or a connection."
+				"hard": return "A tougher bot builds an army and fights for the map."
+				"warlord": return "The Warlord leads a full army. Try At war to skip the opening build."
+		"llm": return "A model on this computer gives the orders. Pick an installed model or get one."
+		"remote_api": return "A model at a provider gives the orders. Calls use your key and can cost money."
+		"profile": return "A saved bot brings its own model and orders."
+		"webmcp": return "A connected browser agent plays this seat."
+	return ""
 
 ## Where a Remote API slot's key comes from: {key, env, msg, warn}. A key pasted into either field
 ## wins; otherwise the env var named in "or env var" is read from this process's environment. "warn" is set when the
@@ -1268,6 +1308,8 @@ func build_config() -> Dictionary:
 			cfg["pressure"] = true
 		if _war.visible and _war.button_pressed:
 			_WarStart.apply(cfg)
+		if _reports.visible and _reports.button_pressed:
+			cfg["false_reports"] = true
 	else:
 		cfg["map"] = _card.value()
 	cfg["speed"] = [0.5, 1.0, 2.0, 4.0, 8.0][_speed.selected]
@@ -1317,7 +1359,7 @@ func _online_card() -> Control:
 			"Each player's seat runs on their own machine: a human, a scripted bot, a local model or a Remote API model with that player's own key.",
 			"Only orders and match state cross the network. Keys, prompts and model output stay on the machine that owns them.",
 			"Both machines run the whole match, so a modified game could see through the fog: play people you trust."]:
-		var l := UiTheme.label(t, 14, Art.TEXT)
+		var l := UiTheme.label(t, UiTheme.FS_BODY, Art.TEXT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(l)
 	return pc

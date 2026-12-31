@@ -45,7 +45,7 @@ func _ready() -> void:
 			args.append("--")
 			args.append_array(OS.get_cmdline_user_args())
 		OS.set_restart_on_exit(true, args)
-		get_tree().quit(), "Restart the game so microphone input turns on or off.")
+		GameExit.request(get_tree()), "Restart the game so microphone input turns on or off.")
 	mh.add_child(_restart)
 	add_child(mh)
 	var h := HBoxContainer.new()

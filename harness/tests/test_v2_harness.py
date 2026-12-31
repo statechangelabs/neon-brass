@@ -133,6 +133,15 @@ class ValidateV2Test(unittest.TestCase):
     def check(self, rows):
         return vt.validate_trace(write_rows(self.tmp / "t.jsonl", rows))
 
+    def test_decoy_builds_are_scoped_to_false_reports(self):
+        rows = v2_trace(cmds=[{"tool": "build", "unit": 1, "building": kind, "x": 18, "y": 13}
+                              for kind in ("decoy_tank", "decoy_factory")])
+        for on in (False, True, False):
+            rows[0]["config"]["false_reports"] = on
+            errs, warns, _ = self.check(rows)
+            self.assertEqual(errs, [])
+            self.assertEqual(sum("build.building 'decoy_" in w for w in warns), 0 if on else 2)
+
     def test_v2_tools_and_enums(self):
         cmds = [{"tool": "research", "building": 3, "tech": "swarm"}, {"tool": "build", "unit": 1, "building": "lab", "x": 1, "y": 1}]
         errs, warns, _ = self.check(v2_trace(cmds=cmds))
