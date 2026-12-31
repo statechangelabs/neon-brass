@@ -96,6 +96,9 @@ const DEFAULTS := {
 	"valve": 72, "valve_vent": true,
 	# a full house with brass to spare (_crowded): soldiers by what each place is worth, and factories for them
 	"dense": false,
+	# Lamplighters: how far along the way to the enemy the army may gather (1: up to 18 tiles from their start), and whether an
+	# enemy near a lamp counts as an attack on the base
+	"stage_lamp": 0.5, "lamp_alarm": false,
 }
 
 const LEVELS := {
@@ -117,7 +120,7 @@ const LEVELS := {
 	# (Adaptive and turrets lost games against normal once normal held at home.)
 	"hard": {"reissue": 60, "expand_at": 2400, "max_bases": 3, "safe_expand": true, "turrets": 0, "lab_at": 7200,
 		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
-		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3}, "caravan": {"dense": true}, "breakers": {"dense": true, "depot_slack": 8}},
+		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3, "dense": true}, "caravan": {"dense": true}, "breakers": {"dense": true, "depot_slack": 8}},
 }
 
 ## Style overlays on a level: {"level": "hard", "preset": "turtle"}. Each one leans on one mechanic.
@@ -1204,8 +1207,8 @@ func _compute_staging() -> void:
 	var dir := d.normalized() if d.length() > 0.5 else Vector2(1, 1).normalized()
 	var s := front + dir * float(P.get("stage_fwd", 7.0))
 	_staging = Vector2(clampf(s.x, 1.0, _mw - 2.0), clampf(s.y, 1.0, _mh - 2.0))
-	if _lam:   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
-		var lamp := _front_light(18.0)
+	if _lam:   # the army gathers in the light, at the furthest lamp of its own half: recruits come one by one, and further out they meet an army
+		var lamp := _front_light(maxf(18.0, _home.distance_to(_estart) * (1.0 - float(P.stage_lamp))))
 		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
 			_staging = lamp + (lamp - _estart).normalized() * 1.5
 
@@ -1618,8 +1621,8 @@ func _defend() -> void:
 		var ep := _v(e)
 		for b in _bld:
 			var bt := String(b.type)
-			if bt == "sensor":
-				continue
+			if bt == "sensor" or (bt == "lamp" and not _knob_bool("lamp_alarm")):
+				continue   # outposts: whoever passes the chain of lamps in the middle of the map does not attack the base
 			var r := float(P.defend_radius) if bt in ["hq", "depot"] else float(P.defend_radius) * 0.75
 			if ep.distance_to(_v(b)) <= r:
 				threats.append(e)
@@ -2897,8 +2900,9 @@ const FULL_BRASS := 500        # brass that lies about once the house is full: p
 
 
 ## The population is nearly at the match's limit and brass is left over. Cheap soldiers then take the places of strong ones.
+## Like the count of a wave (_by_places) not in a match of Hackers and Suits without airships.
 func _crowded() -> bool:
-	return _knob_bool("dense") and _pop >= _pop_max - 8 and _brass >= FULL_BRASS
+	return _knob_bool("dense") and _by_places() and _pop >= _pop_max - 8 and _brass >= FULL_BRASS
 
 
 ## Two passes per decision: essential builds (supply, expansions, the first barracks and factory, the

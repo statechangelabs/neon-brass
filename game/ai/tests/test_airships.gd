@@ -44,6 +44,7 @@ func run(t) -> bool:
 	t.check(user.contains("1 airship [ids %d]" % foe), "and the enemy's")
 	_ships_fill_the_house(t)
 	_a_wave_counts_places(t)
+	_a_full_house_buys_by_places(t)
 	return true
 
 
@@ -70,6 +71,21 @@ func _ships_fill_the_house(t) -> void:
 		bot.decide(o, {"tick": 9000})
 		t.check(o.resources.pop == 46 + 5 * ships, "%d ships: %d places are taken" % [ships, o.resources.pop])
 		t.eq(bot._attack_active, ships == 2, "9 Enforcers %s" % ("and 2 Dividends fill the house and go" if ships == 2 else "alone wait for more"))
+
+
+## The house is nearly full and brass lies about: hard Suits then choose soldiers by what a place is worth. Not without
+## airships: Hackers against Suits is played as before.
+func _a_full_house_buys_by_places(t) -> void:
+	const BotV2 = preload("res://ai/scripted_bot_v2.gd")
+	for c in [[true, 600, true], [true, 300, false], [false, 600, false]]:
+		var o: Dictionary = sim(c[0]).observe(0)
+		o.tick = 9000
+		var bot = BotV2.new(0, {"level": "hard"}, "suits")
+		bot.decide(o, {"tick": 9000})
+		bot._pop = 56
+		bot._pop_max = 60
+		bot._brass = c[1]
+		t.eq(bot._crowded(), c[2], "56 of 60 places, %d brass, %s airships" % [c[1], "with" if c[0] else "without"])
 
 
 ## Fourteen soldiers make a first wave and three go for a mast, numbers tuned on Hackers, whose soldiers take 1.3 places each.

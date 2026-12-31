@@ -39,6 +39,12 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
 - A second round takes seeds from 60000, a third from 61000, each with a plan of its own.
 - **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
   trial has touched, with a plan of its own.
+- **Trial 16** (`sides_trial16*.json`, seeds 51028 to 51033, 60 matches a pairing) tries three ways for the Lamplighters' bot on the same
+  matches. In trial 15 they won 36 percent, and 20 against Suits, although equal armies in the open go their way: their soldiers walk
+  one by one to the lamp furthest forward, 18 tiles from the enemy's start, and die there with 6 places of friends around them
+  against 12. `door` is the bot as it was, `half` gathers in its own half, `calm` also stays there when an enemy passes a lamp. Taken
+  is the way whose four pairings lie nearest to 50 percent (root mean square); within 3 points of each other, the simpler one, in the
+  order door, half, calm. Building the lamps only once an army stands was tried first and is out: it lost sooner in five of six matches.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -57,7 +63,8 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
    side. Airships' places also count towards a full house, which attacks: two Dividends hold ten.
 2. **A full house with brass to spare.** Everybody is at 60 places by minute five to seven. From then on places are short and not
    brass, but the Caravan went on buying the cheapest soldiers and sat on 2,800 to 5,200 brass. Hard Caravan and Breakers now
-   choose by what a place is worth (knob `dense`).
+   choose by what a place is worth (knob `dense`). So do hard Suits, who had 1,400 to 2,900 to spare at minutes ten to twelve: in trial 15 that moved them from 50 to 58
+   percent, and from 30 to 58 against the Caravan.
 3. **The Breakers' Pickers died at wrecks under fire,** 28 workers a match. They now leave a wreck that guns reach, and one too far
    from a drop-off. Their army gathers in front of a Crawler that stands on its field, no longer behind one that rolls (17 moves in
    eight minutes had strung it out).
