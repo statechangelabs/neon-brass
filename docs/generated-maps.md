@@ -1,6 +1,6 @@
 # Maps made from a seed
 
-Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another; between two players only home and natural are the same plan, turned by half ([why](#series-b-two-causes-hold-and-a-third-was-hidden-2026-12-31)). The sides are meant to be equally good, but **that is not shown, and there are signs against it** ([what came out](#what-came-out-160-matches-2026-12-24)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
+Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another; between two players the homes, the brass and each side's own masts lie the same way, turned by half ([why](#series-b-two-causes-hold-and-a-third-was-hidden-2026-12-31)); streets, houses and water are each side's own. The sides are meant to be equally good, but **that is not shown, and there are signs against it** ([what came out](#what-came-out-160-matches-2026-12-24)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
 
 Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `map_picture.gd` (match setup), `harness/map_fairness.py` (the test of the measure), `game/data/maps/check_maps.py` (checks a map by its own reading of the rules). The map format is in [maps.md](maps.md). Depth (v2) only.
 
@@ -11,7 +11,7 @@ Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `
 | `new` | a map of its own for every match, made from the match's seed |
 | `new-large`, `new-canals`, `new-small-basin` | the same, of this size or kind |
 | `new-canals-5531` | this map seed, whatever the match's seed |
-| `gen5-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
+| `gen6-2-medium-canals-5531` | exactly this map: version of the maker, seats (`2`, `3`, `4`, `2v2`), size, kind, map seed |
 
 ```sh
 scripts/play.sh --play --map=new-basin
@@ -96,11 +96,14 @@ All walks are real ones, on foot, round houses and over bridges, measured the wa
 
 Allies count as their mean. Between three or four sides alone the best and the worst are compared, and the limits are half as wide again. A map that breaks one limit is thrown away.
 
-The mining itself needs no number: every home is one of eight turns of the same plan, and every other field one of two plans with the same walk, so workers earn the same everywhere (the self-test lets every seat of three maps gather for two minutes: within 4 %). That holds until a depot at home reaches brass of the next field. So **between two players** (version 5):
+The mining itself needs no number: every home is one of eight turns of the same plan, and every other field one of two plans with the same walk, so workers earn the same everywhere (the self-test lets every seat of three maps gather for two minutes: within 4 %). That holds until a depot at home reaches brass of the next field. So **between two players** (since version 5):
 
 - Home and natural of the second start are those of the first turned by half, with walls, gates, depot site and brass.
 - No other brass lies within 22 tiles of a headquarters in a straight line: a depot twelve tiles out serves ten more, wall or not.
 - The middle mast is as near to both starts in a straight line too (1.5 tiles), a start's own masts are at least 3 tiles nearer to it, and the enemy's shortest way in stays as far from the workers at home (1 tile).
+- Since version 6 the thirds, the rich and the far fields and a start's own masts lie from its home as the other's do, turned by half (rich fields out on
+  a harbour's piers excepted). The walks to them still differ, for the streets do. Closer limits hold than in the table: `risk` 4 and 1.5
+  tiles, `centre` 2, `land` 7 %, `mast_lead` 1.
 
 Every number has to be close **by itself**. Version 1 of the maker added them up with weights, so that a wide gate could make up for a near field. Those weights failed their test (next section), and nobody has better ones yet. Until then nothing is traded for anything.
 
@@ -481,7 +484,7 @@ Luck gives this in fewer than one of 4,000 cases. It was found by looking, but i
 On the 20 of the 144 maps that happen to be equal in all three things (masts, way in, near brass) one start won both games in 66 of 122 pairs, on the
 others in 473 of 728.
 
-**What the maker does now (version 5, two players).** Equal distances alone would leave to chance where a depot finds room. So the second start gets the first one's
+**What the maker did about it (version 5, two players).** Equal distances alone would leave to chance where a depot finds room. So the second start gets the first one's
 home and natural turned by half, a home without walls has five free tiles round it, and every other field lies out of reach of a
 depot at home. The rest of the map is as different as before, and maps for three and four are the same as in version 4. In six-minute openings on 16 new maps the part of the
 lead in brass that comes again in the second game fell from 191 and 149 (timing, Hackers and Suits, minute five) to 28 and none; on most maps both
@@ -493,6 +496,36 @@ advantage with the same plan and side has its upper end below 16 points.
 ```sh
 GAME_JOBS=4 python3 harness/map_spread.py play C --out DIR
 python3 harness/map_spread.py read C --out DIR
+```
+
+#### Series C: half of the way (2026-12-31)
+
+1,536 games on 96 maps of version 5, 1,238 with a winner.
+
+| Two games on one map, played with | Series B, version 4 | Series C, version 5 |
+|---|---:|---:|
+| the same plan and side: a start's advantage | 23 points (20 to 26) | 14 (5 to 18) |
+| one start won both | 360 of 558, 65 % | 314 of 571, 55 % |
+| plain, boom, rush, timing | 21, 12, 27, 28 | 9, 14, 17, 13 |
+| all eight ways together | 17 (13 to 21) | 7 (-4 to 11) |
+
+**Better, and not enough by the rule:** the upper end is 18 points and had to be below 16. The 400 pairs stay unspent.
+
+**No number of the start names the winner any more.** The best of 24 looks as good by luck in 8 to 90 % of cases, plan by plan. The lead in brass that comes again is close to none
+until minute five in plain, rush and timing. In boom games it begins at minute three to four, when the bots look for their third fields, and there it goes with winning
+(+0.45 to +0.6, noise taken off). The maker made the walks to those fields alike, not their places, and brass has to be found first.
+
+**Version 6** is the one more change: all fields and a start's own masts lie as the other's do, turned by half, and the closer limits above hold. The limits are
+tighter because that costs next to nothing here, not because each was shown to matter. In seven-minute boom openings on 12 new maps the lead that comes again was still 354 and 165 brass at
+minute five (Hackers and Suits), from 454 and 241. What is left there is which street the scouting worker takes. Making that alike too would mean the same streets on
+both sides, mirrored maps, and that is not what these maps are for.
+
+**Series D: the rule, before its first game.** 96 maps of version 6 (6300 to 6395), played like C. The 400 pairs are spent only if a start's advantage with the same plan and side
+has its upper end below 16 points in D. If not, they stay unspent, and it is said how it stands. There is no series after D.
+
+```sh
+GAME_JOBS=4 python3 harness/map_spread.py play D --out DIR
+python3 harness/map_spread.py read D --out DIR
 ```
 
 #### When did the fighting start in December?
@@ -532,7 +565,7 @@ To reproduce the comparison, run `python3 harness/map_fairness.py december-conta
 
 `MapGen.make({seed, seats, teams, size, character})`, integers only, with its own random numbers, no clock and no files:
 
-1. **Homes.** Places on a ring, evenly spread and then pushed, drawn again until everybody is about as far from the others. Each home gets its yard, the natural beside it, and gates; the second of two gets the first one's, turned by half. On large maps the ring lies further in, with land behind the homes.
+1. **Homes.** Places on a ring, evenly spread and then pushed, drawn again until everybody is about as far from the others. Each home gets its yard, the natural beside it, and gates; the second of two gets the first one's, turned by half, and so do its fields and masts later. On large maps the ring lies further in, with land behind the homes.
 2. **The large thing** of the map's kind.
 3. **Streets and houses.** The ground is cut in two by a street, the halves again, until plots are left; a plot is built up or stays a square, more or less often by the kind of district.
 4. **Brass fields**, picked together for all seats: of all places where one fits, a set that is about as far from each home and from each home's enemies. Then the masts the same way, one of them nobody's.

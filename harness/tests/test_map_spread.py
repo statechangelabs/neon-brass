@@ -57,7 +57,7 @@ class MapSpreadTest(unittest.TestCase):
     @unittest.skipIf(os.environ.get("NB_SKIP_GODOT") or not shutil.which(ms.GODOT), "needs Godot")
     def test_the_maker_gives_both_starts_what_was_found_to_decide(self):
         """Up to version 4 one start had more masts on its side, a safer place for its workers, or brass near enough to be dug from
-        home (docs/generated-maps.md, "Series B")."""
+        home (docs/generated-maps.md, "Series B"); in version 5 its third fields lay elsewhere ("Series C")."""
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "maps.jsonl"
             ms.godot("make_maps", "--seeds=1..9", "--size=small,medium", f"--out={f}")
@@ -78,6 +78,13 @@ class MapSpreadTest(unittest.TestCase):
             self.assertEqual(len(near[0]), 9, name)
             self.assertEqual(near[0], {(-x, -y) for x, y in near[1]}, f"{name}: the brass of home and natural, turned by half")
             self.assertGreaterEqual(min(far), 22, f"{name}: no other brass within reach of a depot at home")
+            thirds = [[(s["x"] + 1.5 - h["x"], s["y"] + 1.5 - h["y"]) for k, s in enumerate(mp["sites"]) if k % 2 == p and s["kind"] == "third"] for p, h in enumerate(mp["starts"])]
+            self.assertEqual(thirds[0], [(-x, -y) for x, y in thirds[1]], f"{name}: the thirds, turned by half")
+            mast = {(q["x"], q["y"]) for q in mp["masts"]}
+            mx, my = (sum(h[c] for h in mp["starts"]) - 1 for c in "xy")
+            self.assertGreaterEqual(sum((mx - x, my - y) in mast for x, y in mast), len(mast) - 1, f"{name}: every mast but the middle one has its opposite")
+            for k in ("risk_natural", "risk_thirds", "land"):
+                self.assertAlmostEqual(a[k], b[k], delta={"risk_natural": 4.05, "risk_thirds": 1.55, "land": 7.05}[k], msg=f"{name}: {k}")
 
     def test_every_series_has_maps_and_seeds_of_its_own(self):
         seen, games = set(), set()

@@ -13,13 +13,14 @@ extends RefCounted
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
-const VERSION := 5
+const VERSION := 6
 const SIZES := ["small", "medium", "large", "huge"]
 ## What the map is about: the one large thing that decides how it is played.
 const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river", "canals", "oldtown", "common"]
 ## Edge of the square whose area the map has, by seats: two / three and four.
 const EDGE := {"small": [80, 100], "medium": [104, 128], "large": [144, 172], "huge": [208, 248]}
 const MAX_ATTEMPTS := 160
+const MAX_ATTEMPTS_2 := 480          # two seats: more has to be even; one try in 40 passes for the hardest kind (small canals)
 ## Kinds without even places, by seats and size: see kinds().
 const UNEVEN := {"3-small": ["basin", "harbour"], "4-small": ["basin", "harbour", "canals"], "4-huge": ["basin", "oldtown"],
 	"2v2-small": ["basin", "harbour", "river", "canals"]}
@@ -27,10 +28,10 @@ const UNEVEN := {"3-small": ["basin", "harbour"], "4-small": ["basin", "harbour"
 ## Every number has to be close by itself. Version 1 added them up with weights; those did not name the winner of 40 test
 ## matches, and nobody knows better ones yet (docs/generated-maps.md).
 const LIMITS := {"natural": 15, "nearest_third": 10, "thirds": 20, "centre": 40, "risk_natural": 120, "risk_thirds": 40, "gates": 2, "land": 140, "masts": 30}
-## Between two starts also, in tenths of a tile: how far the enemy's way in stays from the workers at home, and how much nearer
-## the middle mast is to one of them in a straight line. A start with less of these lost to the same bot with the same plan
-## (docs/generated-maps.md, "Series B").
-const LIMITS_2 := {"raid": 10, "mast": 15}
+## Between two starts (tenths of a tile, thousandths of the land): how far the enemy's way in stays from the workers at home, and how much
+## nearer the middle mast is to one of them in a straight line. A start with less of these lost to the same bot with the same plan
+## (docs/generated-maps.md, "Series B"). The others are LIMITS, held closer because two starts can be made that even ("Series C").
+const LIMITS_2 := {"raid": 10, "mast": 15, "risk_natural": 40, "risk_thirds": 15, "centre": 20, "land": 70, "masts": 10}
 const OWN_MAST := 30                # and by at least so much a start's own masts are nearer to it
 const HOME_REACH := 220             # and brass this near is dug from home: a depot beside its other buildings, twelve tiles out, serves ten more
 const OPEN_YARD := 5                # tiles kept free round a home without walls
@@ -93,7 +94,7 @@ static func make(recipe: Dictionary, opts: Dictionary = {}) -> Dictionary:
 
 
 ## Is this config "map" a wish for a made map? "new" (the match's seed makes it), "new-large", "new-canals-5531", or a made
-## map's own name, "gen5-2-medium-canals-5531".
+## map's own name, "gen6-2-medium-canals-5531".
 static func asks(map: String) -> bool:
 	return map == "new" or map.begins_with("new-") or (map.begins_with("gen") and map.substr(3, 1).is_valid_int() and map.contains("-"))
 
@@ -222,7 +223,8 @@ func _make(recipe: Dictionary, opts: Dictionary) -> Dictionary:
 	if not character in fit and not loose:
 		return {"error": "%s ground of size %s has no even places for %s; these have: %s" % [character, size, "2 against 2" if teams else "%d players" % seats, ", ".join(PackedStringArray(fit))]}
 	var why := {}
-	for attempt in MAX_ATTEMPTS:
+	var most := MAX_ATTEMPTS_2 if seats == 2 else MAX_ATTEMPTS
+	for attempt in most:
 		_seed(seed_value * 1000003 + attempt * 7919 + seats * 101 + (17 if teams else 0) + SIZES.find(size) * 1009 + CHARACTERS.find(character) * 10007)
 		var bad := _attempt()
 		if bad == "":
@@ -234,7 +236,7 @@ func _make(recipe: Dictionary, opts: Dictionary) -> Dictionary:
 				return {"map": _out(str(opts.get("strip", ""))), "report": {"attempts": attempt + 1, "thrown_away": why, "numbers": num}}
 			bad = "unfair: " + over
 		why[bad] = int(why.get(bad, 0)) + 1
-	return {"error": "no map in %d attempts" % MAX_ATTEMPTS, "report": {"attempts": MAX_ATTEMPTS, "thrown_away": why}}
+	return {"error": "no map in %d attempts" % most, "report": {"attempts": most, "thrown_away": why}}
 
 
 func _attempt() -> String:
@@ -1374,38 +1376,20 @@ func _pick(w: Array) -> bool:
 		var l := []
 		for y in range(5, H - 7, step):
 			for x in range(5, W - 7, step):
-				var t := _at(x + 1, y + 1)
-				var d: int = fields[p][t]
-				if d < w[1] or d > w[2] or g[t] != 0:
-					continue
-				var e := FAR
-				for q in _foes(p):
-					e = mini(e, fields[q][t])
-				if e * 100 < d * w[3] or e * 100 > d * w[4] or not _nearest_straight(p, x, y, 0 if w[0] == "centre" else 2) or _crowded(x, y):
-					continue
-				var way := -1
-				for k in 8:
-					var v := (x * 7 + y * 13 + p + k * 3) & 7
-					var plot := _plot(x, y, v)
-					if not _inside(plot) or (seats == 2 and not loose and _from_home(p, x, y, v) < HOME_REACH):
-						continue
-					var a := _at(plot[0] - 1, plot[1] - 1)
-					var b := _at(plot[0] + 10, plot[1] + 10)
-					var c := _at(plot[0] - 1, plot[1] + 10)
-					var d2 := _at(plot[0] + 10, plot[1] - 1)
-					if wet[b] - wet[c] - wet[d2] + wet[a] == 0 and not _taken(plot):
-						way = v
-						break
-				if way < 0:
-					continue
-				l.append([d, e, x, y, way])
+				var o := _field_at(p, x, y, w, wet, -1)
+				if not o.is_empty():
+					l.append(o)
 		if l.is_empty():
 			return false
 		lists.append(l)
+	var on_piers := false
 	if w[0] in ["centre", "remote"] and not piers.is_empty():       # out on the water, if everybody can have one there
 		var out := lists.map(func(l): return l.filter(func(o): return piers.any(func(q): return _meet(q, [o[2], o[3], 3, 3]))))
 		if out.all(func(l): return not l.is_empty()):
 			lists = out
+			on_piers = true
+	if seats == 2 and not loose and not on_piers:
+		return _pick_turned(w, wet, lists[0])
 	var best := []
 	var bs := FAR
 	for trial in 60:
@@ -1450,6 +1434,64 @@ func _pick(w: Array) -> bool:
 	var arc := _rr(0, 1)
 	for c in best:
 		_add_site(w[0], c[5], c[2], c[3], c[4], arc)
+	return true
+
+
+## [walk from home, the nearest enemy's walk, x, y, way] of seat p's field of this kind with its depot at (x, y), turned the first way that
+## fits or the one asked for; [] when it cannot lie there.
+func _field_at(p: int, x: int, y: int, w: Array, wet: PackedInt32Array, turned: int) -> Array:
+	var t := _at(x + 1, y + 1)
+	var d: int = fields[p][t]
+	if d < w[1] or d > w[2] or g[t] != 0:
+		return []
+	var e := FAR
+	for q in _foes(p):
+		e = mini(e, fields[q][t])
+	if e * 100 < d * w[3] or e * 100 > d * w[4] or not _nearest_straight(p, x, y, 0 if w[0] == "centre" else 2) or _crowded(x, y):
+		return []
+	for k in 8:
+		var v: int = (x * 7 + y * 13 + p + k * 3) & 7
+		if turned >= 0 and v != turned:
+			continue
+		var plot := _plot(x, y, v)
+		if not _inside(plot) or (seats == 2 and not loose and _from_home(p, x, y, v) < HOME_REACH):
+			continue
+		var a := _at(plot[0] - 1, plot[1] - 1)
+		var b := _at(plot[0] + 10, plot[1] + 10)
+		var c := _at(plot[0] - 1, plot[1] + 10)
+		var d2 := _at(plot[0] + 10, plot[1] - 1)
+		if wet[b] - wet[c] - wet[d2] + wet[a] == 0 and not _taken(plot):
+			return [d, e, x, y, v]
+	return []
+
+
+## Two starts: the second one's field lies from its home as the first one's does, turned by half. Brass has to be found first, and with
+## walks alike but in other directions one start found its third field sooner (docs/generated-maps.md, "Series C"). The streets there
+## are still each one's own, so the walks are compared as before.
+func _pick_turned(w: Array, wet: PackedInt32Array, l: Array) -> bool:
+	var mx: int = homes[0].hq[0] + homes[1].hq[0]
+	var my: int = homes[0].hq[1] + homes[1].hq[1]
+	var best := []
+	var bs := FAR
+	for o in _shuffle(l):
+		var x: int = mx - o[2] - 3
+		var y: int = my - o[3] - 3
+		if x < 5 or y < 5 or x >= W - 7 or y >= H - 7 or (x - o[2]) * (x - o[2]) + (y - o[3]) * (y - o[3]) < 256:
+			continue
+		var c := _field_at(1, x, y, w, wet, int(o[4]) ^ 6)
+		if c.is_empty() or absi(o[0] - c[0]) > w[6]:
+			continue
+		var unlike: int = absi(o[0] - c[0]) * 2 + absi(o[1] - c[1])
+		if unlike < bs:
+			bs = unlike
+			best = [o, c]
+		if bs <= 10:
+			break
+	if best.is_empty() or bs > 3 * w[5]:
+		return false
+	var arc := _rr(0, 1)
+	for p in 2:
+		_add_site(w[0], p, best[p][2], best[p][3], best[p][4], arc)
 	return true
 
 
@@ -1611,7 +1653,20 @@ func _place_masts() -> String:
 			lists.append(l)
 		var best := []
 		var bs := FAR
-		for trial in 40:
+		if seats == 2 and not loose:     # as the fields: where the first one's stands, turned by half
+			for o in _shuffle(lists[0]):
+				var x: int = homes[0].hq[0] + homes[1].hq[0] - o[2] - 1
+				var y: int = homes[0].hq[1] + homes[1].hq[1] - o[3] - 1
+				if x < 4 or y < 4 or x >= W - 4 or y >= H - 4 or absi(x - o[2]) + absi(y - o[3]) < 14 or not _open3(x, y) or not _far_from_masts(x, y, 12):
+					continue
+				var c := [fields[1][_at(x, y)], fields[0][_at(x, y)], x, y]
+				if c[0] < 180 or c[1] * 100 < c[0] * 118 or c[1] * 100 > c[0] * 260:
+					continue
+				var unlike: int = absi(o[0] - c[0]) * 2 + absi(o[1] - c[1])
+				if unlike < bs:
+					bs = unlike
+					best = [o, c]
+		for trial in 0 if seats == 2 and not loose else 40:
 			var goal: Array = lists[trial % seats][_next() % lists[trial % seats].size()]
 			var set_ := []
 			var worst := 0
@@ -1892,6 +1947,8 @@ func _openness(cx: int, cy: int) -> int:
 
 ## Between three or four sides the best and the worst are compared, and they lie further apart than two do.
 func _limit(k: String) -> int:
+	if seats == 2 and LIMITS_2.has(k):
+		return LIMITS_2[k]
 	return LIMITS[k] * (3 if seats > 2 and not teams else 2) / 2
 
 
