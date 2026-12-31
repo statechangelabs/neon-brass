@@ -93,7 +93,7 @@ static func make(recipe: Dictionary, opts: Dictionary = {}) -> Dictionary:
 
 
 ## Is this config "map" a wish for a made map? "new" (the match's seed makes it), "new-large", "new-canals-5531", or a made
-## map's own name, "gen4-2-medium-canals-5531".
+## map's own name, "gen5-2-medium-canals-5531".
 static func asks(map: String) -> bool:
 	return map == "new" or map.begins_with("new-") or (map.begins_with("gen") and map.substr(3, 1).is_valid_int() and map.contains("-"))
 
