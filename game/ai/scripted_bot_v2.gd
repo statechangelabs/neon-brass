@@ -1888,6 +1888,8 @@ func _enemy_spots() -> Array:
 
 func _mast_squad() -> void:
 	var n := int(P.mast_squad)
+	if _by_places():   # three Cutouts are four places, three Enforcers six: a third of the Suits' army
+		n = mini(n, roundi(n * WAVE_PLACES / _upop("infantry")))
 	var masts := _masts()
 	if n <= 0 or _t < int(P.mast_at) or masts.is_empty():
 		_mast_ids = []
@@ -2135,10 +2137,31 @@ func _scout() -> void:
 # Main army: waves, siege pushes, retreat
 # ---------------------------------------------------------------------------
 
+## How many soldiers `army` is for first_wave and wave_growth. Those count heads and were tuned on Hackers, whose soldiers take
+## 1.3 places each. Where most take two, 14 heads are more than the house holds beside its workers: such a side stood at home until
+## the house was full. So a soldier counts by its places there, never as less than one. Hackers against Suits without airships
+## keeps the count of heads (docs/factions.md, "Balance").
+const WAVE_PLACES := 1.3
+
+
+func _by_places() -> bool:
+	return _air_on or _seat_fac.values().any(func(f): return not ["hackers", "suits"].has(f))
+
+
+func _heads(army: Array) -> int:
+	if not _by_places():
+		return army.size()
+	var places := 0
+	for u in army:
+		places += _upop(String(u.type))
+	return maxi(army.size(), int(places / WAVE_PLACES))
+
+
 func _army() -> void:
 	var army := _main_army()
 	_siege_kite(army)
 	army = _free(army)
+	var heads := _heads(army)
 	var my_val := _strength(army, faction)
 	var e_val := _e_val_est if bool(P.get("value_compare", true)) else float(_e_seen.size())
 	if _o.has("reports") and not bool(P.get("value_compare", true)):
@@ -2176,22 +2199,22 @@ func _army() -> void:
 	if _multi and not strong and not _allies.is_empty():
 		# an ally is on its way to the same enemy: together is better than one after the other
 		var push := _ally_push()
-		if push > 0.0 and army.size() >= maxi(4, _wave_size / 2):
+		if push > 0.0 and heads >= maxi(4, _wave_size / 2):
 			strong = my_val + push >= (e_val + _static_def(_wave_target(_body_center(army)), 10.0)) * float(P.advantage)
 			counter = counter or strong
-	if not _attack_active and not _defending and _t >= int(P.attack_after) and ((army.size() >= _wave_size and strong) or maxed or counter):
+	if not _attack_active and not _defending and _t >= int(P.attack_after) and ((heads >= _wave_size and strong) or maxed or counter):
 		_attack_active = true
 		_eco_done = false
 		_waves_sent += 1
 		_last_attack_order = -100000
 		_regroup_until = _t + 400 if bool(P.regroup) else -1
-		var by_cap: bool = maxed and not (army.size() >= _wave_size and strong)
+		var by_cap: bool = maxed and not (heads >= _wave_size and strong)
 		_why.append("wave %d: attacking with %d units (enemy est %.0f)%s" % [_waves_sent, army.size(),
 			_e_val_est / maxf(1.0, _ecost("infantry")), (" pop maxed %d/%d" % [_pop, _cap]) if by_cap else ""])
 	if not _attack_active:
 		if not _defending:
 			_hold_staging(army)
-			_why.append("army %d/%d gathering at staging (pop %d/%d)" % [army.size(), _wave_size, _pop, _cap])
+			_why.append("army %d/%d gathering at staging (pop %d/%d)" % [heads, _wave_size, _pop, _cap])
 		return
 	if army.is_empty():
 		_attack_active = false
@@ -2217,7 +2240,7 @@ func _army() -> void:
 	var losing_small := near_val > my_val
 	if not bool(P.get("value_compare", true)):
 		outnumbered = level == "hard" and near_enemies.size() >= 4 and near_enemies.size() > army.size() * 1.5
-	if outnumbered or (army.size() < maxi(2, int(ceil(_wave_size * float(P.retreat_frac)))) and losing_small):
+	if outnumbered or (heads < maxi(2, int(ceil(_wave_size * float(P.retreat_frac)))) and losing_small):
 		_attack_active = false
 		_wave_size += int(P.wave_growth)
 		_order(PR_ARMY, "move", _ids(army), _sp(_staging), "retreat: army %d vs %d" % [army.size(), near_enemies.size()])
@@ -3690,7 +3713,7 @@ func _carry_the_light() -> void:
 		var front := _front_light()
 		var way := _home.distance_to(_estart)
 		var done := 1.0 - front.distance_to(_estart) / maxf(1.0, way)
-		if front.distance_to(_estart) <= CHAIN_STOP or (done > 0.45 and _army_all.size() < maxi(4, _wave_size / 2)):
+		if front.distance_to(_estart) <= CHAIN_STOP or (done > 0.45 and _heads(_army_all) < maxi(4, _wave_size / 2)):
 			return
 		tl = _lamp_spot(front, _estart, reach)
 		why = "a lamp further out"

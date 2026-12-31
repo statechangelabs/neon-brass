@@ -42,6 +42,16 @@ class FactionTableTest(unittest.TestCase):
             self.assertEqual(set(one["seeds"]) & set(two["seeds"]), set())
             self.assertEqual(len(pl["bounds"]), pl["looks"])
 
+    def test_a_plan_can_try_a_setting_on_the_pairings_of_one_side(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "try.json"
+            with redirect_stdout(StringIO()):
+                ft.main(["plan", str(f), "--sides", "hackers,suits,breakers", "--only", "suits", "--tune", '{"suits": {"airships": 1}}'])
+            pl = json.loads(f.read_text())
+            self.assertEqual(ft.pairs(pl), [("hackers", "suits"), ("suits", "breakers")])
+            self.assertEqual(ft.batch(pl, "suits", "breakers", 0)["pairings"][0]["p1"], {"type": "scripted", "level": "hard", "tune": {"suits": {"airships": 1}}})
+            self.assertEqual(ft.batch(self.plan(Path(d)), "hackers", "suits", 0)["pairings"][0]["p0"], {"type": "scripted", "level": "hard"})
+
     def test_closing(self):
         pl = {"bounds": ft.BOUNDS[4], "band": [0.4, 0.6], "looks": 4}
         self.assertEqual(ft.state([1.0] * 25, 1, pl)["closed"], "off")

@@ -35,12 +35,12 @@ def plan(a) -> dict:
     return {"about": "Written before the first match; do not change it afterwards (harness/faction_table.py).", "id": Path(a.file).stem,
             "sides": a.sides.split(","), "maps": a.maps.split(","), "bot": a.bot, "seeds_per_look": a.seeds, "looks": a.looks,
             "bounds": BOUNDS[a.looks], "band": [0.4, 0.6], "first_seed": a.first_seed, "max_ticks": a.max_ticks,
-            "airships": a.airships}
+            "airships": a.airships, **({"only": a.only} if a.only else {}), **({"tune": json.loads(a.tune)} if a.tune else {})}
 
 
 def batch(pl: dict, a: str, b: str, look: int) -> dict:
     """The matches of one look at a against b: every map, its seeds, both ways round."""
-    bot = {"type": "scripted", "level": pl["bot"]}
+    bot = {"type": "scripted", "level": pl["bot"], **({"tune": pl["tune"]} if pl.get("tune") else {})}
     s0 = pl["first_seed"] + look * pl["seeds_per_look"]
     base = {"ruleset": "v2", "time_mode": "fast", "max_ticks": pl["max_ticks"], "trace_lean": True, **({"airships": True} if pl["airships"] else {})}
     return {"batch_id": f"{pl['id']}__{a}_{b}__{look + 1}", "base_config": base, "seeds": list(range(s0, s0 + pl["seeds_per_look"])),
@@ -86,7 +86,7 @@ def load(pl: dict, out: Path, a: str, b: str) -> tuple:
 
 
 def pairs(pl: dict) -> list:
-    return list(itertools.combinations(pl["sides"], 2))
+    return [ab for ab in itertools.combinations(pl["sides"], 2) if pl.get("only", ab[0]) in ab]
 
 
 def run(pl: dict, out: Path, minutes: float) -> None:
@@ -156,6 +156,8 @@ def main(argv=None) -> int:
     p.add_argument("--first-seed", type=int, default=5000)
     p.add_argument("--max-ticks", type=int, default=24000)
     p.add_argument("--airships", action="store_true")
+    p.add_argument("--only", default="", help="only the pairings of this side")
+    p.add_argument("--tune", default="", help='bot settings to try, for both seats: \'{"suits": {"airships": 1}}\' (docs/ai.md)')
     for name in ("run", "show"):
         q = sub.add_parser(name)
         q.add_argument("file")

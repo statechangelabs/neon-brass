@@ -43,6 +43,7 @@ func run(t) -> bool:
 	t.check(user.contains("Your airship: 1 [ids %d]" % ship) and user.contains("on fire, falling soon: %d" % ship), "the state lists an own airship and that it burns")
 	t.check(user.contains("1 airship [ids %d]" % foe), "and the enemy's")
 	_ships_fill_the_house(t)
+	_a_wave_counts_places(t)
 	return true
 
 
@@ -56,9 +57,9 @@ func _ships_fill_the_house(t) -> void:
 		m.players[0].explored.fill(1)
 		for b in [["barracks", 8, 0], ["factory", 8, 6], ["lab", 0, 8], ["depot", 12, 3], ["depot", 4, 12], ["depot", 12, 8], ["depot", 8, 12], ["depot", 14, 12]]:
 			m.debug_spawn(0, b[0], h.x + b[1], h.y + b[2])
-		for i in 18:
+		for i in 24:
 			m.debug_spawn(0, "worker", h.x + 5 + i % 6, h.y + 5 + i / 6)
-		for i in 12:
+		for i in 9:
 			m.debug_spawn(0, "infantry", h.x + 14 + i % 6, h.y + 16 + i / 6)
 		for i in ships:
 			m.debug_spawn(0, "airship", h.x + 10 + 3 * i, h.y + 10)
@@ -68,5 +69,23 @@ func _ships_fill_the_house(t) -> void:
 		var bot = BotV2.new(0, {"level": "hard"}, "suits")
 		bot.decide(o, {"tick": 9000})
 		t.check(o.resources.pop == 46 + 5 * ships, "%d ships: %d places are taken" % [ships, o.resources.pop])
-		t.eq(bot._attack_active, ships == 2, "12 Enforcers %s" % ("and 2 Dividends fill the house and go" if ships == 2 else "alone wait for more"))
+		t.eq(bot._attack_active, ships == 2, "9 Enforcers %s" % ("and 2 Dividends fill the house and go" if ships == 2 else "alone wait for more"))
 
+
+## Fourteen soldiers make a first wave and three go for a mast, numbers tuned on Hackers, whose soldiers take 1.3 places each.
+## Of fourteen Enforcers two go for a mast and one looks at the enemy: the eleven left take 22 places, as much as sixteen of
+## those, so they go. Without airships Hackers against Suits is played as before, by heads.
+func _a_wave_counts_places(t) -> void:
+	const BotV2 = preload("res://ai/scripted_bot_v2.gd")
+	for air in [true, false]:
+		var m := sim(air)
+		var h := Vector2(m.players[0].start_x, m.players[0].start_y)
+		m.players[0].explored.fill(1)
+		for i in 14:
+			m.debug_spawn(0, "infantry", h.x + 14 + i % 6, h.y + 16 + i / 6)
+		m.step()
+		var o: Dictionary = m.observe(0)
+		o.tick = 6000
+		var bot = BotV2.new(0, {"level": "hard"}, "suits")
+		bot.decide(o, {"tick": 6000})
+		t.eq([bot._mast_ids.size(), bot._attack_active], [2 if air else 3, air], "14 Enforcers %s" % ("are a wave where places count" if air else "wait for more without airships"))
