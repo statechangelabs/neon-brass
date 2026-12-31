@@ -62,11 +62,18 @@ func _move(pos: Vector2) -> void:
 	e.position = pos
 	e.global_position = pos
 	get_viewport().push_input(e, true)
-	Input.warp_mouse(pos)
+	if not OS.get_cmdline_args().has("--embedded"):
+		Input.warp_mouse(pos)
 
-func _click(pos: Vector2, btn := MOUSE_BUTTON_LEFT) -> void:
+func _click(pos: Vector2, btn := MOUSE_BUTTON_LEFT, follow_id := -1) -> void:
 	_move(pos)
 	await _frames(2)
+	if follow_id >= 0:
+		# The starting crew is already walking. Aim at the picture on the press frame.
+		if not g.world.visuals.has(follow_id):
+			checks["target_still_present_%d" % follow_id] = false
+			return
+		pos = _sp(follow_id)
 	_mouse(btn, pos, true)
 	await _frames(1)
 	_mouse(btn, pos, false)
@@ -104,7 +111,7 @@ func _look(t: Vector2) -> void:
 ## Look at an entity and click it.
 func _select(id: int) -> void:
 	await _look(_tile(id))
-	await _click(_sp(id))
+	await _click(_sp(id), MOUSE_BUTTON_LEFT, id)
 	await _wait(0.35)   # command card / selection panel refresh
 
 func _obs() -> Dictionary:

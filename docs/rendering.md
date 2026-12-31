@@ -155,6 +155,12 @@ Placeholders with distinct silhouettes, built in `EntityVisual` (`_build_v2_unit
 
 Masts have `hp` / `max_hp` 0. They never get an hp bar, can't be attacked, double-click / box selection skip them, and a click selects one to show the mast panel.
 
+### Picking a moving target
+
+A left press remembers the ID under the pointer in the current player's view. Releasing selects that ID even if the unit has walked away. Losing sight or losing the unit cancels the pick. Another unit crossing the same spot cannot take its place. A drag still selects a box, and double-clicking the same unit selects its kind on screen. Right-click orders are issued once, on press. A remembered building or a report is ground for these purposes. A decoy uses the appearance visible to that player.
+
+`godot --headless --audio-driver Dummy --path game --fixed-fps 12 -s res://ui/dev/press_check.gd` checks moving workers, drags, double clicks, orders, fog and decoys. Repeat at 60, 30 and 8 FPS. The hit, miss and wrong-unit counts cover ten single clicks on walking workers per run.
+
 ### Events
 
 | Event | Visual | Sound |

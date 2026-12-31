@@ -489,7 +489,7 @@ func _prewarm_spawn() -> void:
 				for progress in ([1.0, 0.5] if kind == "building" else [1.0]):
 					n += 1
 					var e := {"id": -100000 - n, "kind": kind, "type": t, "owner": owner, "x": at.x + (n % 8) * 3.0,
-						"y": at.z + (n / 8) * 3.0, "hp": 100, "progress": progress, "carrying": 5}
+						"y": at.z + (n / 8) * 3.0, "facing": 0.0, "hp": 100, "progress": progress, "carrying": 5}
 					var v := EntityVisual.new()
 					add_child(v)
 					v.setup(e, str(factions[owner]), float(GameData.footprint(t)) if kind == "building" else 1.0)
