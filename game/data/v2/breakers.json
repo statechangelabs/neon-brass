@@ -5,6 +5,6 @@
  "crawler": {
   "role": "rolling smelter: workers bring brass and wrecks to it; +10 population; turrets may stand near it; no gun",
   "armor_class": "armoured",
-  "breakers": {"name": "Crawler", "hp": 560, "armor": 1, "speed": 60, "vision": 7000, "radius": 950, "pop": 0, "cost": 140, "train_ticks": 110, "dmg": 0, "range": 0, "cooldown": 0, "dropoff": true, "pop_provided": 10, "max_count": 4}
+  "breakers": {"name": "Crawler", "hp": 560, "armor": 1, "speed": 60, "vision": 7000, "radius": 950, "pop": 0, "cost": 120, "train_ticks": 110, "dmg": 0, "range": 0, "cooldown": 0, "dropoff": true, "pop_provided": 10, "max_count": 4}
  }
 }

@@ -24,7 +24,7 @@ func price(factions: Array, type: String) -> int:
 
 func run(t) -> bool:
 	t.eq([price(["hackers", "suits"], "infantry"), price(["suits", "suits"], "tank")], [64, 177], "the Breakers' prices stay out of matches they are not in")
-	t.eq([price(["breakers", "suits"], "infantry"), price(["breakers", "suits"], "crawler")], [68, 140], "and count in theirs")
+	t.eq([price(["breakers", "suits"], "infantry"), price(["breakers", "suits"], "crawler")], [68, 120], "and count in theirs")
 	var x := ["breakers"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("crawler"), "plain v2 tools do not mention them")

@@ -54,7 +54,8 @@
   },
   "crawler": {
    "breakers": {
-    "train_ticks": 420
+    "train_ticks": 420,
+    "cost": 140
    }
   },
   "airship": {
