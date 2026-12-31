@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Iterable, Iterator
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -177,6 +178,29 @@ def has_omniscient_seat(start: dict) -> bool:
     if any(start.get("omniscient") or []):
         return True
     return any(isinstance(c, dict) and c.get("omniscient") for c in start.get("controllers") or [])
+
+
+def under_a_models_name(d: dict) -> bool:
+    """A scripted bot's turn that is recorded as a model's. Five recordings made for the website are like that (December
+    2026, scripts/web_shots.gd let a bot play the opening on the model's seat). A bot's raw has its level, a model's its
+    backend. New recordings name whoever decides (MatchRunner.seat_to)."""
+    raw = d.get("raw") if isinstance(d.get("raw"), dict) else {}
+    return d.get("controller") in LLM_TYPES and "level" in raw and "backend" not in raw
+
+
+def hosted_answer(d: dict, controller: dict) -> bool:
+    """A remote model, browser agent or custom model endpoint outside this machine."""
+    kind = d.get("controller", controller.get("type"))
+    if kind in ("remote_api", "webmcp", "online"):
+        return True
+    if kind != "llm":
+        return False
+    pm = d.get("prompt_meta") or {}
+    raw = d.get("raw") or {}
+    if any(c.get("backend") in ("remote_api", "anthropic", "openai", "gemini", "webmcp") for c in (controller, pm, raw)):
+        return True
+    url = controller.get("base_url")
+    return bool(url) and urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1")
 
 
 def controller_label(c: dict) -> str:

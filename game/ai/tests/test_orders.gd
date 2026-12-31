@@ -122,10 +122,13 @@ func run(t) -> bool:
 	t.eq(none.build_messages(obs, ctx)[1].content, bm[1].content, "coached with no strategy and no order = benchmark prompt")
 
 	# --- runner: scheduled orders wake a waiting seat; prompt_meta carries them ---------------------------------------
-	var cfg := {"seed": 7, "ruleset": "v2", "time_mode": "fast", "max_ticks": 400, "trace_path": "", "replay_path": "",
+	var talk_dir := OS.get_temp_dir().path_join("nb_talk_%d/" % OS.get_process_id())
+	# Consecutive ticks below need the previous call due by the next tick, even on a busy host.
+	var cfg := {"seed": 7, "ruleset": "v2", "time_mode": "fixed", "fixed_latency_ticks": 1,
+		"max_ticks": 400, "trace_path": talk_dir + "talk.jsonl", "replay_path": "",
 		"players": [
 			{"faction": "hackers", "controller": {"type": "llm", "backend": "ollama", "model": "stub", "mode": "coached",
-				"strategy": "Rush.", "orders": [{"tick": 50, "text": "Attack now."}]}},
+				"strategy": {"fields": {"army": "drone"}, "notes": "Rush."}, "orders": [{"tick": 50, "text": "Attack now."}]}},
 			{"faction": "suits", "controller": {"type": "scripted", "level": "normal"}}]}
 	var r = Runner.new()
 	t.eq(r.setup(cfg), "", "runner setup with a coached seat")
@@ -148,7 +151,53 @@ func run(t) -> bool:
 	t.check(res.get("ok", false) and int(res.get("tick", -1)) == int(r.sim.tick), "live order accepted at the current tick")
 	await r.tick_once()
 	t.eq(ticks.back(), 60, "a live order wakes the seat on the next tick")
+	r.submit_order(0, "Retreat.")
+	r.submit_order(0, "Retreat.")
+	await r.tick_once()
+	r.submit_order(0, "")
+	r.submit_order(0, "Wait.")
+	await r.tick_once()
+	r.submit_order(0, "")
+	await r.tick_once()
+	t.eq(ticks, [0, 50, 60, 61, 62, 63], "each final revision reached the expected decision")
+	r.submit_order(0, "Too late.")
 	var summ: Dictionary = r.finish()
-	t.eq(summ.players[0].get("orders", -1), 2, "summary counts the coached seat's orders")
+	t.eq(summ.players[0].get("orders", -1), 8, "summary counts the coached seat's orders")
 	t.check(not summ.players[1].has("orders"), "benchmark seat summary keeps its shape")
+	# --- the conversation beside the trace (docs/training-record.md) -----------------------------------------------------
+	var talk: Array = []
+	for l in FileAccess.get_file_as_string(talk_dir + "talk.talk.ndjson").strip_edges().split("\n"):
+		talk.append(JSON.parse_string(l))
+	t.eq(talk.filter(func(x): return x.type == "say").size(), 9, "keep even the words superseded or never seen")
+	t.eq(talk.filter(func(x): return x.type == "seen").map(func(x): return x.say),
+		["t0", "t1", "t2", "t4", "t6", "t7"], "only the last revision reaches each prompt, including withdrawals")
+	t.eq(talk.back().final_hash_hex, summ.final_hash_hex, "talk is bound to this match")
+	t.eq([talk[1].kind, talk[1].text, talk[2].decision], ["strategy", "Rush.", "s0.d0"], "the strategy is seen by the first decision")
+	t.check(stub.calls[0][1].content.contains("- Strategy: " + talk[1].text + "\n"), "strategy on disk matches faction-filtered prompt")
+	t.eq([talk[3].text, int(talk[3].tick), talk[4].say, talk[4].decision], ["Attack now.", 50, talk[3].id, "s0.d1"], "an order, and the decision that saw it")
+	t.eq([talk[3].heard_by, talk[3].from], [[0.0], "coach:0"], "who spoke and who could hear it")
+	for f in DirAccess.get_files_at(talk_dir):
+		DirAccess.remove_absolute(talk_dir + f)
+	DirAccess.remove_absolute(talk_dir)
+	# An order that comes while the model thinks belongs to the next decision (#177).
+	var late = _ctl({"mode": "coached"})
+	late.set_order("First.", 10)
+	late.build_messages(obs, ctx)
+	late.set_order("Second.", 20)
+	t.eq([late.prompt_meta().order, late.prompt_meta().order_tick], ["First.", 10], "the stamp names the order that was in the prompt")
+	late.build_messages(obs, ctx)
+	t.eq(late.prompt_meta().order, "Second.", "and the next decision's names the new one")
+	# A bot that takes over a model's seat is recorded as a bot.
+	var r2 = Runner.new()
+	r2.setup({"seed": 7, "ruleset": "v2", "time_mode": "fast", "max_ticks": 60, "trace_path": "", "replay_path": "", "players": [
+		{"faction": "hackers", "controller": {"type": "llm", "backend": "ollama", "model": "stub"}}, {"faction": "suits", "controller": {"type": "scripted"}}]})
+	r2.agents[0]["controller"].client = stub
+	var model: Dictionary = r2.seat_to(0, {"type": "scripted", "level": "hard"})
+	await r2.tick_once()
+	t.eq(r2.agents[0]["last_rec"]["controller"], "scripted", "the bot's turn carries the bot's name")
+	r2.seat_to(0, model.cfg, model.controller)
+	r2.agents[0]["ready_tick"] = 0
+	await r2.tick_once()
+	t.eq([r2.agents[0]["last_rec"]["controller"], r2.agents[0]["last_rec"]["prompt_meta"].model], ["llm", stub.model], "and the model's the model's")
+	r2.finish()
 	return true

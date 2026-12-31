@@ -79,6 +79,12 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "",
 			client.extra["max_tokens"] = 384
 
 
+## What the player's words were in the prompt of the latest decision: {"strategy", "order", "order_tick"} (-1 = no order).
+## The live order (order_text, order_tick) may be newer: a coach can speak while the model still thinks.
+var told := {}
+var order_revision := 0   # identical words can be spoken twice at the same tick
+
+
 func describe() -> String:
 	return "%s:%s" % [client.backend if client else "?", client.model if client else "?"]
 
@@ -96,9 +102,9 @@ func prompt_meta() -> Dictionary:
 	if orders_mode != _Orders.DEFAULT_MODE:   # benchmark prompt_meta stays as it was
 		pm["orders_mode"] = orders_mode
 		pm["orders_block"] = _orders_block
-		if order_tick >= 0:
-			pm["order"] = order_text
-			pm["order_tick"] = order_tick
+		if int(told.get("order_tick", -1)) >= 0:   # the order in this prompt, not one that came while the model was thinking (#177)
+			pm["order"] = told.order
+			pm["order_tick"] = told.order_tick
 	return pm
 
 
@@ -107,6 +113,7 @@ func prompt_meta() -> Dictionary:
 func set_order(text: String, tick: int) -> bool:
 	if orders_mode != "coached":
 		return false
+	order_revision += 1
 	order_text = _Orders.clean(text, _Orders.ORDER_MAX_CHARS)
 	order_tick = tick if order_text != "" else -1
 	return true
@@ -125,7 +132,9 @@ func orders_block(obs: Dictionary, ctx: Dictionary) -> String:
 		return ""
 	var now := int(obs.get("tick", ctx.get("tick", 0)))
 	var live := orders_mode == "coached" and order_tick >= 0
-	return _Orders.block(strategy_text(ruleset_for(obs, ctx)), order_text if live else "", order_tick if live else -1, now)
+	told = {"strategy": strategy_text(ruleset_for(obs, ctx)), "order": order_text if live else "", "order_tick": order_tick if live else -1,
+		"revision": order_revision, "tick": now}
+	return _Orders.block(told.strategy, order_text if live else "", order_tick if live else -1, now)
 
 
 ## The ruleset to play: obs.ruleset (spec-v2 §1), else ctx.ruleset, else this controller's config "ruleset", else v1.
@@ -223,6 +232,7 @@ static func _with_orders(block: String, user: String) -> String:
 
 
 func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
+	told = {}
 	if faction == "":
 		faction = String(obs.get("faction", ""))
 	if _probe.is_empty():

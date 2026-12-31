@@ -53,6 +53,12 @@ class ItemsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             it_mod.build_pool([bad], eval_seed_range())
 
+    def test_excludes_mislabeled_game(self):
+        rows = teacher_trace(EVAL_SEED)
+        rows[-1].update(controller="llm", raw={"level": "hard"})
+        p = write_rows(self.tmp / "mixed.jsonl", rows)
+        self.assertEqual(it_mod.build_pool([p], eval_seed_range()), [])
+
     def test_sample_excludes_and_caps_wait(self):
         pool = [dict(id=f"i{k}", phase="early", reference_intent=["wait"] if k % 2 else ["gather"]) for k in range(40)]
         got = it_mod.sample(pool, 20, seed=1, exclude={"i0", "i2"})
