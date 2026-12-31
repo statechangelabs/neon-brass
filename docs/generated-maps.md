@@ -327,6 +327,39 @@ GAME_JOBS=12 python3 harness/map_spread.py play A --out DIR     # the same comma
 python3 harness/map_spread.py fit A --out DIR
 ```
 
+#### Series A: very uneven, and ten games that begin as one (2026-12-31)
+
+480 games on 48 maps, 410 with a winner, 15.8 minutes on average. **A start's advantage is 32 points** root mean square beyond luck (95 %
+interval 27 to 36). Start 0 and seat 0 each won 198 of 410, so it is the map and not the seat.
+
+**No number of the start explains it.** The best of the 32 (how far the enemy walks to where the army gathers) looks this good by luck in 48 %
+of cases. The brass a start gathers does not name the winner either: the ground gives one start a lead of 400 brass by minute five on
+a typical map (root mean square), and that lead goes with winning at +0.01.
+
+**The ten games of a map begin as one game.** Both bots decide at tick 0 and then every 60 ticks, so the seed changes nothing until
+somebody shoots. On all 48 maps the first damage fell on the same tick in all ten games, with the seats
+exchanged too. A start that comes out of that one first fight ahead is then ahead ten times. "Ten of ten" can mean a better start, or one
+event counted ten times. The proof with the 400 pairs plays its two games in the same way, so it cannot tell the two apart either.
+
+**Series V and M tell them apart** (written before their first game). They use the 48 maps of A once more, with new game seeds:
+
+- **V**: the same side and plan on each map, ten games, each with a decision wait of its own from 40 to 76 ticks. Both bots of a game have the
+  same wait, so neither is the better player. 480 games.
+- **M**: every map with all eight ways of playing, two games each, the waits varied too. 768 games. What is left there is an advantage of the
+  ground whatever is played on it.
+- **V's advantage has its upper end below 16 points:** the maps are as even as the proof can ask for, A's 32 points were mostly copies, and
+  there is no cause in the ground to look for. **Its lower end above 16:** the starts are unequal, and the cause is looked for in the games of A,
+  V and M together. In between, both are said and the search goes on.
+- **How much of A's advantage comes again** is the product of a map's two advantages over A's own mean square: 100 % when the same starts are
+  better by as much, 0 when A only counted one game ten times.
+- At most three numbers go on to series B, as before. **B, C and D are played with varied waits like V.**
+
+```sh
+GAME_JOBS=12 python3 harness/map_spread.py play V --out DIR     # DIR holds spread-A; then the same with M
+python3 harness/map_spread.py again V --out DIR
+python3 harness/map_spread.py fit A --with V --out DIR
+```
+
 #### When did the fighting start in December?
 
 In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.

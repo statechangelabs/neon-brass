@@ -8,6 +8,7 @@ each game with a seed of its own, both bots deciding from tick 0. Eight ways of 
     python3 harness/map_spread.py read A --out DIR            # how far the starts are from even, beyond luck
     python3 harness/map_spread.py fit  A --out DIR            # which difference between the starts goes with winning
     python3 harness/map_spread.py check B --out DIR --by natural,room   # do those differences name the winner on other maps?
+    python3 harness/map_spread.py again V --out DIR           # do A's better starts win again when no two games are alike?
 
 GAME_JOBS says how many games run side by side (default 2), GODOT where the engine is. Stdlib only."""
 from __future__ import annotations
@@ -32,6 +33,22 @@ ROUNDS = 5                                    # each is two games, the seats exc
 PARTS = 5                                     # pieces a cell is cut into, so that games run side by side
 # series: map seeds, first game seed. A finds, B, C and D are for testing what was found, or what was changed after it.
 SERIES = {"A": ("6000..6047", 700000), "B": ("6100..6147", 710000), "C": ("6200..6247", 720000), "D": ("6300..6347", 730000)}
+# The maps of A once more. V: the same bots on the same maps, but every game of a map with a decision wait of its own (the same for
+# both bots). M: every map with all eight ways of playing, two games each, waits varied as well.
+AGAIN = {"V": ("6000..6047", 740000), "M": ("6000..6047", 750000)}
+SERIES.update(AGAIN)
+
+
+def waits(name: str, c: int) -> str:
+    """The decision waits of cell c: one for all in A, spread over a map's ten games in V, B, C and D, another pair for each cell in M."""
+    if name == "M":
+        ends = (40 + 4 * (c % 5), 76 - 4 * (c % 5))
+        return "--vary=%d..%d" % (ends if c % 2 == 0 else ends[::-1])
+    return "--every=60" if name == "A" else "--vary=40..76"
+
+
+def rounds(name: str) -> int:
+    return 1 if name == "M" else ROUNDS
 
 
 def lines(p: Path) -> list:
@@ -64,15 +81,15 @@ def play(d: Path, name: str, minutes: float) -> None:
     ms, end, jobs = maps(d, name), time.time() + 60 * minutes, []
     for c, (side, plan) in enumerate(CELLS):
         f = d / f"maps-{c}.jsonl"
-        f.write_text("".join(json.dumps(m) + "\n" for m in ms[c::len(CELLS)]))
+        f.write_text("".join(json.dumps(m) + "\n" for m in (ms if name == "M" else ms[c::len(CELLS)])))
         jobs += [(k, c, side, plan, f) for k in range(PARTS)]
 
     def go(job):
         k, c, side, plan, f = job
         left = (end - time.time()) / 60
         if left > 0.5:
-            godot("map_matches", f"--maps={f.resolve()}", f"--out={(d / f'won-{c}.jsonl').resolve()}", f"--seeds={ROUNDS}", f"--seed-base={SERIES[name][1] + 1000 * c}",
-                  "--level=hard", f"--presets={plan}", f"--factions={side}", "--max=28800", "--every=60", f"--part={k}/{PARTS}", f"--minutes={left:.1f}")
+            godot("map_matches", f"--maps={f.resolve()}", f"--out={(d / f'won-{c}.jsonl').resolve()}", f"--seeds={rounds(name)}", f"--seed-base={SERIES[name][1] + 1000 * c}",
+                  "--level=hard", f"--presets={plan}", f"--factions={side}", "--max=28800", waits(name, c), f"--part={k}/{PARTS}", f"--minutes={left:.1f}")
 
     with ThreadPoolExecutor(int(os.environ.get("GAME_JOBS", "2"))) as ex:
         list(ex.map(go, sorted(jobs, key=lambda j: j[:2])))
@@ -114,12 +131,36 @@ def read(d: Path, name: str) -> None:
     t = tally(rows)
     s = spread([(w, n) for w, n, *_ in t.values()])
     dec = [r for r in rows if r["won"] >= 0]
-    print(f"{name}: {len(rows)} of {len(ms) * 2 * ROUNDS} games on {len(t)} maps, {len(rows) - len(dec)} without a winner, {sum(r['ticks'] for r in rows) / 1200 / max(1, len(rows)):.1f} minutes on average")
+    print(f"{name}: {len(rows)} of {len(ms) * 2 * (len(CELLS) if name == 'M' else ROUNDS)} games on {len(t)} maps, {len(rows) - len(dec)} without a winner, {sum(r['ticks'] for r in rows) / 1200 / max(1, len(rows)):.1f} minutes on average")
     print(f"A start's advantage beyond luck: {100 * s['rms']:.0f} points root mean square, 95% interval {100 * s['lo']:.0f} to {100 * s['hi']:.0f}; even starts look like this in {100 * s['luck']:.1f}% of cases")
     print(f"Start 0 won {sum(r['won'] == 0 for r in dec)} and seat 0 {sum((r['won'] - r['turn']) % 2 == 0 for r in dec)} of {len(dec)}")
-    for side, plan in CELLS:
+    if name == "M":
+        print("  start 0 won, map by map: " + " ".join(f"{t[m['map']['name']][0]}/{t[m['map']['name']][1]}" for m in ms if m["map"]["name"] in t))
+    for side, plan in CELLS if name != "M" else []:
         v = [t[m["map"]["name"]] for m in ms if m["map"]["name"] in t and t[m["map"]["name"]][2:] == [side, plan or "plain"]]
         print(f"  {side:<8}{plan or 'plain':<7}" + " ".join(f"{w}/{n}" for w, n, *_ in v))
+
+
+def returns(old: dict, new: dict, seed: int = 2) -> dict:
+    """How much of the advantage starts had in one series they have in another on the same maps: 1 all of it, 0 none.
+    old, new: map -> [wins of start 0, games decided]. The product of the two is free of luck, for their games are different ones."""
+    both = [(old[m], new[m]) for m in old if m in new and old[m][1] >= 2 and new[m][1] >= 2]
+
+    def share(xs):
+        base = advantage([a for a, _ in xs])
+        return sum((a[0] / a[1] - .5) * (b[0] / b[1] - .5) for a, b in xs) / len(xs) / base if base > 1e-6 else 0.0
+
+    r = random.Random(seed)
+    boot = sorted(share([r.choice(both) for _ in both]) for _ in range(2000))
+    same = [(a[0] / a[1] - .5) * (b[0] / b[1] - .5) for a, b in both]
+    return {"maps": len(both), "share": share(both), "lo": boot[50], "hi": boot[1949], "same": sum(x > 0 for x in same), "of": sum(x != 0 for x in same)}
+
+
+def again(d: Path, name: str) -> None:
+    a, b = ({m: v[:2] for m, v in tally(games(x)).items()} for x in (d.parent / "spread-A", d))
+    s = returns(a, b)
+    print(f"Of the advantage starts had in A, {100 * s['share']:.0f}% came again in {name} (95% interval {100 * s['lo']:.0f} to {100 * s['hi']:.0f}, {s['maps']} maps);"
+          f" the better start of A was the better one again on {s['same']} of {s['of']} maps")
 
 
 # ------------------------------------------------------------------ what a start has, in the order in which a bot needs it
@@ -221,9 +262,9 @@ def has(m: dict) -> list:
     return out
 
 
-def joined(d: Path, name: str) -> list:
+def joined(d: Path, name: str, more: list = ()) -> list:
     """[map, start 0's win rate less one half, games decided, side, plan, {number: start 0 less start 1}] for every map with four or more decided."""
-    t, out = tally(games(d)), []
+    t, out = tally(games(d) + [r for x in more for r in games(d.parent / f"spread-{x}")]), []
     for m in maps(d, name):
         x = t.get(m["map"]["name"])
         if x and x[1] >= 4:
@@ -247,9 +288,11 @@ def flipped(rows: list, rnd: random.Random) -> list:
     return [[m, y * rnd.choice((1, -1)), *rest] for m, y, *rest in rows]
 
 
-def fit(d: Path, name: str, tries: int = 2000) -> None:
-    rows, rnd = joined(d, name), random.Random(3)
+def fit(d: Path, name: str, more: list = (), tries: int = 2000) -> None:
+    rows, rnd = joined(d, name, more), random.Random(3)
     for g, plans in GROUPS.items():
+        if "M" in (name, *more) and g != "all plans":
+            continue            # there every map has all plans
         s = [r for r in rows if r[4] in plans]
         c = {k: goes_with(s, k) for k in s[0][5]}
         top, best, null = max(abs(v) for v in c.values()), 0, defaultdict(int)
@@ -276,11 +319,12 @@ def check(d: Path, name: str, by: list, group: str, tries: int = 4000) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["play", "read", "fit", "check"])
+    ap.add_argument("cmd", choices=["play", "read", "again", "fit", "check"])
     ap.add_argument("series", choices=sorted(SERIES))
     ap.add_argument("--out", required=True)
     ap.add_argument("--minutes", type=float, default=600)
     ap.add_argument("--by", default="", help="check: numbers with their sign, e.g. --by=-natural,+room")
+    ap.add_argument("--with", dest="more", default="", help="fit: other series on the same maps whose games count too, e.g. V")
     ap.add_argument("--group", default="all plans", choices=sorted(GROUPS))
     a = ap.parse_args(argv)
     d = Path(a.out) / f"spread-{a.series}"
@@ -290,8 +334,10 @@ def main(argv=None) -> int:
         read(d, a.series)
     elif a.cmd == "read":
         read(d, a.series)
+    elif a.cmd == "again":
+        again(d, a.series)
     elif a.cmd == "fit":
-        fit(d, a.series)
+        fit(d, a.series, [x for x in a.more.split(",") if x])
     else:
         check(d, a.series, a.by.split(","), a.group)
     return 0

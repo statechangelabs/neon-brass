@@ -13,6 +13,8 @@ extends SceneTree
 ## --align-first: ask both bots at the earlier tick, then return to the original schedule from decision two.
 ## --every: requested wait after a decision (60 means another decision 61 ticks later). Their thinking is most of the
 ## cost of a match, so 60 makes one about half as dear.
+## --vary=40..76: instead of --every, a wait of its own for each of a map's games, spread evenly over that range and the same for both
+## bots. At one wait the games of a map are copies of each other up to the first shots, whatever their seeds.
 ## maps.jsonl: one map to a line, or {"map": .., "report": ..} as make_maps.gd writes it, or a map's name.
 ## --contact: reproduce an opening up to first damage, recording where the shooting started and who was in reach.
 ## Use a separate output path. Compare met and made with the original run before joining a contact to its winner.
@@ -64,7 +66,11 @@ func _main() -> void:
 					quit()
 					return
 				var sd := int(o["seed-base"]) + job if o.has("seed-base") else 5000 + k * n + turn
-				var r: Dictionary = await _play(m, n, sd, turn, int(o.get("every", "0")), int(o.get("stagger", "0")),
+				var every := int(o.get("every", "0"))
+				if o.has("vary"):   # round k turns the table the other way in every second round, so no seating gets the short waits
+					var ends := str(o.vary).split("..")
+					every = int(ends[0]) + (int(ends[1]) - int(ends[0])) * (k * n + (turn + k) % n) / maxi(1, int(o.get("seeds", "2")) * n - 1)
+				var r: Dictionary = await _play(m, n, sd, turn, every, int(o.get("stagger", "0")),
 					facs[(k + mi / pres.size()) % facs.size()], pres[(mi + k / facs.size()) % pres.size()],
 					str(o.get("level", "hard")), int(o.get("max", "28800")), o.has("contact"), o.has("seed-base"), o.has("align-first"))
 				if r.is_empty():

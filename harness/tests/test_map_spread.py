@@ -50,14 +50,38 @@ class MapSpreadTest(unittest.TestCase):
 
     def test_every_series_has_maps_and_seeds_of_its_own(self):
         seen, games = set(), set()
-        for seeds, base in ms.SERIES.values():
+        for name, (seeds, base) in ms.SERIES.items():
             a, b = map(int, seeds.split(".."))
-            self.assertFalse(seen & set(range(a, b + 1)))
+            if name in ms.AGAIN:
+                self.assertEqual(seeds, ms.SERIES["A"][0], "the maps of A once more")
+            else:
+                self.assertFalse(seen & set(range(a, b + 1)))
             seen |= set(range(a, b + 1))
-            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.ROUNDS * ((b - a + 1) // 8))}
+            mine = {base + 1000 * c + k for c in range(8) for k in range(2 * ms.rounds(name) * ((b - a + 1) // (1 if name == "M" else 8)))}
             self.assertFalse(games & mine)
             games |= mine
         self.assertTrue(max(games) < 900000 and max(seen) < 900000, "nothing held out is touched")
+
+    def test_a_better_start_comes_again_and_a_copied_game_does_not(self):
+        r = random.Random(7)
+
+        def series(edges):
+            return {m: [sum(r.random() < .5 + e for _ in range(10)), 10] for m, e in edges.items()}
+
+        def draw():
+            return {m: r.choice((.35, -.35)) for m in range(48)}
+
+        real, copied = [], []
+        for _ in range(12):
+            edges = draw()
+            real.append(ms.returns(series(edges), series(edges))["share"])
+            copied.append(ms.returns(series(edges), series(draw()))["share"])
+        self.assertAlmostEqual(sum(real) / 12, 1.0, delta=0.12)
+        self.assertAlmostEqual(sum(copied) / 12, 0.0, delta=0.15)
+
+    def test_no_two_games_of_a_map_have_one_wait_and_no_seating_gets_the_short_ones(self):
+        self.assertEqual([ms.waits(s, 0) for s in "ABV"], ["--every=60", "--vary=40..76", "--vary=40..76"])
+        self.assertEqual([ms.waits("M", c) for c in (0, 1, 7)], ["--vary=40..76", "--vary=72..44", "--vary=68..48"])
 
 
 if __name__ == "__main__":
