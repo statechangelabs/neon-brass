@@ -148,7 +148,10 @@ func test_walks() -> void:
 			var site: Dictionary = r.map.sites[k * 2 + p]
 			var said: float = (r.report.numbers[p].natural if k == 1 else r.report.numbers[p].thirds[k - 2]) / 10.0
 			for type in ["infantry", "tank"]:
-				var id: int = s.debug_spawn(p, type, r.map.starts[p].x, r.map.starts[p].y + (3 if r.map.starts[p].y < r.map.height / 2 else -3))
+				# from the side of the headquarters that looks to the field: the numbers count from its nearest side too
+				var way := Vector2i(site.x + 1 - r.map.starts[p].x, site.y + 1 - r.map.starts[p].y)
+				var door := Vector2i(3 * signi(way.x), 0) if absi(way.x) > absi(way.y) else Vector2i(0, 3 * signi(way.y))
+				var id: int = s.debug_spawn(p, type, r.map.starts[p].x + door.x, r.map.starts[p].y + door.y)
 				var u = s.debug_ent(id)
 				s.submit(p, {"tool": "move", "units": [id], "x": site.x + 1.5, "y": site.y + 1.5})
 				var t0: int = s.tick
@@ -156,7 +159,7 @@ func test_walks() -> void:
 					s.step()
 				var took: float = (s.tick - t0) * u.speed / 1000.0
 				worst = maxf(worst, absf(took - said))
-				check(absf(took - said) < 7.0, "%s of start %d to its %s: %.1f tiles walked, the numbers say %.1f" % [type, p, site.kind, took, said])
+				check(absf(took - said) < 5.0, "%s of start %d to its %s: %.1f tiles walked, the numbers say %.1f" % [type, p, site.kind, took, said])
 	print("  furthest off: %.1f tiles" % worst)
 
 

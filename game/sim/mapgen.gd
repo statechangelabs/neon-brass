@@ -13,7 +13,7 @@ extends RefCounted
 ##
 ## Any change to what comes out needs a new VERSION: records name it.
 
-const VERSION := 4
+const VERSION := 5
 const SIZES := ["small", "medium", "large", "huge"]
 ## What the map is about: the one large thing that decides how it is played.
 const CHARACTERS := ["square", "railway", "harbour", "avenue", "basin", "river", "canals", "oldtown", "common"]
@@ -27,6 +27,13 @@ const UNEVEN := {"3-small": ["basin", "harbour"], "4-small": ["basin", "harbour"
 ## Every number has to be close by itself. Version 1 added them up with weights; those did not name the winner of 40 test
 ## matches, and nobody knows better ones yet (docs/generated-maps.md).
 const LIMITS := {"natural": 15, "nearest_third": 10, "thirds": 20, "centre": 40, "risk_natural": 120, "risk_thirds": 40, "gates": 2, "land": 140, "masts": 30}
+## Between two starts also, in tenths of a tile: how far the enemy's way in stays from the workers at home, and how much nearer
+## the middle mast is to one of them in a straight line. A start with less of these lost to the same bot with the same plan
+## (docs/generated-maps.md, "Series B").
+const LIMITS_2 := {"raid": 10, "mast": 15}
+const OWN_MAST := 30                # and by at least so much a start's own masts are nearer to it
+const HOME_REACH := 220             # and brass this near is dug from home: a depot beside its other buildings, twelve tiles out, serves ten more
+const OPEN_YARD := 5                # tiles kept free round a home without walls
 const SEEDS := 1000000000           # map seeds are 0 to 999,999,999: short enough to read out and exact in any JSON
 const FAR := 1 << 28
 
@@ -308,6 +315,8 @@ func _attempt() -> String:
 		if g[_at(st[2] + 1, st[3] + 1)] != 0:
 			return "a field is cut off"
 	_fields()
+	if seats == 2 and not loose and _apart([_raid(0), _raid(1)]) > LIMITS_2.raid:
+		return "one home's workers stand nearer to the way in"
 	return ""
 
 
@@ -368,7 +377,10 @@ func _place_homes() -> bool:
 				side = 1
 				hx = rw
 				hy = s - rw
-			yards.append(_yard(core[0] + hx + HOME_HQ, core[1] + hy + HOME_HQ, side % 2 == 0))
+			yards.append(_yard(core[0] + hx + HOME_HQ, core[1] + hy + HOME_HQ, side % 2 == 0, yards[0] if seats == 2 and p == 1 and not loose else {}))
+		if yards.back().is_empty():      # the second of two does not have the first one's shape there
+			yards = []
+			continue
 		# four corners are the easy way to be even: they come up often enough without being taken every time
 		var corners := yards.filter(func(y): return y.sides.size() == 2).size()
 		if (loose or seats == 2 or _even(yards)) and (corners < 4 or _chance(4)):
@@ -381,10 +393,13 @@ func _place_homes() -> bool:
 		var h := {}
 		if not together:
 			_shuffle(y.sides)
-		for k in y.sides.size():
-			h = _with_natural(y.home, y.hq, y.nx, y.ny, y.sides, k)
-			if not h.is_empty():
-				break
+		if seats == 2 and not homes.is_empty() and not loose:
+			h = _half_turned(homes[0], y)
+		else:
+			for k in y.sides.size():
+				h = _with_natural(y.home, y.hq, y.nx, y.ny, y.sides, k)
+				if not h.is_empty():
+					break
 		if h.is_empty():
 			return false
 		homes.append(h)
@@ -465,9 +480,9 @@ func _even(yards: Array) -> bool:
 
 ## The yard of a home whose HQ should stand at (cx, cy) by one edge of the map: {home, hq, nx, ny, sides}. nx, ny: does
 ## its back corner lie to the right, at the bottom.
-func _yard(cx: int, cy: int, horizontal: bool) -> Dictionary:
-	var w := _rr(21, 24)
-	var h := _rr(20, 23)
+func _yard(cx: int, cy: int, horizontal: bool, like := {}) -> Dictionary:
+	var w: int = _rr(21, 24) if like.is_empty() else like.home[2]
+	var h: int = _rr(20, 23) if like.is_empty() else like.home[3]
 	var lx: int = core[0]
 	var ly: int = core[1]
 	var rx: int = core[0] + core[2]      # the core's right and lower edge
@@ -484,6 +499,8 @@ func _yard(cx: int, cy: int, horizontal: bool) -> Dictionary:
 		elif x0 + w > rx - 20:
 			x0 = rx - w
 			nx = 1
+		elif not like.is_empty():
+			nx = 1 - like.nx
 		elif _chance(50):
 			nx = 1 - nx
 		y0 = ly if ny == 0 else by - h
@@ -494,6 +511,8 @@ func _yard(cx: int, cy: int, horizontal: bool) -> Dictionary:
 		elif y0 + h > by - 20:
 			y0 = by - h
 			ny = 1
+		elif not like.is_empty():
+			ny = 1 - like.ny
 		elif _chance(50):
 			ny = 1 - ny
 		x0 = lx if nx == 0 else rx - w
@@ -506,6 +525,9 @@ func _yard(cx: int, cy: int, horizontal: bool) -> Dictionary:
 		sides.append(2)
 	if x0 > lx:
 		sides.append(3)
+	# the second of two is the first one turned by half: its back corner is the opposite one, the same sides of it look inward
+	if not like.is_empty() and (nx == like.nx or ny == like.ny or sides.size() != like.sides.size() or like.sides.any(func(q): return not sides.has((q + 2) % 4))):
+		return {}
 	return {"home": [x0, y0, w, h], "nx": nx, "ny": ny, "sides": sides,
 		"hq": [x0 + HOME_HQ if nx == 0 else x0 + w - HOME_HQ, y0 + HOME_HQ if ny == 0 else y0 + h - HOME_HQ]}
 
@@ -569,22 +591,54 @@ func _with_natural(home: Array, hq: Array, nx: int, ny: int, sides: Array, si: i
 	if nd.is_empty() or (not gates.is_empty() and _meet(_front(gates[0], 6), _grow(nat, rim))):
 		return {}
 	gates.append(nd)
-	# walls round both, then the ways through
-	keep.append(_grow(home, rim))
-	keep.append(_grow(nat, rim))
 	if base == "open":
 		gates = []
 		door = []
-	else:
-		_ring(home)
-		_ring(nat)
-		_paint(home, 0)
-		_paint(nat, 0)
-		for d in gates + [door]:
-			_paint(d, 0)
-		for d in gates:
-			keep.append(_front(d, 6))
+	_lay(home, nat, door, gates)
 	return {"rect": home, "nat": nat, "nx": nx, "ny": ny, "swap": _rr(0, 1), "hq": hq, "door": door, "gates": gates}
+
+
+## The second of two homes: the plan of the first, turned by half round the headquarters, with its natural, its walls and its gates.
+## Brass counts for a depot within ten tiles, wall or not. So one start's workers dug at the natural from home, because a supply
+## depot had come to stand on that side, minutes before the other's could, and it won (docs/generated-maps.md, "Series B").
+## With the same plan the same places are free and the same brass is near. {} when it does not fit.
+func _half_turned(one: Dictionary, y: Dictionary) -> Dictionary:
+	var t := func(r: Array) -> Array:
+		var out := [y.hq[0] + one.hq[0] - r[0] - r[2], y.hq[1] + one.hq[1] - r[1] - r[3], r[2], r[3]]
+		return out + ([(int(r[4]) + 2) % 4] if r.size() > 4 else [])
+	var nat: Array = t.call(one.nat)
+	for a in 2:                # inside the map, and no useless strip beside it
+		var before: int = nat[a] - core[a]
+		var after: int = core[a] + core[a + 2] - nat[a] - nat[a + 2]
+		if before < 0 or after < 0 or (before > 0 and before < 8) or (after > 0 and after < 8):
+			return {}
+	for r in [y.home, nat]:
+		if _meet(_grow(r, 10), one.rect) or _meet(_grow(r, 10), one.nat):
+			return {}
+	var gates: Array = one.gates.map(t)
+	for d in gates:
+		if not _inside(_front(d, 5)):
+			return {}
+	var door: Array = [] if one.door.is_empty() else t.call(one.door)
+	_lay(y.home, nat, door, gates)
+	return {"rect": y.home, "nat": nat, "nx": y.nx, "ny": y.ny, "swap": one.swap, "hq": y.hq, "door": door, "gates": gates}
+
+
+## Walls round a home and its natural, then the ways through.
+func _lay(home: Array, nat: Array, door: Array, gates: Array) -> void:
+	# without walls the first depots and factories stand among the houses next door: as much room there for one as for the other
+	keep.append(_grow(home, OPEN_YARD if base == "open" and seats == 2 and not loose else rim))
+	keep.append(_grow(nat, rim))
+	if base == "open":
+		return
+	_ring(home)
+	_ring(nat)
+	_paint(home, 0)
+	_paint(nat, 0)
+	for d in gates + [door]:
+		_paint(d, 0)
+	for d in gates:
+		keep.append(_front(d, 6))
 
 
 func _ring(r: Array) -> void:
@@ -1208,6 +1262,8 @@ func _place_fields() -> String:
 			out_there.append(e)
 		if _apart(out_there) > _limit("risk_natural"):
 			return "unfair: risk_natural"
+		if seats == 2 and _apart([_raid(0), _raid(1)]) > 2 * LIMITS_2.raid:      # streets may still move the way in a little
+			return "one home's workers stand nearer to the way in"
 	var big: int = SIZES.find(size)
 	var apart := FAR             # the shortest way between two enemies
 	for w in _walks():
@@ -1282,6 +1338,12 @@ func _naturals() -> bool:
 		most = mini(most, far)
 	var goal := clampi(_rr(118, 150), mini(least, most), most)
 	for p in seats:
+		if seats == 2 and p == 1 and not loose:      # as in the first one's yard, turned with it
+			var one: Array = sites.back()
+			var mx: int = homes[0].hq[0] + homes[1].hq[0]
+			var my: int = homes[0].hq[1] + homes[1].hq[1]
+			sites.append(["natural", p, mx - one[2] - 3, my - one[3] - 3, one[4].map(func(n): return [mx - n[0] - 1, my - n[1] - 1])])
+			break
 		if loose:
 			goal = _rr(100, 210)
 		var best := []
@@ -1325,7 +1387,7 @@ func _pick(w: Array) -> bool:
 				for k in 8:
 					var v := (x * 7 + y * 13 + p + k * 3) & 7
 					var plot := _plot(x, y, v)
-					if not _inside(plot):
+					if not _inside(plot) or (seats == 2 and not loose and _from_home(p, x, y, v) < HOME_REACH):
 						continue
 					var a := _at(plot[0] - 1, plot[1] - 1)
 					var b := _at(plot[0] + 10, plot[1] + 10)
@@ -1391,6 +1453,17 @@ func _pick(w: Array) -> bool:
 	return true
 
 
+## How near the brass of a field at (x, y), turned this way, lies to seat p's headquarters, in tenths of a tile, straight.
+func _from_home(p: int, x: int, y: int, way: int) -> int:
+	var best := FAR
+	for o in ARCS[0] + [ARCS[1][3]]:
+		var n := _turned(o, way)
+		var dx: int = 2 * (x + n[0]) + 1 - 2 * homes[p].hq[0]
+		var dy: int = 2 * (y + n[1]) + 1 - 2 * homes[p].hq[1]
+		best = mini(best, _root((dx * dx + dy * dy) * 25))
+	return best
+
+
 ## Straight-line distance: is seat p the nearest to a depot at (x, y), by at least `by` tiles over every enemy?
 func _nearest_straight(p: int, x: int, y: int, by: int) -> bool:
 	var own := _straight(p, x, y)
@@ -1398,6 +1471,41 @@ func _nearest_straight(p: int, x: int, y: int, by: int) -> bool:
 		if _straight(q, x, y) < own + by * 10:
 			return false
 	return true
+
+
+## How near the enemy's shortest way in comes to the workers of seat p at home, in tenths of a tile: his last thirty tiles.
+func _raid(p: int) -> int:
+	var f: PackedInt32Array = fields[1 - p]
+	var cx := 0                      # five times the middle of the five nodes, in half tiles
+	var cy := 0
+	var n := 0
+	for s in sites:
+		if s[0] == "home" and s[1] == p:
+			for q in s[4]:
+				cx += 2 * q[0] + 1
+				cy += 2 * q[1] + 1
+				n += 1
+	var at := -1
+	for y in range(homes[p].hq[1] - 3, homes[p].hq[1] + 3):
+		for x in range(homes[p].hq[0] - 3, homes[p].hq[0] + 3):
+			var t := _at(x, y)
+			if f[t] < FAR and (at < 0 or f[t] < f[at]):
+				at = t
+	var best := FAR
+	for i in 30:
+		if at < 0:
+			break
+		var dx := (2 * (at % S - 1) + 1) * n - cx
+		var dy := (2 * (at / S - 1) + 1) * n - cy
+		best = mini(best, _root((dx * dx + dy * dy) * 25) / maxi(1, n))
+		var to := at
+		for q in [at - S - 1, at - S, at - S + 1, at - 1, at + 1, at + S - 1, at + S, at + S + 1]:
+			if f[q] < f[to]:
+				to = q
+		if to == at:
+			break
+		at = to
+	return best
 
 
 ## Straight-line distance from seat p's HQ to the middle of a 3 x 3 at (x, y), in tenths of a tile.
@@ -1481,6 +1589,10 @@ func _place_masts() -> String:
 	if even.is_empty() or (even[0][2] > [0, 0, 20, 60, 80][seats] and not loose):
 		return "no even ground for a mast"
 	var near_even := even.filter(func(q): return q[2] <= even[0][2] + 25)
+	if seats == 2 and not loose:     # on foot alone is not enough: who goes by the straight line would call it his on one side only
+		near_even = near_even.filter(func(q): return absi(_straight(0, q[0] - 1, q[1] - 1) - _straight(1, q[0] - 1, q[1] - 1)) <= LIMITS_2.mast)
+		if near_even.is_empty():
+			return "no even ground for a mast"
 	var mid: Array = near_even[_next() % near_even.size()]
 	masts.append([-1, mid[0], mid[1]])
 	for k in each:
@@ -1491,7 +1603,8 @@ func _place_masts() -> String:
 				var e := FAR
 				for q in _foes(p):
 					e = mini(e, s[2][q])
-				if s[2][p] >= 180 and e * 100 >= s[2][p] * 118 and e * 100 <= s[2][p] * 260 and _far_from_masts(s[0], s[1], 12):
+				if s[2][p] >= 180 and e * 100 >= s[2][p] * 118 and e * 100 <= s[2][p] * 260 and _far_from_masts(s[0], s[1], 12) \
+						and (loose or seats > 2 or _straight(1 - p, s[0] - 1, s[1] - 1) >= _straight(p, s[0] - 1, s[1] - 1) + OWN_MAST):
 					l.append([s[2][p], e, s[0], s[1]])
 			if l.is_empty():
 				return "no ground for a mast"

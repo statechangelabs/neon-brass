@@ -1,6 +1,11 @@
 """harness/map_spread.py: the advantage of a start beyond luck, what a start has, and the test of a number on other maps."""
+import math
+import os
 import random
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
 import helpers  # noqa: F401
 import map_spread as ms
@@ -48,6 +53,31 @@ class MapSpreadTest(unittest.TestCase):
         self.assertLess(abs(ms.goes_with(rows, "idle")), 0.4)
         turned = [[m, p, -y, n, {k: -v for k, v in f.items()}] for m, p, y, n, f in rows]
         self.assertAlmostEqual(ms.goes_with(rows, "decides"), ms.goes_with(turned, "decides"))
+
+    @unittest.skipIf(os.environ.get("NB_SKIP_GODOT") or not shutil.which(ms.GODOT), "needs Godot")
+    def test_the_maker_gives_both_starts_what_was_found_to_decide(self):
+        """Up to version 4 one start had more masts on its side, a safer place for its workers, or brass near enough to be dug from
+        home (docs/generated-maps.md, "Series B")."""
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "maps.jsonl"
+            ms.godot("make_maps", "--seeds=1..9", "--size=small,medium", f"--out={f}")
+            made = ms.lines(f)
+        self.assertEqual(len(made), 9)
+        for m in made:
+            a, b = ms.has(m)
+            mp, name = m["map"], m["map"]["name"]
+            self.assertEqual(a["own_masts"], b["own_masts"], f"{name}: masts on its own side in a straight line")
+            self.assertAlmostEqual(a["way_past_diggers"], b["way_past_diggers"], delta=1.3, msg=f"{name}: how far the enemy's way in stays from the workers")
+            near, far = [], []
+            for p, h in enumerate(mp["starts"]):
+                yard = [s for k, s in enumerate(mp["sites"]) if k % 2 == p and s["kind"] in ("home", "natural")]
+                seen = {(r["x"] + .5 - h["x"], r["y"] + .5 - h["y"]): any(max(abs(r["x"] - s["x"] - 1), abs(r["y"] - s["y"] - 1)) < 7 for s in yard)
+                        or max(abs(r["x"] + .5 - h["x"]), abs(r["y"] + .5 - h["y"])) < 8 for r in mp["resources"]}
+                near.append({q for q, own in seen.items() if own})
+                far += [math.hypot(*q) for q, own in seen.items() if not own]
+            self.assertEqual(len(near[0]), 9, name)
+            self.assertEqual(near[0], {(-x, -y) for x, y in near[1]}, f"{name}: the brass of home and natural, turned by half")
+            self.assertGreaterEqual(min(far), 22, f"{name}: no other brass within reach of a depot at home")
 
     def test_every_series_has_maps_and_seeds_of_its_own(self):
         seen, games = set(), set()
