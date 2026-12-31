@@ -243,6 +243,11 @@ p { margin: 0 0 1em; }
 .download { padding: clamp(80px, 11vw, 140px) 0 clamp(70px, 9vw, 120px); text-align: center; }
 .title-sm { font: 400 clamp(30px, 4.6vw, 54px)/1.1 var(--display); margin-bottom: 16px; }
 .download .section-lede { margin: 0 auto 38px; }
+.download .update-note, .doc #download-and-open-it + p {
+	max-width: 812px; margin: 0 auto 26px; padding: 16px 20px; text-align: left;
+	border-left: 3px solid var(--amber); background: #191710; color: #fff; font-size: 18px; line-height: 1.5;
+}
+.update-note strong, .doc #download-and-open-it + p strong { display: block; margin-bottom: 4px; color: var(--lamp); font-weight: 600; }
 .dl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 260px)); justify-content: center; gap: 16px; }
 .dl {
 	position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px;
