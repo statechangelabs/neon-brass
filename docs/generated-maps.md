@@ -528,6 +528,33 @@ GAME_JOBS=4 python3 harness/map_spread.py play D --out DIR
 python3 harness/map_spread.py read D --out DIR
 ```
 
+#### Series D: even enough to spend the 400 pairs (2026-12-31)
+
+1,536 games on 96 maps of version 6, 1,223 with a winner.
+
+| Two games on one map, played with | Series B, version 4 | Series C, version 5 | Series D, version 6 |
+|---|---:|---:|---:|
+| the same plan and side: a start's advantage | 23 points (20 to 26) | 14 (5 to 18) | 8 (-10 to 15) |
+| one start won both | 360 of 558, 65 % | 314 of 571, 55 % | 290 of 560, 52 % |
+| plain, boom, rush, timing | 21, 12, 27, 28 | 9, 14, 17, 13 | 22, -10, -12, 5 |
+| all eight ways together | 17 (13 to 21) | 7 (-4 to 11) | 5 (-5 to 9) |
+
+A minus means that one start won both less often than by luck.
+
+**The upper end is 15 points, below the 16 of the rule, so the 400 pairs are played**, with version 6 as it is. No number of the start names the winner: plan by plan the best of 32 looks
+as good by luck in 14 to 97 % of cases.
+
+**One doubt goes along: plain games.** There one start won both 82 of 128 times, 64 %. The largest of four plans lies that far out by luck in about 1 % of cases or fewer. In
+series C it was 74 of 142, and nothing measured at the start explains it.
+
+**Written down before the first game of the proof:**
+
+- The three checks decide as they stand, over all four plans together.
+- The pairs of plain games are counted by themselves as well. If the exact two-sided 95 % interval of their repeats lies wholly above 50 %, these maps are called uneven for plain games, also when all three
+  checks pass. The other three plans were not singled out before, so each of them is called uneven only when its 98.3 % interval lies above 50 %.
+- What to expect: with about 1,170 of the 1,600 pairs decided, truly even maps pass check 1 in 92 % of cases, maps with the 52 % of series D in 57 %. A miss would not
+  show that the maps are as uneven as before.
+
 #### When did the fighting start in December?
 
 In **75 of the 80** rush and timing games the first damage came before the three-minute brass count. The median was 109 seconds for rush and 139 for timing. Within a pair the two first-damage times differed by just 0.65 seconds at the median. One game ended in a draw.
