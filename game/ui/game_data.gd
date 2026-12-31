@@ -147,12 +147,13 @@ static func _load() -> void:
 				if _buildings.get(at) is Dictionary:
 					_buildings[at]["trains"] = Array(_buildings[at].get("trains", [])) + [cid]
 		_units = _Sides.numbers(_units.merged({_Breakers.CRAWLER: _Breakers.crawler()}), "units", sides_version)
-		_buildings = _buildings.merged({_Lamplighters.LAMP: _Lamplighters.lamp()})
+		_buildings = _Sides.numbers(_buildings.merged({_Lamplighters.LAMP: _Lamplighters.lamp()}), "buildings", sides_version)
 		if airships:
 			var ship := _Airships.unit()
 			_units = _units.duplicate(true)
 			_buildings = _buildings.duplicate(true)
 			_units[_Airships.TYPE] = ship
+			_units = _Sides.numbers(_units, "units", sides_version)
 			_buildings[ship.trained_at]["trains"] = Array(_buildings[ship.trained_at].trains) + [_Airships.TYPE]
 		return
 	_units = _read("res://data/units.json")

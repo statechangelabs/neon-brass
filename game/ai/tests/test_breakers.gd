@@ -78,7 +78,28 @@ func run(t) -> bool:
 	t.check(salvaged, "its Pickers cut up a wreck near its base")
 	t.check(refused <= 3, "its commands are accepted (%d refused)" % refused)
 	_no_picker_under_fire(t)
+	_gathers_at_a_field(t)
 	return true
+
+
+## The army gathers ahead of a Crawler that stands on its field, not of one that rolls: it was strung out behind a point that
+## moved 17 times in eight minutes, and met the Hackers one by one (docs/factions.md, "Balance").
+func _gathers_at_a_field(t) -> void:
+	var m := sim()
+	var bot = BotV2.new(0, {"level": "hard"}, "breakers")
+	bot._begin(m.observe(0), {"tick": 0})
+	var at_home: Vector2 = bot._staging
+	var site: Dictionary = bot._map_sites.filter(func(s): return s.kind == "natural" and Vector2(s.x, s.y).distance_to(bot._home) < 30.0)[0]
+	var field := Vector2(site.x + 1.5, site.y + 1.5)
+	var c := m.debug_spawn(0, "crawler", 32.0, 30.0)
+	bot._post[c] = field
+	bot._begin(m.observe(0), {"tick": 0})
+	t.eq(bot._staging, at_home, "a Crawler on the road moves nobody")
+	m.debug_ent(c).x = int(field.x * 1000)
+	m.debug_ent(c).y = int(field.y * 1000)
+	m._update_fog()
+	bot._begin(m.observe(0), {"tick": 0})
+	t.check(bot._staging.distance_to(field) < 8.0 and bot._staging != at_home, "one that stands on its field does: %s" % str(bot._staging))
 
 
 ## A wreck in the reach of enemy guns is left alone, and a Picker who is at one is called back; without the guns it is worth the

@@ -9,6 +9,6 @@
  "lamp": {
   "role": "a link of the chain of light: lit while the chain behind it reaches a headquarters or Gasholder, dark when it is cut",
   "armor_class": "structure", "w": 1, "h": 1, "trains": [], "requires": "", "buildable": true, "anchor_radius": 6000, "anchor_types": ["hq", "depot", "lamp"], "max_count": 16,
-  "lamplighters": {"name": "Lamp", "hp": 90, "armor": 0, "vision": 3500, "cost": 20, "build_ticks": 80}
+  "lamplighters": {"name": "Lamp", "hp": 90, "armor": 0, "vision": 3500, "cost": 27, "build_ticks": 80}
  }
 }

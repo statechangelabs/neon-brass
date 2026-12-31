@@ -16,7 +16,11 @@
     "pop": 1
    },
    "breakers": {
-    "notice": 0
+    "notice": 0,
+    "dmg": 36
+   },
+   "caravan": {
+    "dmg": 25
    }
   },
   "tank": {
@@ -24,6 +28,9 @@
     "notice": 0,
     "hp": 480,
     "dmg": 38
+   },
+   "caravan": {
+    "hp": 400
    }
   },
   "raider": {
@@ -33,7 +40,8 @@
   },
   "worker": {
    "caravan": {
-    "carry": 12
+    "carry": 12,
+    "gather_ticks": 112
    },
    "breakers": {
     "gather_ticks": 140
@@ -43,11 +51,23 @@
    "breakers": {
     "train_ticks": 420
    }
+  },
+  "airship": {
+   "caravan": {
+    "hp": 230
+   }
   }
  },
  "lamplighters": {
   "inside": {
    "dmg_pct": 25
+  }
+ },
+ "buildings": {
+  "lamp": {
+   "lamplighters": {
+    "cost": 20
+   }
   }
  }
 }

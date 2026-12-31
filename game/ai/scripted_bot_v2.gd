@@ -1196,6 +1196,8 @@ func _compute_bases() -> void:
 func _compute_staging() -> void:
 	var front := _home
 	for B in _bases:
+		if _brk and String(B.type) == "depot" and not _at_field(B):
+			continue   # a Crawler on its way: whoever gathers ahead of it is strung out across the map
 		if Vector2(B.pos).distance_to(_estart) < front.distance_to(_estart) - 0.01:
 			front = B.pos
 	var d := _estart - front
@@ -3898,6 +3900,12 @@ func _drive_crawlers() -> void:
 			_roll(id, p, ac + (_home - ac).normalized() * 9.0, "crawler %d follows the army" % id)
 		else:
 			_roll(id, p, _home + (_staging - _home).normalized() * 5.0, "")
+
+
+## Base B is a Crawler that stands on the brass field it was sent to.
+func _at_field(B: Dictionary) -> bool:
+	var post: Variant = _post.get(int(B.id), null)
+	return post != null and Vector2(B.pos).distance_to(post) <= 3.0 and B.nodes.size() >= 2
 
 
 func _posts() -> int:

@@ -15,7 +15,7 @@ the balance. Numbers are a first guess.
 
 ## Rules
 
-- **The chain.** A `lamp` (20 brass, 4 seconds, 1x1, at most 16) may stand within 6 tiles of the Gasworks, a Gasholder or
+- **The chain.** A `lamp` (27 brass, 4 seconds, 1x1, at most 16) may stand within 6 tiles of the Gasworks, a Gasholder or
   another lamp, measured from centre to centre. It burns while the chain behind it reaches a finished Gasworks or Gasholder.
   Cut one in the middle, and within a quarter of a second everything beyond it is dark and sees one tile.
 - **The light** reaches 7 tiles from the Gasworks, 5.5 from a Gasholder, 3.5 from a lamp, 5 from a Floodlight and 3 from a

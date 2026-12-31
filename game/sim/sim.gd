@@ -1123,6 +1123,7 @@ func _init_lamplighters() -> void:
 	light_pct = Sides.number("lamplighters", "inside", "dmg_pct", int(Lamplighters.data().inside.dmg_pct), sides_version)
 	bdata = bdata.duplicate()
 	bdata[Lamplighters.LAMP] = Lamplighters.lamp()
+	bdata = Sides.numbers(bdata, "buildings", sides_version)
 	build_types = build_types + [Lamplighters.LAMP]
 
 
@@ -1456,6 +1457,7 @@ func _init_airships() -> void:
 	airships = true
 	udata = udata.duplicate()
 	udata[Airships.TYPE] = Airships.unit()
+	udata = Sides.numbers(udata, "units", sides_version)
 	unit_types = unit_types + [Airships.TYPE]
 	army_types.append(Airships.TYPE)
 	var d := Airships.data()
