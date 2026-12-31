@@ -78,6 +78,7 @@ Records:
 - **Decision records:** carry `prompt_meta.orders_mode` and `orders_block`, plus `order` and `order_tick` once a live order exists. A benchmark seat's `prompt_meta` is unchanged.
 - **Match summary:** `players[i].orders_mode` and `orders` (the count) appear for non-benchmark seats only.
 - **Trace format:** no new line types, so `validate_traces.py` passes as before.
+- **Conversation.** The [training record](training-record.md) keeps each instruction and its first receipt in `x.talk.ndjson`. The decision stamp reflects the words in that prompt, even if a new order came while the model was answering.
 - **Training export:** `halo_export.py` skips every decision made with an ORDERS block in its prompt (strategy or coached seats, and a teacher given `record_prompt.orders`) and counts them in its summary (`orders_decisions_skipped`, `orders_skipped_by_mode`). `--include-orders` keeps them, tagged `metadata.orders_mode`. Benchmark rows are byte-identical to before.
 
 ## Delivery and wake-up

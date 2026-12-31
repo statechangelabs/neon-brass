@@ -191,14 +191,12 @@ func _live(plan: Dictionary) -> void:
 	if plan.has("opening"):
 		var models := {}
 		for p: int in (plan.opening.get("seats", [seat]) as Array).map(func(v): return int(v)):
-			var agent: Dictionary = g.driver.runner.agents[p]
-			models[p] = agent.controller
-			agent.controller = load("res://runner/factory.gd").make_controller({"type": "scripted", "level": str(plan.opening.level)}, p, cfg).controller
+			models[p] = g.driver.runner.seat_to(p, {"type": "scripted", "level": str(plan.opening.level)})
 		g.driver.set_speed(8.0)
 		while not g.driver.finished and int(g.sim.tick) < int(plan.opening.until):
 			await process_frame
 		for p: int in models:
-			g.driver.runner.agents[p].controller = models[p]
+			g.driver.runner.seat_to(p, models[p].cfg, models[p].controller)
 		g.driver.set_speed(1.0)
 		due[0] = false
 		said[0] = 0

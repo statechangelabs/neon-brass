@@ -75,6 +75,7 @@ const Breakers := preload("res://sim/breakers.gd")
 const Lamplighters := preload("res://sim/lamplighters.gd")
 const SimScript := preload("res://sim/sim.gd")
 const ScenarioScript := preload("res://sim/scenario.gd")
+const TalkWriterScript := preload("res://runner/talk_writer.gd")
 const CircuitEventsScript := preload("res://runner/circuit_events.gd")
 
 const MAX_COMMANDS := 12
@@ -120,6 +121,7 @@ var _stepping: bool = false
 var lockstep: Object = null
 ## Online: {"winner": int, "reason": String} when the match ended off the board (forfeit, disconnect, desync).
 var forced_end: Dictionary = {}
+var talk: RefCounted = null       # TalkWriter: what was said to a seat, beside the trace (docs/training-record.md)
 var circuit: RefCounted = null    # CircuitEvents when the config has "circuit"
 
 
@@ -220,6 +222,9 @@ func setup(cfg: Dictionary) -> String:
 	if omni_flags.has(true):
 		start_extra["omniscient"] = omni_flags
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
+	if not _open_talk():
+		trace.close()
+		return "cannot open conversation for trace %s" % trace_path
 	replay = ReplayIOScript.new()
 	replay.open(replay_path)
 	if config.has("circuit"):
@@ -245,6 +250,43 @@ func _make_agent(p: int, ccfg: Dictionary, ctl: Variant) -> Dictionary:
 		"orders_mode": OrdersScript.mode_of(ccfg), "orders_sched": OrdersScript.schedule(ccfg) if OrdersScript.mode_of(ccfg) == "coached" else [],
 		"wake": false, "last_apply_tick": 0, "n_orders": 0,
 	}
+
+
+## The conversation gets a file of its own when somebody can speak to a seat (docs/orders.md: strategy or coached mode).
+func _open_talk() -> bool:
+	if trace_path == "" or not agents.any(func(a): return a["orders_mode"] != OrdersScript.DEFAULT_MODE):
+		return true
+	talk = TalkWriterScript.new()
+	if not talk.open(trace_path, match_id):
+		talk = null
+		return false
+	for a in agents:
+		var ctl: Variant = a["controller"]
+		if a["orders_mode"] != OrdersScript.DEFAULT_MODE and ctl != null and ctl.has_method("strategy_text"):
+			# Before the first observation the controller has no faction yet. Use the
+			# resolved one, so form options unavailable to this side stay out of the record.
+			var s := OrdersScript.strategy_text(a["cfg"].get("strategy", ""), sim.players[a.player].faction, ruleset)
+			if s != "":
+				talk.say("coach:%d" % a["player"], a["player"], "strategy", s, 0)
+	return true
+
+
+## Somebody else plays seat `p` from now on, a scripted bot for a while or the model again: its decisions are recorded
+## under the name of whoever makes them. `ctl` is a controller made before, null makes one from `ccfg`. Returns the seat's
+## former {"cfg", "controller"} to give it back later, or {"error"}.
+func seat_to(p: int, ccfg: Dictionary, ctl: Object = null) -> Dictionary:
+	if ctl == null:
+		var made := Factory.make_controller(ccfg, p, config)
+		if made["error"] != "":
+			return {"error": made["error"]}
+		ctl = made["controller"]
+	var a: Dictionary = agents[p]
+	var before := {"cfg": a["cfg"], "controller": a["controller"]}
+	a["controller"] = ctl
+	a["cfg"] = ccfg
+	a["type"] = str(ccfg.get("type", "scripted"))
+	a["scripted"] = Factory.is_scripted(ccfg)
+	return before
 
 
 func _load_values() -> void:
@@ -536,6 +578,8 @@ func _decide(a: Dictionary, t: int) -> void:
 	# The reward interval of this decision starts at T (snapshot taken before the call).
 	trace.begin_decision(p, rec, snap)
 	replay.record_thinking(t, apply_tick, p, thinking)
+	if talk != null and "told" in a["controller"]:
+		talk.seen(p, "s%d.d%d" % [p, a["n_decisions"] - 1], t, apply_tick, a["controller"].told)
 	if circuit != null:
 		circuit.thought(p, int(sim.tick), thinking, latency)
 	_pending.append({"apply_tick": apply_tick, "seq": _seq, "player": p, "cmds": sim_cmds, "rec": rec})
@@ -682,6 +726,8 @@ func submit_order(p: int, text: String) -> Dictionary:
 	if not ctl.set_order(text, t):
 		return {"ok": false, "error": "rejected"}
 	a["n_orders"] += 1
+	if talk != null:
+		talk.say("coach:%d" % p, p, "order", str(ctl.order_text), t, ctl.order_revision)
 	if circuit != null:
 		circuit.coached(p, t, text)
 	if a["in_flight"]:
@@ -797,6 +843,8 @@ func finish() -> Dictionary:
 	trace.write_end(w, ticks, U.normalize(st) if st is Dictionary else {"raw": st}, wall,
 		range(agents.size()).map(func(p): return _snapshot(p)), end_extra)
 	trace.close()
+	if talk != null:
+		talk.close(ticks, end_extra["final_hash_hex"])
 	var rep_extra := {"map_name": map_name}
 	rep_extra.merge(sides)
 	if friction != "off":
