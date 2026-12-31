@@ -27,7 +27,7 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
 - **Before:** `harness/batches/sides_before.json`, seeds 50000 to 50009. At most 100 matches for each pairing in two looks of
   50 (it has to describe, the "after" has to prove, with four looks and at most 200); a pairing stops early only by the bounds
   in that file.
-- **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan (16f28438).
+- **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan.
   **Not met.** It was ended after the first look of every pairing, 500 matches, when two faults were found that change every
   match with airships ("What was changed, and why", 1 and 9). At that point it missed the aim: Hackers 60, Caravan 59, Breakers 49, Lamplighters 45, Suits 37, each ± 8.
 - **The intervals of the tables before round 2 are too narrow.** Both bots decided every 20 ticks from tick 0, so the seed changed nothing before
@@ -73,6 +73,25 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   is not touched by this: its seeds have not been played by anybody.
 - **After, round 2:** `harness/batches/sides_after2.json`, seeds 60000 to 60019, the game at the commit that adds the plan. All ten pairings, at most 200
   matches each in four looks of 50, stopped early only by the bounds in the file.
+  **Not met** (2,000 matches). Three of ten pairings lie outside: Hackers 64 against Breakers, Suits 64 against Lamplighters, Breakers 62 against Suits. So does one side, the
+  Caravan at 56; the Breakers lie at 45, the edge.
+
+  | Win rate of the row, percent | Hackers | Suits | Breakers | Lamplighters | Caravan | all |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Hackers | · | 43 ± 8 | 64 ± 6 | 53 ± 5 | 52 ± 7 | 53 ± 3 |
+  | Suits | 57 ± 8 | · | 38 ± 9 | 64 ± 6 | 44 ± 7 | 51 ± 4 |
+  | Breakers | 36 ± 6 | 62 ± 9 | · | 40 ± 7 | 40 ± 8 | 45 ± 3 |
+  | Lamplighters | 47 ± 5 | 36 ± 6 | 60 ± 7 | · | 40 ± 6 | 46 ± 3 |
+  | Caravan | 48 ± 7 | 56 ± 7 | 60 ± 8 | 60 ± 6 | · | 56 ± 4 |
+
+  The intervals take the ten matches of one seed together.
+- **Trial 19** (`sides_trial19_*.json`, seeds 51046 to 51057, 60 matches a pairing) measures the changes of round 3, the last, in two sizes on the same matches: for the Breakers
+  against everybody (`breakers`) and for the Lamplighters against everybody (`lamps`). Causes 10 to 12 below. Step 1, the commit that adds this text: a Crawler takes its
+  headquarters 5.5 seconds, not 11; a Cutter has 85 hp and armour 2 (from 100 and 1); a lamp that was shot is left dark for 45 seconds. Step 2, the next commit: also a Crawler 120 brass (from 140) and a
+  Lampman 44 brass (from 46).
+  For each of the two sides the step is taken whose pairings with Hackers, Suits and Caravan lie nearer to 50 percent (root mean square); within 3 points of each other, step 1.
+  The Caravan is counted from its pairings with both at the steps taken, and from round 2 against Hackers and Suits (48 and 56): above 55, an Outrider gets 77 hp, not 80. Then the table of
+  round 3 is played, whatever the trial says about single pairings.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -108,7 +127,7 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
    of the first five minutes, and their house was the last to fill, 41 of 60 places when the others had 46 to 54. A lamp costs 20 again.
 6. **The Breakers strike from two tiles** and noticed an enemy at three and a half, so a waiting army was shot from five without moving.
    It now notices one at 7.5 tiles. A dead Crawler could not be replaced in a full house, and five Crawlers made room for only 55:
-   a unit that takes no place can now always be ordered, and the house reaches 60. A Crawler blocks the Scrapworks for 11 seconds, not 21.
+   a unit that takes no place can now always be ordered, and the house reaches 60. A Crawler blocks the Scrapworks for 11 seconds, not 21 (5.5 since round 3).
    In turn the Crusher and the Can Opener, which had been made strong to make up for all this, are weaker.
 7. **Every node pays the same,** 1 brass in 12 ticks for Hackers and Suits ([depth.md](depth.md)). A Picker got 14 percent less, a
    Drover 29 percent more; both now get the same. What is left to the Caravan is faster workers and houses that walk to a fresh field.
@@ -117,6 +136,16 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
    at first, and an Outrider has 80 hp, not 72.
 9. **The time limit** goes to the higher share of headquarters strength. The Fortress doctrine's headquarters counted as 125 percent.
    With airships or a newer side it now counts as the share that is left.
+
+*Round 3.*
+
+10. **A headquarters does one thing at a time.** That of the Breakers trains Pickers and Crawlers, so in the first three minutes it spent 440 to 660 of 3,600 ticks on Crawlers. On the two large
+   maps, where brass is not what is short, everybody else's headquarters trained workers without a pause: 16 to 21 workers there at minute three, the Breakers 15. On those two they won 9 of 80 matches against Hackers,
+   on the other three 63 of 120. A Crawler now takes 5.5 seconds.
+11. **Plates.** The Breakers beat Suits and lost to everybody else. Those others fire many small shots, Suits few heavy ones. A Cutter now stops 2 of each shot, not 1, and has 85 hp, not 100. In equal fights that
+   costs it 15 points against Suits when both attack, and against the others between nothing and a little gained.
+12. **Lamps for the enemy's guns.** The Lamplighters put up some 30 lamps in eight minutes and lost about 20. On the two maps where they win least, up to half went up beside one that had just been shot, with no
+   army there: the light was what they had seen the guns by. The bot now leaves such a place dark for 45 seconds, unless its army stands there.
 
 ## Airships
 

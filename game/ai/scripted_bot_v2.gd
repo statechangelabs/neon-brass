@@ -703,6 +703,7 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		_drive_crawlers()
 		_salvage()
 	if _lam:
+		_watch_lamps()
 		_carry_the_light()
 	if faction == "caravan":
 		_travel()
@@ -3677,8 +3678,26 @@ func _produce() -> void:
 
 const CHAIN_STOP := 11.0       # tiles from the enemy's start: nearer than that their guns take every lamp
 const LAMP_CLEAR := 9.0        # no worker walks to a lamp with enemies this near and no army of ours beside it
+const LAMP_REST := 900         # ticks a place stays dark where a lamp was shot, unless our army stands there
 
 var _lam := false
+var _lamps := {}               # own lamp -> where it stands
+var _lamps_shot := {}          # own lamp that is gone -> [where it stood, tick]
+
+
+## Whoever shot a lamp is about still, also when nobody of ours sees them any more: the light was what we saw them by.
+func _watch_lamps() -> void:
+	var now := {}
+	for b in _bld:
+		if String(b.type) == "lamp":
+			now[int(b.id)] = _v(b)
+	for id in _lamps:
+		if not now.has(id):
+			_lamps_shot[id] = [_lamps[id], _t]
+	for id in _lamps_shot.keys():
+		if _t - int(_lamps_shot[id][1]) > LAMP_REST:
+			_lamps_shot.erase(id)
+	_lamps = now
 
 
 ## The burning link (or base) nearest to the enemy's start and at least `least` tiles from it; home when there is none.
@@ -3721,7 +3740,8 @@ func _carry_the_light() -> void:
 	if tl.x < 0:
 		return
 	var at := Vector2(tl.x + 0.5, tl.y + 0.5)
-	if _enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(at) < LAMP_CLEAR) \
+	if (_enemies.any(func(e): return ARMY.has(String(e.get("type", ""))) and _v(e).distance_to(at) < LAMP_CLEAR) \
+			or _lamps_shot.values().any(func(l): return Vector2(l[0]).distance_to(at) < LAMP_CLEAR)) \
 			and _army_all.filter(func(u): return _v(u).distance_to(at) < LAMP_CLEAR).size() < 4:
 		return
 	var w := _pick_builder(_free(_workers), at)

@@ -126,8 +126,8 @@
   },
   "breakers": {
    "name": "Cutter",
-   "hp": 100,
-   "armor": 1,
+   "hp": 85,
+   "armor": 2,
    "speed": 130,
    "vision": 7500,
    "radius": 340,

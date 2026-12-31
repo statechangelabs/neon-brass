@@ -67,4 +67,43 @@ func run(t) -> bool:
 	t.check(5 * Rules.lamp_stat("cost") <= Rules.cost("depot", "lamplighters", "v2"), "five lamps cost no more than a Gasholder")
 	var place := ["lamplighters", "hackers"].map(func(f): return float(Rules.cost("infantry", f, "v2")) / Rules.pop("infantry", f, "v2"))
 	t.check(place[0] <= 1.1 * place[1], "a place costs a Lampman's side %.0f brass, at most a tenth more than Hackers (%.0f)" % place)
+	_leaves_a_shot_lamp(t)
 	return true
+
+
+## Where a lamp was shot it stays dark for a while, though nobody sees the guns any more, unless the army stands there: on the maps they
+## lost most, a third of their lamps went up beside one just shot, for the same guns (docs/factions.md, "Balance").
+func _leaves_a_shot_lamp(t) -> void:
+	for guarded in [false, true]:
+		var m := SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": "lamplighters"}, {"faction": "suits"}]})
+		var home := Vector2(m.players[0].start_x, m.players[0].start_y)
+		var dir := (Vector2(m.W, m.H) / 2.0 - home).normalized()
+		m.debug_spawn(0, "barracks", home.x + 1.0, home.y + 7.0)
+		var bot = BotV2.new(0, {"level": "hard"}, "lamplighters")
+		var asked := []
+		var shot := Vector2.ZERO
+		for i in 2000:
+			if i % 20 == 0:
+				for c in bot.decide(m.observe(0), {"tick": m.tick}).commands:
+					if c.tool == "build" and c.building == "lamp":
+						var at := Vector2(c.x + 0.5, c.y + 0.5)
+						if shot != Vector2.ZERO and at.distance_to(shot) < 9.0:
+							asked.append(m.tick)
+						elif shot == Vector2.ZERO:
+							shot = at
+							var id := m.debug_spawn(0, "lamp", int(c.x), int(c.y))
+							bot.decide(m.observe(0), {"tick": m.tick + 1})
+							m._damage(m.debug_ent(id), 9999, 1, -1)
+							if guarded:
+								for k in 5:
+									m.debug_spawn(0, "infantry", at.x - dir.x * 2.0 + k * 0.7, at.y - dir.y * 2.0)
+					elif shot != Vector2.ZERO and guarded and c.has("units"):
+						continue   # the army stays where it stands
+					m.submit(0, c)
+			m.step()
+		t.check(shot != Vector2.ZERO, "it asks for a lamp")
+		if guarded:
+			t.check(not asked.is_empty() and asked[0] < 700, "with the army there the next one goes up at once (%s)" % str(asked.slice(0, 3)))
+		else:
+			t.check(asked.is_empty() or asked[0] >= 900, "a lamp that was shot is left for 45 seconds (%s)" % str(asked.slice(0, 3)))
+			t.check(not asked.is_empty(), "and put up again after them")

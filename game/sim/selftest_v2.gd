@@ -2665,7 +2665,7 @@ func test_breakers() -> void:
 	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler", "count": 5}).ok, "the Breaking Yard builds Crawlers")
 	s.step()
 	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler"}).get("error") == "limit_reached", "five at a time at most: room for the whole 60")
-	run(s, 430)
+	run(s, int(s.udata.crawler.breakers.train_ticks) * 3 / 2)   # one is ready, the next is not
 	var cr := first_of(s, 0, "crawler")
 	check(cr != -1 and s.pop_cap(0) == cap + 10, "a Crawler gives 10 population (%d, before %d)" % [s.pop_cap(0), cap])
 	var c = s.debug_ent(cr)

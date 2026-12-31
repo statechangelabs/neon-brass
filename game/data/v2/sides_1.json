@@ -8,7 +8,9 @@
     "cost": 58
    },
    "breakers": {
-    "notice": 0
+    "notice": 0,
+    "hp": 100,
+    "armor": 1
    },
    "caravan": {
     "hp": 72

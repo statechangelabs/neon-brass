@@ -79,6 +79,14 @@ func run(t) -> bool:
 	t.check(refused <= 3, "its commands are accepted (%d refused)" % refused)
 	_no_picker_under_fire(t)
 	_gathers_at_a_field(t)
+	# the headquarters trains Pickers and Crawlers one after the other: at 220 ticks each its Crawlers cost it two or three Pickers in
+	# the first three minutes, where the other sides' headquarters trained without a pause (docs/factions.md, "Balance")
+	t.check(2 * int(Rules.breakers_stat("train_ticks")) <= int(Rules.entry("worker", "breakers", "v2").train_ticks), "a Crawler keeps the headquarters from training for half a Picker at most")
+	# plates against many small shots, not against few heavy ones: they lost to Hackers and won from Suits
+	var cutter: Dictionary = Rules.entry("infantry", "breakers", "v2")
+	var rifle := func(f): return float(Rules.entry("infantry", f, "v2").dmg)
+	t.check(cutter.armor / rifle.call("hackers") >= 0.3 and cutter.armor / rifle.call("suits") < 0.2, "a Cutter's plates stop a third of a Cutout's shot and less than a fifth of an Enforcer's")
+	t.check(ceilf(cutter.hp / (rifle.call("suits") - cutter.armor)) <= 10.0, "ten shots of an Enforcer bring one down, as before")
 	return true
 
 
