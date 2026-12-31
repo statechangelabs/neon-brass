@@ -329,6 +329,14 @@ class PoolBuilder(unittest.TestCase):
         with self.assertRaises(bp.PoolError):
             bp.build([self.tmp / "tr"], self.tmp / "pool")
 
+    def test_excludes_a_mislabeled_opponent_before_sampling(self):
+        rows = teacher_game(1002, controller={"type": "llm", "backend": "ollama"})
+        rows[2].update(controller="llm", raw={"level": "hard"})
+        write_rows(self.tmp / "tr" / "m.jsonl", rows)
+        summary = bp.build([self.tmp / "tr"], self.tmp / "pool")
+        self.assertEqual(summary["skipped"], {"mislabeled_matches": 1})
+        self.assertEqual(summary["rows"], 0)
+
     def test_phase_sample_caps_waits(self):
         import random
         rows = [{"phase": p, "reference_intent": ["wait"] if i % 2 else ["gather"]} for i, p in

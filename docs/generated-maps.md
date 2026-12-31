@@ -38,6 +38,26 @@ In match setup "New map (experiment)" is the last in the list. It comes with its
 
 Homes come in four kinds, the same for all sides of one map: walled with gates (`walled`), walled with home and natural in one yard (`court`), behind water with bridges (`moat`), or with nothing round them (`open`).
 
+## Play a fresh map twice
+
+Set `"fresh_maps": true` in a Depth batch, or add `--fresh-maps` after its file name. Save this example as `fresh.json` and run `python3 harness/run_batch.py fresh.json --verify`.
+
+```json
+{
+  "batch_id": "fresh",
+  "base_config": {"ruleset": "v2"},
+  "fresh_maps": true,
+  "seeds": {"start": 1, "count": 50},
+  "pairings": [{"name": "hard_easy", "p0": {"type": "scripted", "level": "hard"}, "p1": {"type": "scripted", "level": "easy"}}]
+}
+```
+
+This plays 100 matches on 50 maps. On each map the hard bot plays Hackers and the easy bot plays Suits. They swap starts for the return match and keep their factions. The match seed changes too, since equal bots with the same seed can repeat the same fight. For a comparison across factions, add `"factions": [["hackers", "suits"], ["suits", "hackers"]]` for four matches per map.
+
+Choose unused seeds for new ground. Training skips held-out seeds. To narrow the draw, use `"fresh_maps": "new-large"` or `"fresh_maps": "new-canals"`. Leave `starts` out. With three or four seats, give one faction per seat as usual. Each player takes every start once and in two against two the allies stay together.
+
+In `traces/fresh/stats.json`, `by_pair` averages player 0's score (one for a win, half for a draw) on each complete map, then across maps. `plus_minus` is an approximate 95% margin across maps, unavailable with fewer than two. A missing or failed match excludes its whole map. For two seats, `same_start_won_both` counts pairs where one start won twice out of `decided_pairs`, the pairs with two winners. Playing both starts balances exposure to the ground. It does not establish that the ground is even.
+
 ## What everybody knows
 
 Streets, houses, water, walls, masts and where the others start are known from the first second, to people, bots and models alike, as on a city plan. **Brass has to be found**: a field is shown, listed and told once somebody of the side has seen it. The scripted bot follows this rule too: on the hand-made maps it knows every field from the map file, here it sends a worker to look.

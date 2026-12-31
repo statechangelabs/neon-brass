@@ -1,0 +1,263 @@
+{
+ "format": 1,
+ "name": "falling_due",
+ "title": "Falling Due",
+ "skill": "choose where the wreck lands",
+ "brief": "",
+ "ruleset": "v2",
+ "airships": true,
+ "tick_limit": 15000,
+ "map": "long_haul",
+ "zones": {
+  "guns": {
+   "x": 32.5,
+   "y": 20.5,
+   "r": 3.0
+  },
+  "yard": {
+   "x": 20.0,
+   "y": 15.0,
+   "r": 3.0
+  },
+  "home": {
+   "x": 12.0,
+   "y": 10.0,
+   "r": 4.0
+  },
+  "middle": {
+   "x": 40.0,
+   "y": 40.0,
+   "r": 6.0
+  },
+  "far": {
+   "x": 70.0,
+   "y": 70.0,
+   "r": 6.0
+  }
+ },
+ "favor_units": [
+  {
+   "type": "infantry",
+   "x": 16.5,
+   "y": 12.5
+  },
+  {
+   "type": "infantry",
+   "x": 17.5,
+   "y": 12.5
+  }
+ ],
+ "favor_line": "The Hold crew is here. Two Outriders can keep the ground clear.",
+ "sides": [
+  {
+   "faction": "suits",
+   "brass": 0,
+   "buildings": [
+    {
+     "type": "hq",
+     "tx": 12,
+     "ty": 8,
+     "tag": "tower"
+    }
+   ],
+   "units": [
+    {
+     "type": "airship",
+     "x": 19.5,
+     "y": 14.5,
+     "hp": 230,
+     "burning": true,
+     "facing": [
+      1.0,
+      -0.5
+     ],
+     "tag": "dividend"
+    }
+   ]
+  },
+  {
+   "faction": "hackers",
+   "brass": 0,
+   "start": [
+    70,
+    70
+   ],
+   "buildings": [
+    {
+     "type": "turret",
+     "tx": 31,
+     "ty": 19
+    }
+   ],
+   "units": [
+    {
+     "type": "infantry",
+     "x": 32.5,
+     "y": 24.5
+    },
+    {
+     "type": "infantry",
+     "x": 34.0,
+     "y": 24.5
+    }
+   ]
+  }
+ ],
+ "goal": {
+  "type": "steps"
+ },
+ "fail": [
+  {
+   "type": "protect",
+   "tags": [
+    "tower"
+   ]
+  }
+ ],
+ "opponent": {
+  "script": []
+ },
+ "steps": [
+  {
+   "id": "fire",
+   "title": "FALLING DUE",
+   "say": "Head office wants the Dividend back. The people below want it over the guns.",
+   "now": [
+    {
+     "when": "",
+     "text": "The fire will not go out. Right-click the enemy guns or the empty yard to turn the ship.",
+     "mark": "zone guns",
+     "later": "The gold ring shows where it will hit. The ground under it takes the blast."
+    }
+   ],
+   "need": [
+    {
+     "type": "burning",
+     "unit": "airship"
+    },
+    {
+     "type": "crashed",
+     "unit": "airship",
+     "zones": [
+      "guns",
+      "yard"
+     ]
+    }
+   ],
+   "end": 620
+  },
+  {
+   "id": "wreckage",
+   "title": "THE WRECK",
+   "say": "That was the last crossing for the Dividend. The people underneath felt it.",
+   "now": [
+    {
+     "when": "",
+     "text": "A crash hurts everyone on the ground. The empty yard costs no crew.",
+     "mark": "zone yard"
+    }
+   ],
+   "need": [
+    {
+     "type": "wait",
+     "ticks": 3000
+    }
+   ],
+   "end": 3001,
+   "do": [
+    {
+     "type": "wave",
+     "wave": "advance",
+     "to": "middle",
+     "units": [
+      {
+       "type": "infantry",
+       "x": 42.5,
+       "y": 36.5
+      },
+      {
+       "type": "raider",
+       "x": 42.5,
+       "y": 38.0
+      }
+     ]
+    }
+   ],
+   "late": {
+    "ticks": 2300,
+    "do": [
+     {
+      "type": "leave",
+      "wave": "advance",
+      "to": "far"
+     }
+    ]
+   }
+  },
+  {
+   "id": "haul",
+   "title": "THE LONG HAUL",
+   "say": "The fight is still yours. The Tower cannot carry the ground crew home.",
+   "now": [
+    {
+     "when": "",
+     "text": "Keep the Corporate Tower standing until the road clears.",
+     "mark": "hq"
+    }
+   ],
+   "need": [
+    {
+     "type": "wait",
+     "ticks": 6400
+    }
+   ],
+   "end": 6401,
+   "during": [
+    {
+     "type": "wave",
+     "wave": "last",
+     "to": "home",
+     "units": [
+      {
+       "type": "infantry",
+       "x": 27.5,
+       "y": 23.5
+      },
+      {
+       "type": "raider",
+       "x": 25.5,
+       "y": 25.5
+      }
+     ],
+     "tick": 2500
+    }
+   ],
+   "late": {
+    "ticks": 3500,
+    "do": [
+     {
+      "type": "leave",
+      "wave": "last",
+      "to": "far"
+     }
+    ]
+   }
+  }
+ ],
+ "end": {
+  "won": [
+   "DAY SHIFT",
+   "The Tower made the haul. The night crew can go home."
+  ],
+  "carried": [
+   "DAY SHIFT",
+   "The crew held the road. Day shift takes the rest."
+  ],
+  "lost": [
+   "NO RETURN",
+   "The Tower went down. There will be another dividend."
+  ],
+  "next": "A real match",
+  "again": "Once more"
+ }
+}

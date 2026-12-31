@@ -1,12 +1,14 @@
 # Halo export: what we found and what we assume
 
+The exporter reads traces alone. It ignores [training record](training-record.md) files, excludes matches with scripted turns mislabeled as model responses and omits hosted responses unless you pass `--include-hosted`.
+
 *HARNESS lane, 2026-12-06. Code: `harness/halo_export.py` (trace → neutral records) and `harness/halo_adapter.py` (neutral → Halo rows; the only Halo-specific file).*
 
 ## What Halo is
 
 [Halo](https://github.com/whitecircle/halo) is White Circle's open-source training framework for LLMs and multimodal models. It covers pre-training, SFT, DPO/SMPO, KTO, reward modelling, distillation, and offline, online and async multi-turn GRPO. It trains Hugging Face models directly and saves standard SafeTensors checkpoints. You launch it as `halo launch <method> <config.yaml>`; the `whitehalo` PyPI package is the launcher for a host machine. The official docs are at <https://whitecircle.com/halo/docs>. The blog post is at <https://whitecircle.com/research/halo>.
 
-Halo needs NVIDIA GPUs (FSDP2, DeepEP and so on), so we only *produce* datasets on the dev Mac. Training runs elsewhere, and the exported JSONL is the hand-off.
+The distributed Halo trainer uses NVIDIA GPU kernels. The [local CPU check](training-record.md#try-a-hundred-rows-on-a-cpu) exercises Halo’s data path and the underlying TRL trainer on a small random model. It also writes a Qwen3 data snippet with the assistant marker and a measured length limit.
 
 > Name collision: `context-labs/halo` and the `halo-engine` PyPI package are a different "HALO", an agent trace-analysis tool. They are **not** White Circle's framework.
 

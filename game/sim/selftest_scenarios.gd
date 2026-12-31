@@ -36,6 +36,8 @@ func _init() -> void:
 	test_determinism_and_replay()
 	test_shipped_solvable()
 	test_first_shift()
+	test_last_ferry()
+	test_nights_three_to_five()
 	print("")
 	print("SELFTEST_SCENARIOS %s: %d checks, %d failed (%.1fs)" % ["PASS" if fails == 0 and checks > 0 else "FAIL", checks, fails, (Time.get_ticks_msec() - t0) / 1000.0])
 	quit(0 if fails == 0 and checks > 0 else 1)
@@ -46,6 +48,13 @@ func check(cond: bool, what: String) -> void:
 	if not cond:
 		fails += 1
 		print("  FAIL: ", what)
+
+
+func in_zone_milli(x: int, y: int, z: Dictionary) -> bool:
+	var dx := x - int(roundf(float(z.x) * SimScript.MT))
+	var dy := y - int(roundf(float(z.y) * SimScript.MT))
+	var r := int(roundf(float(z.r) * SimScript.MT))
+	return dx * dx + dy * dy <= r * r
 
 
 func section(name: String) -> void:
@@ -660,3 +669,145 @@ func test_first_shift() -> void:
 	lost.sides[1].units = [u("infantry", 12.5, 16.5)]
 	var beaten := run_spec(lost, 1, 100)
 	check(beaten.winner() == 1 and beaten.scenario_result().result == "lose", "a fallen Den ends the shift")
+
+
+func test_last_ferry() -> void:
+	section("Last Ferry: light, two supplies, early orders, idle, loss and saved decisions")
+	var ld := Scn.load_spec("res://data/shifts/last_ferry.json")
+	check(ld.error == "", "Last Ferry validates: %s" % ld.error)
+	if ld.error != "":
+		return
+	var spec: Dictionary = ld.spec
+	check(not Scn.list_names().has(spec.name), "Tuesday stays out of drill baselines")
+	var bad := spec.duplicate(true)
+	bad.steps[4].during[0].tick = bad.steps[4].end
+	bad.steps[5].need[0].zone = "nowhere"
+	check(Scn.validate(bad).size() >= 2, "reject late attacks and missing light locations")
+	var cfg := {"seed": 7, "pressure": true, "scenario": spec}
+	var idle := SimScript.new(cfg)
+	check(idle.lamplighters and idle.pressure and idle.observe(0).light.dark.size() == 1, "dark quay at the start")
+	while idle.winner() == -1 and idle.tick < spec.tick_limit:
+		idle.step()
+	check(idle.winner() != -1 and idle.tick < spec.tick_limit, "even an idle shift has an ending")
+	check(idle.scenario_result().shift.helped > 0, "idle hands get help")
+	check(SimScript.replay_hash(cfg, [], idle.tick) == idle.state_hash(), "unattended ferry replays")
+	var lost := spec.duplicate(true)
+	lost.sides[0].buildings[0].hp = 1
+	lost.sides[0].units = []
+	lost.sides[1].units = [u("infantry", 8.5, 12.5)]
+	var fallen := run_spec(lost, 7, 200)
+	check(fallen.winner() == 1 and fallen.scenario_result().result == "lose", "Gasworks lost")
+	for supply in ["lamp", "depot"]:
+		# Isolate the choice from battle deaths. Issue both build orders before their prompts.
+		var trial := spec.duplicate(true)
+		trial.sides[0].brass = 500
+		trial.steps = [trial.steps[1], trial.steps[5], trial.steps[7]]
+		trial.steps[1].do = [{"type": "cut", "zone": "joint"}]
+		trial.steps[2].do = [{"type": "cut", "zone": "yard"}]
+		var early := {"seed": 7, "pressure": true, "scenario": trial}
+		var s := SimScript.new(early)
+		var w: int = ids_of(s, 0, "worker")[0]
+		check(s.submit(0, {"tool": "build", "unit": w, "building": "lamp", "x": 18, "y": 14}).ok, "a hurried first link")
+		while s._scn.shift.at == 0 and s.tick < 600:
+			s.step()
+		for i in 12:
+			s.step()
+		check(s._scn.shift.at == 1 and s.scenario_result().shift.have == 0, "a broken joint puts the quay out")
+		var at := Vector2i(17, 13) if supply == "depot" else Vector2i(18, 14)
+		check(s.submit(0, {"tool": "build", "unit": w, "building": supply, "x": at.x, "y": at.y}).ok, "restore with " + supply)
+		while s._scn.shift.at == 1 and s.tick < 1450:
+			s.step()
+		for i in 12:
+			s.step()
+		check(s._scn.shift.at == 2 and s.scenario_result().shift.helped == 0, "both supplies work")
+		check((s.scenario_result().shift.have == 1) == (supply == "depot"), "only the Gasholder outlasts the second cut")
+		check(SimScript.replay_hash(early, s.action_log(), s.tick) == s.state_hash(), supply + " replays")
+
+
+func test_nights_three_to_five() -> void:
+	section("Wednesday to Friday: real faction rules, state goals, endings and retry")
+	var paths := ["res://data/shifts/scrap_rate.json", "res://data/shifts/moving_day.json", "res://data/shifts/falling_due.json"]
+	for path in paths:
+		var ld: Dictionary = Scn.load_spec(path)
+		check(ld.error == "", "%s loads: %s" % [path.get_file(), ld.error])
+		if ld.error != "":
+			continue
+		var spec: Dictionary = ld.spec
+		check(spec.ruleset == "v2" and spec.goal.type == "steps" and spec.steps.size() >= 3,
+			"%s is a guided v2 shift" % spec.name)
+		var cfg := {"seed": 641927, "scenario": spec}
+		var idle := SimScript.new(cfg)
+		check(idle.scenario_error == "" and idle.scenario_result().shift.index == 0,
+			"%s starts on its first beat" % spec.name)
+		while idle.winner() == -1 and idle.tick < spec.tick_limit:
+			idle.step()
+		var result: Dictionary = idle.scenario_result()
+		print("  %s: %s at %d ticks, beats %d/%d, crashes %s" % [spec.name, result.get("result", ""), idle.tick,
+			int(result.get("shift", {}).get("index", 0)), spec.steps.size(), idle._scn.shift.crashes])
+		check(idle.winner() != -1 and result.get("shift", {}).get("index", 0) == spec.steps.size(),
+			"%s advances through every beat" % spec.name)
+		check(result.get("result", "") == "win", "%s can be completed without orders (%s)" % [spec.name, result.get("result", "")])
+		check(SimScript.replay_hash(cfg, [], idle.tick) == idle.state_hash(), "%s unattended replay" % spec.name)
+		# A dead tagged HQ ends this run; a fresh launch starts from its opening state.
+		var retry := SimScript.new(cfg)
+		var protected: String = str(spec.fail[0].tags[0])
+		var hq_id: int = int(retry._scn.tags[protected])
+		retry.ents[hq_id].alive = false
+		retry.step()
+		check(retry.winner() == 1 and retry.scenario_result().result == "lose", "%s loss reaches the result page" % spec.name)
+		var again := SimScript.new(cfg)
+		check(again.winner() == -1 and again.tick == 0 and again._scn.shift.at == 0, "%s retry starts clean" % spec.name)
+
+	var scrap_spec: Dictionary = Scn.load_spec(paths[0]).spec
+	var scrap := SimScript.new({"seed": 641927, "scenario": scrap_spec})
+	while scrap._scn.shift.at == 0 and scrap.tick < 1500:
+		scrap.step()
+	var crawler_wrecks: Array = scrap._order.filter(func(e): return e.alive and e.type == "wreck" and e.of == "crawler")
+	check(scrap._scn.shift.at == 1 and not crawler_wrecks.is_empty(),
+		"the first Crawler leaves a real Breakers wreck")
+	var crawlers := ids_of(scrap, 0, "crawler")
+	check(not crawlers.is_empty(), "the spare Crawler survives the breakdown")
+	if crawlers.is_empty():
+		return
+	var spare: int = crawlers[0]
+	var open: Dictionary = scrap_spec.zones.open
+	check(scrap.submit(0, {"tool": "move", "units": [spare], "x": open.x, "y": open.y}).ok, "the spare Crawler takes an order")
+	var pickers := ids_of(scrap, 0, "worker")
+	if not crawler_wrecks.is_empty() and not pickers.is_empty():
+		var gather := scrap.submit(0, {"tool": "gather", "units": pickers, "node": int(crawler_wrecks[0].id)})
+		check(gather.get("ok", false), "the Pickers take the Crawler wreck for scrap (%s)" % str(gather))
+	while scrap._scn.shift.at == 1 and scrap.tick < 3300:
+		scrap.step()
+	check(scrap._scn.shift.at == 2 and int(scrap._scn.shift.salvaged.get("crawler", 0)) >= 40,
+		"a real Crawler-wreck load clears the scrap step")
+
+	var moving_spec: Dictionary = Scn.load_spec(paths[1]).spec
+	var moving := SimScript.new({"seed": 641927, "scenario": moving_spec})
+	var depot: int = int(moving._scn.tags["hold"])
+	var fresh: Dictionary = moving_spec.zones.fresh
+	var walk := moving.submit(0, {"tool": "use_ability", "unit": depot, "ability": "walk", "x": fresh.x, "y": fresh.y})
+	check(walk.get("ok", false), "the Hold takes a Caravan walk order (%s)" % str(walk))
+	while moving._scn.shift.at == 0 and moving.tick < 3000:
+		moving.step()
+	check(moving._scn.shift.at == 1, "the Hold settles at the fresh field")
+
+	var dues_spec: Dictionary = Scn.load_spec(paths[2]).spec
+	var dues := SimScript.new({"seed": 641927, "scenario": dues_spec})
+	check(dues.airships and ids_of(dues, 0, "airship").size() == 1, "the Tower starts with its Dividend")
+	while dues._scn.shift.at == 0 and dues.tick < 700:
+		dues.step()
+	check(dues._scn.shift.at == 1 and dues._scn.shift.crashes.size() == 1, "the actual airship crash completes the first beat")
+	var yard: Dictionary = dues_spec.zones.yard
+	var yard_crash: Array = dues._scn.shift.crashes[0] if not dues._scn.shift.crashes.is_empty() else []
+	check(not yard_crash.is_empty() and in_zone_milli(int(yard_crash[3]), int(yard_crash[4]), yard),
+		"an unattended Dividend falls in the empty yard")
+	var guns := SimScript.new({"seed": 641927, "scenario": dues_spec})
+	var ship: int = ids_of(guns, 0, "airship")[0]
+	var guns_zone: Dictionary = dues_spec.zones.guns
+	var order := guns.submit(0, {"tool": "move", "units": [ship], "x": guns_zone.x, "y": guns_zone.y})
+	check(order.get("ok", false), "the burning Dividend takes a gunward order")
+	while guns._scn.shift.at == 0 and guns.tick < 700:
+		guns.step()
+	var guns_crash: Array = guns._scn.shift.crashes[0] if not guns._scn.shift.crashes.is_empty() else []
+	check(guns._scn.shift.at == 1 and not guns_crash.is_empty() and in_zone_milli(int(guns_crash[3]), int(guns_crash[4]), guns_zone),
+		"a gunward order puts the crash over the guns")
