@@ -15,7 +15,7 @@ extends Node
 ##   --scenario=<name|path>    a microscenario (docs/scenarios.md): watch it (seat 0 = scenario:naive unless
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
-##   --shift[=ferry]           the guided first or second match (docs/first-shift.md)
+##   --shift[=monday|tuesday|wednesday|thursday|friday]  a guided night (docs/night-shifts.md)
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
 ##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
@@ -86,7 +86,7 @@ func _ready() -> void:
 		if opts.has("close-after"):
 			_close_after(float(opts["close-after"]))
 	elif opts.has("shift"):
-		_start_match(ShiftPanel.config(ShiftPanel.FERRY if str(opts.shift) == "ferry" else ShiftPanel.FIRST), _args)
+		_start_match(ShiftPanel.config(ShiftPanel.path_for(str(opts.shift).to_lower() if str(opts.shift) not in ["", "true"] else "first_shift")), _args)
 	elif opts.has("scenario"):
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
@@ -255,6 +255,9 @@ func _show_menu() -> void:
 	_clear()
 	var m := MainMenu.new()
 	m.offer_shift = not bool(Settings.get_value("shift", "offered", false))
+	m.shift_favors = {"crate": bool(Settings.get_value("shift", "crate", false)),
+		"brass": bool(Settings.get_value("shift", "brass", false)), "crew": bool(Settings.get_value("shift", "crew", false)),
+		"outriders": bool(Settings.get_value("shift", "outriders", false))}
 	m.shift_answered.connect(func(): Settings.save_value("shift", "offered", true))
 	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
 	m.quit.connect(func(): GameExit.request(get_tree()))
@@ -305,6 +308,16 @@ func _start_match(cfg: Dictionary, args: PackedStringArray) -> void:
 	add_child(g)
 	if not Runner.is_headless():
 		g.first_shift_finished.connect(func(crate: bool): Settings.save_value("shift", "crate", crate))
+		g.night_shift_finished.connect(func(_night: String, favor: Dictionary):
+			for key in ["brass", "crew", "outriders"]:
+				if favor.has(key):
+					Settings.save_value("shift", key, bool(favor[key]))
+		)
+		g.full_match_setup_requested.connect(func(side: String):
+			_show_menu()
+			if _screen is MainMenu:
+				(_screen as MainMenu).open_match_setup(side)
+		)
 	g.start(cfg, args)
 	g.exit_requested.connect(func(to_menu): _show_menu() if to_menu or MatchSetup.web_build() else GameExit.request(get_tree()))
 	g.rematch_requested.connect(_rematch)

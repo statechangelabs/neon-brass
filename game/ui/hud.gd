@@ -43,6 +43,7 @@ var _speed_btns: Array = []
 var end_next := ""
 var end_shift := ""
 var shift_crate := false
+var shift_favor := {}
 var end_again := "Rematch"
 var _net: Label
 
