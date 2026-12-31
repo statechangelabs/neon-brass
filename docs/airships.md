@@ -37,6 +37,9 @@ godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ru
 
 The rules a model reads are written from the same file (`AiGameRules.airships_reference`).
 
+A new match with airships records `sides_version`: at the time limit the share of a headquarters that is left is then counted of
+its real strength, also under Fortress ([sim.md](sim.md)). A recording without the mark keeps the winner it had.
+
 ## On the screen
 
 ![On fire, going down over its ring, the crash, the wreck, in the new look](screens/airships/new_look.jpg)

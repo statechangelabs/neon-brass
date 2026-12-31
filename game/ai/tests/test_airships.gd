@@ -42,4 +42,31 @@ func run(t) -> bool:
 	var user: String = Prompt.user_message_rules(o, {}, [], "suits")
 	t.check(user.contains("Your airship: 1 [ids %d]" % ship) and user.contains("on fire, falling soon: %d" % ship), "the state lists an own airship and that it burns")
 	t.check(user.contains("1 airship [ids %d]" % foe), "and the enemy's")
+	_ships_fill_the_house(t)
 	return true
+
+
+## Two Dividends hold ten of the sixty places. A house filled by workers, soldiers and ships is full, and a full house attacks:
+## as long as the ships were not counted the Suits stayed at home for whole matches (docs/factions.md, "Balance").
+func _ships_fill_the_house(t) -> void:
+	const BotV2 = preload("res://ai/scripted_bot_v2.gd")
+	for ships in [0, 2]:
+		var m := sim(true)
+		var h := Vector2(m.players[0].start_x, m.players[0].start_y)
+		m.players[0].explored.fill(1)
+		for b in [["barracks", 8, 0], ["factory", 8, 6], ["lab", 0, 8], ["depot", 12, 3], ["depot", 4, 12], ["depot", 12, 8], ["depot", 8, 12], ["depot", 14, 12]]:
+			m.debug_spawn(0, b[0], h.x + b[1], h.y + b[2])
+		for i in 18:
+			m.debug_spawn(0, "worker", h.x + 5 + i % 6, h.y + 5 + i / 6)
+		for i in 12:
+			m.debug_spawn(0, "infantry", h.x + 14 + i % 6, h.y + 16 + i / 6)
+		for i in ships:
+			m.debug_spawn(0, "airship", h.x + 10 + 3 * i, h.y + 10)
+		m.step()
+		var o: Dictionary = m.observe(0)
+		o.tick = 9000
+		var bot = BotV2.new(0, {"level": "hard"}, "suits")
+		bot.decide(o, {"tick": 9000})
+		t.check(o.resources.pop == 46 + 5 * ships, "%d ships: %d places are taken" % [ships, o.resources.pop])
+		t.eq(bot._attack_active, ships == 2, "12 Enforcers %s" % ("and 2 Dividends fill the house and go" if ships == 2 else "alone wait for more"))
+

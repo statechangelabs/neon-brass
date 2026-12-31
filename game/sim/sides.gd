@@ -2,6 +2,8 @@ extends RefCounted
 ## Which numbers the Breakers, the Lamplighters and the Caravan are played by. Their first ones were a guess, made before any
 ## side had been measured against the others (docs/factions.md, "Balance"). A new match with one of them records its version;
 ## a recording without that mark was played by the first numbers, which are kept in data/v2/sides_1.json, and plays back by them.
+## A match with airships has the mark too, whoever plays: from version 2 on, the time limit asks for the share of a headquarters
+## that is really left, also when Fortress has made it stronger. Hackers against Suits without airships is as it always was.
 
 const VERSION := 2
 const NEW := ["breakers", "lamplighters", "caravan"]
@@ -11,12 +13,13 @@ const FIRST := "res://data/v2/sides_1.json"
 static var _first: Dictionary = {}
 
 
+## Whether a match is one of those that carry the mark.
 static func plays(cfg: Dictionary) -> bool:
-	return str(cfg.get("ruleset", "v1")) == "v2" and (cfg.get("players", []) as Array).any(
-		func(p): return p is Dictionary and NEW.has(str(p.get("faction", ""))))
+	return str(cfg.get("ruleset", "v1")) == "v2" and (bool(cfg.get("airships", false)) or (cfg.get("players", []) as Array).any(
+		func(p): return p is Dictionary and NEW.has(str(p.get("faction", "")))))
 
 
-## The config of a new match: with the mark, when one of these sides plays.
+## The config of a new match: with the mark, when it is one of those.
 static func stamp(cfg: Dictionary) -> void:
 	if plays(cfg) and not cfg.has(KEY):
 		cfg[KEY] = VERSION

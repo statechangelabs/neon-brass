@@ -27,8 +27,10 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
 - **Before:** `harness/batches/sides_before.json`, seeds 50000 to 50009. At most 100 matches for each pairing in two looks of
   50 (it has to describe, the "after" has to prove, with four looks and at most 200); a pairing stops early only by the bounds
   in that file.
-- **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan. A
-  second or third round would take seeds from 60000 and from 61000.
+- **After, round 1:** `harness/batches/sides_after1.json`, seeds 59000 to 59019, the game at the commit that adds the plan (16f28438).
+  **Not met.** It was ended after the first look of every pairing, 500 matches, when two faults were found that change every
+  match with airships (below). At that point it missed the aim: Hackers 60, Caravan 59, Breakers 49, Lamplighters 45, Suits 37, each ± 8.
+- A second round takes seeds from 60000, a third from 61000, each with a plan of its own.
 - **Trials** while looking for causes use seeds from 51000 to 58999 and nothing else. **After** uses seeds from 59000, which no
   trial has touched, with a plan of its own.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between

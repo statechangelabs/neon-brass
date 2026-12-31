@@ -2598,6 +2598,18 @@ func test_sides_even() -> void:
 		var cfg := {"ruleset": "v2", "seed": 5, "map": m, "players": [{"faction": c[0][0]}, {"faction": c[0][1]}]}
 		check(_little_war(SimScript.new(SimScript.Sides.recorded_config(cfg))) == c[1], "%s against %s plays as recorded before" % c[0])
 		check(_little_war(SimScript.new(cfg)) != c[1], "and by the new numbers in a new match")
+	# the same limit for Hackers and Suits: by the share that is left with airships, as it always was without, and as recorded in a recording
+	for c in [[true, false, 2], [true, true, 1], [false, false, 1]]:
+		var cfg := {"ruleset": "v2", "seed": 1, "map": open_map(), "max_ticks": 5, "airships": c[0], "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+		var w := SimScript.new(SimScript.Sides.recorded_config(cfg) if c[1] else cfg)
+		w.players[1].tech_done.append("fortress")
+		w._rebuild_fx(w.players[1])
+		w._recompute(w.debug_ent(first_of(w, 1, "hq")), true)
+		run(w, 5)
+		check(w.winner() == c[2], "two untouched headquarters, one with Fortress, airships %s, %s: winner %d" % [c[0], "a recording from before" if c[1] else "a new match", w.winner()])
+	var flying := {"ruleset": "v2", "airships": true, "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+	SimScript.Sides.stamp(flying)
+	check(flying.get(SimScript.Sides.KEY) == SimScript.Sides.VERSION, "a new match with airships says by which count it was decided")
 	var classic := {"ruleset": "v2", "players": [{"faction": "hackers"}, {"faction": "suits"}]}
 	check(is_same(SimScript.Sides.recorded_config(classic), classic), "a match of Hackers and Suits has no such mark")
 	SimScript.Sides.stamp(classic)

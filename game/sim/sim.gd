@@ -4256,7 +4256,7 @@ func _hq_hp(p: int) -> int:
 
 
 func _hq_max_hp(p: int) -> int:
-	if sides_version >= 2 and Sides.plays(config):   # Fortress makes the whole stronger, not the share that is left of it
+	if sides_version >= 2 and Sides.plays(config):   # Fortress makes the whole stronger, not the share of it that is left
 		for e: Ent in _order:
 			if e.alive and e.owner == p and e.type == "hq":
 				return e.max_hp

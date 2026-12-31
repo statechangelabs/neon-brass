@@ -2148,6 +2148,8 @@ func _army() -> void:
 	var field_pop := _workers.size()
 	for u in _army_all:
 		field_pop += _upop(String(u.type))
+	if _air_on:   # ships take places too: two Dividends hold ten, and a house that never counts as full never attacks
+		field_pop += _ships(_units).size() * _Rules.airship_stat(faction, "pop")
 	var maxed := field_pop >= mini(_cap, _pop_max) - 4 and _cap >= _pop_max - 10 and army.size() >= 4
 	var strong := my_val >= e_val * float(P.advantage)
 	if bool(P.get("value_compare", true)) and not _attack_active:
