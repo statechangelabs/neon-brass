@@ -5,6 +5,94 @@ barracks queue then. The record follows that order to the unit that came out, to
 shots it landed, and to the tick it fell. You can choose your own reward or look at
 outcomes without scoring them.
 
+## Make a dataset from scratch
+
+Run this from the repository root with Python 3.10+ and Godot installed.
+
+```sh
+python3 harness/dataset.py harness/batches/training-dozen.json --out export/first-dozen
+```
+
+Open `export/first-dozen/index.html` locally. The same command resumes an
+interrupted run. Use a new folder for a different recipe or game revision.
+The [small example](../harness/batches/training-dozen.json) makes twelve
+Depth games, two on District Two, two on Canal Cross and four fresh maps
+played twice. The one-minute limit is for a quick check. To collect outcomes
+from full games, remove `max_ticks` or set it to a full match horizon.
+
+**What should I give the model?** Start with `training/sft.jsonl`. For each
+row, pass the tool definitions and the system and user messages. Train the
+model to produce the assistant message and its tool calls. The companion
+`training/actions-sft.jsonl` uses the existing `--skip-wait-only` option.
+It helps you inspect orders, but using only that file can teach a model
+to act when it should wait. Exclude the reward,
+return and metadata from the input. A scripted seat records the prompt that
+a model in its place would receive. It makes a demonstration, with no model
+reasoning. For trajectories, take one seat at a time from `training/atif/`.
+Reset context at each decision. For a held-out split, group by match and keep
+both starts of a fresh map in the same split. Do not sample individual rows
+independently. See [Halo](halo.md) for the neutral, KTO and offline GRPO
+formats. A GRPO row needs repeated prompts. Check for different completions
+and returns before training on those groups.
+
+The **private-not-for-prompts** directory holds the original traces, batch
+configs and logs, replays, world and orders files and the outcome ATIF files.
+Use the match id and action id to join these after an action for scoring.
+The game, the recorder and both exporters run locally. No data is uploaded.
+
+For example, read just the first demonstration with the standard library.
+
+```python
+import json
+
+with open("export/first-dozen/training/actions-sft.jsonl", encoding="utf-8") as stream:
+    row = json.loads(next(stream))
+inputs = {"messages": row["prompt"][:-1], "tools": row["tools"]}
+target = row["prompt"][-1]
+print([message["role"] for message in inputs["messages"]])
+print([call["function"]["name"] for call in target.get("tool_calls", [])])
+```
+
+A row can include both a game action and a wait. The action subset drops
+whole turns with no game action. It leaves the timing of the retained answers
+alone. Repeated prompts from deterministic teachers can give identical
+completions and returns. If the page shows zero groups with different
+returns, those groups cannot teach a relative preference. A time-limit
+draw can still have a positive return from gathering brass. The KTO label
+therefore does not mean the seat won.
+
+### Change the recipe
+
+Specify two players, each with a faction and an existing controller config.
+The example uses the two standard factions supported by these Halo schemas.
+For a local model replace a controller with
+`{"type":"llm","backend":"ollama","model":"your-installed-model"}`.
+Start the local server first. Scripted players record teacher prompts
+automatically. A remote controller needs both provider and model names in
+the recipe and an explicit matching `--allow-hosted PROVIDER/MODEL` for
+the run and export. Such a run can cost money. Keep credentials out of the
+recipe. Only the environment variable name belongs there.
+
+Each series names a map and the number of matches, or uses
+`"fresh_maps":true` with an even match count. Fresh pairs keep their
+factions and trade starts on the same generated map, with separate game
+seeds. The [batch runner](harness.md) expands and schedules these jobs.
+Reserved evaluation games and maps are excluded. Supplying only held-out
+seeds is an error. `parallel` defaults to one.
+
+### Interruptions and verification
+
+If interrupted, run the identical command. The runner checks for both a
+closed trace and a replay. A separate receipt is saved after each game
+reaches its recorded hash, passes all checkpoints, matches its commands and
+has both ATIF documents. A complete matching receipt avoids replay work.
+A changed verified source stops the run. Restore it or choose a new output
+directory. Damaged derived files are rebuilt. Only use a set when the
+command succeeds and the page reports the verified count. The summary lists
+the game commit, each seed, map, seat order, outcome and final hash.
+
+## Record an existing match
+
 Run from the repository root after a [headless match](harness.md#quick-start).
 
 ```sh
