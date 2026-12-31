@@ -8,32 +8,22 @@ computer.
 
 ## 1. Download and open it
 
+**Windows and Linux** Keep the game in a folder of its own. If other files lie in that folder, do not press Update in versions up to 0.1.20: download the game again into a new folder, and leave your files where they are.
+
 | System | Download | What you get |
 |---|---|---|
-| macOS 11 or later, Apple Silicon or Intel | [/download/mac](https://neon-brass.pages.dev/download/mac) | a .zip holding `Neon Brass.app` |
-| Windows 10 or 11, 64-bit | [/download/windows](https://neon-brass.pages.dev/download/windows) | a .zip holding the `Neon Brass` folder |
-| Linux, x86_64 | [/download/linux](https://neon-brass.pages.dev/download/linux) | a .tar.gz holding the `neon-brass` folder |
+| macOS 11 or later, Apple Silicon or Intel | [/download/mac](https://neonbrass.statechange.ai/download/mac) | a .zip holding `Neon Brass.app` |
+| Windows 10 or 11, 64-bit | [/download/windows](https://neonbrass.statechange.ai/download/windows) | a .zip holding the `Neon Brass` folder |
+| Linux, x86_64 | [/download/linux](https://neonbrass.statechange.ai/download/linux) | a .tar.gz holding the `neon-brass` folder |
 
-[/download/latest.json](https://neon-brass.pages.dev/download/latest.json) lists the current
-version, file sizes and SHA-256 checksums. To check your download, run
+[/download/latest.json](https://neonbrass.statechange.ai/download/latest.json) lists the current
+version, file sizes and SHA-256 checksums. Its `signed` entry reports the publisher signature for each platform separately.
+To check your download, run
 `shasum -a 256 <file>` (macOS, Linux) or `certutil -hashfile <file> SHA256` (Windows).
 
-Mac and Windows releases have no publisher signature yet. You may see an unknown publisher
-warning on first launch, including on preview builds. Approve the game just once. With
-[signing credentials](downloads.md#signing), releases will be signed and Mac apps notarized.
-Signed releases need no such approval.
-
 **macOS.** Safari usually unzips the download. If you see only a .zip, double-click it.
-Move `Neon Brass.app` to Applications. From Downloads, macOS runs a read-only copy that
-cannot update itself.
-
-- **macOS 15 or later.** Double-click the app. If Apple says it cannot verify the app is
-  free of malware, choose **Done** instead of **Move to Trash**. Open **System Settings ›
-  Privacy & Security**. Scroll to "Neon Brass was blocked", click **Open Anyway** and
-  confirm with your password.
-- **macOS 14 or earlier.** Control-click or right-click the app. Choose **Open**, then
-  **Open** again in the dialog.
-- Or run `xattr -dr com.apple.quarantine "/Applications/Neon Brass.app"` in Terminal.
+Move `Neon Brass.app` to Applications before opening it so the game can update itself.
+For a copy without a publisher signature, see the [earlier Mac instructions](https://github.com/statechangelabs/neon-brass/blob/f9ae47ef34c976cfc187b104fe60956ea5ef84e0/docs/get-started.md#1-download-and-open-it).
 
 **Windows.** Right-click the .zip and choose **Extract All**. Open the extracted `Neon Brass`
 folder outside the .zip and double-click `Neon Brass.exe`. If SmartScreen says "Windows

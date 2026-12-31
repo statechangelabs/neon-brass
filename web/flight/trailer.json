@@ -1,9 +1,9 @@
 {
-	"about": "Scenes prepared for the trailer's second cut, as clips only (scripts/web_war.gd --clip): the airship that burns and falls on soldiers, the Breakers on the wrecks, the Lamplighters' chain of light, the Caravan's Flagship on its legs. The other battles of the trailer are those of war.json. Written like that file.",
+	"about": "Scenes prepared for the trailer's second cut, as clips only (scripts/web_war.gd --clip, and --clip=upright along \"upright\"): the airship that burns and falls on soldiers, the Breakers on the wrecks, the Lamplighters' chain of light, the Caravan's Flagship on its legs. The other battles of the trailer are those of war.json. Written like that file.",
 	"map": "district_two",
 	"ppt": 48,
 	"battles": [
-		{"name": "fall", "seed": 4, "clip": [[51, 29, 15], [44, 30.5, 12.5]], "area": [48, 30, 32, 19.25], "seconds": 19, "lead": 2.0,
+		{"name": "fall", "seed": 4, "clip": [[51, 29, 15], [44, 30.5, 12.5]], "upright": [[49.5, 29, 22], [45.5, 30, 18]], "area": [48, 30, 32, 19.25], "seconds": 19, "lead": 2.0,
 			"seats": [{"side": "hackers", "hq": [4, 66]}, {"side": "suits", "hq": [66, 4]}],
 			"place": [
 				{"who": "men", "seat": 0, "type": "infantry", "at": [44, 30], "n": 16, "wide": [7, 6]},
@@ -19,7 +19,7 @@
 				{"at": 0, "who": "men", "do": "attack_move", "to": [50, 29], "wide": [3, 6]},
 				{"at": 1, "who": "esc", "do": "attack_move", "to": [50, 31], "wide": [2, 6]},
 				{"at": 0, "who": "esct", "do": "attack_move", "to": [51, 31], "wide": [1, 4]}]},
-		{"name": "wrecks", "seed": 8, "clip": [[45, 28, 14], [49, 28, 12]], "area": [48, 28, 32, 19.25], "seconds": 14, "lead": 5.0,
+		{"name": "wrecks", "seed": 8, "clip": [[45, 28, 14], [49, 28, 12]], "upright": [[49.2, 28, 20], [50, 28, 17]], "area": [48, 28, 32, 19.25], "seconds": 14, "lead": 5.0,
 			"seats": [{"side": "hackers", "hq": [4, 4], "team": "a"}, {"side": "suits", "hq": [66, 40], "team": "b"}, {"side": "breakers", "hq": [4, 40], "team": "a"}],
 			"place": [
 				{"who": "crush", "seat": 2, "type": "tank", "at": [45, 28], "n": 4, "wide": [2, 7]},
@@ -43,7 +43,7 @@
 				{"at": 3, "who": "crawl", "do": "move", "to": [45, 28]},
 				{"at": 0, "who": "bb", "do": "attack_move", "to": [46, 27], "wide": [0, 5]},
 				{"at": 0, "who": "enf", "do": "attack_move", "to": [48, 28], "wide": [0, 7]}]},
-		{"name": "chain", "seed": 6, "clip": [[45.5, 29.5, 17], [49.5, 29, 14]], "area": [48, 29, 32, 19.25], "seconds": 14, "lead": 3.0,
+		{"name": "chain", "seed": 6, "clip": [[45.5, 29.5, 17], [49.5, 29, 14]], "upright": [[48.5, 29, 25], [50, 29, 21]], "area": [48, 29, 32, 19.25], "seconds": 14, "lead": 3.0,
 			"seats": [{"side": "hackers", "hq": [4, 4], "team": "a"}, {"side": "breakers", "hq": [4, 66], "team": "b"}, {"side": "suits", "hq": [66, 66], "team": "b"}, {"side": "lamplighters", "hq": [36, 26], "team": "a"}],
 			"place": [
 				{"who": "lamp1", "seat": 3, "type": "lamp", "at": [40, 28]},
@@ -62,7 +62,7 @@
 				{"at": 0, "who": "cut", "do": "attack_move", "to": [50, 29], "wide": [0, 8]},
 				{"at": 0, "who": "crush", "do": "attack_move", "to": [50, 29], "wide": [0, 7]},
 				{"at": 4.0, "who": "mag", "do": "attack_move", "to": [45.5, 28], "wide": [1, 0]}]},
-		{"name": "walk", "seed": 3, "clip": [[45, 27, 17], [51, 28, 14]], "area": [48, 28, 32, 19.25], "seconds": 15, "lead": 2.0,
+		{"name": "walk", "seed": 3, "clip": [[45, 27, 17], [51, 28, 14]], "upright": [[46.4, 27.5, 24], [49.2, 28, 20]], "area": [48, 28, 32, 19.25], "seconds": 15, "lead": 2.0,
 			"seats": [{"side": "caravan", "hq": [41, 25]}, {"side": "suits", "hq": [66, 66]}],
 			"place": [
 				{"who": "bunk", "seat": 0, "type": "barracks", "at": [37, 31]},
