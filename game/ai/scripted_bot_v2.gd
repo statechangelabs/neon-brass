@@ -96,9 +96,6 @@ const DEFAULTS := {
 	"valve": 72, "valve_vent": true,
 	# a full house with brass to spare (_crowded): soldiers by what each place is worth, and factories for them
 	"dense": false,
-	# Lamplighters: how far along the way to the enemy the army may gather (1: up to 18 tiles from their start), and whether an
-	# enemy near a lamp counts as an attack on the base
-	"stage_lamp": 0.5, "lamp_alarm": false,
 }
 
 const LEVELS := {
@@ -1207,8 +1204,8 @@ func _compute_staging() -> void:
 	var dir := d.normalized() if d.length() > 0.5 else Vector2(1, 1).normalized()
 	var s := front + dir * float(P.get("stage_fwd", 7.0))
 	_staging = Vector2(clampf(s.x, 1.0, _mw - 2.0), clampf(s.y, 1.0, _mh - 2.0))
-	if _lam:   # the army gathers in the light, at the furthest lamp of its own half: recruits come one by one, and further out they meet an army
-		var lamp := _front_light(maxf(18.0, _home.distance_to(_estart) * (1.0 - float(P.stage_lamp))))
+	if _lam:   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
+		var lamp := _front_light(18.0)
 		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
 			_staging = lamp + (lamp - _estart).normalized() * 1.5
 
@@ -1621,8 +1618,8 @@ func _defend() -> void:
 		var ep := _v(e)
 		for b in _bld:
 			var bt := String(b.type)
-			if bt == "sensor" or (bt == "lamp" and not _knob_bool("lamp_alarm")):
-				continue   # outposts: whoever passes the chain of lamps in the middle of the map does not attack the base
+			if bt == "sensor":
+				continue
 			var r := float(P.defend_radius) if bt in ["hq", "depot"] else float(P.defend_radius) * 0.75
 			if ep.distance_to(_v(b)) <= r:
 				threats.append(e)

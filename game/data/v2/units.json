@@ -253,7 +253,7 @@
    "pop": 2,
    "cost": 95,
    "train_ticks": 290,
-   "dmg": 22,
+   "dmg": 25,
    "range": 5000,
    "cooldown": 46,
    "projectile_ticks": 4,
@@ -347,7 +347,7 @@
   },
   "caravan": {
    "name": "Land Barge",
-   "hp": 360,
+   "hp": 400,
    "armor": 1,
    "speed": 90,
    "vision": 8000,

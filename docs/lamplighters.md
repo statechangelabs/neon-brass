@@ -15,7 +15,7 @@ numbers were found: [factions.md](factions.md), "What was changed, and why".
 
 ## Rules
 
-- **The chain.** A `lamp` (27 brass, 4 seconds, 1x1, at most 16) may stand within 6 tiles of the Gasworks, a Gasholder or
+- **The chain.** A `lamp` (20 brass, 4 seconds, 1x1, at most 16) may stand within 6 tiles of the Gasworks, a Gasholder or
   another lamp, measured from centre to centre. It burns while the chain behind it reaches a finished Gasworks or Gasholder.
   Cut one in the middle, and within a quarter of a second everything beyond it is dark and sees one tile.
 - **The light** reaches 7 tiles from the Gasworks, 5.5 from a Gasholder, 3.5 from a lamp, 5 from a Floodlight and 3 from a
@@ -51,7 +51,7 @@ ground with an edge (`EntityVisual._build_light`), for both sides to read; it go
 
 `scripted_bot_v2.gd`, section "Lamplighters". It puts up one lamp at a time toward the enemy, closes a gap first, crosses the
 middle of the map only when its army can come along, and stops 11 tiles before the enemy's start. Its army gathers at the
-lamp furthest forward in its own half (`stage_lamp`), and an enemy who passes a lamp out there does not call it home (`lamp_alarm`).
+lamp furthest forward that is at least 18 tiles from there.
 
 ## Checks
 

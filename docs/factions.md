@@ -45,6 +45,18 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   against 12. `door` is the bot as it was, `half` gathers in its own half, `calm` also stays there when an enemy passes a lamp. Taken
   is the way whose four pairings lie nearest to 50 percent (root mean square); within 3 points of each other, the simpler one, in the
   order door, half, calm. Building the lamps only once an army stands was tried first and is out: it lost sooner in five of six matches.
+  Result (1,080 matches): root mean square 12.4 points off for `door`, 10.9 for `half`, 21.8 for `calm`. So the bot stays as it was.
+  With `door` the table reads Hackers 57, Suits 55, Breakers 56, Caravan 44, Lamplighters 38 percent, each ± 7 or 8.
+- **Trial 17** (`sides_trial17_*.json`, seeds 51034 to 51039, 60 matches a pairing) measures two sizes of step for each of the two
+  weak sides on the same matches. The Lamplighters have 41 of 60 places filled at minute five, the others 46 to 54, and in 90 of 150
+  lost matches they never attacked: a tenth of their early brass goes into lamps, and a Lampman costs 52 brass a place where the
+  others pay 37 to 44. The Caravan's soldiers are the weakest of all at equal places and at equal brass; digging too fast had paid
+  for that, and since it digs like everybody else nothing does. `lamps_1` and `cars_1` are played at the commit that adds this
+  text: a lamp 20 brass as at first (from 27), a Harpooner 25 damage and a Land Barge 400 hp as at first (from 22 and 360). `lamps_2` and
+  `cars_2` at the next commit: also a Lampman 46 brass (from 52), an Outrider 80 hp and 10 damage (from 72 and 9).
+  For each side its mean over the pairings with Hackers, Suits and Breakers decides. Step 1 if it lies between 47 and 53. If step 1 lies
+  below 47: step 2, or, if that lies above 53, half way (a Lampman 49; an Outrider 80 hp and 9 damage). If step 1 lies above 53: half of step 1
+  (a lamp 23; only the Harpooner).
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
