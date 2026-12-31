@@ -63,4 +63,6 @@ func run(t) -> bool:
 	t.check(ours.all(func(e): return e.lit), "it mends the chain when it is cut (%d of %d burn)" % [ours.filter(func(e): return e.lit).size(), ours.size()])
 	t.check(far_out > 20.0, "and carries the light far out (%.0f tiles)" % far_out)
 	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys())])
+	# dearer lamps left their house the last to fill when the first attack came (docs/factions.md, "Balance")
+	t.check(5 * Rules.lamp_stat("cost") <= 2 * Rules.cost("infantry", "lamplighters", "v2"), "five lamps cost no more than two Lampmen")
 	return true

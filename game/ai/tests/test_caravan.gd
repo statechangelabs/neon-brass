@@ -15,6 +15,7 @@ func sim() -> SimScript:
 
 func run(t) -> bool:
 	_streets(t)
+	_place_for_place(t)
 	var x := ["caravan"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("aravan"), "plain v2 tools do not mention them")
@@ -172,3 +173,12 @@ func _streets(t) -> void:
 			t.check(answer.ok, "the simulation accepts %s via gap %d: %s" % [test[0], test[1], answer])
 			if base:
 				t.eq(row.c.x > 17, test[2], "the flagship chooses a reachable field")
+
+
+## Its people drive faster, so a place of theirs may be worth a little less in a standing fight than a place of the Suits, not much:
+## since they dig at the common rate nothing else makes up for it (docs/factions.md, "Balance"). Worth: root of strength times damage per tick.
+func _place_for_place(t) -> void:
+	for row in [["infantry", 0.82], ["antiarmor", 0.90], ["tank", 0.96]]:
+		var worth := ["caravan", "suits"].map(func(f): return sqrt(Rules.stat(row[0], f, "hp", 0.0, "v2") * Rules.stat(row[0], f, "dmg", 0.0, "v2")
+			/ Rules.stat(row[0], f, "cooldown", 1.0, "v2")) / Rules.stat(row[0], f, "pop", 1.0, "v2"))
+		t.check(worth[0] >= row[1] * worth[1], "a place of %s: %.2f of the Suits', at least %.2f" % [row[0], worth[0] / worth[1], row[1]])

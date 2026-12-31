@@ -94,16 +94,18 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
 4. **What a place holds.** The Lampman had the strength of a two-place soldier for one place, the Limelighter too. The Lampman is
    now a one-place soldier (52 brass, 52 hp, 7 damage) and the Limelighter takes two.
 5. **The Lamplighters' light went where the army went.** 71 to 86 percent of their shots fell inside their own light, so its bonus was
-   simply theirs (25 to 15 percent, 30 with Limelight). The chain carried the army to the enemy's door; a lamp now costs 27 brass, not
-   20. That moved their results more than any number of a soldier.
+   simply theirs (25 to 15 percent, 30 with Limelight). A lamp cost 27 brass for a while, not 20: that weakened them more than any number
+   of a soldier, while the other sides stood at home and waited (1). Once those attacked in time it was too much. Lamps took a tenth of the brass
+   of the first five minutes, and their house was the last to fill, 41 of 60 places when the others had 46 to 54. A lamp costs 20 again.
 6. **The Breakers strike from two tiles** and noticed an enemy at three and a half, so a waiting army was shot from five without moving.
    It now notices one at 7.5 tiles. A dead Crawler could not be replaced in a full house, and five Crawlers made room for only 55:
    a unit that takes no place can now always be ordered, and the house reaches 60. A Crawler blocks the Scrapworks for 11 seconds, not 21.
    In turn the Crusher and the Can Opener, which had been made strong to make up for all this, are weaker.
 7. **Every node pays the same,** 1 brass in 12 ticks for Hackers and Suits ([depth.md](depth.md)). A Picker got 14 percent less, a
    Drover 29 percent more; both now get the same. What is left to the Caravan is faster workers and houses that walk to a fresh field.
-8. **The Caravan** had a Skiff cheaper and sturdier than the Moonshiner, and a Land Barge and a Harpooner strong for their places; all three
-   are a little weaker.
+8. **The Caravan** had a Skiff cheaper and sturdier than the Moonshiner; it is a little weaker now. Its soldiers are the weakest of all at equal places
+   and at equal brass, and quick digging had paid for that. Since it digs like the others (7) its Harpooner and its Land Barge are as strong as
+   at first, and an Outrider has 80 hp, not 72.
 9. **The time limit** goes to the higher share of headquarters strength. The Fortress doctrine's headquarters counted as 125 percent.
    With airships or a newer side it now counts as the share that is left.
 
