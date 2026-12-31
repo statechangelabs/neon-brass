@@ -64,5 +64,7 @@ func run(t) -> bool:
 	t.check(far_out > 20.0, "and carries the light far out (%.0f tiles)" % far_out)
 	t.check(n <= 3, "its commands are accepted (%d refused: %s)" % [n, str(refused.keys())])
 	# dearer lamps left their house the last to fill when the first attack came (docs/factions.md, "Balance")
-	t.check(5 * Rules.lamp_stat("cost") <= 2 * Rules.cost("infantry", "lamplighters", "v2"), "five lamps cost no more than two Lampmen")
+	t.check(5 * Rules.lamp_stat("cost") <= Rules.cost("depot", "lamplighters", "v2"), "five lamps cost no more than a Gasholder")
+	var place := ["lamplighters", "hackers"].map(func(f): return float(Rules.cost("infantry", f, "v2")) / Rules.pop("infantry", f, "v2"))
+	t.check(place[0] <= 1.1 * place[1], "a place costs a Lampman's side %.0f brass, at most a tenth more than Hackers (%.0f)" % place)
 	return true

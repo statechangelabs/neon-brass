@@ -96,8 +96,6 @@ const DEFAULTS := {
 	"valve": 72, "valve_vent": true,
 	# a full house with brass to spare (_crowded): soldiers by what each place is worth, and factories for them
 	"dense": false,
-	# Lamplighters: the army gathers in front of the foremost base like everybody's and leaves the lamps further out to themselves
-	"stage_base": false,
 }
 
 const LEVELS := {
@@ -1206,19 +1204,10 @@ func _compute_staging() -> void:
 	var dir := d.normalized() if d.length() > 0.5 else Vector2(1, 1).normalized()
 	var s := front + dir * float(P.get("stage_fwd", 7.0))
 	_staging = Vector2(clampf(s.x, 1.0, _mw - 2.0), clampf(s.y, 1.0, _mh - 2.0))
-	if _lam and not _knob_bool("stage_base"):   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
+	if _lam:   # the army gathers in the light, at the lamp furthest forward that is not yet under their guns
 		var lamp := _front_light(18.0)
 		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
 			_staging = lamp + (lamp - _estart).normalized() * 1.5
-	elif _lam:   # in front of the foremost base like everybody's, at the nearest lamp when one burns there
-		var at := _staging
-		var near := 7.0
-		for l in _links():
-			var ld: float = _v(l).distance_to(_staging)
-			if String(l.type) == "lamp" and ld < near:
-				near = ld
-				at = _v(l)
-		_staging = at
 
 
 ## Results of our previous decision (ctx.last_results): forget failed placements, learn costs and gates.
@@ -1629,7 +1618,7 @@ func _defend() -> void:
 		var ep := _v(e)
 		for b in _bld:
 			var bt := String(b.type)
-			if bt == "sensor" or (bt == "lamp" and _knob_bool("stage_base")):
+			if bt == "sensor":
 				continue
 			var r := float(P.defend_radius) if bt in ["hq", "depot"] else float(P.defend_radius) * 0.75
 			if ep.distance_to(_v(b)) <= r:

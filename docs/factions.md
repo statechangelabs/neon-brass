@@ -65,6 +65,14 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   further out are no base to defend. In eight matches played both ways it lived longer on the two bad maps and lost three it had won on the others. `front`
   is taken if its four pairings lie nearer to 50 percent than those of `door` by more than 3 points (root mean square). Whatever is
   taken, the numbers stay for the table of round 2.
+  Result (480 matches): 12.0 points off for `door`, 10.6 for `front`, the same 42 percent for both, so the bot stays as it was. In `front` they win more on the
+  two bad maps (29 percent on each, not 10 and 19) and less on `canal_cross` (44, not 69).
+- **The last sentence of trial 18 was set aside before the table of round 2,** and this is said here because it is a rule changed after a look. With the numbers of step 1 the Lamplighters
+  won 45 percent in trial 17 and 42 in both ways of trial 18, 35 against Suits and against the Caravan. The table would have spent its matches on
+  a side known to be too weak. With step 2 of trial 17 (a Lampman 46 brass) they won 48, 52, 57 and 42 percent, so that is taken. The table itself
+  is not touched by this: its seeds have not been played by anybody.
+- **After, round 2:** `harness/batches/sides_after2.json`, seeds 60000 to 60019, the game at the commit that adds the plan. All ten pairings, at most 200
+  matches each in four looks of 50, stopped early only by the bounds in the file.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -92,7 +100,8 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
 *The rules.*
 
 4. **What a place holds.** The Lampman had the strength of a two-place soldier for one place, the Limelighter too. The Lampman is
-   now a one-place soldier (52 brass, 52 hp, 7 damage) and the Limelighter takes two.
+   now a one-place soldier (46 brass, 52 hp, 7 damage) and the Limelighter takes two. At 52 brass a place of theirs cost a fifth more than
+   anybody else's, and their house was the last to fill (5).
 5. **The Lamplighters' light went where the army went.** 71 to 86 percent of their shots fell inside their own light, so its bonus was
    simply theirs (25 to 15 percent, 30 with Limelight). A lamp cost 27 brass for a while, not 20: that weakened them more than any number
    of a soldier, while the other sides stood at home and waited (1). Once those attacked in time it was too much. Lamps took a tenth of the brass

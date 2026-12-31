@@ -149,7 +149,7 @@
    "vision": 7000,
    "radius": 320,
    "pop": 1,
-   "cost": 52,
+   "cost": 46,
    "train_ticks": 230,
    "dmg": 7,
    "range": 5000,
