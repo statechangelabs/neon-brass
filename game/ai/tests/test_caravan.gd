@@ -15,6 +15,7 @@ func sim() -> SimScript:
 
 func run(t) -> bool:
 	_streets(t)
+	_place_for_place(t)
 	var x := ["caravan"]
 	t.eq(FileAccess.get_file_as_string(Tools.tools_path("v2", false, false, x)), Tools.tools_json("v2", false, false, x), "the exported tools are what the table says")
 	t.check(not JSON.stringify(Tools.table("v2")).contains("aravan"), "plain v2 tools do not mention them")
@@ -89,7 +90,37 @@ func run(t) -> bool:
 		k.step()
 	t.check(asked.size() >= 2, "refused one field, it tries another: %s" % [asked])
 	t.check(range(asked.size()).all(func(a): return asked.find(asked[a]) == a), "and never the same one again soon: %s" % [asked])
+	_full_house(t)
 	return true
+
+
+## With every place taken and brass left over, a place goes to a Land Barge and not to the next bike, and a second Wheelwright
+## goes up for them (docs/factions.md, "Balance").
+func _full_house(t) -> void:
+	for f in ["caravan", "suits"]:
+		var m := SimScript.new({"ruleset": "v2", "seed": 3, "map": "canal_cross", "players": [{"faction": f}, {"faction": "hackers"}]})
+		var h := Vector2(m.players[0].start_x, m.players[0].start_y)
+		m.players[0].explored.fill(1)
+		for b in [["barracks", 8, 0], ["factory", 8, 6], ["lab", 0, 8], ["depot", 12, 3], ["depot", 4, 12], ["depot", 12, 8], ["depot", 8, 12], ["depot", 14, 12]]:
+			m.debug_spawn(0, b[0], h.x + b[1], h.y + b[2])
+		for i in 24:
+			m.debug_spawn(0, "infantry", h.x + 10 + i % 6, h.y + 16 + i / 6)
+		m.players[0].brass = 1500
+		m.step()
+		var o: Dictionary = m.observe(0)
+		o.tick = 9000
+		var bot = BotV2.new(0, {"level": "hard"}, f)
+		bot.decide(o, {"tick": 9000})
+		var places: int = o.resources.pop_max - o.resources.pop
+		t.check(places >= 0 and places <= 8, "%s: the house is nearly full (%d of %d)" % [f, o.resources.pop, o.resources.pop_max])
+		var got: Array = bot._cmds.filter(func(r): return r.c.tool == "train" and BotV2.ARMY.has(r.c.unit)).map(func(r): return r.c.unit)
+		var c := bot._counts()
+		var more: bool = bot._build_plan(c[0], c[1]).any(func(it): return it[0] == "factory")
+		if f == "caravan":
+			t.check(not got.is_empty() and not got.has("infantry") and more, "it trains %s, and wants another factory: %s" % [str(got), more])
+		t.check((float(bot._comp_weights().tank) > 0.4) == (f == "caravan"), "%s: the share of tanks is %.2f" % [f, bot._comp_weights().tank])
+		t.check(not more or f == "caravan", "%s keeps to its one factory" % f)
+
 
 
 ## Both sides of the wall are explored. A house fits at the post in every
@@ -142,3 +173,13 @@ func _streets(t) -> void:
 			t.check(answer.ok, "the simulation accepts %s via gap %d: %s" % [test[0], test[1], answer])
 			if base:
 				t.eq(row.c.x > 17, test[2], "the flagship chooses a reachable field")
+
+
+## Its people drive faster, so a place of theirs may be worth a little less in a standing fight than a place of the Suits, not much:
+## since they dig at the common rate nothing else makes up for it (docs/factions.md, "Balance"). An Outrider with 80 hp was a little too good
+## for them. Worth: root of strength times damage per tick.
+func _place_for_place(t) -> void:
+	for row in [["infantry", 0.81, 0.83], ["antiarmor", 0.90, 1.0], ["tank", 0.96, 1.0]]:
+		var worth := ["caravan", "suits"].map(func(f): return sqrt(Rules.stat(row[0], f, "hp", 0.0, "v2") * Rules.stat(row[0], f, "dmg", 0.0, "v2")
+			/ Rules.stat(row[0], f, "cooldown", 1.0, "v2")) / Rules.stat(row[0], f, "pop", 1.0, "v2"))
+		t.check(worth[0] >= row[1] * worth[1] and worth[0] <= row[2] * worth[1], "a place of %s: %.3f of the Suits', from %.2f to %.2f" % [row[0], worth[0] / worth[1], row[1], row[2]])

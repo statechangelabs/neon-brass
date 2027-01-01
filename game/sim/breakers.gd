@@ -24,6 +24,8 @@ static func crawler() -> Dictionary:
 	return data().crawler
 
 
-## How many Crawlers a side may have: enough to feed the largest army the match allows (docs/warlord.md); 4 with the usual 60.
-static func most(pop_max: int) -> int:
-	return maxi(int(crawler()[FACTION].max_count), (pop_max - 15) / int(crawler()[FACTION].pop_provided))
+## How many Crawlers a side may have: enough to feed the largest army the match allows (docs/warlord.md); 5 with the usual 60.
+## By the first numbers (sides.gd) it was rounded down, to 4, and the Breakers never had room for more than 55.
+static func most(pop_max: int, version: int = 2) -> int:
+	var each := int(crawler()[FACTION].pop_provided)
+	return maxi(int(crawler()[FACTION].max_count), (pop_max - 15 + (each - 1 if version >= 2 else 0)) / each)

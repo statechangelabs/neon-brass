@@ -191,7 +191,7 @@ func run(t) -> bool:
 			t.check(BotV2.DEFAULTS.has(k), "preset %s knob %s is a known knob" % [pr, k])
 	for lvl in BotV2.LEVELS:
 		for k in BotV2.LEVELS[lvl]:
-			if k == "hackers" or k == "suits":
+			if BotV2.DOCTRINES.has(k):
 				for fk in BotV2.LEVELS[lvl][k]:
 					t.check(BotV2.DEFAULTS.has(fk), "level %s %s knob %s is a known knob" % [lvl, k, fk])
 				continue

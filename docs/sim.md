@@ -130,7 +130,7 @@ The error codes are exactly the ones in spec §5. Notes on when each applies:
 
 1. An HQ is destroyed: the other player wins. If both fall on the same tick, the result is 2 (draw).
 2. **Elimination (an addition, see below):** checked every 100 ticks. A player with no units, nothing in production or under construction, and not enough brass for the cheapest unit any of their finished buildings can train can never act again, so they lose. If both players are in that state, HQ hp % decides.
-3. Tick cap (`max_ticks`, default 72000): the higher HQ hp % wins, and equal is a draw (2).
+3. Tick cap (`max_ticks`, default 72000): the higher HQ hp % wins, and equal is a draw (2). In v2 the percent is taken of the strength the HQ was built with, so an untouched one under Fortress counts 125 %. In a match with airships or with one of the three newer sides it is taken of its strength now, 100 % (`sim/sides.gd`; the match records `sides_version`, and recordings without it keep their result).
 
 A microscenario ([scenarios.md](scenarios.md)) replaces all three with its own goal, fail conditions and tick limit.
 `game/sim/scenario.gd` holds that code; `sim.gd` only calls it when the config has `"scenario"`, so other matches

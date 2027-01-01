@@ -11,6 +11,9 @@ is closed as "fine" when its interval lies inside the fair band, as "off" when i
     python3 harness/faction_table.py run harness/batches/table1.json --minutes 60       # goes on where it stopped
     python3 harness/faction_table.py show harness/batches/table1.json
 
+Both bots of a match wait equally long between two decisions, and every seed has a wait of its own. At one wait for all, the
+matches of a pairing on one map are one match until the first shots, whatever their seed, and count for less than they seem.
+
 The table says how these bots play the sides, not how people or models would. Stdlib only."""
 import argparse
 import itertools
@@ -35,16 +38,26 @@ def plan(a) -> dict:
     return {"about": "Written before the first match; do not change it afterwards (harness/faction_table.py).", "id": Path(a.file).stem,
             "sides": a.sides.split(","), "maps": a.maps.split(","), "bot": a.bot, "seeds_per_look": a.seeds, "looks": a.looks,
             "bounds": BOUNDS[a.looks], "band": [0.4, 0.6], "first_seed": a.first_seed, "max_ticks": a.max_ticks,
-            "airships": a.airships}
+            "airships": a.airships, "waits": [int(x) for x in a.waits.split("..")], **({"only": a.only} if a.only else {}), **({"tune": json.loads(a.tune)} if a.tune else {})}
+
+
+def wait(pl: dict, look: int, k: int) -> int:
+    """The decision wait of the k-th seed of a look: every seed of the plan has another one, and every look goes over the whole range."""
+    lo, hi = pl["waits"]
+    return lo + round((k * pl["looks"] + look) * (hi - lo) / max(1, pl["seeds_per_look"] * pl["looks"] - 1))
 
 
 def batch(pl: dict, a: str, b: str, look: int) -> dict:
     """The matches of one look at a against b: every map, its seeds, both ways round."""
-    bot = {"type": "scripted", "level": pl["bot"]}
+    bot = {"type": "scripted", "level": pl["bot"], **({"tune": pl["tune"]} if pl.get("tune") else {})}
     s0 = pl["first_seed"] + look * pl["seeds_per_look"]
     base = {"ruleset": "v2", "time_mode": "fast", "max_ticks": pl["max_ticks"], "trace_lean": True, **({"airships": True} if pl["airships"] else {})}
-    return {"batch_id": f"{pl['id']}__{a}_{b}__{look + 1}", "base_config": base, "seeds": list(range(s0, s0 + pl["seeds_per_look"])),
-            "pairings": [{"name": m, "p0": bot, "p1": bot, "config": {"map": m}, "factions": [[a, b], [b, a]]} for m in pl["maps"]]}
+    out = {"batch_id": f"{pl['id']}__{a}_{b}__{look + 1}", "base_config": base, "seeds": list(range(s0, s0 + pl["seeds_per_look"])),
+           "pairings": [{"name": m, "p0": bot, "p1": bot, "config": {"map": m}, "factions": [[a, b], [b, a]]} for m in pl["maps"]]}
+    if "waits" in pl:   # the plans of round 1 have none
+        seats = [{**bot, "tune": {**bot.get("tune", {}), "every": wait(pl, look, k)}} for k in range(pl["seeds_per_look"])]
+        out["pairings"] = [{**p, "p0": t, "p1": t, "seeds": [s0 + k]} for p in out["pairings"] for k, t in enumerate(seats)]
+    return out
 
 
 def points(rows: list, a: str) -> list:
@@ -77,15 +90,16 @@ def load(pl: dict, out: Path, a: str, b: str) -> tuple:
     rows, done = [], 0
     for k in range(pl["looks"]):
         f = out / f"{pl['id']}__{a}_{b}__{k + 1}" / "manifest.json"
-        if not f.exists():
-            break
-        rows += json.loads(f.read_text())["matches"]
+        played = json.loads(f.read_text())["matches"] if f.exists() else []
+        if len(played) < 2 * len(pl["maps"]) * pl["seeds_per_look"]:
+            break     # not begun, or cut off in the middle: the manifest is written after every match
+        rows += played
         done += 1
     return rows, done
 
 
 def pairs(pl: dict) -> list:
-    return list(itertools.combinations(pl["sides"], 2))
+    return [ab for ab in itertools.combinations(pl["sides"], 2) if pl.get("only", ab[0]) in ab]
 
 
 def run(pl: dict, out: Path, minutes: float) -> None:
@@ -155,6 +169,9 @@ def main(argv=None) -> int:
     p.add_argument("--first-seed", type=int, default=5000)
     p.add_argument("--max-ticks", type=int, default=24000)
     p.add_argument("--airships", action="store_true")
+    p.add_argument("--waits", default="12..31", help="ticks between two decisions, the same for both bots, spread over the seeds")
+    p.add_argument("--only", default="", help="only the pairings of this side")
+    p.add_argument("--tune", default="", help='bot settings to try, for both seats: \'{"suits": {"airships": 1}}\' (docs/ai.md)')
     for name in ("run", "show"):
         q = sub.add_parser(name)
         q.add_argument("file")

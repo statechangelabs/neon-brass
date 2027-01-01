@@ -1,0 +1,36 @@
+{
+ "about": "Written before the first match; do not change it afterwards (harness/faction_table.py).",
+ "id": "sides_trial17_lamps_2",
+ "sides": [
+  "hackers",
+  "suits",
+  "breakers",
+  "lamplighters",
+  "caravan"
+ ],
+ "maps": [
+  "canal_cross",
+  "district_two",
+  "long_haul",
+  "frontier",
+  "roundhouse"
+ ],
+ "bot": "hard",
+ "seeds_per_look": 6,
+ "looks": 1,
+ "bounds": [
+  1.96
+ ],
+ "band": [
+  0.4,
+  0.6
+ ],
+ "first_seed": 51034,
+ "max_ticks": 24000,
+ "airships": true,
+ "waits": [
+  12,
+  31
+ ],
+ "only": "lamplighters"
+}

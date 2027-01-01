@@ -64,7 +64,7 @@ func _told(t) -> void:
 	t.eq([Data.pop_max(), int(Data.mast_rules().income), int(Data.mast_rules().capture_radius)], [100, 20, int(usual.rules.mast.capture_radius)], "the screen counts with the same numbers")
 	t.check(Data.blurb("depot").contains("(max 100)") and Data.blurb("crawler").contains("at most %d." % war.udata.crawler.breakers.max_count), "and its texts name them")
 	Data.set_own_rules({})
-	t.check(Data.blurb("depot").contains("(max 60)") and Data.blurb("crawler").contains("at most 4."), "a usual match keeps its own")
+	t.check(Data.blurb("depot").contains("(max 60)") and Data.blurb("crawler").contains("at most 5."), "a usual match keeps its own")
 	Data.set_ruleset("v1")
 
 

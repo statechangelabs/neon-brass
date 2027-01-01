@@ -52,6 +52,7 @@ func _init() -> void:
 	test_breakers()
 	test_lamplighters()
 	test_caravan()
+	test_sides_even()
 	preload("res://sim/selftest_friction.gd").new().run(self)   # friction (#59, docs/friction.md)
 	preload("res://sim/selftest_pressure.gd").new().run(self)   # overpressure (docs/pressure.md)
 	test_perf()
@@ -2552,6 +2553,81 @@ func test_airship_worth() -> void:
 
 # ------------------------------------------------------------------ Breakers (docs/breakers.md)
 
+## What was changed when the five sides were measured against each other (docs/factions.md, "Balance"), and that a recording
+## from before still plays by the numbers it was made with.
+func test_sides_even() -> void:
+	section("the newer sides: what evened them out, and recordings from before")
+	# a Crawler takes no place, so it can be had when the population is above what is left of the room
+	var s := v2(open_map(), 1, "breakers", "suits")
+	for i in 16:
+		s.debug_spawn(0, "infantry", 14.5 + i % 4, 14.5 + i / 4)
+	s.players[0].brass = 1000
+	var hq := first_of(s, 0, "hq")
+	check(s._pop_used(0) > s.pop_cap(0), "population over the limit, as after the loss of a Crawler (%d of %d)" % [s._pop_used(0), s.pop_cap(0)])
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "worker"}).get("error") == "pop_cap", "a Picker has no place")
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler"}).ok, "a Crawler makes some")
+	check([SimScript.Breakers.most(60), SimScript.Breakers.most(100), SimScript.Breakers.most(60, 1)] == [5, 9, 4], "Crawlers enough for the largest army; four in a recording from before")
+	# whoever fights at two tiles must not stand and be shot at from five
+	for side in [["breakers", true], ["suits", false]]:
+		var w := v2(open_map(), 1, side[0], "hackers")
+		var one := w.debug_spawn(0, "infantry", 20.5, 24.5)
+		var foe := w.debug_spawn(1, "infantry", 27.5, 24.5)
+		w.debug_ent(foe).dmg = 0
+		run(w, 40)
+		check((w.debug_ent(one).x > 21500) == side[1], "%s: a waiting soldier %s an enemy seven tiles away" % [side[0], "goes for" if side[1] else "leaves alone"])
+	# at the time limit the share of the headquarters that is left decides; Fortress does not make an untouched one 125 %
+	for c in [[1000, 2], [999, 0], [2, 1]]:
+		var w := SimScript.new({"ruleset": "v2", "seed": 1, "map": open_map(), "max_ticks": 5, "players": [{"faction": "suits"}, {"faction": "breakers"}]})
+		w.players[0].tech_done.append("fortress")
+		w._rebuild_fx(w.players[0])
+		var a = w.debug_ent(first_of(w, 0, "hq"))
+		var b = w.debug_ent(first_of(w, 1, "hq"))
+		w._recompute(a, true)
+		check(a.max_hp == 2750, "Fortress raises the tower's strength (%d)" % a.max_hp)
+		a.hp = a.max_hp if c[0] != 2 else a.max_hp / 2
+		b.hp = b.max_hp * mini(1000, c[0]) / 1000 if c[0] != 2 else b.max_hp * 6 / 10
+		run(w, 5)
+		check(w.winner() == c[1], "Suits with Fortress at %d of %d, Breakers at %d of %d: winner %d" % [a.hp, a.max_hp, b.hp, b.max_hp, w.winner()])
+	# recordings: the hashes are those of the game before the change
+	var rows := []
+	for y in 40:
+		rows.append(".".repeat(40))
+	var m := {"name": "t", "width": 40, "height": 40, "ruleset": "v2", "starts": [{"x": 6, "y": 6}, {"x": 33, "y": 33}], "tiles": rows, "masts": [], "sites": [],
+		"resources": [{"type": "brass_node", "x": 12, "y": 6, "amount": 900}, {"type": "brass_node", "x": 27, "y": 33, "amount": 900}]}
+	for c in [[["breakers", "lamplighters"], 3511643689], [["caravan", "breakers"], 3792019547]]:
+		var cfg := {"ruleset": "v2", "seed": 5, "map": m, "players": [{"faction": c[0][0]}, {"faction": c[0][1]}]}
+		check(_little_war(SimScript.new(SimScript.Sides.recorded_config(cfg))) == c[1], "%s against %s plays as recorded before" % c[0])
+		check(_little_war(SimScript.new(cfg)) != c[1], "and by the new numbers in a new match")
+	# the same limit for Hackers and Suits: by the share that is left with airships, as it always was without, and as recorded in a recording
+	for c in [[true, false, 2], [true, true, 1], [false, false, 1]]:
+		var cfg := {"ruleset": "v2", "seed": 1, "map": open_map(), "max_ticks": 5, "airships": c[0], "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+		var w := SimScript.new(SimScript.Sides.recorded_config(cfg) if c[1] else cfg)
+		w.players[1].tech_done.append("fortress")
+		w._rebuild_fx(w.players[1])
+		w._recompute(w.debug_ent(first_of(w, 1, "hq")), true)
+		run(w, 5)
+		check(w.winner() == c[2], "two untouched headquarters, one with Fortress, airships %s, %s: winner %d" % [c[0], "a recording from before" if c[1] else "a new match", w.winner()])
+	var flying := {"ruleset": "v2", "airships": true, "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+	SimScript.Sides.stamp(flying)
+	check(flying.get(SimScript.Sides.KEY) == SimScript.Sides.VERSION, "a new match with airships says by which count it was decided")
+	var classic := {"ruleset": "v2", "players": [{"faction": "hackers"}, {"faction": "suits"}]}
+	check(is_same(SimScript.Sides.recorded_config(classic), classic), "a match of Hackers and Suits has no such mark")
+	SimScript.Sides.stamp(classic)
+	check(not classic.has(SimScript.Sides.KEY), "nor gets one")
+
+
+func _little_war(s: SimScript) -> int:
+	for p in 2:
+		var ids := []
+		for i in 6:
+			ids.append(s.debug_spawn(p, ["infantry", "antiarmor", "tank"][i % 3], 15.5 + 9 * p, 14.5 + 2 * i))
+		if p == 1:
+			s.submit(p, {"tool": "attack_move", "units": ids, "x": 15.5, "y": 20.5})
+		s.submit(p, {"tool": "gather", "units": ids_of(s, p, "worker"), "node": s._order.filter(func(e): return e.kind == SimScript.K_RESOURCE)[p].id})
+	run(s, 700)
+	return s.state_hash()
+
+
 func test_breakers() -> void:
 	section("Breakers: wrecks, Crawler, torch, grab, doctrines")
 	var cl := v2(open_map(), 1, "suits", "hackers", {"damage_jitter_pct": 0})
@@ -2586,10 +2662,10 @@ func test_breakers() -> void:
 	var cap := s.pop_cap(0)
 	var hq := first_of(s, 0, "hq")
 	s.players[0].brass = 5000
-	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler", "count": 4}).ok, "the Breaking Yard builds Crawlers")
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler", "count": 5}).ok, "the Breaking Yard builds Crawlers")
 	s.step()
-	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler"}).get("error") == "limit_reached", "four at a time at most")
-	run(s, 430)
+	check(s.submit(0, {"tool": "train", "building": hq, "unit": "crawler"}).get("error") == "limit_reached", "five at a time at most: room for the whole 60")
+	run(s, int(s.udata.crawler.breakers.train_ticks) * 3 / 2)   # one is ready, the next is not
 	var cr := first_of(s, 0, "crawler")
 	check(cr != -1 and s.pop_cap(0) == cap + 10, "a Crawler gives 10 population (%d, before %d)" % [s.pop_cap(0), cap])
 	var c = s.debug_ent(cr)
@@ -2697,10 +2773,10 @@ func test_lamplighters() -> void:
 	# strong inside, weak outside
 	var d := v2(open_map(), 1, "lamplighters", "suits", {"damage_jitter_pct": 0})
 	run(d, 6)
-	var inside := d.debug_spawn(0, "infantry", 9.5, 12.5)
-	var outside := d.debug_spawn(0, "infantry", 30.5, 10.5)
+	var inside := d.debug_spawn(0, "antiarmor", 9.5, 12.5)
+	var outside := d.debug_spawn(0, "antiarmor", 30.5, 10.5)
 	run(d, 1)
-	check(d._light_pct(d.debug_ent(inside)) == 125 and d._light_pct(d.debug_ent(outside)) == 75, "a quarter more in the light, a quarter less outside")
+	check(d._light_pct(d.debug_ent(inside)) == 115 and d._light_pct(d.debug_ent(outside)) == 75, "15% more in the light, a quarter less outside")
 	var t1 := d.debug_spawn(1, "depot", 9, 15)
 	var t2 := d.debug_spawn(1, "depot", 30, 13)
 	d.debug_ent(inside).hp = 30
@@ -2755,7 +2831,7 @@ func test_lamplighters() -> void:
 	check(c._lamp_reach(0) == 8000, "Long Chain: two tiles more between lamps")
 	c.players[0].tech_done.append("limelight")
 	run(c, 1)
-	check(c._light_pct(c.debug_ent(c.debug_spawn(0, "infantry", 9.5, 12.5))) == 140, "Limelight: 40% more in the light")
+	check(c._light_pct(c.debug_ent(c.debug_spawn(0, "infantry", 9.5, 12.5))) == 130, "Limelight: 30% more in the light")
 
 	# an ally's light counts, an enemy's does not
 	var t := SimScript.new({"ruleset": "v2", "seed": 1, "map": "both_banks", "players": [{"faction": "lamplighters", "team": "a"}, {"faction": "lamplighters", "team": "a"}, {"faction": "lamplighters", "team": "b"}, {"faction": "suits", "team": "b"}]})
@@ -2874,7 +2950,7 @@ func test_caravan() -> void:
 	var knee = a.debug_ent(a.debug_spawn(0, "depot", 20, 20))
 	knee.walking = true
 	check(a._damage(knee, 101, 1, -1) == 65 - knee.armor, "Iron Knees: a third less damage on the road")
-	check(a.debug_ent(a.debug_spawn(0, "airship", 20.5, 20.5)).max_hp == 230, "the Skiff flies in matches with airships")
+	check(a.debug_ent(a.debug_spawn(0, "airship", 20.5, 20.5)).max_hp == int(SimScript.Airships.unit().caravan.hp), "the Skiff flies in matches with airships")
 	for who in a.factions:   # what a lab offers must exist, and be for its side
 		check(Array(a.bdata["lab"][who].researches).all(func(r): return a.tdata.has(r) and String(a.tdata[r].get("faction", who)) == who), "the lab of the %s offers what there is" % who)
 	check(caravan_match() == caravan_match(), "the same match gives the same state")

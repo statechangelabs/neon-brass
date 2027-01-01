@@ -1,0 +1,38 @@
+{
+ "about": "Written before the first match; do not change it afterwards (harness/faction_table.py).",
+ "id": "sides_after3",
+ "sides": [
+  "hackers",
+  "suits",
+  "breakers",
+  "lamplighters",
+  "caravan"
+ ],
+ "maps": [
+  "canal_cross",
+  "district_two",
+  "long_haul",
+  "frontier",
+  "roundhouse"
+ ],
+ "bot": "hard",
+ "seeds_per_look": 5,
+ "looks": 4,
+ "bounds": [
+  4.048,
+  2.862,
+  2.337,
+  2.024
+ ],
+ "band": [
+  0.4,
+  0.6
+ ],
+ "first_seed": 63000,
+ "max_ticks": 24000,
+ "airships": true,
+ "waits": [
+  12,
+  31
+ ]
+}
