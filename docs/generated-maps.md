@@ -1,6 +1,6 @@
 # Maps made from a seed
 
-Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another; between two players the homes, the brass and each side's own masts lie the same way, turned by half ([why](#series-b-two-causes-hold-and-a-third-was-hidden-2026-12-31)); streets, houses and water are each side's own. The sides are meant to be equally good, but **that is not shown, and there are signs against it** ([what came out](#what-came-out-160-matches-2026-12-24)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
+Every match can have ground nobody has played on: `"map": "new"`. People have something to discover, and a model has to think where on a known map it could recite. No side of such a map is the mirror image of another; between two players the homes, the brass and each side's own masts lie the same way, turned by half ([why](#series-b-two-causes-hold-and-a-third-was-hidden-2026-12-31)); streets, houses and water are each side's own. The sides are meant to be equally good, but **the proof on 400 unused maps was played and not passed** ([what came out](#the-proof-not-passed-2026-12-31)), so new maps are an experiment that one has to choose. This page says what "equally good" is taken to be, how that is tested, how a map is made, and what a match records.
 
 Code: `game/sim/mapgen.gd` (the maker, the numbers), `game/ui/map_card.gd` and `map_picture.gd` (match setup), `harness/map_fairness.py` (the test of the measure), `game/data/maps/check_maps.py` (checks a map by its own reading of the rules). The map format is in [maps.md](maps.md). Depth (v2) only.
 
@@ -340,7 +340,7 @@ are. Series A, V and M below showed two faults:
   still in 2 %.
 
 The pairs of one map are not quite separate, so the upper end is also drawn by maps, and both have to lie below 55 %. The maps are seeds 905000 to 905399. They
-are played once, with the maker as it then is, and only after series C or D allows it (below).
+are played once, with the maker as it then is, and only after series C or D allows it (below). They were played on 2026-12-31: [not passed](#the-proof-not-passed-2026-12-31).
 
 ```sh
 GAME_JOBS=4 python3 harness/map_spread.py play P --out DIR      # once; goes on where it stopped
@@ -554,6 +554,42 @@ series C it was 74 of 142, and nothing measured at the start explains it.
   checks pass. The other three plans were not singled out before, so each of them is called uneven only when its 98.3 % interval lies above 50 %.
 - What to expect: with about 1,170 of the 1,600 pairs decided, truly even maps pass check 1 in 92 % of cases, maps with the 52 % of series D in 57 %. A miss would not
   show that the maps are as uneven as before.
+
+#### The proof: not passed (2026-12-31)
+
+3,200 games on the 400 held-out maps, made and played once with version 6 (`4156cc23`). Nothing missing, no game played again, both bots of every game decided at tick 0.
+
+| Check | Came out | Asked for | |
+|---|---:|---:|---|
+| 1. One start won both games | 637 of 1,162 pairs, 54.8 % (51.9 to 57.7; counted by maps up to 57.8) | at most 605, upper end below 55 % | **not passed** |
+| 2. Start 0's share of the points | 51.1 % (49.4 to 52.7) | inside 45 to 55 % | passed |
+| 3. Seat 0's share of the points | 50.5 % (49.0 to 52.0), no lack of repeats | inside 45 to 55 % | passed |
+
+**So by the rule written down before play, "experiment" stays.** The maps are better than they were: one start won both in 65 % of pairs with version 4 and in 55 % now, and a start's
+advantage fell from 23 points (20 to 26) to 13 (8 to 17). They are not even.
+
+| Plan | One start won both | Interval fixed before play | Called |
+|---|---:|---:|---|
+| plain | 159 of 266, 59.8 % | 53.6 to 65.7 (95 %) | uneven |
+| boom | 67 of 99, 67.7 % | 55.3 to 78.5 (98.3 %) | uneven |
+| rush | 215 of 399, 53.9 % | 47.8 to 59.9 (98.3 %) | not shown to be uneven |
+| timing | 196 of 398, 49.2 % | 43.2 to 55.4 (98.3 %) | not shown to be uneven |
+
+Boom has few pairs because 471 of its 800 games reached the time limit without a winner. What is left sits in the long games.
+
+**No cause was found for what is left.** The maps were searched only after the proof was read, so this is a hint and no result:
+
+- None of the 32 numbers of a start names the winner on the 400 maps, and neither does the side of the map on which it lies. Plan by plan the best of them looks as good by luck in 21 to 78 % of cases.
+- In plain games one start gathers more brass in both games of a pair (correlation 0.34 at minute five, 0.35 at minute eight; in series D 0.09 and 0.27). The start that leads in one game
+  at minute five won the *other* game in 60 % of cases. None of the 32 numbers explains that lead either (the best correlates at 0.11).
+- In boom games one start gathers more as well (0.43), but there the lead does not name the winner (51 %).
+
+**What it would take.** Streets, houses and water are still each start's own, and nearly all that still differs by design. Turning them by half too would make both starts the same place. On three
+bare layouts made that way one start won both in only [40 of 106 pairs](#mirror-result-2026-12-30). The price is what this maker was built for, ground on which no side is the other's mirror image. Until somebody
+decides that, a map that counts is played twice with the starts exchanged.
+
+The 400 maps are used up. Another proof needs other held-out seeds and a new version of the maker. All of this is about scripted bots in fast matches, where thinking costs nothing. It says nothing
+about people, or about AI commanders who have to use their time.
 
 #### When did the fighting start in December?
 
