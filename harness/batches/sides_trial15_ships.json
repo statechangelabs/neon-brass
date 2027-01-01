@@ -1,0 +1,37 @@
+{
+ "about": "Written before the first match; do not change it afterwards (harness/faction_table.py).",
+ "id": "sides_trial15_ships",
+ "sides": [
+  "hackers",
+  "suits",
+  "breakers",
+  "lamplighters",
+  "caravan"
+ ],
+ "maps": [
+  "canal_cross",
+  "district_two",
+  "long_haul",
+  "frontier",
+  "roundhouse"
+ ],
+ "bot": "hard",
+ "seeds_per_look": 4,
+ "looks": 1,
+ "bounds": [
+  1.96
+ ],
+ "band": [
+  0.4,
+  0.6
+ ],
+ "first_seed": 51024,
+ "max_ticks": 24000,
+ "airships": true,
+ "only": "suits",
+ "tune": {
+  "suits": {
+   "airships": 1
+  }
+ }
+}

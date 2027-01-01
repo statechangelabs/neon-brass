@@ -177,6 +177,7 @@ func _begin() -> void:
 	GameData.set_mechs(bool(sim.get("mechs")) if sim != null and "mechs" in sim else bool(config.get("mechs", false)))
 	GameData.set_airships(bool(sim.get("airships")) if sim != null and "airships" in sim else bool(config.get("airships", false)))
 	GameData.set_pressure(bool(sim.get("pressure")) if sim != null and "pressure" in sim else bool(config.get("pressure", false)))
+	GameData.set_sides(int(sim.sides_version) if sim != null and "sides_version" in sim else 2)
 	GameData.set_own_rules(sim.own_rules if sim != null and "own_rules" in sim else {})
 	GameData.set_false_reports("reports_on" in sim and sim.reports_on)
 	var players: Array = config.get("players", [])
@@ -1959,7 +1960,7 @@ func _train_block(ut: String, bid: int) -> Dictionary:
 			return {"short": "pop max", "long": "Population is at the %d maximum" % pmax}
 		return {"short": "pop %d/%d" % [pop, cap], "long": "Population %d/%d: finish a %s (+%d, max %d)" % [pop, cap, GameData.display_name(GameData.supply_type(fac), fac),
 			int(GameData.stat(GameData.supply_type(fac), fac, "pop_provided", 10)), pmax]}
-	var most: int = int(GameData.stat(ut, fac, "max_count", 0)) if ut != "crawler" else int(load("res://sim/breakers.gd").most(pmax))
+	var most: int = int(GameData.stat(ut, fac, "max_count", 0)) if ut != "crawler" else int(load("res://sim/breakers.gd").most(pmax, GameData.sides_version))
 	if most > 0 and world.visuals.values().filter(func(v): return v.owner_id == local_player and v.type == ut).size() >= most:
 		return {"short": "max %d" % most, "long": "At most %d at a time" % most}
 	var c := GameData.mech_cost(ut, fac, _mech_design)

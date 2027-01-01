@@ -10,8 +10,8 @@ scripts/play.sh --play --f0=lamplighters
 godot --headless --path game -s res://runner/cli_main.gd -- --match=default --ruleset=v2 --f0=lamplighters --p0=scripted:hard --p1=scripted:hard
 ```
 
-In the first look they wear the Suits' models; in the new look they have their own ([new-look.md](new-look.md)). Still to come:
-the balance. Numbers are a first guess.
+In the first look they wear the Suits' models; in the new look they have their own ([new-look.md](new-look.md)). How their
+numbers were found: [factions.md](factions.md), "What was changed, and why".
 
 ## Rules
 
@@ -20,13 +20,13 @@ the balance. Numbers are a first guess.
   Cut one in the middle, and within a quarter of a second everything beyond it is dark and sees one tile.
 - **The light** reaches 7 tiles from the Gasworks, 5.5 from a Gasholder, 3.5 from a lamp, 5 from a Floodlight and 3 from a
   Moth. The last two take it with them. An ally's light counts as one's own.
-- **Inside it** their units do 25 % more damage and mend 1 strength a second. **Outside** they do 25 % less. Buildings do
+- **Inside it** their units do 15 % more damage and mend 1 strength a second. **Outside** they do 25 % less. Buildings do
   the same damage everywhere.
 - **Nothing hides in it:** wiretaps standing in the light are found.
 - **Flare Mortar** (`siege`): where its shell lands the ground is lit for 10 seconds, 2.5 tiles around. That is light like any
   other, it shows what is there, and enemies on it burn for 2 strength a second, whatever their plates.
 - **Searchlight** (`turret`): finds airships from 12 tiles, long before it can shoot at them.
-- **Doctrines:** `long_chain`, lamps may stand 8 tiles apart and light one tile more; `limelight`, 40 % instead of 25 % more
+- **Doctrines:** `long_chain`, lamps may stand 8 tiles apart and light one tile more; `limelight`, 30 % instead of 15 % more
   damage in the light, and twice the mending.
 - They have no refinery, no sensor and no airship.
 

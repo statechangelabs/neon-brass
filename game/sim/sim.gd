@@ -22,6 +22,7 @@ const MapGen := preload("res://sim/mapgen.gd")   # maps made from a seed (docs/g
 
 const TICK_MS := 50
 const Decoys := preload("res://sim/decoys.gd")
+const Sides := preload("res://sim/sides.gd")         # which numbers the three newer sides are played by
 const TICKS_PER_SEC := 20
 const REPORT_TICKS := 60 * TICKS_PER_SEC
 const MT := 1000
@@ -196,6 +197,7 @@ class Ent:
 	var to_ty := 0
 	var way: Array = []        # Vector2i top-left tiles still to pass, the last one is where it settles
 	var drive_by := false      # Caravan's Outrider: fires while it drives
+	var notice := 0            # standing idle it goes for an enemy this near, when that is further than its range and 1.5 tiles (Breakers)
 	var waiting := false       # worker queued at an occupied node (node saturation)
 	var wait_t := 0            # ticks spent waiting for a mining slot
 	var dpath := -1            # drop-off the worker's current return path leads to
@@ -374,6 +376,8 @@ var lamplighters := false         # docs/lamplighters.md: one of the seats plays
 var caravan := false              # docs/caravan.md: one of the seats plays them
 var _lights: Array = []           # [x, y, radius squared, team] of every light that burns this tick, in id order, flares last
 var _flares: Array = []           # [x, y, the tick it goes out, owner] of the ground a Flare Mortar has lit
+var sides_version := Sides.VERSION
+var light_pct := 0                # percent more damage the Lamplighters do in their light
 var own_rules := {}               # v2: what this match's config changed in rules.json, as observe().rules tells it (docs/spec-v2.md §1)
 var airships := false             # docs/airships.md: only in a v2 match whose config has "airships": true
 var pressure := false             # docs/pressure.md: only in a v2 match whose config has "pressure": true
@@ -886,7 +890,7 @@ func set_last_decision(player: int, d: Dictionary) -> void:
 
 ## Rebuild a match from a config + action log and return the final hash (replays / tests).
 static func replay_hash(cfg: Dictionary, actions: Array, ticks: int) -> int:
-	var s := Sim.new(Decoys.recorded_config(cfg))
+	var s := Sim.new(Sides.recorded_config(Decoys.recorded_config(cfg)))
 	s.run_actions(actions, ticks)
 	return s.state_hash()
 
@@ -988,7 +992,8 @@ func _init_v2_data(cfg: Dictionary) -> void:
 	if cfg.get("rules") is Dictionary:
 		own_rules = OwnRules.changed(rules, cfg["rules"])
 		rules = OwnRules.merged(rules, cfg["rules"])
-	udata = _load_json(dd + "units.json")
+	sides_version = Sides.of(cfg)
+	udata = Sides.numbers(_load_json(dd + "units.json"), "units", sides_version)
 	bdata = _load_json(dd + "buildings.json")
 	tdata = _load_json(dd + "tech.json")
 	factions = _load_json(dd + "factions.json").keys().filter(func(k): return not String(k).begins_with("_"))
@@ -1039,7 +1044,8 @@ func _init_breakers() -> void:
 	breakers = true
 	udata = udata.duplicate()
 	udata[Breakers.CRAWLER] = Breakers.crawler().duplicate(true)
-	udata[Breakers.CRAWLER][Breakers.FACTION]["max_count"] = Breakers.most(int(rules.get("pop_max", 60)))
+	udata = Sides.numbers(udata, "units", sides_version)
+	udata[Breakers.CRAWLER][Breakers.FACTION]["max_count"] = Breakers.most(int(rules.get("pop_max", 60)), sides_version)
 	unit_types = unit_types + [Breakers.CRAWLER]
 	army_types.append(Breakers.CRAWLER)
 	for wk in Breakers.data().weapons:
@@ -1114,8 +1120,10 @@ func _is_wrecker(p: int) -> bool:
 ## A match with Lamplighters (docs/lamplighters.md): the lamp, and the light their units live in.
 func _init_lamplighters() -> void:
 	lamplighters = true
+	light_pct = Sides.number("lamplighters", "inside", "dmg_pct", int(Lamplighters.data().inside.dmg_pct), sides_version)
 	bdata = bdata.duplicate()
 	bdata[Lamplighters.LAMP] = Lamplighters.lamp()
+	bdata = Sides.numbers(bdata, "buildings", sides_version)
 	build_types = build_types + [Lamplighters.LAMP]
 
 
@@ -1425,7 +1433,7 @@ func _light_pct(u: Ent) -> int:
 	var d := Lamplighters.data()
 	if not _in_light(u):
 		return 100 + int(d.outside.dmg_pct)
-	return 100 + int(d.inside.dmg_pct) + (int(tdata["limelight"].inside_dmg_pct) if _tech_done(u.owner, "limelight") else 0)
+	return 100 + light_pct + (int(tdata["limelight"].inside_dmg_pct) if _tech_done(u.owner, "limelight") else 0)
 
 
 ## A finished Searchlight of p's side finds airships far beyond what it can shoot at.
@@ -1449,6 +1457,7 @@ func _init_airships() -> void:
 	airships = true
 	udata = udata.duplicate()
 	udata[Airships.TYPE] = Airships.unit()
+	udata = Sides.numbers(udata, "units", sides_version)
 	unit_types = unit_types + [Airships.TYPE]
 	army_types.append(Airships.TYPE)
 	var d := Airships.data()
@@ -1741,6 +1750,7 @@ func _spawn_unit(owner: int, type: String, x: int, y: int, faction: String = "",
 		u.min_rng = int(st.get("min_range", 0))
 		u.flying = bool(st.get("flying", false))
 		u.drive_by = bool(st.get("drive_by", false))
+		u.notice = int(st.get("notice", 0))
 		u.wreck_ticks = int(st.get("wreck_ticks", 0))
 		u.dropoff = bool(st.get("dropoff", false))
 		u.pop_prov = int(st.get("pop_provided", 0))
@@ -2944,7 +2954,7 @@ func _check_train_v2(p: int, c: Dictionary, ex: bool) -> Dictionary:
 	var popn: int = _pop_used(p) + int(pend.get("pop", 0))
 	var need := int(st["pop"]) * cnt
 	var cap := pop_cap(p)
-	if popn + need > cap:
+	if popn + need > cap and (need > 0 or sides_version < 2):   # a Crawler takes no place, it makes some
 		return _err("pop_cap", _pop_detail(popn, cap, ut, need))
 	if ex:
 		pl.brass -= cost
@@ -3754,7 +3764,7 @@ func _update_unit(u: Ent) -> void:
 			return
 	# --- auto-acquire
 	if u.dmg > 0 and (u.order == O_IDLE or u.order == O_AMOVE) and (tick + u.seq) % int(rules.get("scan_interval", 5)) == 0:
-		var radius := u.vision if u.order == O_AMOVE else u.rng + 1500
+		var radius := u.vision if u.order == O_AMOVE else maxi(u.rng + 1500, u.notice)
 		var t := _acquire(u, radius)
 		if t != null:
 			u.target = t.id
@@ -4246,6 +4256,10 @@ func _hq_hp(p: int) -> int:
 
 
 func _hq_max_hp(p: int) -> int:
+	if sides_version >= 2 and Sides.plays(config):   # Fortress makes the whole stronger, not the share of it that is left
+		for e: Ent in _order:
+			if e.alive and e.owner == p and e.type == "hq":
+				return e.max_hp
 	return int(bdata["hq"][players[p].faction]["hp"])
 
 

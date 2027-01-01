@@ -62,7 +62,7 @@ func load_source(path: String) -> Dictionary:
 	var players: Array = config.get("players", [])
 	if players.size() != 2:
 		return {"error": "config.players must have 2 entries"}
-	var cfg := preload("res://sim/decoys.gd").recorded_config(config).duplicate(true)
+	var cfg := preload("res://sim/sides.gd").recorded_config(preload("res://sim/decoys.gd").recorded_config(config)).duplicate(true)
 	cfg.erase("trace_path")
 	cfg.erase("replay_path")
 	cfg["time_mode"] = "fast"

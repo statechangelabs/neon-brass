@@ -1,0 +1,78 @@
+{
+ "_doc": "The first numbers of the three newer sides, as every match with them was played until 2026-12-30: only what has been changed since, by file, type and side. Recordings from then play back by these (sim/sides.gd). Never edited: a later change adds a file of its own.",
+ "units": {
+  "infantry": {
+   "lamplighters": {
+    "hp": 68,
+    "dmg": 8,
+    "cost": 58
+   },
+   "breakers": {
+    "notice": 0,
+    "hp": 100,
+    "armor": 1
+   },
+   "caravan": {
+    "hp": 72
+   }
+  },
+  "antiarmor": {
+   "lamplighters": {
+    "pop": 1
+   },
+   "breakers": {
+    "notice": 0,
+    "dmg": 36
+   },
+   "caravan": {
+    "dmg": 25
+   }
+  },
+  "tank": {
+   "breakers": {
+    "notice": 0,
+    "hp": 480,
+    "dmg": 38
+   },
+   "caravan": {
+    "hp": 400
+   }
+  },
+  "raider": {
+   "breakers": {
+    "notice": 0
+   }
+  },
+  "worker": {
+   "caravan": {
+    "carry": 12,
+    "gather_ticks": 112
+   },
+   "breakers": {
+    "gather_ticks": 140
+   }
+  },
+  "crawler": {
+   "breakers": {
+    "train_ticks": 420
+   }
+  },
+  "airship": {
+   "caravan": {
+    "hp": 230
+   }
+  }
+ },
+ "lamplighters": {
+  "inside": {
+   "dmg_pct": 25
+  }
+ },
+ "buildings": {
+  "lamp": {
+   "lamplighters": {
+    "cost": 20
+   }
+  }
+ }
+}
