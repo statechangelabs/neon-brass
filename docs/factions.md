@@ -73,8 +73,8 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   is not touched by this: its seeds have not been played by anybody.
 - **After, round 2:** `harness/batches/sides_after2.json`, seeds 60000 to 60019, the game at the commit that adds the plan. All ten pairings, at most 200
   matches each in four looks of 50, stopped early only by the bounds in the file.
-  **Not met** (2,000 matches). Three of ten pairings lie outside: Hackers 64 against Breakers, Suits 64 against Lamplighters, Breakers 62 against Suits. So does one side, the
-  Caravan at 56; the Breakers lie at 45, the edge.
+  **Not met** (2,000 matches). Three of ten pairings lie outside: Hackers 64 against Breakers, Suits 64 against Lamplighters, Breakers 62 against Suits. Two more lie a hair outside
+  (the Caravan 60.2 against Breakers and 60.5 against Lamplighters). So does one side, the Caravan at 56; the Breakers lie at 45, the edge.
 
   | Win rate of the row, percent | Hackers | Suits | Breakers | Lamplighters | Caravan | all |
   |---|---:|---:|---:|---:|---:|---:|
@@ -97,10 +97,34 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   The trial does not show that the Breakers' two changes brought them nearer to the aim: against Suits and the Caravan both steps together lie where round 2 lay (65 and 38 percent, then 62 and 40).
 - **After, round 3, the last:** `harness/batches/sides_after3.json`, seeds 63000 to 63019, the game at the commit that adds the plan. All ten pairings, at most 200 matches each in
   four looks of 50, stopped early only by the bounds in the file. This table stands, whatever it says.
+  **Not met** (2,000 matches). One side lies outside, the Caravan at 58; the other four lie between 46 and 51. Six of ten pairings lie outside, by 1 to 4 points: Suits 64 against Lamplighters, Lamplighters 63
+  against Hackers and 63 against Breakers, Breakers 61 against Suits, the Caravan 61 against Suits and against Breakers. Hackers against Suits, at 52, is the one pairing shown to be fair.
+
+  | Win rate of the row, percent | Hackers | Suits | Breakers | Lamplighters | Caravan | all |
+  |---|---:|---:|---:|---:|---:|---:|
+  | Hackers | · | 52 ± 8 | 55 ± 6 | 37 ± 6 | 48 ± 6 | 48 ± 3 |
+  | Suits | 48 ± 8 | · | 39 ± 7 | 64 ± 9 | 39 ± 8 | 48 ± 3 |
+  | Breakers | 45 ± 6 | 61 ± 7 | · | 37 ± 5 | 39 ± 7 | 46 ± 3 |
+  | Lamplighters | 63 ± 6 | 36 ± 9 | 63 ± 5 | · | 43 ± 7 | 51 ± 3 |
+  | Caravan | 52 ± 6 | 61 ± 8 | 61 ± 7 | 57 ± 7 | · | 58 ± 4 |
+
+  The intervals take the ten matches of one seed together.
+- **From before to after.** The sides lay 22 points from 50 (root mean square) and lie 4 from it; the pairings lay 30 and lie 10. Chance alone would show 2 and 4. Nearly all of that
+  came with rounds 1 and 2: round 3 moved single pairings and brought the whole no nearer (10 points in both tables).
+
+  | Win rate over all four others, percent | Before | Round 2 | Round 3 |
+  |---|---:|---:|---:|
+  | Hackers | 66 ± 7 | 53 ± 3 | 48 ± 3 |
+  | Suits | 45 ± 6 | 51 ± 4 | 48 ± 3 |
+  | Breakers | 15 ± 4 | 45 ± 3 | 46 ± 3 |
+  | Lamplighters | 81 ± 5 | 46 ± 3 | 51 ± 3 |
+  | Caravan | 43 ± 7 | 56 ± 4 | 58 ± 4 |
 - **Trial 20, a measurement and no change** (`sides_trial20_guns.json`, seeds 51058 to 51069, 120 matches of Suits against Breakers). The Breakers strike from two tiles and should lose to Suits who stay behind
   their guns ([below](#the-breakers)). The hard bot builds no guns: in the 800 matches of round 2 with Suits in them they put up none. The first wave of the Breakers comes at minute 4.8 on average and finds 39 of 60 places filled
   against their own 46. In ten matches of trial 19 played again with two guns a base from minute 2.3 Suits won 7, and 2.5 without. The trial plays that setting on new seeds, to say what a next change could bring. It is played after the last table and
   alters nothing in it: the bot stays without guns here, and what it says about the other pairings is unknown.
+  Result: **guns do not help.** Suits won 32 ± 7 percent with them, and 39 ± 7 without in the last table. They built guns in all 120 matches, eleven a match and the first at minute 2.5, and paid for them with soldiers: 32 of 60 places
+  filled at minute five, not 46. The ten matches that had suggested it were luck.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -155,6 +179,30 @@ back to its recorded end; Hackers against Suits without airships is unchanged, t
    costs it 15 points against Suits when both attack, and against the others between nothing and a little gained.
 12. **Lamps for the enemy's guns.** The Lamplighters put up some 30 lamps in eight minutes and lost about 20. On the two maps where they win least, up to half went up beside one that had just been shot, with no
    army there: the light was what they had seen the guns by. The bot now leaves such a place dark for 45 seconds, unless its army stands there.
+
+**What is still off, and what it would take.** Read after the last table, so nothing of it is in the game.
+
+The sides are off by map more than by numbers. The two last tables agree on it, pairing by pairing and map by map (r = 0.90 once each pairing's own mean is taken out). In the last one 36 of the 50 pairings on a map lie outside
+40 to 60 percent, and a number of a unit moves all five maps together.
+
+| Win rate in round 3, percent | `canal_cross` | `district_two` | `frontier` | `long_haul` | `roundhouse` |
+|---|---:|---:|---:|---:|---:|
+| Hackers | 35 | 61 | 52 | 76 | 15 |
+| Suits | 66 | 39 | 47 | 48 | 40 |
+| Breakers | 20 | 69 | 29 | 47 | 62 |
+| Lamplighters | 61 | 36 | 66 | 28 | 65 |
+| Caravan | 68 | 44 | 57 | 51 | 68 |
+
+- **The bot walks into walls.** A wave gathers at a fixed point, 14 tiles ahead of its foremost base, and goes on in straight steps of 8 tiles towards its target. On `roundhouse` both lie in the pit: in the 1,050 recorded matches of the
+  "before" table and round 1, 84 percent of its steps there ended in a wall (7 to 14 percent on the other maps), and the army stood at the edge until the enemy came. That hurts most whoever lives by striking early. The Hackers won 42 of 320
+  matches there in rounds 2 and 3, and their army first lost a quarter of its strength at minute 8, not 6. This was so in every round, and it was found only now: **the numbers were set with a fault of the bot on
+  one map of five.** On the other four maps the Hackers won 56 percent in round 3 and the Breakers 41.
+  *What it would take:* where the next step or the gathering point lies in a wall, walk to the target itself, and the search for a way goes round. Tried in a copy on eight matches on `roundhouse`: the Hackers' army came to blows at minute 6, and they won three. That is
+  too few to say what it is worth. It makes the Hackers stronger, so it needs another round of numbers and a table on new seeds.
+- **Suits against the Breakers** won 38 and 39 percent in the two tables, and no cause is found that would mend it. Two guns a base, which the [Breakers' page](#the-breakers) says should stop them, made it no better (trial 20).
+- **Breakers on `canal_cross`** won 20 percent in both tables together. Its crossings are four tiles wide and a torch reaches two, so only the first rank of a wave would fight. That is a reading of the map and has not been tested.
+- **Lamplighters on `long_haul` and `district_two`** won 27 and 31 percent in both tables together. The enemy walks past the army at its lamp into the second base (trial 18). Gathering in front of the base helped there and cost as much elsewhere, so the bot would have to choose by
+  the ground.
 
 ## Airships
 
