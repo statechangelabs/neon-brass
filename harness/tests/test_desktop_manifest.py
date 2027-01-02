@@ -1,4 +1,7 @@
 import hashlib
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +29,20 @@ class DesktopManifest(unittest.TestCase):
                 self.assertEqual(file["url"], "/download/files/0.2.0/" + file["name"])
                 self.assertEqual(file["download"], "/download/" + platform)
 
+    def test_same_version_redeploy_keeps_the_real_predecessor(self):
+        previous_pointer = {"version": "0.2.0", "previous": "0.1.9"}
+        self.assertEqual(desktop_manifest.previous_for_deploy("0.3.0", previous_pointer), "0.2.0")
+        self.assertEqual(desktop_manifest.previous_for_deploy("0.2.0", previous_pointer), "0.1.9")
+        self.assertEqual(desktop_manifest.previous_for_deploy("0.1.0", None), "")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as pointer:
+            json.dump(previous_pointer, pointer)
+            pointer.flush()
+            result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[2] / "scripts" / "desktop_manifest.py"),
+                                     "previous", "0.2.0", pointer.name], capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout.strip(), "0.1.9")
+        deployed = desktop_manifest.published_manifest({"version": "0.2.0", "files": {}}, "latest",
+                                                        desktop_manifest.previous_for_deploy("0.2.0", previous_pointer))
+        self.assertEqual(deployed["previous"], "0.1.9")
 
 if __name__ == "__main__":
     unittest.main()

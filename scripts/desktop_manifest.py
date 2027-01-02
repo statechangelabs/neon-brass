@@ -35,6 +35,16 @@ def published_manifest(manifest, channel, previous, published_at=None):
     return result
 
 
+def previous_for_deploy(version, previous_manifest):
+    """Preserve the true predecessor on a same-version redeploy instead of pointing to itself."""
+    if not isinstance(previous_manifest, dict):
+        return ""
+    old_version = str(previous_manifest.get("version", ""))
+    if not old_version:
+        return ""
+    return str(previous_manifest.get("previous", "") or "") if version == old_version else old_version
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if not args:
@@ -46,6 +56,14 @@ def main(argv=None):
         _, path, channel, previous = args
         with open(path, encoding="utf-8") as source:
             result = published_manifest(json.load(source), channel, previous)
+    elif args[0] == "previous" and len(args) == 3:
+        _, version, path = args
+        previous_manifest = None
+        if path and os.path.isfile(path) and os.path.getsize(path):
+            with open(path, encoding="utf-8") as source:
+                previous_manifest = json.load(source)
+        sys.stdout.write(previous_for_deploy(version, previous_manifest) + "\n")
+        return 0
     else:
         raise SystemExit("invalid desktop_manifest.py arguments")
     json.dump(result, sys.stdout, indent=2)

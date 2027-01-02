@@ -54,9 +54,8 @@ wr r2 bucket list | grep -qw "$BUCKET" || wr r2 bucket create "$BUCKET"
 # What the pointer holds now, and the monotonic rule: latest only ever moves forward.
 previous="$dir/previous.json"
 rm -f "$previous"
-previous_version=""
 if out="$(wr r2 object get "$BUCKET/desktop/$channel.json" --file "$previous" --remote 2>&1)"; then
-	previous_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version", ""))' "$previous")"
+	:
 elif grep -qiE 'does not exist|not found|NoSuchKey|10007' <<< "$out"; then
 	: > "$previous"
 else
@@ -65,7 +64,10 @@ else
 	exit 1
 fi
 
-# The deployed schema records the version this pointer replaces. This is required for a verified rollback offer.
+# The deployed schema records the version this pointer replaces. On a same-version redeploy, keep the pointer's
+# existing predecessor rather than creating a self-link; this is required for a verified rollback offer.
+bundle_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$dir/manifest.json")"
+previous_version="$(python3 scripts/desktop_manifest.py previous "$bundle_version" "$previous")"
 published="$(mktemp)"
 python3 scripts/desktop_manifest.py publish "$dir/manifest.json" "$channel" "$previous_version" > "$published"
 version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$published")"

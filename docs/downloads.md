@@ -153,7 +153,7 @@ a build whose preset lost the icon fails instead of shipping the Godot icon. Cha
 | Piece | What |
 |---|---|
 | `scripts/desktop_bundle.sh` | imports, exports the three presets, packages them, writes `export/desktop/manifest.json` (version, previous version, commit, Godot version, each file's name, size and SHA-256) |
-| `scripts/desktop_deploy.sh` | fills `previous` from the existing channel pointer, uploads each package to `desktop/<version>/<file>`, the manifest to `desktop/<version>/manifest.json`, then the channel pointer `desktop/<channel>.json` |
+| `scripts/desktop_deploy.sh` | fills `previous` from the existing channel pointer (preserving its predecessor on a same-version redeploy), uploads each package to `desktop/<version>/<file>`, the manifest to `desktop/<version>/manifest.json`, then the channel pointer `desktop/<channel>.json` |
 | `web/functions/download/[[path]].js` | the Pages Function behind `/download/*` (routes below); `web/site/_routes.json` sends `/download/*` to it |
 | `scripts/desktop_check.py` | downloads a package from a site the way a player does, compares size and SHA-256 with the manifest, unpacks it, runs a headless match (its final hash must equal the Godot editor's on the same commit), runs the menu headless for 600 frames with no script errors, and with `--screenshot` saves the rendered menu |
 | `.github/workflows/desktop.yml` | on a `v*` tag, by hand, or called by `release.yml`: export and package, a reference match in the editor, the Linux launch check, publish, download-and-launch checks of the Linux and Windows packages from the site, then (from `release.yml`) the GitHub Release; rolls latest back if a later step fails |
