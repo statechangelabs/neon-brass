@@ -509,6 +509,11 @@ func _decide(a: Dictionary, t: int) -> void:
 	var timed_out: bool = res.get("_timeout", false)
 	var result: Dictionary = res.get("result", {}) if res.get("result") is Dictionary else {}
 	var raw_meta: Variant = result.get("raw", null)
+	if result.get("raw") is Dictionary and a.get("controller") != null and a["controller"].has_method("sanitize_error"):
+		var safe_raw: Dictionary = result["raw"].duplicate(true)
+		safe_raw["error"] = a["controller"].sanitize_error(str(safe_raw.get("error", "")))
+		result["raw"] = safe_raw
+		raw_meta = safe_raw
 	# LlmController also flags its own max_think_ms timeout in raw.timed_out (and discards the reply); honor it so a
 	# discarded answer is never charged as a successful token answer when raw.error is empty.
 	if not timed_out and raw_meta is Dictionary and bool(raw_meta.get("timed_out", false)):

@@ -12,6 +12,11 @@ extends Node
 
 const Mock = preload("res://ai/tests/mock_llm_server.gd")
 const Orders = preload("res://ai/orders.gd")
+const Http = preload("res://ai/net/ai_http.gd")
+const TraceWriterScript = preload("res://runner/trace_writer.gd")
+const ReplayIOScript = preload("res://runner/replay_io.gd")
+const OnlineMatchScript = preload("res://runner/online_match.gd")
+const OpenAIClientScript = preload("res://ai/llm/openai_client.gd")
 
 var out_dir := ""
 var g: GameScreen
@@ -19,6 +24,9 @@ var mock: RefCounted
 var checks := {}
 var notes := {}
 var decisions: Array = []   # P1 decision ticks
+var private_probe_key := ""
+var match_ended := false
+var trace_receipt := ""
 
 
 static func _sse(obj: Dictionary) -> String:
@@ -82,6 +90,231 @@ func _key(kc: Key) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+func _screen_touch(cam: CameraRig, index: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = pos
+	e.pressed = down
+	cam._screen_touch(e)
+
+func _screen_drag(cam: CameraRig, index: int, from: Vector2, to: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = to
+	e.relative = to - from
+	cam._screen_drag(e)
+
+func _within(outer: Rect2, inner: Rect2) -> bool:
+	return inner.position.x >= outer.position.x and inner.position.y >= outer.position.y \
+		and inner.end.x <= outer.end.x and inner.end.y <= outer.end.y
+
+func _phone_controls() -> void:
+	var cam: CameraRig = g.world.cam
+	var phone: PhoneConsole = g.phone_console
+	var view_size := get_viewport().get_visible_rect().size
+	var safe: Rect2 = phone._safe_rect(view_size)
+	var orientation := "portrait" if view_size.y > view_size.x else "landscape"
+	checks["phone_safe_area_" + orientation] = phone._portrait == (orientation == "portrait") \
+		and _within(safe, Rect2(phone._top.position, phone._top.size)) \
+		and _within(safe, Rect2(phone._bottom.position, phone._bottom.size)) \
+		and _within(safe, Rect2(phone._notes.position, phone._notes.size))
+	checks["phone_footer_bounded_" + orientation] = phone._bottom.clip_contents and phone._quick.clip_contents \
+		and phone._status.max_lines_visible == 2 and phone._status.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS
+	g.set_auto_cam(false, false)
+	checks["phone_follow_does_not_restore_edge_scroll"] = not cam.edge_scroll
+	var before := cam.focus_tile()
+	var yaw := cam.orbit_degrees
+	_screen_touch(cam, 0, Vector2(100, 200), true)
+	_screen_drag(cam, 0, Vector2(100, 200), Vector2(140, 230))
+	_screen_touch(cam, 0, Vector2(140, 230), false)
+	checks["phone_drag_orbits_and_pans"] = absf(cam.orbit_degrees - yaw) > 1.0 and absf(cam.focus_tile().y - before.y) > 0.1
+	cam._touches.clear()
+	cam._orbit_velocity = 0.0
+	cam._pan_velocity = 0.0
+	cam.orbit_degrees = 90.0
+	cam.focus(Vector2(g.world.W * 0.5, g.world.H * 0.5))
+	var before_yaw_pan := cam.focus_tile()
+	_screen_touch(cam, 0, Vector2(100, 200), true)
+	_screen_drag(cam, 0, Vector2(100, 200), Vector2(100, 236))
+	_screen_touch(cam, 0, Vector2(100, 236), false)
+	var after_yaw_pan := cam.focus_tile()
+	cam._process(1.0 / 60.0)
+	var after_yaw_inertia := cam.focus_tile()
+	checks["phone_vertical_pan_tracks_yaw"] = absf(after_yaw_pan.x - before_yaw_pan.x) > 0.1 and absf(after_yaw_pan.y - before_yaw_pan.y) < 0.1
+	checks["phone_pan_inertia_tracks_yaw"] = absf(after_yaw_inertia.x - after_yaw_pan.x) > 0.01 and absf(after_yaw_inertia.y - after_yaw_pan.y) < 0.1
+	cam.orbit_degrees = 0.0
+	var old_zoom := cam._target_dist
+	_screen_touch(cam, 0, Vector2(100, 100), true)
+	_screen_touch(cam, 1, Vector2(200, 100), true)
+	_screen_drag(cam, 1, Vector2(200, 100), Vector2(260, 100))
+	checks["phone_pinch_zooms"] = cam._target_dist < old_zoom
+	_screen_touch(cam, 1, Vector2(260, 100), false)
+	_screen_touch(cam, 0, Vector2(100, 100), false)
+	var tap_at := Vector2(view_size.x * 0.72, view_size.y * 0.42)
+	var tile: Variant = cam.screen_to_tile(tap_at)
+	var old_focus := cam.focus_tile()
+	_screen_touch(cam, 0, tap_at, true)
+	_screen_touch(cam, 0, tap_at, false)
+	_screen_touch(cam, 0, tap_at, true)
+	_screen_touch(cam, 0, tap_at, false)
+	checks["phone_double_tap_jumps"] = tile is Vector2 and cam.focus_tile().distance_to(tile) < 0.1 and cam.focus_tile().distance_to(old_focus) > 0.1
+	var mini: Minimap = phone._map
+	var mini_at := mini.size * Vector2(0.25, 0.75)
+	var expected: Vector2 = mini_at / mini._scale()
+	var before_mini := cam.focus_tile()
+	var jumped: Array[Vector2] = []
+	mini.jump.connect(func(tile: Vector2) -> void: jumped.append(tile))
+	var touch := InputEventScreenTouch.new()
+	touch.index = 2
+	touch.position = mini_at
+	touch.pressed = true
+	mini._gui_input(touch)
+	touch.pressed = false
+	mini._gui_input(touch)
+	notes["phone_minimap"] = "size=%s scale=%s event=%s focus=%s expected=%s" % [mini.size, mini._scale(), jumped, cam.focus_tile(), expected]
+	checks["phone_minimap_jumps"] = not jumped.is_empty() and jumped[0].distance_to(expected) < 0.1 and cam.focus_tile().distance_to(before_mini) > 0.1
+	var old_vision := g.vision
+	var old_lock := g.agent_lock
+	g.agent_lock = 1 # scripted P2, not the coached P1
+	phone._cycle_vision()
+	phone._toggle_follow()
+	phone._refresh()
+	checks["phone_agent_seat_lock"] = g.vision == old_vision and not g.auto_cam and phone._vision.disabled and phone._follow.disabled
+	g.agent_lock = old_lock
+	var old_online: RefCounted = g.driver.online
+	g.driver.online = OnlineMatchScript.new()
+	phone._cycle_vision()
+	phone._toggle_follow()
+	phone._refresh()
+	checks["phone_online_seat_lock"] = g.vision == old_vision and not g.auto_cam and phone._vision.disabled and phone._follow.disabled
+	g.driver.online = old_online
+	phone._toggle_notes()
+	var text_only := true
+	for card: ThinkingPanel.Card in phone._thinking.cards.values():
+		if card._voice_btn != null:
+			text_only = text_only and not (card._voice_btn.get_parent() as Control).visible \
+				and not card._voice_act.visible and not card._heard_lbl.visible
+	checks["phone_notes_typed_only"] = phone._notes.visible and text_only
+	var mic_key := InputEventKey.new()
+	mic_key.keycode = KEY_M
+	mic_key.pressed = true
+	g.voice._unhandled_key_input(mic_key)
+	checks["phone_voice_hotkey_disabled"] = not g.voice.on
+	phone._toggle_notes()
+	checks["phone_notes_are_text_only"] = phone._thinking.cards.size() > 0 and text_only
+
+
+func _phone_auth_error() -> void:
+	var secret := "phone-arbitrary-error-secret-9472"
+	var ctl: Object = g.driver.runner.agents[0]["controller"]
+	ctl.client.api_key = secret
+	var echoed := "x".repeat(278) + "Bearer " + secret
+	mock.routes["/v1/chat/completions"] = {"status": 401, "type": "application/json", "chunks": [JSON.stringify({"error": {"message": echoed}})]}
+	var before := _requests().size()
+	g._send_order(0, "Trigger a provider authentication error.")
+	checks["phone_error_request_sent"] = await _wait_until(func(): return _requests().size() > before, 10.0)
+	var agent: Dictionary = g.driver.runner.agents[0]
+	checks["phone_error_reaches_decision"] = await _wait_until(func():
+		var raw: Dictionary = agent.get("last_rec", {}).get("raw", {})
+		return str(raw.get("error", "")) != "", 10.0)
+	var raw: Dictionary = agent.get("last_rec", {}).get("raw", {})
+	var error := str(raw.get("error", ""))
+	checks["phone_error_redacts_active_key_and_bearer"] = not error.contains(secret) \
+		and not error.contains(secret.substr(0, 5)) and error.length() <= 300
+	private_probe_key = secret
+
+
+func _privacy_files() -> void:
+	var secret := "phone-credential-file-secret-3141"
+	var url_with_slashes := "https://phone-user:phone-pass@model.example.test?token=secret/path#fragment/more"
+	var cfg := {"players": [{"faction": "hackers", "controller": {"type": "llm", "base_url": url_with_slashes, "api_key": secret}}]}
+	var dir := "user://phone_privacy_check"
+	var trace_path := dir.path_join("trace.jsonl")
+	var replay_path := dir.path_join("replay.json")
+	var tw := TraceWriterScript.new()
+	tw.open(trace_path, "phone-privacy")
+	tw.write_start(cfg, [], "test")
+	tw.close()
+	var trace_text := FileAccess.get_file_as_string(trace_path)
+	var replay := ReplayIOScript.new()
+	replay.open(replay_path)
+	replay.finish(cfg, 0, 0, 0)
+	var replay_text := FileAccess.get_file_as_string(replay_path)
+	checks["recorded_url_strips_slash_query_and_fragment"] = Http.safe_url_for_record(url_with_slashes) == "https://model.example.test"
+	checks["trace_file_strips_url_userinfo_and_api_key"] = not trace_text.contains(secret) \
+		and not trace_text.contains("phone-user") and not trace_text.contains("phone-pass") \
+		and not trace_text.contains("/path") and not trace_text.contains("fragment") and trace_text.contains("model.example.test")
+	checks["replay_file_strips_url_userinfo_and_api_key"] = not replay_text.contains(secret) \
+		and not replay_text.contains("phone-user") and not replay_text.contains("phone-pass") \
+		and not replay_text.contains("/path") and not replay_text.contains("fragment") and replay_text.contains("model.example.test")
+
+
+func _phone_end_screens() -> void:
+	var phone: PhoneConsole = g.phone_console
+	var safe := phone._safe_rect(get_viewport().get_visible_rect().size)
+	g.driver.runner.max_ticks = int(g.sim.tick)
+	checks["phone_game_over_signal_fires"] = await _wait_until(func(): return g.driver.finished, 5.0)
+	notes["phone_match_end_panel"] = "root_visible=%s panel_parent=%s panel_visible=%s panel=%s safe=%s" % [g.hud.root.visible,
+		phone._result_panel.get_parent() == phone._root, phone._result_panel.visible,
+		Rect2(phone._result_panel.position, phone._result_panel.size), safe]
+	checks["phone_match_result_visible"] = not g.hud.root.visible and phone._result_panel.get_parent() == phone._root \
+		and phone._result_panel.visible and _within(safe, Rect2(phone._result_panel.position, phone._result_panel.size)) \
+		and checks["phone_game_over_signal_fires"]
+	g._scenario_over({"result": "win", "title": "Phone scenario fixture", "skill": "", "reason": "test", "score": 100, "progress": 100, "preserved": 100, "ticks": 10, "tick_limit": 20})
+	checks["phone_scenario_result_visible"] = phone._result_panel.get_parent() == phone._root and phone._result_panel.visible
+
+func _phone_lobby_and_setup() -> void:
+	var main: Variant = get_parent()
+	var request_count := _requests().size()
+	checks["endpoint_https_allowed"] = bool(Http.validate_base_url("https://model.example.test/v1").ok)
+	checks["endpoint_loopback_http_allowed"] = bool(Http.validate_base_url("http://127.0.0.1:8080/v1").ok) \
+		and bool(Http.validate_base_url("http://localhost:8080/v1").ok) \
+		and bool(Http.validate_base_url("http://[::1]:8080/v1").ok)
+	checks["endpoint_rejects_remote_http"] = not bool(Http.validate_base_url("http://model.example.test/v1").ok)
+	checks["endpoint_rejects_userinfo_and_query"] = not bool(Http.validate_base_url("https://name:password@model.example.test/v1").ok) \
+		and not bool(Http.validate_base_url("https://model.example.test/v1?token=secret").ok) \
+		and not bool(Http.validate_base_url("https://model.example.test/v1\nInjected").ok)
+	var clip_key := "arbitrary-boundary-secret-8462"
+	var provider: Variant = OpenAIClientScript.new({"backend": "openai_compat"})
+	provider.api_key = clip_key
+	var boundary_body := JSON.stringify({"error": {"message": "x".repeat(295) + clip_key}})
+	var boundary_error: String = provider.safe_http_error({"error": "http_401", "body": boundary_body})
+	checks["active_key_redacted_before_clip"] = not boundary_error.contains(clip_key) \
+		and not boundary_error.contains(clip_key.substr(0, 5)) and boundary_error.length() <= 300
+	var bearer_body := JSON.stringify({"error": {"message": "x".repeat(283) + "Bearer " + clip_key}})
+	var bearer_error: String = provider.safe_http_error({"error": "http_401", "body": bearer_body})
+	checks["bearer_redacted_before_clip"] = not bearer_error.contains(clip_key) \
+		and not bearer_error.contains("Bearer " + clip_key.substr(0, 5)) and bearer_error.length() <= 300
+	var auth := PackedStringArray(["Authorization: Bearer redirect-test-token"])
+	checks["https_downgrade_redirect_rejected"] = not bool(Http.redirect_policy("https://model.example.test/v1", "http://model.example.test/v1", auth).ok)
+	checks["remote_http_authorization_redirect_rejected"] = not bool(Http.redirect_policy("https://model.example.test/v1", "http://other.example.test/v1", auth).ok)
+	checks["model_id_validation"] = Http.valid_model_id("openai/model-1.2") \
+		and not Http.valid_model_id("") and not Http.valid_model_id("contains spaces") and not Http.valid_model_id("..")
+	main._show_phone_home()
+	await get_tree().process_frame
+	var home: Variant = main._screen
+	checks["phone_lobby_choices"] = home.get_script().resource_path.ends_with("phone_lobby.gd") and home._buttons.size() == 3
+	home.coach_setup.emit()
+	await get_tree().process_frame
+	var setup: Variant = main._screen
+	checks["phone_coach_form_opened"] = setup != null and setup.get_script().resource_path.ends_with("phone_coach_setup.gd")
+	if not checks["phone_coach_form_opened"]:
+		return
+	checks["phone_strategy_limit_matches_orders"] = setup._strategy.max_length == Orders.NOTES_MAX_CHARS
+	checks["phone_coach_requires_endpoint_and_model"] = setup._start.disabled
+	setup._base_url.text = mock.url() + "/v1"
+	setup._model.text = "mock"
+	setup._key.text = "local-test-key"
+	setup._strategy.text = "Defend the canal first."
+	setup._refresh_start()
+	checks["phone_coach_start_enables"] = not setup._start.disabled
+	checks["phone_coach_key_is_secret"] = setup._key.secret
+	checks["phone_coach_routes_to_match_start"] = setup.start_match.is_connected(Callable(main, "_phone_start_coached"))
+	checks["phone_coach_setup_sends_no_request"] = _requests().size() == request_count
+	setup.back.emit()
+	await get_tree().process_frame
+	checks["phone_coach_back_returns_lobby"] = main._screen.get_script().resource_path.ends_with("phone_lobby.gd")
+
 
 func _shot(name: String) -> void:
 	if out_dir == "":
@@ -99,7 +332,8 @@ func _run() -> void:
 		return
 	checks["first_decision"] = await _wait_until(func(): return decisions.size() >= 1 and _requests().size() >= 1, 30.0)
 	if not checks.first_decision:
-		_finish("no first decision from the mock")
+		var paths: Array = mock.requests.map(func(r): return str(r.get("path", "")))
+		_finish("no first decision from the mock; received paths " + JSON.stringify(paths))
 		return
 	var sys0: String = str(_msgs(_requests()[0])[0].get("content", ""))
 	var user0: String = str(_msgs(_requests()[0])[1].get("content", ""))
@@ -110,6 +344,8 @@ func _run() -> void:
 	checks["strategy_in_first_prompt"] = user0.contains(Orders.HEADER) and user0.contains("- Strategy: " + opening) and not user0.contains("Latest order")
 	checks["system_has_no_orders"] = not sys0.contains("ORDERS")
 	checks["vision_locked_to_p1"] = g.vision == 0
+	if g.phone_mode:
+		_phone_controls()
 	await _key(KEY_F2)
 	checks["f2_keeps_lock"] = g.vision == 0
 	await _shot("orders_1_start.png")
@@ -118,7 +354,9 @@ func _run() -> void:
 	mock.routes["/v1/chat/completions"] = _reply("Following the order: all units attack now.")
 	var n_req := _requests().size()
 	var attack: Button = null
-	for b in card.find_children("*", "Button", true, false):
+	var phone: PhoneConsole = g.phone_console if g.phone_mode else null
+	var buttons: Array = phone._quick.get_children() if phone != null else card.find_children("*", "Button", true, false)
+	for b: Variant in buttons:
 		if b.text == "Attack":
 			attack = b
 	checks["quick_button"] = attack != null
@@ -149,25 +387,44 @@ func _run() -> void:
 	# Enter focuses the order box; a typed order goes out.
 	mock.routes["/v1/chat/completions"] = _reply("Holding the north bridge as ordered.")
 	await _key(KEY_ENTER)
-	checks["enter_focuses_box"] = card._order_edit.has_focus()
+	var order_edit: LineEdit = phone._order_edit if phone != null else card._order_edit
+	checks["enter_focuses_box"] = order_edit.has_focus()
 	n_req = _requests().size()
-	card._order_edit.text = "Hold the north bridge."
-	card._order_edit.text_submitted.emit(card._order_edit.text)
+	order_edit.text = "Hold the north bridge."
+	order_edit.text_submitted.emit(order_edit.text)
 	checks["typed_order_reached_model"] = await _wait_until(func():
 		return _requests().size() > n_req and str(_msgs(_requests().back())[1].get("content", "")).contains("Hold the north bridge."), 20.0)
-	checks["box_released"] = not card._order_edit.has_focus() and card._order_edit.text == ""
+	checks["box_released"] = not order_edit.has_focus() and order_edit.text == ""
 	await _wait_until(func(): return card._order_lbl.text.contains("Holding the north bridge"), 10.0)
 	await _shot("orders_3_typed.png")
+	if g.phone_mode:
+		await _phone_auth_error()
+		await _phone_end_screens()
+		_privacy_files()
+		var trace_path: String = str(g.driver.runner.trace_path)
+		var replay_path: String = str(g.driver.runner.replay_path)
+		trace_receipt = trace_path
+		match_ended = true
+		var trace_text := FileAccess.get_file_as_string(trace_path)
+		var replay_text := FileAccess.get_file_as_string(replay_path)
+		checks["active_provider_key_absent_from_trace_on_disk"] = not trace_text.contains(private_probe_key)
+		checks["active_provider_key_absent_from_replay_on_disk"] = not replay_text.contains(private_probe_key)
+		await _phone_lobby_and_setup()
+		g = null
 	_finish("")
 
 
 func _finish(err: String) -> void:
+	if g and g.driver and not match_ended:
+		g.driver.end_match()   # complete trace (match_end) for harness/validate_traces.py
+		match_ended = true
 	var ok := err == "" and not checks.is_empty() and checks.values().all(func(v): return v == true)
 	var out := {"orders_check": "pass" if ok else "fail", "checks": checks, "notes": notes}
 	if err != "":
 		out["error"] = err
-	if g and g.driver:
-		g.driver.end_match()   # complete trace (match_end) for harness/validate_traces.py
+	if trace_receipt != "":
+		out["trace"] = trace_receipt
+	elif g and g.driver:
 		out["trace"] = str(g.driver.runner.trace_path) if g.driver.runner else ""
 	print(JSON.stringify(out))
 	if mock:

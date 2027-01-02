@@ -266,6 +266,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 					thinking_partial.emit(player, pr),
 			"should_abort": func() -> bool: return _abort_requested,
 		})
+		var raw_error := str(res.get("error", ""))
+		res["error"] = client.call("sanitize_error", raw_error) if client.has_method("sanitize_error") else AiHttp.redact_error(raw_error)
 		# Capability mismatch discovered at call time: rebuild prompt and retry once.
 		if not res.ok and attempts < 2 and String(res.error) in ["tools_unsupported", "thinking_unsupported"]:
 			continue
@@ -325,6 +327,11 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	d["prompt_meta"] = pm
 	decision_made.emit(player, d)
 	return d
+
+
+## Keep a provider's echoed credentials out of the decision, UI and all downstream trace/replay writers.
+func sanitize_error(text: String) -> String:
+	return str(client.call("sanitize_error", text)) if client != null and client.has_method("sanitize_error") else AiHttp.redact_error(text)
 
 
 ## Reply -> commands, the LLM seat's whole post-processing path: reasoning/tool-call extraction,

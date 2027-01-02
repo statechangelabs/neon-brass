@@ -11,6 +11,194 @@ extends RefCounted
 const DEFAULT_TIMEOUT_MS := 30000
 
 
+## User-entered model endpoints allow HTTPS everywhere and plain HTTP only for a loopback server.
+## Query strings and fragments are refused because they commonly carry credentials and are copied to traces.
+static func validate_base_url(raw: String) -> Dictionary:
+	var url := raw.strip_edges()
+	if url.length() < 8 or url.length() > 2048 or url.contains(" ") or url.contains("\\"):
+		return {"ok": false, "url": "", "error": "Enter a valid endpoint URL."}
+	for ch in url:
+		var code := ch.unicode_at(0)
+		if code < 0x21 or code == 0x7f:
+			return {"ok": false, "url": "", "error": "Enter a valid endpoint URL."}
+	var scheme := ""
+	var rest := ""
+	var lower := url.to_lower()
+	if lower.begins_with("https://"):
+		scheme = "https"
+		rest = url.substr(8)
+	elif lower.begins_with("http://"):
+		scheme = "http"
+		rest = url.substr(7)
+	else:
+		return {"ok": false, "url": "", "error": "Use https://, or http:// for localhost only."}
+	if rest.contains("?") or rest.contains("#"):
+		return {"ok": false, "url": "", "error": "Do not put credentials or query strings in the endpoint URL."}
+	var slash := rest.find("/")
+	var authority := rest if slash < 0 else rest.substr(0, slash)
+	var path := "" if slash < 0 else rest.substr(slash)
+	if authority == "" or authority.contains("@") or authority.contains("%"):
+		return {"ok": false, "url": "", "error": "Endpoint URLs cannot contain credentials."}
+	var host := ""
+	var port_text := ""
+	if authority.begins_with("["):
+		var close := authority.find("]")
+		if close <= 1:
+			return {"ok": false, "url": "", "error": "Enter a valid endpoint host."}
+		host = authority.substr(1, close - 1).to_lower()
+		var tail := authority.substr(close + 1)
+		if tail != "":
+			if not tail.begins_with(":"):
+				return {"ok": false, "url": "", "error": "Enter a valid endpoint port."}
+			port_text = tail.substr(1)
+		if not RegEx.create_from_string("^[0-9a-f:]+$").search(host):
+			return {"ok": false, "url": "", "error": "Enter a valid endpoint host."}
+	else:
+		if authority.count(":") > 1:
+			return {"ok": false, "url": "", "error": "Wrap IPv6 hosts in brackets."}
+		var colon := authority.rfind(":")
+		host = authority if colon < 0 else authority.substr(0, colon)
+		port_text = "" if colon < 0 else authority.substr(colon + 1)
+		if host == "" or host.length() > 253 or host.begins_with(".") or host.ends_with("."):
+			return {"ok": false, "url": "", "error": "Enter a valid endpoint host."}
+		for label in host.to_lower().split("."):
+			if label == "" or label.length() > 63 or label.begins_with("-") or label.ends_with("-"):
+				return {"ok": false, "url": "", "error": "Enter a valid endpoint host."}
+			for ch in label.to_lower():
+				if not (ch in "abcdefghijklmnopqrstuvwxyz0123456789-"):
+					return {"ok": false, "url": "", "error": "Enter a valid endpoint host."}
+		host = host.to_lower()
+	if port_text != "":
+		if not port_text.is_valid_int() or int(port_text) < 1 or int(port_text) > 65535:
+			return {"ok": false, "url": "", "error": "Enter a valid endpoint port."}
+	elif authority.ends_with(":"):
+		return {"ok": false, "url": "", "error": "Enter a valid endpoint port."}
+	var local := host in ["localhost", "127.0.0.1", "::1"]
+	if scheme == "http" and not local:
+		return {"ok": false, "url": "", "error": "Use HTTPS for remote model servers."}
+	return {"ok": true, "url": "%s://%s%s" % [scheme, authority.to_lower(), path], "error": ""}
+
+
+static func valid_model_id(raw: String) -> bool:
+	var model := raw.strip_edges()
+	if model.length() < 1 or model.length() > 256 or model.begins_with("/") or model.ends_with("/"):
+		return false
+	if not model.substr(0, 1) in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789":
+		return false
+	for ch in model:
+		if not (ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:/-"):
+			return false
+	return true
+
+
+static func sanitize_record_value(value: Variant, key: String = "") -> Variant:
+	if key in ["api_key", "password", "token", "access_token", "authorization"]:
+		return "[redacted]" if str(value) != "" else ""
+	if key == "base_url":
+		return safe_url_for_record(str(value))
+	if key == "error" or key.ends_with("_error"):
+		return redact_error(str(value)).substr(0, 300)
+	if value is Dictionary:
+		var out: Dictionary = {}
+		for k in value.keys():
+			out[k] = sanitize_record_value(value[k], str(k))
+		return out
+	if value is Array:
+		var out: Array = []
+		for v in value:
+			out.append(sanitize_record_value(v))
+		return out
+	return value
+
+
+## Remove URL credentials and query material before a config reaches a trace or replay.
+static func safe_url_for_record(raw: String) -> String:
+	var url := raw.strip_edges()
+	var sep := url.find("://")
+	if sep < 0:
+		return "[invalid endpoint]" if url != "" else ""
+	var scheme := url.substr(0, sep).to_lower()
+	if scheme not in ["http", "https"]:
+		return "[invalid endpoint]"
+	var rest := url.substr(sep + 3)
+	var cut := rest.length()
+	for marker in ["?", "#"]:
+		var i := rest.find(marker)
+		if i >= 0:
+			cut = mini(cut, i)
+	rest = rest.substr(0, cut)
+	var slash := rest.find("/")
+	var path := "" if slash < 0 else rest.substr(slash)
+	var authority := rest if slash < 0 else rest.substr(0, slash)
+	var at := authority.rfind("@")
+	if at >= 0:
+		authority = authority.substr(at + 1)
+	if authority == "":
+		return "[invalid endpoint]"
+	return "%s://%s%s" % [scheme, authority, path]
+
+
+static func resolve_redirect_url(current_url: String, location: String) -> String:
+	var loc := location.strip_edges()
+	var lower := loc.to_lower()
+	if lower.begins_with("http://") or lower.begins_with("https://"):
+		return loc
+	var base := parse_url(current_url)
+	var origin := str(base.get("origin", ""))
+	if loc.begins_with("//"):
+		return str(base.get("scheme", "https")) + ":" + loc
+	if loc.begins_with("/"):
+		return origin + loc
+	var path := str(base.get("path", "/"))
+	for marker in ["?", "#"]:
+		var i := path.find(marker)
+		if i >= 0:
+			path = path.substr(0, i)
+	if loc.begins_with("?") or loc.begins_with("#"):
+		return origin + path + loc
+	var slash := path.rfind("/")
+	var dir := path.substr(0, slash + 1) if slash >= 0 else "/"
+	return origin + dir + loc
+
+
+## Redirects keep the endpoint's HTTPS/loopback policy; Authorization is never sent over remote plaintext HTTP.
+static func redirect_policy(from_url: String, to_url: String, headers: PackedStringArray = PackedStringArray()) -> Dictionary:
+	var from := parse_url(from_url)
+	var query := to_url.find("?")
+	var fragment := to_url.find("#")
+	var end := to_url.length()
+	if query >= 0:
+		end = mini(end, query)
+	if fragment >= 0:
+		end = mini(end, fragment)
+	var target_clean := to_url.substr(0, end)
+	var target := validate_base_url(target_clean)
+	if not bool(target.get("ok", false)):
+		return {"ok": false, "error": "Redirect refused: " + str(target.get("error", "invalid endpoint"))}
+	var next := parse_url(target_clean)
+	if str(from.get("scheme", "")) == "https" and str(next.get("scheme", "")) != "https":
+		return {"ok": false, "error": "Redirect refused: HTTPS downgrade."}
+	var has_auth := false
+	for h in headers:
+		if str(h).to_lower().begins_with("authorization:"):
+			has_auth = true
+			break
+	var local := str(next.get("host", "")).trim_prefix("[").trim_suffix("]").to_lower() in ["localhost", "127.0.0.1", "::1"]
+	if has_auth and str(next.get("scheme", "")) != "https" and not local:
+		return {"ok": false, "error": "Redirect refused: Authorization cannot be sent to remote plaintext HTTP."}
+	return {"ok": true, "url": target_clean}
+
+
+## Redact provider keys and bearer values before errors are shown or persisted.
+static func redact_error(text: String, active_key: String = "") -> String:
+	var safe := text
+	if active_key != "":
+		safe = safe.replace(active_key, "[redacted]")
+	safe = RegEx.create_from_string("(?i)Bearer\\s+[^\\s\\\"'`,;)}]+").sub(safe, "Bearer [redacted]", true)
+	safe = RegEx.create_from_string("(sk-[A-Za-z0-9_\\-\\*\\.]{4,}|AIza[0-9A-Za-z_\\-]{8,}|cbk_[0-9a-fA-F]{16,})").sub(safe, "[redacted]", true)
+	return safe
+
+
 ## Parse "http(s)://host[:port]/path?q" into parts.
 static func parse_url(url: String) -> Dictionary:
 	var scheme := "http"
@@ -86,10 +274,13 @@ static func request(method: int, url: String, headers: PackedStringArray = Packe
 		res = await _request_once(method, cur_url, headers, body, opts, t0, timeout_ms)
 		var st: int = res.get("status", 0)
 		if st in [301, 302, 303, 307, 308] and res.headers.has("location"):
-			var loc: String = res.headers["location"]
-			if loc.begins_with("/"):
-				loc = parse_url(cur_url).origin + loc
-			if parse_url(loc).host != parse_url(cur_url).host:
+			var loc := resolve_redirect_url(cur_url, str(res.headers.location))
+			var policy := redirect_policy(cur_url, loc, headers)
+			if not bool(policy.get("ok", false)):
+				return {"ok": false, "status": st, "headers": res.get("headers", {}), "body": "",
+					"error": str(policy.error), "aborted": false, "timed_out": false,
+					"elapsed_ms": Time.get_ticks_msec() - t0, "url": safe_url_for_record(loc)}
+			if parse_url(loc).origin != parse_url(cur_url).origin:
 				# Never forward credentials to another host (e.g. HF -> CDN).
 				var kept := PackedStringArray()
 				for h in headers:
@@ -103,7 +294,7 @@ static func request(method: int, url: String, headers: PackedStringArray = Packe
 			continue
 		break
 	res["elapsed_ms"] = Time.get_ticks_msec() - t0
-	res["url"] = cur_url
+	res["url"] = safe_url_for_record(cur_url)
 	return res
 
 

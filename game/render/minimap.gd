@@ -16,6 +16,7 @@ var map_h := 64
 var _terrain: ImageTexture
 var _fog: ImageTexture
 var _dragging := false
+var _touch_index := -1
 var _pings: Array = []   # [{pos, color, t}]
 var _fog_ver := -1
 
@@ -249,3 +250,17 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		jump.emit((event as InputEventMouseMotion).position / _scale())
 		accept_event()
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and _touch_index < 0:
+			_touch_index = touch.index
+			jump.emit(touch.position / _scale())
+			accept_event()
+		elif not touch.pressed and touch.index == _touch_index:
+			_touch_index = -1
+			accept_event()
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == _touch_index:
+			jump.emit(drag.position / _scale())
+			accept_event()

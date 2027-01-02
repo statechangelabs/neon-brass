@@ -28,6 +28,16 @@ var _shake := 0.0
 var _shake_t := 0.0
 var _drag := false
 var _drag_last := Vector2.ZERO
+var orbit_degrees := 0.0
+var _touches: Dictionary = {}       # screen touch index -> last viewport position
+var _touch_primary := -1
+var _touch_moved := false
+var _pinch_distance := 0.0
+var _last_tap_ms := -1000
+var _last_tap_pos := Vector2.ZERO
+var _last_drag_us := 0
+var _orbit_velocity := 0.0
+var _pan_velocity := 0.0
 
 func _ready() -> void:
 	if Foundry.on():
@@ -71,6 +81,84 @@ func _unhandled_input(event: InputEvent) -> void:
 		_clamp()
 		_apply()
 		moved.emit()
+	elif event is InputEventScreenTouch:
+		_screen_touch(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_screen_drag(event as InputEventScreenDrag)
+
+## A touch begins a camera gesture only if a Control did not claim it. Horizontal motion
+## orbits around the current focus; vertical motion pans along the battlefield. Two fingers
+## scale the view, and a quick second tap on the field jumps the focus there.
+func _screen_touch(touch: InputEventScreenTouch) -> void:
+	if touch.pressed:
+		_touches[touch.index] = touch.position
+		if _touches.size() == 1:
+			_touch_primary = touch.index
+			_touch_moved = false
+			_pinch_distance = 0.0
+			_last_drag_us = 0
+			_orbit_velocity = 0.0
+			_pan_velocity = 0.0
+		elif _touches.size() == 2:
+			var ids: Array = _touches.keys()
+			_pinch_distance = (_touches[ids[0]] as Vector2).distance_to(_touches[ids[1]])
+			_touch_primary = -1
+			_touch_moved = true
+			_orbit_velocity = 0.0
+			_pan_velocity = 0.0
+		get_viewport().set_input_as_handled()
+		return
+
+	var was_single := _touches.size() == 1 and touch.index == _touch_primary
+	_touches.erase(touch.index)
+	if was_single and not _touch_moved:
+		var now := Time.get_ticks_msec()
+		if now - _last_tap_ms <= 330 and touch.position.distance_to(_last_tap_pos) <= 38.0:
+			var tile: Variant = screen_to_tile(touch.position)
+			if tile is Vector2:
+				focus(tile)
+				moved.emit()
+			_last_tap_ms = -1000
+		else:
+			_last_tap_ms = now
+			_last_tap_pos = touch.position
+	if _touches.is_empty():
+		_touch_primary = -1
+		_pinch_distance = 0.0
+	elif _touches.size() == 1:
+		_touch_primary = -1       # a remaining finger does not become a fresh one-finger gesture
+		_pinch_distance = 0.0
+	get_viewport().set_input_as_handled()
+
+func _screen_drag(drag: InputEventScreenDrag) -> void:
+	if not _touches.has(drag.index):
+		return
+	var previous: Vector2 = _touches[drag.index]
+	_touches[drag.index] = drag.position
+	_touch_moved = true
+	if _touches.size() >= 2:
+		var ids: Array = _touches.keys()
+		var distance := (_touches[ids[0]] as Vector2).distance_to(_touches[ids[1]])
+		if _pinch_distance > 1.0 and distance > 1.0:
+			var factor := clampf(_pinch_distance / distance, 0.82, 1.22)
+			_target_dist = clampf(_target_dist * factor, min_dist, max_dist)
+			zoomed.emit(factor)
+			_apply()
+		_pinch_distance = distance
+	elif drag.index == _touch_primary:
+		var delta := drag.position - previous
+		orbit_degrees = wrapf(orbit_degrees + delta.x * 0.22, -180.0, 180.0)
+		var now := Time.get_ticks_usec()
+		var dt := clampf(float(now - _last_drag_us) / 1000000.0, 0.004, 0.08) if _last_drag_us > 0 else 1.0 / 60.0
+		_last_drag_us = now
+		var pan := delta.y * dist / 900.0 * 1.6
+		position += Vector3(0, 0, pan).rotated(Vector3.UP, deg_to_rad(orbit_degrees))
+		_orbit_velocity = clampf(delta.x * 0.22 / dt, -360.0, 360.0)
+		_pan_velocity = clampf(pan / dt, -90.0, 90.0)
+		_clamp()
+		_apply()
+		moved.emit()
+	get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	var v := Vector2.ZERO
@@ -96,6 +184,18 @@ func _process(delta: float) -> void:
 	if v != Vector2.ZERO:
 		var sp := pan_speed * (dist / 22.0)
 		position += Vector3(v.x, 0, v.y).normalized() * sp * delta
+		_clamp()
+		moved.emit()
+	if _touches.is_empty() and (absf(_orbit_velocity) > 0.1 or absf(_pan_velocity) > 0.1):
+		orbit_degrees = wrapf(orbit_degrees + _orbit_velocity * delta, -180.0, 180.0)
+		position += Vector3(0, 0, _pan_velocity * delta).rotated(Vector3.UP, deg_to_rad(orbit_degrees))
+		var friction := exp(-delta * 4.2)
+		_orbit_velocity *= friction
+		_pan_velocity *= friction
+		if absf(_orbit_velocity) < 1.0:
+			_orbit_velocity = 0.0
+		if absf(_pan_velocity) < 0.2:
+			_pan_velocity = 0.0
 		_clamp()
 		moved.emit()
 	dist = lerpf(dist, _target_dist, minf(1.0, delta * 10.0))
@@ -137,6 +237,7 @@ func fit_dist(center: Vector2, screen_rect: Rect2) -> float:
 	return hi
 
 func _apply_pose() -> void:
+	rotation.y = deg_to_rad(orbit_degrees)
 	var p := deg_to_rad(pitch_deg)
 	camera.position = Vector3(0, sin(p), cos(p)) * dist * DIST_K
 	camera.rotation = Vector3(-p, 0, 0)
@@ -145,6 +246,7 @@ func _apply_pose() -> void:
 func _apply() -> void:
 	if camera == null:
 		return
+	rotation.y = deg_to_rad(orbit_degrees)
 	var p := deg_to_rad(pitch_deg)
 	camera.position = Vector3(0, sin(p), cos(p)) * dist * DIST_K
 	camera.rotation = Vector3(-p, 0, 0)

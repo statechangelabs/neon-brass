@@ -204,6 +204,9 @@ func feed(samples: PackedFloat32Array) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not keys_enabled or seats.is_empty():
 		return
+	var owner := get_parent()
+	if owner != null and "phone_mode" in owner and bool(owner.phone_mode):
+		return
 	var k := event as InputEventKey
 	if k == null or k.echo:
 		return
