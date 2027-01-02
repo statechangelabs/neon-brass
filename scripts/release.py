@@ -23,12 +23,14 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import http.server
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.error
@@ -375,7 +377,11 @@ class Tools:
         old, log = run.published["files"]["mac"], run.log("player")
         folder = os.path.join(run.folder, "player")
         os.makedirs(folder)
+        server = None
         try:
+            if run.target == "rehearsal":
+                server = RehearsalOfferServer(self.store("rehearsal"), run.name + "/rehearsal.json")
+                address = server.url
             package = os.path.join(folder, old["name"])
             get(SITE + old["url"], package, 600)
             if sha256(package) != old["sha256"]:
@@ -388,6 +394,8 @@ class Tools:
                 said = [json.loads(l) for l in f if l.startswith("{")]
             return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
         finally:
+            if server is not None:
+                server.close()
             shutil.rmtree(folder)
 
     def gh(self, *args):
@@ -455,12 +463,78 @@ def place(target, settings, run_name):
         key = lambda v, n: "desktop/%s/%s" % (v, n)
         url = lambda v, n: "/download/files/%s/%s" % (v, n)
         return "desktop/latest.json", key, (lambda v, n: SITE + url(v, n)), url
-    # A rehearsal has a folder of its own and no name a game asks for. Its `url`s have another form too, so a game that
-    # is pointed at it on purpose refuses it (game/runner/updater.gd, evaluate).
+    # A rehearsal keeps its object keys under its own run prefix. Its manifest uses the legacy canonical
+    # download path; RehearsalOfferServer maps that exact request path back to the prefixed object.
     key = lambda v, n: "%s/%s/%s" % (run_name, v, n)
     read = settings["rehearsal"]["read"].rstrip("/")
     url = lambda v, n: "/download/files/%s/%s" % (v, n)
     return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), url
+
+
+def rehearsal_object_key(manifest, request_path):
+    """Map the legacy updater's canonical request path to this isolated rehearsal's stored object."""
+    if not isinstance(manifest, dict) or manifest.get("channel") != "rehearsal":
+        return None
+    version = str(manifest.get("version", ""))
+    for file in manifest.get("files", {}).values():
+        if not isinstance(file, dict):
+            continue
+        name, key, url = str(file.get("name", "")), str(file.get("key", "")), str(file.get("url", ""))
+        expected_url = "/download/files/%s/%s" % (version, name)
+        key_parts = key.split("/")
+        if url == expected_url and request_path == expected_url and len(key_parts) == 3 and key_parts[1:] == [version, name]:
+            return key
+    return None
+
+
+class RehearsalOfferServer:
+    """Local compatibility endpoint for a rehearsal's legacy `/download/files/<v>/<name>` requests."""
+
+    def __init__(self, store, pointer):
+        raw, _ = store.read(pointer)
+        if not raw:
+            raise Failed("check", "the rehearsal offer is missing")
+        manifest = json.loads(raw)
+        store_ref = store
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                if self.path == "/download/latest.json":
+                    body, content_type = raw, "application/json"
+                else:
+                    key = rehearsal_object_key(manifest, self.path)
+                    if key is None:
+                        self.send_error(404)
+                        return
+                    body, _ = store_ref.read(key)
+                    if body is None:
+                        self.send_error(404)
+                        return
+                    content_type = "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = "http://127.0.0.1:%d/download/latest.json" % self.server.server_address[1]
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
 
 
 class Release:

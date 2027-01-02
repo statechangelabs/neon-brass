@@ -70,6 +70,10 @@ func run(t) -> bool:
 	var release_key := crypto.generate_rsa(2048)
 	var recovery_key := crypto.generate_rsa(2048)
 	var trusted := {"release": release_key.save_to_string(true), "recovery": recovery_key.save_to_string(true)}
+	t.eq(Up.test_trust_for_url("http://127.0.0.1:18000/download/latest.json", "loopback test pin", trusted),
+		{"release": "loopback test pin"}, "test pin overrides production trust only on loopback")
+	t.eq(Up.test_trust_for_url("https://neonbrass.statechange.ai/download/latest.json", "loopback test pin", trusted),
+		trusted, "loopback test pin is ignored for a production URL")
 	var signed := _manifest("0.2.0")
 	_sign(signed, release_key, "release", 2_000_000_000)
 	var enforced := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)

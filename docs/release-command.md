@@ -66,8 +66,9 @@ changed on `main`. A number players have once seen is never used for something e
 
 ## A rehearsal
 
-It takes every step of a run but the tag and the notes, and ends with the way back. Its files lie in a folder of their
-own, under no name a game asks for, and it proves that a game pointed at it on purpose refuses it. Then everything is
-deleted.
+It takes every step of a run but the tag and the notes, and ends with the way back. Its objects stay under a folder
+with no name a player asks for. The local rehearsal server maps the canonical `/download/files/<version>/<name>`
+request to that folder's object, so a pre-232 updater accepts it when pointed at the rehearsal. The normal player
+address is checked afterward and must still name the current release. Then everything is deleted.
 
 `harness/tests/test_release.py` holds the rules, with stand-ins for everything outside.

@@ -39,6 +39,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import desktop_check as dc  # noqa: E402
+import update_offer  # noqa: E402
 
 FAKE_HASH = "0" * 64
 
@@ -99,11 +100,23 @@ def synthetic_offer(version, platform, package_name="", package_data=b""):
     suffixes = {"mac": "mac.zip", "windows": "windows-x86_64.zip", "linux": "linux-x86_64.tar.gz"}
     files = {}
     for plat, suffix in suffixes.items():
-        name = package_name if plat == platform and package_name else "neon-brass-%s-%s" % (version, suffix)
+        name = package_name if plat == platform and update_offer.NAME_RE.fullmatch(package_name or "") else "neon-brass-%s-%s" % (version, suffix)
         data = package_data if plat == platform and package_name else b"fixture"
         files[plat] = {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                        "url": "/download/files/%s/%s" % (version, name)}
     return {"version": version, "channel": "latest", "files": files}
+
+
+def make_loopback_test_key():
+    """Return an ephemeral private PEM in memory and its public PEM for the local-only updater test pin."""
+    private = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                             check=True, capture_output=True).stdout
+    public = subprocess.run(["openssl", "pkey", "-pubout"], input=private, check=True, capture_output=True).stdout.decode("ascii")
+    return private, public
+
+
+def sign_test_offer(manifest, private_key):
+    return update_offer.sign_offer(manifest, "release", int(time.time()) + 86400, private_key)
 
 
 def tree_digest(root):
@@ -174,9 +187,12 @@ def test(a, work):
     new_version = new_offer["version"] if new_offer else a.new_version
     if new_offer is None:
         new_offer = synthetic_offer(new_version, a.platform, new_name, new_data)
-    current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
-    if new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
+        new_name = new_offer["files"][a.platform]["name"]
+    elif new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
         raise ValueError("new package name does not match the complete offer")
+    test_private_key, test_public_key = make_loopback_test_key()
+    new_offer = sign_test_offer(new_offer, test_private_key)
+    current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
     results, failures = {}, []
 
     def fail(msg):
@@ -184,6 +200,7 @@ def test(a, work):
         log("FAIL " + msg)
 
     base_env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT")}
+    base_env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
     site = Site()
     env = dict(base_env, NB_UPDATE_URL=site.url)
 
@@ -208,6 +225,9 @@ def test(a, work):
         fail("the old game printed no version (--version)")
     if old_version == new_version and not a.same_package:
         fail("old and new report the same version; they must differ")
+    if current_offer is None:
+        current_offer = synthetic_offer(old_version or "0.0.1", a.platform)
+    current_offer = sign_test_offer(current_offer, test_private_key)
     if current_offer is not None and current_offer.get("version") != old_version:
         fail("current offer does not name the version in the old package")
 

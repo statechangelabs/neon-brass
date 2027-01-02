@@ -325,7 +325,16 @@ static func check(url: String = "") -> Dictionary:
 		PackedStringArray(["Accept: application/json", "User-Agent: NeonBrass"]), "", {"timeout_ms": 8000, "max_redirects": 0})
 	if not r.ok:
 		return {"ok": false, "update": false, "offline": true, "error": str(r.get("error", "")), "version": "", "file": {}}
-	return evaluate(_Http.parse_json(r.body), u, current_version(), platform_key())
+	var trust := test_trust_for_url(u, OS.get_environment("NB_UPDATE_TEST_PUBLIC_KEY"), TRUSTED_UPDATE_KEYS)
+	return evaluate(_Http.parse_json(r.body), u, current_version(), platform_key(), SIGNATURE_POLICY, trust)
+
+
+## A test pin can replace production pins only for a loopback manifest URL.
+static func test_trust_for_url(url: String, test_public_pem: String, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS) -> Dictionary:
+	var parsed := _Http.parse_url(url)
+	if parsed.scheme == "http" and parsed.host in ["127.0.0.1", "localhost"] and test_public_pem.strip_edges() != "":
+		return {"release": test_public_pem}
+	return trusted_keys
 
 
 # ---------------------------------------------------------------------------

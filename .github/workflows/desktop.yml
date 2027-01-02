@@ -464,7 +464,8 @@ jobs:
           echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat check.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
       # The game's updater (#104) on this platform: the downloaded package is the installed game and, announced as
       # a newer version, the update it installs. Rejected downloads, the swap, the relaunch-free install and the
-      # new game's headless match are checked (scripts/desktop_update_test.py).
+      # new game's headless match are checked (scripts/desktop_update_test.py). It signs complete local offers with
+      # an ephemeral test key and pins it only for the loopback test server, so pinned builds exercise verification.
       - name: Update flow
         run: |
           pkg="check-work/$(python -c 'import json; print(json.load(open("check.json"))["file"])')"

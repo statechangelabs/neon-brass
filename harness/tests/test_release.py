@@ -10,6 +10,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import urllib.request
 import zlib
 from pathlib import Path
 from unittest import mock
@@ -65,6 +66,9 @@ class FakeTools:
         self.lacks, self.github, self.bad, self.said, self.tag_works, self.offline = [], None, {}, [], True, False
         self.verified = []
         self.invalid_offers = set()
+        self.rehearsal_reads = []
+        self.rehearsal_manifest = None
+        self.last_run = None
         self.since, self.done, self.player_refuses = [], [], False
         self.publish_first("0.1.8", "c8")
 
@@ -110,12 +114,28 @@ class FakeTools:
         self.done.append("sign")
 
     def start(self, run, platform):
+        self.last_run = run
         self.done.append("start " + platform)
         return self.bad.get(platform, [])
 
     def update_as_a_player(self, run, address=None):
         if run.target == "rehearsal":
-            return {"version": run.version if address else run.published["version"], "error": ""}
+            if address:
+                store = self.stores["rehearsal"]
+                manifest = json.loads(store.read(run.name + "/rehearsal.json")[0])
+                self.rehearsal_manifest = manifest
+                for file in manifest["files"].values():
+                    path = file["url"]
+                    key = release.rehearsal_object_key(manifest, path)
+                    if key is None:
+                        return {"version": run.published["version"], "error": "the requested rehearsal URL has no stored object"}
+                    content = store.read(key)[0]
+                    expected = Path(run.packages, file["name"]).read_bytes()
+                    self.rehearsal_reads.append((path, key, content, expected))
+                    if content != expected:
+                        return {"version": run.published["version"], "error": "the rehearsal URL returned different object bytes"}
+                return {"version": run.version, "error": ""}
+            return {"version": run.published["version"], "error": ""}
         if address:
             return {"version": run.published["version"], "error": "The update points somewhere other than the Neon Brass site."}
         return {"version": run.published["version"] if self.player_refuses else run.version, "error": ""}
@@ -448,6 +468,29 @@ class Rehearsal(Case):
         self.assertEqual((self.t.stores["rehearsal"].o, self.t.stores["copy"].o, self.t.tags, self.t.said), ({}, {}, ["v0.1.8"], []))
         self.assertNotIn("draft", self.t.done)
 
+    def test_requested_canonical_rehearsal_paths_return_the_uploaded_bytes(self):
+        self.assertEqual(self.go("rehearsal"), 0)
+        self.assertEqual(len(self.t.rehearsal_reads), 3)
+        run = self.t.last_run
+        for path, key, content, expected in self.t.rehearsal_reads:
+            self.assertEqual(path, "/download/files/%s/%s" % (run.version, os.path.basename(key)))
+            self.assertEqual(key, "%s/%s/%s" % (run.name, run.version, os.path.basename(key)))
+            self.assertEqual(content, expected)
+
+    def test_rehearsal_route_or_object_divergence_fails(self):
+        self.assertEqual(self.go("rehearsal"), 0)
+        store = FakeStore("rehearsal")
+        for path, key, content, expected in self.t.rehearsal_reads:
+            self.assertEqual(release.rehearsal_object_key(self.t.rehearsal_manifest, path), key)
+            store.replace(key, content, None)
+            self.assertEqual(store.read(key)[0], expected)
+        _, key, _, expected = self.t.rehearsal_reads[0]
+        version = self.t.rehearsal_manifest["version"]
+        name = self.t.rehearsal_manifest["files"]["mac"]["name"]
+        self.assertIsNone(release.rehearsal_object_key(self.t.rehearsal_manifest, "/rehearsal/rehearsal-run/%s/%s" % (version, name)))
+        store.replace(key, b"diverged", store.etag(key))
+        self.assertNotEqual(store.read(key)[0], expected)
+
     def test_no_name_a_game_asks_for(self):
         self.go("rehearsal")
         for name in self.t.stores["rehearsal"].log:
@@ -647,6 +690,34 @@ class RehearsalPath(unittest.TestCase):
         self.assertEqual(url(version, name), "/download/files/0.1.9/neon-brass-0.1.9-mac.zip")
         # Pre-232 clients accepted only this exact package path.
         self.assertEqual(url(version, name), "/download/files/%s/%s" % (version, name))
+
+    def test_loopback_rehearsal_serves_canonical_paths_as_uploaded_object_bytes(self):
+        version, run_name = "0.1.9", "rehearsal-20270102-0.1.9"
+        files, uploaded = {}, {}
+        for platform, suffix in (("mac", "mac.zip"), ("windows", "windows-x86_64.zip"), ("linux", "linux-x86_64.tar.gz")):
+            name = "neon-brass-%s-%s" % (version, suffix)
+            key = "%s/%s/%s" % (run_name, version, name)
+            data = (platform + " package bytes").encode()
+            files[platform] = {"name": name, "key": key, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                               "url": "/download/files/%s/%s" % (version, name)}
+            uploaded[key] = data
+        manifest = {"channel": "rehearsal", "version": version, "files": files}
+        fake_store = FakeStore("rehearsal")
+        pointer = run_name + "/rehearsal.json"
+        fake_store.replace(pointer, json.dumps(manifest).encode(), None)
+        for key, data in uploaded.items():
+            fake_store.replace(key, data, None)
+        with release.RehearsalOfferServer(fake_store, pointer) as site:
+            response = json.loads(urllib.request.urlopen(site.url, timeout=5).read())
+            self.assertEqual(response["version"], version)
+            origin = site.url.rsplit("/download/latest.json", 1)[0]
+            for file in response["files"].values():
+                requested = origin + file["url"]
+                returned = urllib.request.urlopen(requested, timeout=5).read()
+                self.assertEqual(returned, uploaded[file["key"]])
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                urllib.request.urlopen(origin + "/rehearsal/%s/%s/%s" % (run_name, version, files["mac"]["name"]), timeout=5)
+            self.assertEqual(missing.exception.code, 404)
 
 
 if __name__ == "__main__":
