@@ -6,7 +6,7 @@ extends RefCounted
 ##   build   missing/invalid unit            -> an own worker (idle first)
 ##   gather  missing node                    -> visible brass node nearest to the units
 ##   gather/attack/move: unit ids that are not ours are dropped (if any remain)
-##   attack  target:"hq"/"enemy hq"          -> visible or last-known enemy hq id
+##   attack  target:"hq"/"enemy hq"          -> visible or last-known enemy hq id, nearest the attackers if several
 ##   train   building that cannot train unit -> a building whose available.train lists it
 ##   build   x,y not in available.build_spots -> nearest suggested spot of that footprint
 ## Ruleset v2 only (obs.ruleset "v2"; docs/spec-v2.md), on top of the above:
@@ -202,15 +202,10 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_w
 		"attack":
 			var t: Variant = args.get("target", null)
 			if typeof(t) == TYPE_STRING and not String(t).is_valid_int() and String(t).to_lower().contains("hq"):
-				for e in obs.get("visible_enemies", []):
-					if String(e.get("type", "")) == "hq":
-						args["target"] = int(e.id)
-				if typeof(args.target) == TYPE_STRING:
-					for kb in obs.get("known_enemy_buildings", []):
-						if String(kb.get("type", "")) == "hq":
-							args["target"] = int(kb.id)
-				if typeof(args.target) != TYPE_STRING:
-					reps.append("attack.target '%s' -> %d" % [t, int(args.target)])
+				var hid := _pick_enemy_hq(args, obs, own_ids)
+				if hid >= 0:
+					args["target"] = hid
+					reps.append("attack.target '%s' -> %d" % [t, hid])
 	if rs == "v2":
 		_repair_v2(name, args, obs, units, buildings, reps)
 	# Drop foreign ids from unit lists (keep the call if any own id remains).
@@ -227,6 +222,51 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_w
 	if needs_worker:
 		out["builder"] = args
 	return out
+
+
+## attack target "hq" with several enemy seats: the enemy hq nearest the attacking units (visible ones first).
+static func _pick_enemy_hq(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> int:
+	var cands: Array = []
+	for e in obs.get("visible_enemies", []):
+		if typeof(e) == TYPE_DICTIONARY and String(e.get("type", "")) == "hq":
+			cands.append(e)
+	if cands.is_empty():
+		for kb in obs.get("known_enemy_buildings", []):
+			if typeof(kb) == TYPE_DICTIONARY and String(kb.get("type", "")) == "hq":
+				cands.append(kb)
+	if cands.is_empty():
+		return -1
+	if cands.size() == 1:
+		return int(cands[0].get("id", -1))
+	var origin: Variant = _attack_origin(args, obs, own_ids)
+	var best := -1
+	var best_d := INF
+	for c in cands:
+		var d := 0.0
+		if origin != null:
+			d = Vector2(float(c.get("x", 0)), float(c.get("y", 0))).distance_to(origin)
+		if best < 0 or d < best_d:
+			best_d = d
+			best = int(c.get("id", -1))
+	return best
+
+
+static func _attack_origin(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> Variant:
+	var us: Variant = args.get("units", null)
+	if typeof(us) == TYPE_ARRAY:
+		var sum := Vector2.ZERO
+		var n := 0
+		for id in us:
+			if _num(id) and own_ids.has(int(float(id))):
+				var u: Dictionary = own_ids[int(float(id))]
+				sum += Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
+				n += 1
+		if n > 0:
+			return sum / n
+	var hq: Variant = obs.get("own", {}).get("hq", null)
+	if typeof(hq) == TYPE_DICTIONARY:
+		return Vector2(float(hq.get("x", 0)), float(hq.get("y", 0)))
+	return null
 
 
 ## train at a building that cannot make that unit (e.g. worker at a barracks) ->
