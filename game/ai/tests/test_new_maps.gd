@@ -23,6 +23,7 @@ static func sim(map: String, n: int = 2, teams: bool = false) -> SimScript:
 
 func run(t) -> bool:
 	_state(t)
+	await _known_field(t)
 	await _bot(t)
 	await _turned(t)
 	return true
@@ -45,6 +46,29 @@ func _state(t) -> void:
 		t.check(k[1] == 2 or many.contains("the hq of seat 1"), "every seat's way is named")
 	var old := Prompt.state_text_v2(sim("district_two").observe(0))
 	t.check(old.begins_with("Map district_two, 72x72 tiles.") and not old.contains("Ground plan"), "a hand-made map is told as before")
+
+
+## Isolate the "known" arm of sim/dev/openings.gd. The field belongs to a start, even after exchanging seats.
+func _known_field(t) -> void:
+	for n in [2, 3, 4]:
+		var players := []
+		for i in n:
+			players.append({"start": (i + 1) % n, "faction": "hackers"})
+		var s := SimScript.new({"ruleset": "v2", "seed": 6, "map": "new-medium", "players": players})
+		var naturals: Array = s._map_data.sites.filter(func(q): return q.kind == "natural")
+		var before := s.state_hash()
+		for i in n:
+			var obs := s.observe(i)
+			var prompt := Prompt.state_text_v2(obs)
+			var ordinary := BotV2.new(i, {"level": "hard"}, "hackers")
+			var informed := BotV2.new(i, {"level": "hard", "tune": {"look_knows": 1}}, "hackers")
+			await ordinary.decide(obs, {"tick": 0, "player": i})
+			await informed.decide(s.observe(i), {"tick": 0, "player": i})
+			var extra: Array = informed._map_sites.filter(func(q): return not ordinary._map_sites.has(q))
+			t.eq(extra, [naturals[players[i].start]], "only the field beside this start is added for the bot")
+			t.eq(informed._map_nodes, ordinary._map_nodes, "no unseen node locations")
+			t.eq(Prompt.state_text_v2(s.observe(i)), prompt, "the model sees the same opening text")
+		t.eq(s.state_hash(), before, "the experiment changes no simulation state")
 
 
 func _bot(t) -> void:

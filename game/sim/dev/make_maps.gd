@@ -2,7 +2,8 @@ extends SceneTree
 ## Makes maps from seeds and writes them, with their numbers, one JSON object to a line or one file to a map:
 ##   godot --headless --path game -s res://sim/dev/make_maps.gd -- --seeds=1..12 --seats=2 --size=medium --character=canals \
 ##         [--teams] [--loose] [--out=/abs/maps.jsonl] [--dir=/abs/folder] [--show] [--pictures=/abs/sheet.png] [--cols=3] [--z=5]
-## --size and --character take lists ("small,medium"): seed after seed takes the next. --loose skips the fairness.
+## --size and --character take lists ("small,medium"): seed after seed takes the next. --loose skips the fairness. --strip=homes|city|all
+## takes that part of the finished map away (an experiment, sim/mapgen.gd _strip).
 
 const MapGen := preload("res://sim/mapgen.gd")
 const Picture := preload("res://ui/map_picture.gd")
@@ -19,10 +20,13 @@ func _init() -> void:
 	var f: FileAccess = FileAccess.open(str(o.out), FileAccess.WRITE) if o.has("out") else null
 	var n := 0
 	var pics := []
+	var opts := {"loose": o.has("loose")}
+	if o.has("strip"):
+		opts["strip"] = str(o.strip)
 	for s in range(int(sd[0]), int(sd[-1]) + 1):
 		var t0 := Time.get_ticks_usec()
 		var kinds: Array = Array(chars) if chars.size() > 0 else MapGen.kinds(int(o.get("seats", 2)), o.has("teams"), sizes[n % sizes.size()])
-		var r: Dictionary = MapGen.make({"seed": s, "seats": int(o.get("seats", 2)), "teams": o.has("teams"), "size": sizes[n % sizes.size()], "character": kinds[n % kinds.size()]}, {"loose": o.has("loose")})
+		var r: Dictionary = MapGen.make({"seed": s, "seats": int(o.get("seats", 2)), "teams": o.has("teams"), "size": sizes[n % sizes.size()], "character": kinds[n % kinds.size()]}, opts)
 		var ms := (Time.get_ticks_usec() - t0) / 1000
 		n += 1
 		if r.has("error"):

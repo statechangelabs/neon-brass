@@ -95,7 +95,7 @@ func _run() -> void:
 
 
 func _map_places() -> void:
-	var g := await _open(_config(["hard", "hard"], [], "new-avenue-104"))
+	var g := await _open(_config(["hard", "hard"], [], "new-avenue-110"))
 	await _frames(12)
 	var mm: Minimap = g.hud.minimap
 	_check("place_above_map", not g.hud._place.text.is_empty())

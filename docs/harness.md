@@ -43,6 +43,7 @@ With `main.gd` wired up (UI lane, see "Interface for main.gd"), the spec §7 for
 | `--scenario=<name\|path>` | Run one microscenario headless ([scenarios.md](scenarios.md)): `--p0` defaults to `scenario:naive`, seat 1 is the scenario's opponent unless `--p1` is given; the summary line adds `"scenario"`. |
 | `--verify-replay=<replay.json>` | Headless determinism check. `--replay=X` together with `--headless` does the same. |
 | `--seed=N --speed=F --time-mode=realtime\|fast\|fixed --max-ticks=N --fixed-latency=N` | config overrides (§7) |
+| `--thinking-cost=clock\|tokens --tokens-per-second=N --ticks-per-decision=N --fallback-tokens=N --failed-ticks=N` | opt-in token-based thinking cost (#119; clock is the default) |
 | `--p0=… --p1=…` | Controller: a JSON object, or shorthand `scripted[:level]`, `llm:<backend>:<model>`, `remote_api:<model>`, `profile:<name>` (a bot profile, [profiles.md](profiles.md)), `scenario[:policy]`, `human`, `dev_bot`, `dev_llm[:latency_ms]`. |
 | `--f0=hackers\|suits --f1=…` | factions |
 | `--trace=<path> --replay-out=<path> --match-id=<id> --map=<res://…>` | outputs and map |
@@ -74,20 +75,70 @@ For each tick X, with `sim.tick == X` before stepping:
 
 | | rule |
 |---|---|
-| cost | Scripted: 0. `fixed`: `fixed_latency_ticks`. `fast`/`realtime`: `ceil(latency_ms / 50)`. `latency_ms` comes from the controller's result, or from wall-clock measurement if missing. |
-| timeout | `max_think_ms` (per controller, default 20000). Commands become `[]` and the cost is charged as `max_think_ms`. The controller's optional `cancel()` is called. |
+| cost | Scripted: 0. Token mode (`thinking_cost` below): generated tokens, see below. `fixed`: `fixed_latency_ticks`. `fast`/`realtime`: `ceil(latency_ms / 50)`. `latency_ms` comes from the controller's result, or from wall-clock measurement if missing. |
+| timeout | `max_think_ms` (per controller, default 20000). Commands become `[]`. In clock mode the cost is charged as `max_think_ms`; in token mode as `failed_ticks`. The controller's optional `cancel()` is called. |
 | apply_tick | `fast`/`fixed`: `T + cost`. `realtime`: `max(T + cost, tick at which the answer arrived)`. |
 | next ready | Model seats: `max(apply_tick + 1, T + 1) + wait_ticks`, so they next decide on a state their commands have reached (since 2026-12-12). Scripted controllers: `max(apply_tick, T + 1) + wait_ticks`, at least `T + 10`. `wait` is clamped to 1..200. |
 | per decision | At most 12 commands; extras get the result `{"ok":false,"error":"dropped_over_limit"}`. `wait` and `note` are handled by the runner and never sent to the sim (`{"ok":true,"local":true}`). Up to 3 notes of at most 200 chars each are passed back in `ctx.notes`. |
+
+### Token-based thinking cost (opt-in, #119)
+
+By default thinking is charged in wall-clock time, so the same model plays worse on a busy computer. A match config
+can opt into a match rule that charges generated tokens instead:
+
+```json
+"thinking_cost": "tokens"
+```
+or, with explicit rates (these are the defaults):
+```json
+"thinking_cost": {
+  "mode": "tokens",
+  "tokens_per_second": 50,
+  "ticks_per_decision": 2,
+  "fallback_tokens": 128,
+  "failed_ticks": 20
+}
+```
+`"clock"` (or `{"mode": "clock"}`, or no key at all) is the original wall-clock rule and records nothing new (an
+explicit clock setting is omitted from nested trace/replay config too), so v1, existing v2 records and every earlier
+dataset keep their exact shape.
+
+In token mode, for a non-scripted seat:
+- **charge:** `cost_ticks = ticks_per_decision + ceil(completion_tokens * 1000 / (tokens_per_second * TICK_MS))`.
+  `tokens_per_second` is the model's game-time speed (50 tokens/s means 50 generated tokens cost one second = 20
+  ticks). The rate and all other knobs are whole numbers (`tokens_per_second >= 1`, the others `>= 0`), each capped
+  at `1,000,000`; reported/fallback token counts are capped the same way so integer arithmetic stays bounded.
+- **which tokens:** generated output/completion tokens (`tokens.completion`) only. Prompt tokens are not charged:
+  context length and caching are not the player's speed. Reasoning tokens are not added on top because the
+  backends' completion/output count already includes them (`tokens.reasoning` stays informational).
+- **missing token count:** a successful answer whose backend reported no positive `completion` count (missing,
+  null, zero, or non-numeric) is charged `fallback_tokens` instead, so the `token_source` is `"fallback"`.
+- **failed calls:** a call that errors or refuses (`raw.error` non-empty) or hits the `max_think_ms` guard is charged
+  the flat `failed_ticks` (its own charge, `token_source` `"error"` or `"timeout"`), not token cost and not wall time.
+- **scripted seats** stay free (`cost_ticks = 0`, `token_source` `"scripted"`). Humans and online orders are still
+  immediate with cost 0.
+- `max_think_ms` remains the wall-clock guard on the call; it is not a thinking-cost rule.
+- Token mode supersedes `fixed_latency_ticks` for non-scripted seats in any `time_mode`; in `realtime` the usual
+  `apply_tick = max(T + cost, arrival tick)` still applies.
+
+The resolved rule is recorded on `match_start`, `match_end`, the summary and the replay as `thinking_cost`. Each
+decision record adds `"thinking_cost": {"mode":"tokens", "charged_tokens": n, "token_source": "reported|fallback|timeout|error|scripted|human|online", "token_ticks": t, "fixed_ticks": f, "total_ticks": cost}`. The actual wall-clock `latency_ms`
+is still recorded, so busy and idle runs can be compared directly. The next observation's `last_decision.cost_ms` is
+the charged game-time equivalent (`cost_ticks * 50`) in token mode, so the model sees the same turn on a busy or an
+idle machine. The summary's `players[i]` adds `thinking_tokens` (the total charged tokens). None of these keys exist
+in clock mode.
+
+`circuit.py` exposes this as the match-file rule `thinking_cost: "off" | "tokens"` (default `off`); a raw config can
+set the rates.
 
 Headless runs are a plain `while` loop over `tick_once()` with no frame limit. The loop yields to the engine only while an async (LLM) call is in flight, which lets HTTP make progress. `realtime` headless runs are paced by wall clock × `speed`.
 
 ## Trace (spec §11)
 
 JSONL with `v`, `match_id` and `type` on every line: one `match_start`, then `decision` lines, then one `match_end`. Extra fields the runner adds (validators must ignore unknown fields):
-- `match_start`: `time_mode`, `tick_ms`. `controllers[i].impl` is the script that was actually used, either an AI-lane factory or a dev fake.
-- `decision`: `controller`, `time_mode`, `timed_out`, `next_ready_tick`, `applied_tick`, `notes`, and `raw` (if the controller returns it). `reward.shaping` holds the components (`brass`, `value`, `think`) plus the raw deltas (`d_brass_gathered`, `d_enemy_value_destroyed`, `d_own_value_lost`, `interval_ticks`). The player's last decision also has `reward.terminal` and `reward.final`.
-- `match_end`: `final_hash`, `final_hash_hex`, `value_lost`, and `players[]` (decisions, timeouts, avg_latency_ms, avg_cost_ticks, commands, rejected, dropped).
+- `match_start`: `time_mode`, `tick_ms`. `controllers[i].impl` is the script that was actually used, either an AI-lane factory or a dev fake. In token cost mode, `thinking_cost` is the resolved rule.
+- `decision`: `controller`, `time_mode`, `timed_out`, `next_ready_tick`, `applied_tick`, `notes`, and `raw` (if the controller returns it). In token cost mode, `thinking_cost` breaks down the token/fixed debit (see Scheduling). `reward.shaping` holds the components (`brass`, `value`, `think`) plus the raw deltas (`d_brass_gathered`, `d_enemy_value_destroyed`, `d_own_value_lost`, `interval_ticks`). The player's last decision also has `reward.terminal` and `reward.final`.
+- `match_end`: `final_hash`, `final_hash_hex`, `value_lost`, and `players[]` (decisions, timeouts, avg_latency_ms, avg_cost_ticks, commands, rejected, dropped; in token cost mode also `thinking_tokens`, and `thinking_cost` carries the resolved rule).
 
 Reward follows spec §11. A decision's step reward covers the interval from its tick to the same player's next decision, so a decision line is written when the next one starts, or at match end. Value destroyed and lost come from `Sim.stats()[p].value_lost` when the sim provides it. Otherwise they come from `death` events × unit cost from `data/units.json`. `returns[p]` is the sum of step rewards plus the terminal reward, and the validator checks this.
 

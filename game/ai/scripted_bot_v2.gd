@@ -1036,6 +1036,9 @@ func _load_map() -> void:
 				_swap = int(f[0]) == 1
 				_far = Vector2i(int(f[1]), int(f[2]))
 				_hand = -1.0 if (int(f[0]) + _far.x + _far.y) % 2 == 1 else 1.0
+				if int(P.get("look_knows", 0)) > 0:     # an experiment (sim/dev/openings.gd): it knows its natural from the start
+					var own: Array = md.sites.filter(func(s): return String(s.kind) == "natural")
+					_map_sites.append({"x": int(own[i].x), "y": int(own[i].y), "kind": "natural"})
 		md = {}
 	for s in md.get("sites", []):
 		if typeof(s) == TYPE_DICTIONARY:
@@ -1101,6 +1104,10 @@ func _look_for_brass() -> void:
 			if d > LOOK_R or _is_explored(x, y) or _looked.has(Vector2i(p)) or _Rules.tile_blocked(_terrain, x, y) or d > _enemy_dist(p) - 4.0:
 				continue
 			var sc := d + 0.8 * p.distance_to(at)
+			if int(P.get("look_first", 0)) > 0:     # an experiment (sim/dev/openings.gd): 1 looks along its own x first, 2 along its own y
+				var along_x := absf(p.x - _home.x) > absf(p.y - _home.y)
+				if (int(P.look_first) == 1) == (along_x == _swap):
+					sc += 200.0
 			if sc < bs:
 				bs = sc
 				best = p

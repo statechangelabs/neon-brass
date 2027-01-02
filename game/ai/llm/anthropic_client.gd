@@ -25,7 +25,7 @@ func default_base_url() -> String:
 
 func probe() -> Dictionary:
 	if api_key == "":
-		return {"ok": false, "error": "missing_api_key (set env %s)" % String(extra.get("api_key_env", "ANTHROPIC_API_KEY"))}
+		return {"ok": false, "error": missing_key_error(String(extra.get("api_key_env", "ANTHROPIC_API_KEY")))}
 	return {"ok": true, "native_tools": true}
 
 

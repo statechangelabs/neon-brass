@@ -69,6 +69,9 @@ static func prepare_match(args: PackedStringArray = PackedStringArray(), config_
 	if args.is_empty():
 		args = OS.get_cmdline_user_args()
 	var opts := Cli.parse(args)
+	var tc_flag_err := Cli.thinking_flags_error(opts)
+	if tc_flag_err != "":
+		return {"runner": null, "error": tc_flag_err}
 	var cfg: Dictionary
 	if not config_override.is_empty():
 		cfg = Cli.apply_overrides(config_override, opts)

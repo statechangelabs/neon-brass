@@ -99,6 +99,7 @@ func run(t) -> bool:
 	_bad(t, "name: x\nmodel: qwen3-1.7b\ndecision_interval: soon", "", "whole number", "decision_interval not a number")
 	_bad(t, "name: x\nmodel: qwen3-1.7b\nmax_think_ms: 10", "", "max_think_ms", "max_think_ms too small")
 	_bad(t, "name: x\nmodel: qwen3-1.7b\ntemperature: 3", "", "temperature", "temperature out of range")
+	_bad(t, "name: x\nmodel: qwen3-1.7b\nmax_tokens: 0", "", "max_tokens", "max_tokens out of range")
 	_bad(t, "name: x\nmodel: qwen3-1.7b\ndescription: " + "d".repeat(Profiles.DESCRIPTION_MAX + 1), "", "description", "a long description")
 	var cap := Orders.STRATEGY_MAX_CHARS
 	_bad(t, "name: x\nmodel: qwen3-1.7b", "w".repeat(cap + 1), "the limit is %d" % cap, "a prompt over the strategy cap")
@@ -115,8 +116,8 @@ func run(t) -> bool:
 	var bench: Dictionary = _p("name: x\nmodel: qwen3-1.7b").profile
 	t.check(not bench.controller.has("mode") and not bench.controller.has("strategy"), "no prompt -> benchmark, nothing added")
 	t.eq(bench.backend, "ollama", "a catalog id defaults to its entry's first backend")
-	var co: Dictionary = _p("name: x\nmodel: qwen3-1.7b\nmode: coached\ndecision_interval: 60\nmax_think_ms: 8000\ntemperature: 0.2", "Hold.").profile.controller
-	t.eq([co.mode, co.strategy, co.default_wait_ticks, co.max_think_ms, co.temperature], ["coached", "Hold.", 60, 8000, 0.2], "optional settings")
+	var co: Dictionary = _p("name: x\nmodel: qwen3-1.7b\nmode: coached\ndecision_interval: 60\nmax_think_ms: 8000\ntemperature: 0.2\nmax_tokens: 512", "Hold.").profile.controller
+	t.eq([co.mode, co.strategy, co.default_wait_ticks, co.max_think_ms, co.temperature, co.max_tokens], ["coached", "Hold.", 60, 8000, 0.2, 512], "optional settings")
 	var lan: Dictionary = _p("name: x\nmodel: openai_compat:qwen3\nbase_url: http://10.0.0.5:8000/v1").profile
 	t.eq([lan.controller.type, lan.controller.backend, lan.controller.model, lan.controller.base_url, lan.kind], ["llm", "openai_compat", "qwen3", "http://10.0.0.5:8000/v1", "network"], "an endpoint on the network")
 	t.check(lan.custom_url, "custom_url marks a profile that names its server")

@@ -30,6 +30,25 @@ LLM_TYPES = ("llm", "remote_api")
 EVAL_SPLIT = Path(__file__).resolve().parent / "eval_split.json"
 # Where the game looks for local GGUF files (model_catalog.gd LOCAL_DIR); NB_MODELS_LOCAL overrides.
 GODOT_LOCAL_MODELS = Path.home() / "Library/Application Support/Godot/app_userdata/Neon Brass/models/local"
+# Environment filtering for harness subprocesses (Circuit launch contract, docs/entrant-profiles.md §4). Real cloud
+# provider keys and secret-looking variables never reach a child unless a direct seat explicitly names one exact var.
+CLOUD_KEY_ENVS = frozenset({"OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"})
+SAFE_CONTRACT_ENV = frozenset({"CIRCUIT_BROKER_URL", "CIRCUIT_BROKER_MATCH_ID"})
+NEON_BRASS_API_KEY_PREFIX = "NEON_BRASS_API_KEY_"
+_SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
+
+
+def clean_env(base=None, allowed=()) -> dict:
+    """A child environment with cloud/provider keys and secret-looking variables removed, except exact names in
+    `allowed` (a direct seat's explicitly named key_env) and the contract's non-secret broker vars."""
+    env = dict(os.environ if base is None else base)
+    allowed = set(allowed)
+    for name in list(env):
+        if name in allowed or name in SAFE_CONTRACT_ENV:
+            continue
+        if name in CLOUD_KEY_ENVS or name.startswith(NEON_BRASS_API_KEY_PREFIX) or _SECRET_ENV_RE.search(name):
+            env.pop(name, None)
+    return env
 
 
 def eval_seed_range() -> tuple[int, int]:

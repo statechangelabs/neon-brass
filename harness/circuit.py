@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import secrets
 import signal
@@ -28,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import profiles  # noqa: E402
-from common import CLI_SCRIPT, GAME_DIR, REPO_ROOT, TICK_MS, find_godot, read_jsonl  # noqa: E402
+from common import CLOUD_KEY_ENVS, CLI_SCRIPT, GAME_DIR, NEON_BRASS_API_KEY_PREFIX, REPO_ROOT, TICK_MS, clean_env, find_godot, read_jsonl  # noqa: E402
 from run_batch import ensure_imported, llama_servers, parse_summary  # noqa: E402
 
 GAME = json.loads((REPO_ROOT / "circuit.json").read_text(encoding="utf-8"))
@@ -37,8 +38,15 @@ RULES = {k: r["default"] for k, r in GAME["rules"].items()}
 HOSTED = {"anthropic": "anthropic", "openai": "openai", "google": "gemini", "openrouter": "openrouter"}
 HERE = GAME["game"]
 COACHING_LIMIT = GAME["coaching_limit"]   # AiOrders.ORDER_MAX_CHARS: a coach's order is one short line at the top of every turn
+PROMPT_LIMIT = GAME["prompt_limit"]
 WATCH_AFTER_S = 20     # how long a window nobody plays in stays on the result
 LEFT = ("events.jsonl", "result.json", "replay.json", "replay.thinking.jsonl", "trace.jsonl")
+# Runtime handoff: the game's match config never carries a server's URL or key env name. The environment of the
+# child game carries them instead, keyed by seat (docs/circuit.md, docs/entrant-profiles.md).
+RUNTIME_BASE_URL_ENV = "NEON_BRASS_RUNTIME_BASE_URL_%d"
+RUNTIME_KEY_ENV_ENV = "NEON_BRASS_RUNTIME_KEY_ENV_%d"
+CORE_SOUL_LABEL = "Core soul: "
+ADDENDUM_LABEL = "Neon Brass addendum: "
 
 
 class CircuitError(Exception):
@@ -117,44 +125,83 @@ def set_teams(seats: list[dict], rules: dict) -> None:
 
 
 # ----------------------------------------------------------------------------- contestant -> controller
+def server_of(seat: dict) -> dict:
+    """The seat's optional server handoff: {"base_url", "key_env"} (docs/contract.md §3)."""
+    s = seat.get("server") if isinstance(seat.get("server"), dict) else {}
+    base = s.get("base_url") or ""
+    key_env = s.get("key_env") or ""
+    if base:
+        need(isinstance(base, str) and base.startswith(("http://", "https://")) and not re.search(r"[\r\n\"]", base),
+             "seat server base_url must be an http(s) URL on one line")
+    if key_env:
+        need(isinstance(key_env, str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*", key_env),
+             "seat server key_env must be the NAME of an environment variable")
+    return {"base_url": str(base), "key_env": str(key_env)}
+
+
+def compose_strategy(prompt: str | None, addendum: str | None) -> str:
+    """Compose the portable Core Soul and the optional Neon Brass addendum without merging their meaning.
+
+    The result is the player's strategy text (never the rules-only system prompt). A generalist entrant with only a
+    Core Soul keeps just that; with both, the two sections are labelled. If the labels would exceed the 600-character
+    contract cap, they are dropped rather than rejecting a contestant the contract allows."""
+    soul = str(prompt or "").strip()
+    add = str(addendum or "").strip()
+    if not soul:
+        return add
+    if not add:
+        return soul
+    labeled = f"{CORE_SOUL_LABEL}{soul}\n{ADDENDUM_LABEL}{add}"
+    if len(" ".join(labeled.split())) <= PROMPT_LIMIT:
+        return labeled
+    if len(soul) + len(add) + 1 <= PROMPT_LIMIT:
+        return soul + " " + add
+    return soul + add
+
+
 def profile_text(name: str, c: dict, server: dict | None = None, turn_seconds: float | None = None) -> str:
-    """A model contestant as a bot profile file: its model, where it is served, its settings, and its prompt with what it
-    knows of this game."""
+    """A model contestant as a bot profile file: its model, its settings, and its strategy (Core Soul + addendum).
+
+    The seat's server (base_url, key_env) is deliberately NOT in the file: the game receives it through the child
+    process environment, so no out/ file, trace or replay ever carries a URL or an environment-variable name."""
     server = server or {}
     pl = c["player"]
     service, model = pl.get("service"), str(pl.get("model") or "")
     need(service in GAME["services"], f"{c['name']}: Neon Brass cannot reach {service!r} (services: {', '.join(GAME['services'])})")
     need(model, f"{c['name']}: the player needs a model")
     head = {"name": name}
-    if service in HOSTED:
+    if server.get("base_url"):
+        # The Circuit local broker (or any seat server) speaks OpenAI-compatible /v1/chat/completions.
+        head["model"] = f"openai_compat:{model}"
+    elif service in HOSTED:
         head["model"] = f"remote:{HOSTED[service]}:{model}"
     elif service == "ollama":
         head["model"] = f"ollama:{model}"
-    elif service == "llama_server" and not server.get("base_url"):   # the game's own: a catalog id or a file it has
+    elif service == "llama_server":   # the game's own: a catalog id or a file it has
         head["model"] = f"local:{model}" if model.endswith(".gguf") else model
         if not model.endswith(".gguf"):
             head["backend"] = "llama_server"
-    elif server.get("key_env"):   # an OpenAI-style server that wants a key
-        need(server.get("base_url"), f"{c['name']}: {service} with a key needs its base_url")
-        head["model"] = f"remote:{service}:{model}"
-    else:
+    else:   # openai_compat / omlx / any other OpenAI-compatible local service (port 8000 by default)
         head["model"] = f"openai_compat:{model}"
-    if server.get("base_url"):
-        head["base_url"] = server["base_url"]
-    if server.get("key_env") and head["model"].startswith("remote:"):
-        head["api_key_env"] = server["key_env"]
-    if (c.get("settings") or {}).get("temperature") is not None:
-        head["temperature"] = c["settings"]["temperature"]
+    settings = c.get("settings") or {}
+    if settings.get("temperature") is not None:
+        head["temperature"] = settings["temperature"]
+    if settings.get("max_tokens") is not None:
+        head["max_tokens"] = settings["max_tokens"]
     if turn_seconds:
         head["max_think_ms"] = min(120000, max(1000, round(turn_seconds * 1000)))
     for k, v in head.items():
         need(not re.search(r"[\r\n\"]", str(v)), f"{c['name']}: {k} must be one plain line")
-    return "---\n" + "".join(f'{k}: "{v}"\n' for k, v in head.items()) + "---\n" \
-        + "\n".join(str(t) for t in (c.get("prompt"), ((c.get("games") or {}).get(HERE) or {}).get("strategy")) if t) + "\n"
+    game_cfg = (c.get("games") or {}).get(HERE) or {}
+    strategy = compose_strategy(c.get("prompt"), game_cfg.get("strategy"))
+    return "---\n" + "".join(f'{k}: "{v}"\n' for k, v in head.items()) + "---\n" + strategy + "\n"
 
 
 def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = None) -> dict:
-    """{"controller", "profile"?} for one seat: what the game's match config needs."""
+    """{"controller", "profile", "runtime"} for one seat: what the game's match config needs.
+
+    Endpoint and key-variable details are returned in "runtime" (for the child process environment) and removed
+    from the controller that is written into game_config.json, trace.jsonl and replay.json."""
     c = seat["contestant"]
     kind = c["player"].get("kind")
     coaching = " ".join(str(seat.get("coaching") or "").split())
@@ -166,17 +213,71 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
         return {"controller": {"type": "scripted", "level": c["player"]["script"]}}
     need(kind == "model", f"{c['name']}: Neon Brass does not seat a player of kind {kind!r}")
     need(len(coaching) <= COACHING_LIMIT, f"{c['name']}: the coaching is {len(coaching)} characters; the limit is {COACHING_LIMIT}")
+    server = server_of(seat)
+    if server.get("base_url") and server.get("key_env") and not broker_key_env_allowed(server["key_env"]):
+        raise CircuitError(f"{c['name']}: a brokered seat cannot name cloud/provider key_env '{server['key_env']}'; "
+                           "it must name its ephemeral broker token variable")
     name = f"seat-{seat['seat']}"
     f = out / "profiles" / f"{name}.md"
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(profile_text(name, c, seat.get("server"), turn_seconds), encoding="utf-8")
-    r = profiles.check_file(godot, str(f))
+    f.write_text(profile_text(name, c, server, turn_seconds), encoding="utf-8")
+    r = profiles.check_file(godot, str(f), env=runtime_env([]))
     need(r.get("ok"), f"{c['name']}: {r.get('error')}")
     controller = r["profile"]["controller"]
+    runtime = {"mode": "brokered" if server.get("base_url") else "direct"}
+    base = server.get("base_url") or str(controller.get("base_url", ""))
+    key_env = server.get("key_env") or str(controller.get("api_key_env", ""))
+    if base:
+        runtime["base_url"] = base
+    if key_env:
+        runtime["key_env"] = key_env
+    # Never persist the endpoint or the key variable name. The game reads them from its own environment instead.
+    for k in ("base_url", "api_key_env", "api_key", "headers", "token"):
+        controller.pop(k, None)
+    if str(controller.get("type", "")) in ("llm", "remote_api"):
+        controller["circuit_runtime_env"] = True
     if coaching or seat.get("coach") == "person":
         controller["mode"] = "coached"
         controller["orders"] = [{"tick": 0, "text": coaching}] if coaching else []
-    return {"name": c["name"], "controller": controller, "profile": r["profile"]}
+    return {"name": c["name"], "controller": controller, "profile": r["profile"], "runtime": runtime}
+
+
+def broker_key_env_allowed(key_env: str) -> bool:
+    """A brokered seat may name only its own non-cloud broker token variable, never a provider/keychain key."""
+    return bool(key_env) and key_env not in CLOUD_KEY_ENVS and not key_env.startswith(NEON_BRASS_API_KEY_PREFIX)
+
+
+def runtime_env(seats: list[dict], base: dict | None = None) -> dict:
+    """The child game's environment: runtime server handoff per seat, never written to disk.
+
+    Two seat modes are kept separate (docs/entrant-profiles.md §4, docs/contract.md §3):
+      - brokered: strip every cloud/provider key; allow only the seat's exact broker key_env (never a cloud key) and
+        the contract's non-secret CIRCUIT_BROKER_URL / CIRCUIT_BROKER_MATCH_ID.
+      - direct: allow only the exact key_env explicitly named by that seat (e.g. hosted.json's ANTHROPIC_API_KEY),
+        while stripping every other cloud/provider key and unrelated secret-looking variable.
+    No broad prefix survives: a synthetic CIRCUIT_BROKER_SECRET is removed unless it is literally a named key_env."""
+    allowed: set[str] = set()
+    for i, made in enumerate(seats):
+        rt = made.get("runtime") or {}
+        key_env = str(rt.get("key_env") or "")
+        if not key_env:
+            continue
+        mode = str(rt.get("mode") or ("brokered" if rt.get("base_url") else "direct"))
+        if mode == "brokered":
+            if not broker_key_env_allowed(key_env):
+                raise CircuitError(f"seat {i} ({made.get('name', 'model')}): a brokered seat cannot name "
+                                   f"cloud/provider key_env '{key_env}'; it must name its ephemeral broker token variable")
+        allowed.add(key_env)
+    env = clean_env(base, allowed=allowed)
+    for i, made in enumerate(seats):
+        env.pop(RUNTIME_BASE_URL_ENV % i, None)
+        env.pop(RUNTIME_KEY_ENV_ENV % i, None)
+        rt = made.get("runtime") or {}
+        if rt.get("base_url"):
+            env[RUNTIME_BASE_URL_ENV % i] = str(rt["base_url"])
+        if rt.get("key_env"):
+            env[RUNTIME_KEY_ENV_ENV % i] = str(rt["key_env"])
+    return env
 
 
 def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict:
@@ -199,6 +300,8 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
         cfg["friction"] = r["friction"]
     if r["airships"] == "on":
         cfg["airships"] = True
+    if r.get("thinking_cost") == "tokens":   # #119: off leaves the config without the key
+        cfg["thinking_cost"] = "tokens"
     return cfg
 
 
@@ -283,6 +386,10 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
     need(len(coached) + ("person" in kinds) <= 1, "one screen can show one side: coach one seat, and nobody plays another")
     seats = [make_seat(s, out, godot, match.get("turn_seconds")) for s in match["seats"]]
     servers = profiles.assign_servers(seats)
+    for made in seats:
+        ctl = made["controller"]
+        if ctl.get("base_url"):   # a llama-server this harness starts for a local GGUF profile
+            made.setdefault("runtime", {})["base_url"] = str(ctl.pop("base_url"))
     cfg = out / "game_config.json"
     cfg.write_text(json.dumps(game_config(match, seats, out, window), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     cmd = [godot] + (["--audio-driver", "Dummy"] if silent else []) + ["--path", str(GAME_DIR)]
@@ -294,7 +401,7 @@ def play(match: dict, out: Path, godot: str, *, window: bool = False, close_afte
         cmd += ["--headless", "-s", CLI_SCRIPT, "--", f"--match={cfg}"]
     log = out / "game.log"
     with llama_servers(servers, out), open(log, "w", encoding="utf-8") as f:
-        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(REPO_ROOT))
+        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, cwd=str(REPO_ROOT), env=runtime_env(seats))
     trace = out / "trace.jsonl"
     said = parse_summary(log.read_text(encoding="utf-8", errors="replace")) or {}
     need(trace.exists() and (out / "replay.json").exists(), said.get("error") or f"the game stopped before the match was over; see {log}",
@@ -320,7 +427,8 @@ def verify(match: dict, out: Path, godot: str) -> dict:
     replay = json.loads((out / "replay.json").read_text(encoding="utf-8"))
     world = out / "world.jsonl"
     p = subprocess.run([godot, "--headless", "--path", str(GAME_DIR), "-s", "res://runner/circuit_verify.gd", "--",
-                        f"--replay={out / 'replay.json'}", f"--out={world}"], capture_output=True, text=True, cwd=str(REPO_ROOT))
+                        f"--replay={out / 'replay.json'}", f"--out={world}"], capture_output=True, text=True, cwd=str(REPO_ROOT),
+                       env=runtime_env([]))
     got = parse_summary(p.stdout) or {"error": (p.stdout + p.stderr)[-2000:]}
     need(not got.get("error"), str(got.get("error")))
     again = list(read_jsonl(world))
