@@ -11,11 +11,13 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import helpers
 import circuit
+import profiles
 from common import GAME_DIR, REPO_ROOT, find_godot, read_jsonl
 from run_batch import ensure_imported, parse_summary
 from test_profiles import MockModel
@@ -88,6 +90,8 @@ class MatchFileTest(Tmp):
         self.assertIn(f"const STRATEGY_MAX_CHARS := {circuit.GAME['prompt_limit']}\n", orders)
         self.assertLessEqual(set(circuit.GAME["short"]), set(circuit.RULES))
         self.assertTrue((REPO_ROOT / circuit.GAME["poster"]).exists())
+        self.assertIn("openai_compat", circuit.GAME["services"])
+        self.assertIn("replay.json", circuit.GAME["verify_from"])
 
     def four(self, *teams, n=4, **extra):
         seats = [{"seat": i, "contestant": script("ABCD"[i], "easy"), **({"team": t} if t else {})} for i, t in enumerate(teams or [None] * n)]
@@ -141,23 +145,166 @@ class MatchFileTest(Tmp):
 
 class ContestantTest(unittest.TestCase):
     def test_services(self):
-        def lines(service="ollama", **server):
-            text = circuit.profile_text("seat-0", model("A", service), server).splitlines()
-            self.assertEqual(text[-3:], ["---", "Be bold.", "Rush."], "who it is, then what it knows of this game, and of no other")
-            return text[1:-3]
-        self.assertEqual(lines(), ['name: "seat-0"', 'model: "ollama:qwen3.5:4b"'])
-        self.assertIn('model: "remote:gemini:qwen3.5:4b"', lines(service="google"))
-        self.assertEqual(lines(service="anthropic", key_env="MY_KEY")[1:], ['model: "remote:anthropic:qwen3.5:4b"', 'api_key_env: "MY_KEY"'])
-        self.assertEqual(lines(service="omlx", base_url="http://x/v1")[1:], ['model: "openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"'])
-        self.assertEqual(lines(service="openai_compat", base_url="http://x/v1", key_env="K")[1:],
-                         ['model: "remote:openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"', 'api_key_env: "K"'])
-        self.assertEqual(lines(service="llama_server")[1:], ['model: "qwen3.5:4b"', 'backend: "llama_server"'])
+        def parts(service="ollama", **server):
+            text = circuit.profile_text("seat-0", model("A", service), server)
+            head, body = text.split("\n---\n", 1)
+            return head.splitlines()[1:], body.strip()
+        head, body = parts()
+        self.assertEqual(head, ['name: "seat-0"', 'model: "ollama:qwen3.5:4b"'])
+        self.assertEqual(body, "Core soul: Be bold.\nNeon Brass addendum: Rush.", "soul and game addendum stay distinct")
+        self.assertIn('model: "remote:gemini:qwen3.5:4b"', parts(service="google")[0])
+        head, body = parts(service="anthropic", key_env="MY_KEY")
+        self.assertEqual(head[1:], ['model: "remote:anthropic:qwen3.5:4b"'])
+        self.assertNotIn("api_key_env", "\n".join(head), "no key variable name in the profile")
+        head, body = parts(service="omlx", base_url="http://x/v1")
+        self.assertEqual(head[1:], ['model: "openai_compat:qwen3.5:4b"'])
+        self.assertNotIn("base_url", "\n".join(head), "no endpoint in the profile")
+        head, body = parts(service="openai_compat", base_url="http://x/v1", key_env="K")
+        self.assertEqual(head[1:], ['model: "openai_compat:qwen3.5:4b"'], "a seat server always plays through OpenAI-compatible chat")
+        self.assertEqual("\n".join(head + body.splitlines()).count("http://x/v1"), 0)
+        self.assertEqual(parts(service="llama_server")[0][1:], ['model: "qwen3.5:4b"', 'backend: "llama_server"'])
         self.assertIn('max_think_ms: "9000"', circuit.profile_text("seat-0", model("A"), None, 9))
+        c = model("A")
+        c["settings"] = {"temperature": 0.4, "max_tokens": 512}
+        text = circuit.profile_text("seat-0", c, {})
+        self.assertIn('temperature: "0.4"', text)
+        self.assertIn('max_tokens: "512"', text)
+
+    def test_compose_soul_and_addendum(self):
+        self.assertEqual(circuit.compose_strategy("Be bold.", "Rush."), "Core soul: Be bold.\nNeon Brass addendum: Rush.")
+        self.assertEqual(circuit.compose_strategy("Only soul.", None), "Only soul.")
+        self.assertEqual(circuit.compose_strategy(None, "Only game."), "Only game.")
+        self.assertEqual(circuit.compose_strategy("  ", "Rush."), "Rush.")
+        both = circuit.compose_strategy("x" * 300, "y" * 300)
+        self.assertEqual(len(" ".join(both.split())), 600, "a 600-character contract entry is not refused by labels")
+        self.assertNotIn("Core soul:", both)
+
+    def test_runtime_env_handoff_and_no_server_in_config(self):
+        seat = {"seat": 0, "contestant": model("Ada", "openai_compat"), "server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "MY_BROKER_TOKEN"}}
+        # make_seat needs Godot's profile checker only for profile round-trip; use profile_text and controller fake here
+        text = circuit.profile_text("seat-0", seat["contestant"], circuit.server_of(seat))
+        self.assertNotIn("127.0.0.1", text)
+        self.assertNotIn("MY_BROKER_TOKEN", text)
+        made = {"runtime": {"mode": "brokered", "base_url": seat["server"]["base_url"], "key_env": seat["server"]["key_env"]}}
+        base = {"PATH": "/bin", "OPENROUTER_API_KEY": "sk-or-parent", "OPENAI_API_KEY": "sk-openai-parent",
+                "ANTHROPIC_API_KEY": "sk-ant-parent", "GEMINI_API_KEY": "gemini-parent", "GOOGLE_API_KEY": "google-parent",
+                "NEON_BRASS_API_KEY_P1": "pasted-parent", "HF_TOKEN": "hf-parent", "MY_BROKER_TOKEN": "ephemeral-seat-token",
+                "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "CIRCUIT_BROKER_SECRET": "synthetic-secret",
+                "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1", "KEEP": "yes"}
+        env = circuit.runtime_env([made], base=base)
+        self.assertEqual(env, {"PATH": "/bin", "MY_BROKER_TOKEN": "ephemeral-seat-token",
+                               "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1",
+                               "KEEP": "yes", "NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1",
+                               "NEON_BRASS_RUNTIME_KEY_ENV_0": "MY_BROKER_TOKEN"},
+                         "cloud/parent keys and unnamed broker vars stripped; only exact named token and contract vars survive")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "HF_TOKEN", "CIRCUIT_BROKER_SECRET", "CIRCUIT_BROKER_TOKEN_SEAT_1"):
+            self.assertNotIn(bad, env)
+
+    def test_runtime_env_separates_brokered_and_direct_seats(self):
+        clouds = {"OPENROUTER_API_KEY": "sk-or", "OPENAI_API_KEY": "sk-openai", "ANTHROPIC_API_KEY": "sk-ant",
+                  "GEMINI_API_KEY": "gem", "GOOGLE_API_KEY": "goog", "NEON_BRASS_API_KEY_P1": "pasted",
+                  "CIRCUIT_BROKER_SECRET": "broker-secret", "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1",
+                  "CIRCUIT_BROKER_MATCH_ID": "m1", "PATH": "/bin", "KEEP": "yes"}
+        # Brokered seat: only its exact broker token passes; cloud keys and synthetic CIRCUIT_BROKER_* secrets do not.
+        brokered = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1", "key_env": "CIRCUIT_BROKER_TOKEN_SEAT_0"}}
+        env = circuit.runtime_env([brokered], base={**clouds, "CIRCUIT_BROKER_TOKEN_SEAT_0": "cbk-token"})
+        self.assertEqual(env.get("CIRCUIT_BROKER_TOKEN_SEAT_0"), "cbk-token")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), clouds["CIRCUIT_BROKER_URL"])
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+        # A brokered seat cannot smuggle a cloud key through key_env; reject loudly before launch.
+        smuggled = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1", "key_env": "ANTHROPIC_API_KEY"}}
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.runtime_env([smuggled], base=clouds)
+        # Direct hosted.json seat: its explicitly named ANTHROPIC_API_KEY is kept; every other cloud/secret var is stripped.
+        hosted = circuit.load_match(REPO_ROOT / "circuit/matches" / "hosted.json")
+        server = circuit.server_of(hosted["seats"][0])
+        self.assertEqual(server, {"base_url": "", "key_env": "ANTHROPIC_API_KEY"})
+        direct = {"runtime": {"mode": "direct", "key_env": server["key_env"]}}
+        env = circuit.runtime_env([direct], base=clouds)
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), clouds["CIRCUIT_BROKER_URL"])
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+
+    def test_mixed_seats_reject_shared_cloud_key_broker_binding(self):
+        # Direct seat names ANTHROPIC_API_KEY; a brokered seat trying to bind the same cloud key must be rejected
+        # before launch rather than inheriting the direct seat's allowed key through the shared environment.
+        direct = {"runtime": {"mode": "direct", "key_env": "ANTHROPIC_API_KEY"}}
+        bad_broker = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1",
+                                  "key_env": "ANTHROPIC_API_KEY"}}
+        base = {"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct", "OPENAI_API_KEY": "sk-openai",
+                "CIRCUIT_BROKER_SECRET": "broker-secret"}
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.runtime_env([direct, bad_broker], base=base)
+        # Valid mixed match: the direct seat keeps its named cloud key, and the brokered seat uses a distinct
+        # non-cloud ephemeral token key_env; all unrelated secrets stay stripped and each seat gets its own binding.
+        good_broker = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1",
+                                   "key_env": "CIRCUIT_BROKER_TOKEN_SEAT_1"}}
+        env = circuit.runtime_env([direct, good_broker], base={**base, "CIRCUIT_BROKER_TOKEN_SEAT_1": "cbk-seat1"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct")
+        self.assertEqual(env.get("CIRCUIT_BROKER_TOKEN_SEAT_1"), "cbk-seat1")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_0"), "ANTHROPIC_API_KEY")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_1"), "CIRCUIT_BROKER_TOKEN_SEAT_1")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_BASE_URL_1"), "http://127.0.0.1:54321/v1")
+        self.assertNotIn("NEON_BRASS_RUNTIME_BASE_URL_0", env)
+        for bad in ("OPENAI_API_KEY", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+
+    def test_profile_validation_subprocess_gets_filtered_env(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        seen = {}
+
+        class Done:
+            returncode = 0
+            stderr = ""
+            stdout = json.dumps({"ok": True, "profile": {"controller": {"type": "llm", "backend": "openai_compat",
+                                                                      "model": "m", "max_commands": 12, "plan": True,
+                                                                      "advisor": False, "advisor_pick": False, "prompt": "rules"}}}) + "\n"
+
+        def fake_run(cmd, **kw):
+            seen["cmd"], seen["env"] = cmd, kw.get("env")
+            return Done()
+
+        base = {"PATH": "/bin", "OPENROUTER_API_KEY": "sk-or-parent", "OPENAI_API_KEY": "sk-openai-parent",
+                "ANTHROPIC_API_KEY": "sk-ant-parent", "GEMINI_API_KEY": "gemini-parent", "GOOGLE_API_KEY": "google-parent",
+                "NEON_BRASS_API_KEY_P1": "pasted-parent", "CIRCUIT_BROKER_SECRET": "broker-secret",
+                "CIRCUIT_BROKER_TOKEN_SEAT_0": "cbk-token", "HF_TOKEN": "hf-parent",
+                "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1", "KEEP": "yes"}
+        bad_vars = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET", "CIRCUIT_BROKER_TOKEN_SEAT_0", "HF_TOKEN")
+        with mock.patch.dict(os.environ, base, clear=True), mock.patch("profiles.subprocess.run", side_effect=fake_run):
+            seat = {"seat": 0, "contestant": model("Ada", "openai_compat")}
+            made = circuit.make_seat(seat, tmp, "/fake/godot")
+        env = seen.get("env")
+        self.assertIsNotNone(env, "profile validation ran without a filtered env")
+        self.assertEqual(env.get("PATH"), "/bin")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), "http://127.0.0.1:54321/v1")
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in bad_vars:
+            self.assertNotIn(bad, env, "parent %s leaked into profile validation" % bad)
+        self.assertEqual(made["runtime"].get("mode"), "direct", "a seat without base_url is a direct seat")
+        # profiles.check_file/load_profiles also filter by default, not only when circuit.py passes env.
+        seen.clear()
+        with mock.patch.dict(os.environ, base, clear=True), mock.patch("profiles.subprocess.run", side_effect=fake_run):
+            profiles.check_file("/fake/godot", str(tmp / "profile.md"))
+        env = seen.get("env")
+        self.assertIsNotNone(env, "check_file launched without a filtered env")
+        for bad in bad_vars:
+            self.assertNotIn(bad, env, "parent %s leaked into profiles.check_file" % bad)
 
     def test_refusals(self):
-        for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"), (model("A"), {"base_url": "http://x\nmode: y"}, "one plain line")]:
+        for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"),
+                               (model("A"), {"base_url": "http://x\nmode: y"}, "one line"),
+                               (model("A"), {"key_env": "sk-not-an-env-name"}, "NAME of an environment variable")]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
-                circuit.profile_text("seat-0", c, server)
+                circuit.profile_text("seat-0", c, circuit.server_of({"server": server}) if server else {})
         for s, why in [({"contestant": script("A", "brutal")}, "no script 'brutal'"),
                        ({"contestant": script("A", "easy"), "coach": "person"}, "takes no coach"),
                        ({"contestant": model("A"), "coaching": "x" * 201}, "the limit is 200"),
@@ -250,7 +397,7 @@ class GodotCircuitTest(Tmp):
         m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), seat, rules={"max_ticks": 900})
         self.assertEqual([r["ended_by"], r["seats"][0]["missed"], r["seats"][0]["coached"]], ["tick_cap", 0, False], "coaching before is not coaching during")
         self.assertGreater(r["seats"][0]["tokens"]["in"], 0)
-        self.assertTrue(all("- Strategy: Be bold. Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
+        self.assertTrue(all("- Strategy: Core soul: Be bold. Neon Brass addendum: Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
         self.assertEqual([(e["t"], e["sees"], e["text"], e["data"]) for e in ev if e.get("do") == "coach"],
                          [(0.0, [0], "Ada's coach says: Attack now.", {"note": "Attack now."})])
         circuit.verify(m, self.out, GODOT)
@@ -281,6 +428,106 @@ class GodotCircuitTest(Tmp):
             self.assertEqual({k: got[k] for k in want}, want)
             self.assertEqual("Scout." in got["order"], coach == "person")
 
+    def test_broker_server_env_and_zero_leak(self):
+        """The Circuit's per-match local broker: seat.server URL + key_env reach the game via its environment only."""
+        import os
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        token = "cbk_" + "ab" * 32
+        env_name = "NB_TEST_BROKER_TOKEN"
+        old = os.environ.get(env_name)
+        os.environ[env_name] = token
+        if old is None:
+            self.addCleanup(os.environ.pop, env_name, None)
+        else:
+            self.addCleanup(os.environ.__setitem__, env_name, old)
+        MockModel.requests = []
+        MockModel.headers = []
+        MockModel.paths = []
+        base_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+        seat = {"server": {"base_url": base_url, "key_env": env_name}}
+        ada = model("Ada", "openai_compat")
+        ada["settings"] = {"temperature": 0.17, "max_tokens": 321}
+        m, r, ev = self.play(ada, script("Bo", "hard"), seat, rules={"max_ticks": 600})
+        self.assertEqual(r["ended_by"], "tick_cap")
+        self.assertGreater(len(MockModel.requests), 0)
+        self.assertTrue(any(str(q.get("Authorization", "")).lower() == "bearer " + token for q in MockModel.headers),
+                        "the child process authenticated with process.env[seat.server.key_env]")
+        self.assertTrue(any(p.endswith("/chat/completions") for p in MockModel.paths), MockModel.paths[:3])
+        self.assertEqual([MockModel.requests[0].get("temperature"), MockModel.requests[0].get("max_tokens")], [0.17, 321],
+                         "seat settings still reach the model during the match")
+        circuit.verify(m, self.out, GODOT)
+        files = [p for p in self.out.rglob("*") if p.is_file()]
+        self.assertTrue(files)
+        forbidden = [base_url, env_name, token, '"base_url"', '"key_env"', '"api_key_env"']
+        for f in files:
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for secret in forbidden:
+                self.assertNotIn(secret, text, "%s leaked into %s" % (secret, f.relative_to(self.out)))
+        replay = json.loads((self.out / "replay.json").read_text())
+        for pl in replay["config"]["players"]:
+            c = pl.get("controller", {})
+            self.assertNotIn("strategy", c, "verify_from replay carries no private prompt")
+            self.assertNotIn("orders", c)
+            self.assertNotIn("base_url", c)
+            self.assertNotIn("api_key_env", c)
+            for setting in ("temperature", "max_tokens", "effort", "settings"):
+                self.assertNotIn(setting, c, "verify_from replay carries no private seat setting %s" % setting)
+
+    def test_mixed_seats_reject_shared_cloud_key_before_launch(self):
+        direct = model("Ada", "anthropic")
+        direct["player"] = {"kind": "model", "service": "anthropic", "model": "claude-sonnet-5-5"}
+        brokered = model("Bo", "openai_compat")
+        bad = circuit.load_match(self.match(
+            direct, brokered,
+            {"server": {"key_env": "ANTHROPIC_API_KEY"}},
+            {"server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "ANTHROPIC_API_KEY"}}))
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.play(bad, self.out, GODOT)
+        self.assertFalse((self.out / "game_config.json").exists(), "rejected before writing/launching the match")
+        self.assertFalse((self.out / "game.log").exists(), "the game was never started")
+        # Valid mixed match: direct seat keeps ANTHROPIC_API_KEY, broker uses its distinct ephemeral token key_env.
+        good = circuit.load_match(self.match(
+            direct, brokered,
+            {"server": {"key_env": "ANTHROPIC_API_KEY"}},
+            {"server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "NB_TEST_BROKER_TOKEN"}}))
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in good["seats"]]
+        self.assertEqual([s["runtime"].get("mode") for s in seats], ["direct", "brokered"])
+        env = circuit.runtime_env(seats, base={"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct",
+                                               "OPENAI_API_KEY": "sk-openai", "NB_TEST_BROKER_TOKEN": "cbk-mixed",
+                                               "CIRCUIT_BROKER_SECRET": "broker-secret"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct")
+        self.assertEqual(env.get("NB_TEST_BROKER_TOKEN"), "cbk-mixed")
+        self.assertEqual([env.get("NEON_BRASS_RUNTIME_KEY_ENV_%d" % i) for i in range(2)],
+                         ["ANTHROPIC_API_KEY", "NB_TEST_BROKER_TOKEN"])
+        self.assertNotIn("OPENAI_API_KEY", env)
+        self.assertNotIn("CIRCUIT_BROKER_SECRET", env)
+
+    def test_hosted_direct_seat_uses_its_named_key_env(self):
+        m = circuit.load_match(REPO_ROOT / "circuit" / "matches" / "hosted.json")
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
+        self.assertEqual(seats[0]["runtime"].get("mode"), "direct")
+        self.assertEqual(seats[0]["runtime"].get("key_env"), "ANTHROPIC_API_KEY")
+        self.assertEqual(seats[0]["controller"].get("type"), "remote_api", "hosted anthropic stays on its native client")
+        env = circuit.runtime_env(seats, base={"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct",
+                                               "OPENAI_API_KEY": "sk-openai", "GEMINI_API_KEY": "gem",
+                                               "OPENROUTER_API_KEY": "sk-or", "CIRCUIT_BROKER_SECRET": "broker-secret",
+                                               "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1",
+                                               "CIRCUIT_BROKER_MATCH_ID": "m1"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct", "direct seat keeps its exactly named key env")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_0"), "ANTHROPIC_API_KEY")
+        for bad in ("OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+
+    def test_a_model_seat_has_no_endpoint_in_the_config(self):
+        s = circuit.make_seat({"seat": 0, "contestant": model("Ada", "ollama")}, self.out, GODOT)
+        self.assertNotIn("base_url", s["controller"])
+        self.assertNotIn("api_key_env", s["controller"])
+        self.assertTrue(s["controller"].get("circuit_runtime_env"))
+        self.assertEqual(s["runtime"]["base_url"], "http://127.0.0.1:11434")
+
     def test_a_live_order_reaches_the_model_and_the_events(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -290,10 +537,11 @@ class GodotCircuitTest(Tmp):
         m = circuit.load_match(self.match(script("Ada", "easy"), model("Bo", "openai_compat"), None,
                                           {"coach": "person", "server": {"base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1"}}))
         self.out.mkdir()
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
         cfg = self.out / "game_config.json"
-        cfg.write_text(json.dumps(circuit.game_config(m, [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]], self.out, window=True)))
+        cfg.write_text(json.dumps(circuit.game_config(m, seats, self.out, window=True)))
         subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}",
-                        "--order=Attack now."], capture_output=True, text=True, timeout=170)
+                        "--order=Attack now."], capture_output=True, text=True, timeout=170, env=circuit.runtime_env(seats))
         told = [e for e in read_jsonl(self.out / "events.jsonl") if e.get("do") == "coach"]
         self.assertEqual([(e["type"], e["sees"], e["text"], e["data"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.", {"note": "Attack now."})])
         self.assertGreaterEqual(told[0]["t"], 2)

@@ -40,7 +40,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import GAME_DIR, REPO_ROOT, TRACES_DIR, find_godot, map_seed, open_map_set  # noqa: E402
+from common import GAME_DIR, REPO_ROOT, TRACES_DIR, clean_env, find_godot, map_seed, open_map_set  # noqa: E402
 
 TOOL = "res://ai/dev/profiles_tool.gd"
 SCRIPTED_LEVELS = ("easy", "normal", "hard", "warlord")
@@ -53,9 +53,10 @@ class ProfileError(Exception):
 
 
 # ----------------------------------------------------------------------------- the game's view of the profiles
-def _tool(godot: str, args: list[str]) -> tuple[int, dict | None, str]:
+def _tool(godot: str, args: list[str], env: dict | None = None) -> tuple[int, dict | None, str]:
     cmd = [godot, "--headless", "--path", str(GAME_DIR), "-s", TOOL, "--", *args]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=str(REPO_ROOT))
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=300, cwd=str(REPO_ROOT),
+                       env=env if env is not None else clean_env())
     for line in reversed(p.stdout.splitlines()):
         line = line.strip()
         if line.startswith("{") and line.endswith("}"):
@@ -73,21 +74,22 @@ def _need_godot(godot: str | None) -> str:
     return g
 
 
-def load_profiles(godot: str, dirs: list[str] | None = None) -> dict:
+def load_profiles(godot: str, dirs: list[str] | None = None, env: dict | None = None) -> dict:
     """{"profiles": [...], "errors": [{"file", "error"}], "dirs": [...]} as the game loads them."""
     args = ["--list"] + [f"--dir={Path(d).resolve()}" for d in (dirs or [])]
-    rc, out, log = _tool(godot, args)
+    rc, out, log = _tool(godot, args, env)
     if out is None:   # a stale class cache after a pull: import once and retry
-        subprocess.run([godot, "--headless", "--path", str(GAME_DIR), "--import"], capture_output=True, timeout=600)
-        rc, out, log = _tool(godot, args)
+        subprocess.run([godot, "--headless", "--path", str(GAME_DIR), "--import"], capture_output=True, timeout=600,
+                       env=env if env is not None else clean_env())
+        rc, out, log = _tool(godot, args, env)
     if out is None:
         raise ProfileError("the game could not list profiles:\n" + log)
     return out
 
 
-def check_file(godot: str, path: str) -> dict:
+def check_file(godot: str, path: str, env: dict | None = None) -> dict:
     """{"ok": true, "profile"} or {"ok": false, "file", "error"} for one file."""
-    rc, out, log = _tool(godot, [f"--check={Path(path).resolve()}"])
+    rc, out, log = _tool(godot, [f"--check={Path(path).resolve()}"], env)
     if out is None:
         raise ProfileError("the game could not check %s:\n%s" % (path, log))
     return out

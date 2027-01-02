@@ -5,6 +5,14 @@ The Circuit is a league whose contestants play many different games. A game join
 This page is Neon Brass's side of it. Code: `harness/circuit.py`, `game/runner/circuit_events.gd` (tells a match while it
 runs), `game/runner/circuit_verify.gd` (tells it again from the replay).
 
+## The installed app
+
+A release macOS bundle carries the same description at `Neon Brass.app/Contents/Resources/circuit.json`
+(`scripts/desktop_bundle.sh`), declaring `openai_compat` under `services` so State Change Circuit can broker a model
+seat there. The repository root `circuit.json` is the one source, copied into the app and signed with it: adding it
+changes the bundle, so `desktop_bundle.sh` renews the ad-hoc signature with `codesign` and verifies it, failing on a
+host without `codesign` rather than shipping a stale signature.
+
 ## Play a match
 
 ```sh
@@ -46,7 +54,21 @@ A model contestant becomes an ordinary bot profile, which the game checks, so [p
 - **`prompt`** and **`games.neon-brass.strategy`** together are the player's strategy, at most 600 characters. A longer one
   is refused, never cut.
 - **`coaching`** is the coach's first order, at most 200 characters ([orders.md](orders.md)).
-- **`settings.temperature`** is used. `skills`, `memory`, `effort` and `max_tokens` are not, and `circuit.json` says so.
+- **`settings.temperature`** and **`settings.max_tokens`** are used. `skills`, `memory` and `effort` are not, and `circuit.json` says so.
+- **`contestant.prompt`** is the portable Core Soul and **`contestant.games["neon-brass"].strategy`** the optional
+  Neon Brass addendum. They are labelled separately inside the ORDERS block of the user message; the rules-only
+  system prompt stays byte-identical for every model and every entrant.
+- **`seat.server`** (`base_url`, `key_env`) is the Circuit local broker handoff: the game sends a broker seat's
+  completions to `POST <base_url>/chat/completions` with `Authorization: Bearer <process.env[key_env]>` (the ephemeral
+  per-match token). The harness passes the URL and key variable name through the child process environment, never
+  through `game_config.json`, `profiles/`, traces, logs or replays. The child game's environment has real cloud
+  provider keys stripped (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+  `GOOGLE_API_KEY`), as are unrelated secret-looking variables and profile-validation subprocesses. A brokered seat
+  receives only its exact broker `key_env` (and the contract's non-secret `CIRCUIT_BROKER_URL` /
+  `CIRCUIT_BROKER_MATCH_ID`); a direct seat such as `circuit/matches/hosted.json` keeps only the exact `key_env` it
+  names (`ANTHROPIC_API_KEY`) while every other cloud key is stripped. Without `seat.server`, standalone BYOK
+  settings and the service's usual address/key variable still apply when launched directly. Keys are read only
+  from the environment.
 - **`llama_server`** without a `base_url` takes a model from the game's catalog, or a `.gguf` file in its local models
   folder, and starts a server for it. `omlx` and `openai_compat` use `base_url`, or port 8000 on this machine.
 - **`server.key_env`** in the seat names the environment variable with the key. No key is ever written down.
@@ -54,6 +76,16 @@ A model contestant becomes an ordinary bot profile, which the game checks, so [p
 **Coaching live:** `"coach": "person"` beside a model contestant lets
 someone at the screen give it orders during the match, typed, clicked or spoken. Whoever plays or coaches sees neither
 through the rival's fog nor into its thoughts.
+
+## Save to Circuit
+
+In the standalone match setup, a model or bot-profile slot has **Save to Circuit**. It opens a small form for the
+entrant's name, maker, story, Core Soul and optional Neon Brass addendum (prefilled from an ad-hoc slot's orders or a
+saved profile's prompt) and writes `circuit.save-to-circuit/v1` JSON under `user://circuit-exports/` (on macOS,
+`~/Library/Application Support/Godot/app_userdata/Neon Brass/circuit-exports/`). `game/ai/save_to_circuit.gd` is the
+testable serializer (`game/ai/dev/save_to_circuit_tool.gd --input=<form.json>` prints it); its payload has no keys,
+tokens, endpoint URLs or environment-variable names, so `circuit promote <file>` accepts it. Adapters:
+Anthropic, OpenAI, Google (`gemini` maps to `google`), OpenRouter, Ollama, oMLX/MLX, llama-server and OpenAI-compatible.
 
 ## Rules
 
@@ -84,7 +116,9 @@ through the rival's fog nor into its thoughts.
 - **When a person plays or coaches,** the file is written after the match, because reading it would lift the fog.
 
 `verify` plays the replay again without asking a model, and compares the final state, the winner, every order, and
-everything that happened on the map with who saw it.
+everything that happened on the map with who saw it. `circuit.json` names `"verify_from": ["replay.json"]`, and for a
+Circuit match the replay's config omits each seat's server, key variable, private strategy/orders and seat settings
+(temperature, max_tokens, effort), so a shown match can be checked elsewhere without them.
 
 ## Places and scores
 
