@@ -327,6 +327,10 @@ func _open_setup(spectate: bool, players: int = 0, bots: bool = false, war: bool
 func open_match_setup(faction: String) -> void:
 	_open_setup(false, 0, false, false, faction)
 
+## Phone landing page enters the same model and order setup used by desktop Spectate.
+func open_coach_setup() -> void:
+	_open_setup(true)
+
 func _open_online(first: String) -> void:
 	_clear_page()
 	var o := OnlineMenu.new()

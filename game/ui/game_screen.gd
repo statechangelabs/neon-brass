@@ -347,6 +347,10 @@ func _begin() -> void:
 		hud.alert("Hotseat: P%d starts. F4 passes the seat to the %s player." % [local_player + 1, "other" if _human_seats().size() == 2 else "next"], Art.team_color(local_player), 5.0)
 	if not agent_seats.is_empty():
 		_setup_agent()
+	if OS.has_feature("ios") or OS.get_cmdline_user_args().has("--phone-ui-preview"):
+		var phone_ui: Node = load("res://ui/phone_console.gd").new()
+		add_child(phone_ui)
+		phone_ui.setup(self)
 
 ## WebMCP agent seats (docs/webmcp.md): register the page's tools; a local match waits for the agent to look first.
 func _setup_agent() -> void:

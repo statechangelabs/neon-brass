@@ -69,7 +69,11 @@ func _ready() -> void:
 	get_window().title = "Neon Brass"
 	var opts := _opts()
 	_fit_window(opts)
-	get_window().size_changed.connect(Settings.apply_render_scale)
+	get_window().size_changed.connect(func():
+		_apply_phone_scale()
+		Settings.apply_render_scale()
+	)
+	_apply_phone_scale()
 	Settings.apply_render_scale()
 	if opts.has("screenshot"):
 		_shot_path = str(opts.screenshot)
@@ -252,6 +256,9 @@ func _clear() -> void:
 		_screen = null
 
 func _show_menu() -> void:
+	if _phone_surface():
+		_show_phone_home()
+		return
 	_clear()
 	var m := MainMenu.new()
 	m.offer_shift = not bool(Settings.get_value("shift", "offered", false))
@@ -263,6 +270,53 @@ func _show_menu() -> void:
 	m.quit.connect(func(): GameExit.request(get_tree()))
 	m.start_online.connect(_start_online)
 	add_child(m)
+	_screen = m
+
+func _phone_surface() -> bool:
+	return OS.has_feature("ios") or OS.get_cmdline_user_args().has("--phone-ui-preview")
+
+## Give phone controls a logical base that follows the current orientation without
+## changing the desktop or web canvas size.
+func _apply_phone_scale() -> void:
+	if not _phone_surface():
+		return
+	var screen := DisplayServer.screen_get_size()
+	var portrait := OS.get_cmdline_user_args().has("--phone-ui-portrait") or screen.y >= screen.x
+	var base := Vector2i(430, 932) if portrait else Vector2i(932, 430)
+	var window := get_window()
+	window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	window.content_scale_size = base
+
+func _show_phone_home() -> void:
+	_clear()
+	var home = load("res://ui/phone_lobby.gd").new()
+	home.watch_bots.connect(_phone_watch_bots)
+	home.night_shift.connect(_phone_night_shift)
+	home.coach_setup.connect(_phone_coach_setup)
+	add_child(home)
+	_screen = home
+
+func _phone_watch_bots() -> void:
+	var c := MatchSetup.default_quick_config("hackers", "suits", {"type": "scripted", "level": "normal"}, {"type": "scripted", "level": "hard"})
+	_start_match(c, PackedStringArray(["--ui"]))
+
+func _phone_night_shift() -> void:
+	var c := ShiftPanel.config()
+	var players: Array = c.get("players", [])
+	if players.size() >= 2:
+		players[0].controller = {"type": "scripted", "level": "hard"}
+		players[1].controller = {"type": "scripted", "level": "normal"}
+	_start_match(c, PackedStringArray(["--ui"]))
+
+func _phone_coach_setup() -> void:
+	_clear()
+	var m := MainMenu.new()
+	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
+	m.quit.connect(func(): GameExit.request(get_tree()))
+	m.start_online.connect(_start_online)
+	add_child(m)
+	m.open_coach_setup()
 	_screen = m
 
 ## Online (docs/online.md): the match server started a match; this player's seat is `me` {faction, controller}.
