@@ -44,12 +44,14 @@ func _headers() -> PackedStringArray:
 
 ## A remote seat whose key env var is empty: no request can succeed, so none is sent.
 func _missing_key() -> bool:
-	return backend == "remote_api" and api_key == "" and String(extra.get("api_key_env", "")) != ""
+	if api_key != "" or String(extra.get("api_key_env", "")) == "":
+		return false
+	return backend == "remote_api" or bool(extra.get("circuit_runtime_env", false))
 
 
 func probe() -> Dictionary:
 	if _missing_key():
-		return {"ok": false, "error": "missing_api_key (set env %s)" % String(extra.api_key_env)}
+		return {"ok": false, "error": missing_key_error(String(extra.api_key_env))}
 	var r: Dictionary = await _Http.get_json(_endpoint("/models"), 4000, _headers())
 	if not r.ok:
 		return {"ok": false, "error": sanitize_error(str(r.error))}

@@ -60,6 +60,7 @@ message and never in the system prompt. A profile with no prompt plays benchmark
 | `decision_interval` | no | Ticks to wait (1 to 200) after a turn in which the model did not call `wait()` (the controller's `default_wait_ticks`). |
 | `max_think_ms` | no | 1000 to 120000. A call that takes longer is cut off, and that turn issues no commands. Default 20000 for local models, 30000 for remote. In fast mode, thinking time costs game time. |
 | `temperature` | no | 0 to 2 (default 0.4). |
+| `max_tokens` | no | Whole number of 1 or more; the reply token budget (backend default when unset). |
 | `description` | no | One line, up to 160 characters, shown in match setup. |
 
 Lines starting with `#` are comments, and so is anything after ` #` on a line. Put a value in quotes to keep a `#`
@@ -138,6 +139,14 @@ The shipped profiles form a two-by-two (model × prompt):
 | **Network**: Claude Sonnet 5.5 (paid) | `sonnet-plain` | `sonnet-rusher` |
 
 `qwen3-rusher` and `sonnet-rusher` share the same prompt.
+
+## Save to Circuit
+
+A model or bot-profile slot in match setup has **Save to Circuit** (docs/circuit.md). It exports the ad-hoc bot as a
+portable `circuit.save-to-circuit/v1` JSON file under `user://circuit-exports/` for `circuit promote <file>`: the
+form takes a name, maker, story, portable Core Soul and optional Neon Brass addendum. Keys, tokens, local endpoints
+and environment-variable names are never written. `game/ai/save_to_circuit.gd` holds the serializer and its
+`assert_no_secrets` check.
 
 ## In the game
 

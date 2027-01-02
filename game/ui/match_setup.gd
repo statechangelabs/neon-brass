@@ -36,6 +36,7 @@ const CONTROLLERS := [
 	["Your agent (WebMCP)", {"type": "webmcp"}],   # browser build only (#86, docs/webmcp.md)
 ]
 const _WebMcp = preload("res://ui/webmcp/webmcp_bridge.gd")
+const _SaveToCircuit = preload("res://ai/save_to_circuit.gd")
 ## How long a browser agent has for one turn (the Remote API seats' limit).
 const AGENT_THINK_MS := 30000
 
@@ -92,6 +93,16 @@ var _profiles: Array = []
 var _profile_errors: Array = []
 ## Test hook (ui/dev/profiles_check.gd): read profiles from these folders instead of the defaults.
 var profile_dirs: Array = []
+## "Save to Circuit" dialog (docs/circuit.md): export an ad-hoc bot as circuit.save-to-circuit/v1 JSON.
+var _save_panel: PanelContainer
+var _save_name: LineEdit
+var _save_maker: LineEdit
+var _save_story: LineEdit
+var _save_soul: TextEdit
+var _save_addendum: TextEdit
+var _save_info: Label
+var _save_status: Label
+var _save_ctx := {}
 
 # --- "Get model" (#29): AiModelDownloader.ensure() per slot, with progress and the free-space guard
 ## Installed state per catalog choice index: {status: checking|ready|missing|unavailable|
@@ -215,6 +226,7 @@ func _ready() -> void:
 		_pages.build(self, slots, opts)
 	else:
 		_build_online(slots, opts)
+	_build_save_panel()
 	_refresh()
 	if not web_build():
 		_detect_backends()
@@ -599,6 +611,7 @@ func _slot_card(i: int) -> Control:
 		"profile_box": pb, "profile": prof, "profile_note": pn, "agent": ab}
 	_fill_remote_models(slot)
 	v.add_child(_orders_section(slot))
+	v.add_child(_save_to_circuit_section(slot, i))
 	fac.item_selected.connect(func(_i): _fill_orders(slot); _refresh())
 	ctrl.item_selected.connect(func(_i):
 		_apply_profile(slot)
@@ -811,6 +824,150 @@ func _refresh_agent(s: Dictionary) -> void:
 	if bridge == "loading" and is_inside_tree():
 		get_tree().create_timer(0.4).timeout.connect(func(): if is_inside_tree(): _refresh(), CONNECT_ONE_SHOT)
 
+# ------------------------------------------------------------------ Save to Circuit (docs/circuit.md)
+## The button under each model or bot-profile slot: exports the ad-hoc bot as portable Circuit JSON.
+func _save_to_circuit_section(slot: Dictionary, i: int) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var btn := UiTheme.button("Save to Circuit", func(): _open_save_to_circuit(slot, i))
+	btn.tooltip_text = "Export this ad-hoc bot as circuit.save-to-circuit/v1 JSON for The Circuit (no keys or endpoints)."
+	btn.focus_mode = Control.FOCUS_ALL
+	btn.custom_minimum_size = Vector2(180, 30)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	box.add_child(btn)
+	var note := UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(note)
+	slot.merge({"save_box": box, "save_btn": btn, "save_note": note})
+	return box
+
+func _build_save_panel() -> void:
+	_save_panel = PanelContainer.new()
+	_save_panel.add_theme_stylebox_override("panel", BrassPlate.panel())
+	_save_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_save_panel.offset_left = -360
+	_save_panel.offset_right = 360
+	_save_panel.offset_top = -330
+	_save_panel.offset_bottom = 330
+	_save_panel.z_index = 20
+	_save_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_save_panel.visible = false
+	add_child(_save_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	_save_panel.add_child(v)
+	v.add_child(BrassPlate.heading("SAVE TO CIRCUIT", 26, Art.CYAN))
+	var intro := UiTheme.label("Export this bot as circuit.save-to-circuit/v1 JSON. Keys, tokens and local endpoints are never included.", UiTheme.FS_BODY, Art.TEXT_DIM)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(intro)
+	_save_name = _save_field(v, "Name")
+	_save_maker = _save_field(v, "Maker")
+	_save_story = _save_field(v, "Story")
+	v.add_child(_lbl("Core Soul"))
+	_save_soul = TextEdit.new()
+	_save_soul.custom_minimum_size = Vector2(0, 70)
+	_save_soul.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_save_soul.placeholder_text = "Portable personality and reasoning (sent to every game)."
+	v.add_child(_save_soul)
+	var add_lbl := _lbl("Neon Brass addendum")
+	v.add_child(add_lbl)
+	_save_addendum = TextEdit.new()
+	_save_addendum.custom_minimum_size = Vector2(0, 70)
+	_save_addendum.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_save_addendum.placeholder_text = "Game-specific strategy (optional)."
+	v.add_child(_save_addendum)
+	_save_info = UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
+	_save_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_save_info)
+	_save_status = UiTheme.label("", UiTheme.FS_BODY, Art.LIME)
+	_save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_save_status)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var cancel := UiTheme.button("Cancel", func(): _save_panel.visible = false)
+	cancel.custom_minimum_size = Vector2(120, 38)
+	row.add_child(cancel)
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(sp)
+	var save_btn := UiTheme.button("Save JSON", func(): _save_dialog_save())
+	save_btn.custom_minimum_size = Vector2(170, 38)
+	row.add_child(save_btn)
+
+func _save_field(parent: Control, title: String) -> LineEdit:
+	parent.add_child(_lbl(title))
+	var e := LineEdit.new()
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(e)
+	return e
+
+func _slot_save_controller(slot: Dictionary) -> Dictionary:
+	var i := _slots.find(slot)
+	if i < 0:
+		return {}
+	var cfg := build_config()
+	if i >= cfg.players.size():
+		return {}
+	return (cfg.players[i].controller as Dictionary).duplicate(true)
+
+## Testable defaults for a slot: a saved profile's prompt maps to Core Soul (single prompt rule); an ad-hoc model
+## slot's orders-form strategy maps to the Neon Brass addendum; no endpoint or key field is ever copied.
+func save_to_circuit_defaults(slot: Dictionary, i: int) -> Dictionary:
+	var p := slot_profile(slot) if is_profile_slot(slot) else {}
+	var ctrl := _slot_save_controller(slot)
+	var nm := str(p.get("name", "")) if not p.is_empty() else "Neon Brass Bot %d" % (i + 1)
+	return {"name": nm, "maker": "", "story": "", "soul": str(p.get("prompt", "")) if not p.is_empty() else "",
+		"addendum": "" if is_profile_slot(slot) else order_strategy(slot), "controller": ctrl}
+
+## The exact input passed to AiSaveToCircuit.serialize for a slot plus optional dialog fields.
+func build_save_to_circuit(slot: Dictionary, i: int, fields: Dictionary = {}) -> Dictionary:
+	var d := save_to_circuit_defaults(slot, i)
+	var input := {"name": fields.get("name", d.name), "maker": fields.get("maker", d.maker), "story": fields.get("story", d.story),
+		"soul": fields.get("soul", d.soul), "addendum": fields.get("addendum", d.addendum), "controller": d.controller}
+	for k in ["temperature", "max_tokens"]:
+		if d.controller.has(k):
+			input[k] = d.controller[k]
+	return input
+
+## {"ok", "payload", "error"} for a slot form, without writing anything.
+func save_to_circuit_payload(slot: Dictionary, i: int, fields: Dictionary = {}) -> Dictionary:
+	return _SaveToCircuit.serialize(build_save_to_circuit(slot, i, fields))
+
+func _open_save_to_circuit(slot: Dictionary, i: int) -> void:
+	var d := save_to_circuit_defaults(slot, i)
+	var payload := _SaveToCircuit.compose(build_save_to_circuit(slot, i))
+	_save_ctx = {"slot": slot, "i": i}
+	_save_name.text = str(payload.get("name", ""))
+	_save_maker.text = str(payload.get("maker", ""))
+	_save_story.text = str(payload.get("story", ""))
+	_save_soul.text = str(payload.get("soul", ""))
+	_save_addendum.text = str(payload.get("addendum", ""))
+	_save_info.text = "Model %s on %s · saved under user://circuit-exports/" % [str(payload.get("model", "?")), str(payload.get("service", "?"))]
+	_save_status.text = ""
+	_save_panel.visible = true
+	if _save_name.text.strip_edges() == "":
+		_save_name.grab_focus.call_deferred()
+	else:
+		_save_soul.grab_focus.call_deferred()
+
+func _save_dialog_save() -> void:
+	if _save_ctx.is_empty():
+		return
+	var slot: Dictionary = _save_ctx.slot
+	var i := int(_save_ctx.i)
+	var fields := {"name": _save_name.text, "maker": _save_maker.text, "story": _save_story.text,
+		"soul": _save_soul.text, "addendum": _save_addendum.text}
+	var r := _SaveToCircuit.write_file(build_save_to_circuit(slot, i, fields))
+	if r.ok:
+		_save_status.add_theme_color_override("font_color", Art.LIME)
+		_save_status.text = "Saved " + str(r.path)
+		if slot.has("save_note"):
+			slot.save_note.text = "Saved to Circuit: " + str(r.path)
+	else:
+		_save_status.add_theme_color_override("font_color", Color(1, 0.45, 0.45))
+		_save_status.text = "Not saved: " + str(r.error)
+
 # ------------------------------------------------------------------ bot profiles (docs/profiles.md)
 ## Read every profile file (res://ai/profiles, user://profiles); a bad file is skipped and named in the warning line.
 func _load_profiles() -> void:
@@ -924,6 +1081,8 @@ func _refresh() -> void:
 		var prof := is_profile_slot(s)
 		var idx := slot_model_idx(s)
 		_refresh_orders(s, t in ["llm", "remote_api"] and not prof)
+		if s.has("save_box"):
+			s.save_box.visible = not web_build() and t in ["llm", "remote_api", "profile"]
 		s.profile_box.visible = prof
 		s.profile_note.text = _profile_note(slot_profile(s)) if prof else ""
 		s.model_box.visible = t == "llm" and not prof

@@ -310,7 +310,8 @@ func _run() -> void:
 		return
 	checks["first_decision"] = await _wait_until(func(): return decisions.size() >= 1 and _requests().size() >= 1, 30.0)
 	if not checks.first_decision:
-		_finish("no first decision from the mock")
+		var paths: Array = mock.requests.map(func(r): return str(r.get("path", "")))
+		_finish("no first decision from the mock; received paths " + JSON.stringify(paths))
 		return
 	var sys0: String = str(_msgs(_requests()[0])[0].get("content", ""))
 	var user0: String = str(_msgs(_requests()[0])[1].get("content", ""))

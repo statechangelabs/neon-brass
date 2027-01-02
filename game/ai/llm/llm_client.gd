@@ -85,8 +85,8 @@ static func error_message(body: String) -> String:
 	return redact(body.strip_edges().substr(0, 300))
 
 
-## Key-like strings (sk-..., AIza...) in an API's error text, masked before it reaches a trace or the screen: OpenAI
-## quotes part of a rejected key back ("Incorrect API key provided: sk-proj-...").
+## Key-like strings (sk-..., AIza..., Circuit broker cbk_...) in an API's error text, masked before it reaches a trace
+## or the screen: OpenAI quotes part of a rejected key back ("Incorrect API key provided: sk-proj-...").
 static func redact(text: String) -> String:
 	return _Http.redact_error(text).replace("[redacted]", "[key]")
 
@@ -94,6 +94,14 @@ static func redact(text: String) -> String:
 ## Scrub the key this client actually used as well as generic bearer / provider key shapes.
 func sanitize_error(text: String) -> String:
 	return _Http.redact_error(text, api_key)
+
+
+## The error a remote seat gives when its key variable is empty. A Circuit broker seat (circuit_runtime_env) names
+## neither its URL nor its key variable name, so no trace can carry them.
+func missing_key_error(env_name: String) -> String:
+	if bool(extra.get("circuit_runtime_env", false)):
+		return "missing_api_key"
+	return "missing_api_key (set env %s)" % env_name
 
 
 ## An error object ({"code", "message", "type", "status", "metadata"}) as one line. with_http: a numeric code becomes

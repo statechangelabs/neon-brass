@@ -138,8 +138,8 @@ The concrete reference is `rhdeck/riches-at-the-edges` `origin/main` at
 
 The merged PC OpenXR observer now includes the waist-level minimap + console as well as
 the below-eye boards. Its current architecture and controls are in
-[`docs/vr-observer.md`](https://github.com/statechangelabs/neon-brass/blob/main/docs/vr-observer.md)
-(merged from PR #222); the same observer, `world_scale`, `place(size, room_point,
+[`docs/vr-observer.md`](vr-observer.md) (merged from PR #222); the same observer,
+`world_scale`, `place(size, room_point,
 field_point)` and field-focus model can carry between phone, tabletop AR and headset.
 The source's comfort notes also include claims written before a headset session; recheck
 those in a session before using them as settled design evidence.

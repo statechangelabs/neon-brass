@@ -11,6 +11,11 @@ extends RefCounted
 #   4. sim.step(); collect events (value destroyed/lost for reward shaping)
 # Cost:   scripted -> 0;  fixed -> fixed_latency_ticks;  fast/realtime -> ceil(latency_ms/50)
 #         timeout (max_think_ms) -> cost of max_think_ms, commands []
+#         Opt-in config "thinking_cost": {"mode": "tokens", ...} (#119, docs/harness.md Scheduling)
+#         replaces the non-scripted cost with generated tokens at tokens_per_second plus
+#         ticks_per_decision per decision; max_think_ms stays the wall-clock guard; failed/timeout
+#         calls pay failed_ticks; missing token counts pay fallback_tokens. Absent/"clock" is
+#         the original wall-clock rule and records nothing new.
 # Apply:  fast/fixed: T + cost.  realtime: max(T + cost, tick when the answer arrived).
 # Next:   ready_tick = max(apply_tick + 1, T + 1) + wait_ticks for model seats (they decide again only once their
 #         commands have applied: commands submitted at tick X take effect in that tick's step(), so a decision at X
@@ -107,6 +112,7 @@ var airships := false             # config "airships" (docs/airships.md); record
 var pressure := false             # config "pressure" (docs/pressure.md); recorded only when on
 var map_name: String = ""         # the map the sim actually loaded (v2 may resolve "pool" / a default)
 var friction: String = "off"      # sim.friction_level(): "off" | "low" | "medium" | "high" | "custom" (docs/friction.md)
+var thinking_cost: Dictionary = {"mode": "clock"}   # config "thinking_cost" resolved (#119); recorded only when tokens
 
 var _pending: Array = []         # [{apply_tick, seq, player, cmds:[{idx, cmd}], rec}]
 var _seq: int = 0
@@ -157,6 +163,13 @@ func setup(cfg: Dictionary) -> String:
 	var fr_err := U.friction_error(config)
 	if fr_err != "":
 		return fr_err
+	var tc_err := U.thinking_cost_error(config)
+	if tc_err != "":
+		return tc_err
+	thinking_cost = U.thinking_cost_of(config)
+	if thinking_cost["mode"] == "clock":
+		# Default clock mode is omitted from nested trace/replay config, byte-identical to no key.
+		config.erase("thinking_cost")
 	speed = float(config.get("speed", 1.0))
 	max_ticks = int(config.get("max_ticks", 72000))
 	fixed_latency_ticks = int(config.get("fixed_latency_ticks", 0))
@@ -220,6 +233,8 @@ func setup(cfg: Dictionary) -> String:
 		friction = str(sim.friction_level())
 	if friction != "off":   # friction off: match records keep their exact shape
 		start_extra["friction"] = sim.friction_info()
+	if thinking_cost["mode"] == "tokens":   # clock (the default): records keep their exact shape
+		start_extra["thinking_cost"] = thinking_cost.duplicate()
 	if omni_flags.has(true):
 		start_extra["omniscient"] = omni_flags
 	trace.write_start(config, ctl_meta, U.git_sha(), start_extra)
@@ -247,6 +262,7 @@ func _make_agent(p: int, ccfg: Dictionary, ctl: Variant) -> Dictionary:
 		"max_think_ms": int(ccfg.get("max_think_ms", DEFAULT_MAX_THINK_MS)),
 		"last_cost": {"ms": 0, "ticks": 0}, "last_thinking_tokens": 0, "notes": [], "last_rec": {},
 		"n_decisions": 0, "n_timeouts": 0, "n_errors": 0, "sum_latency_ms": 0, "sum_cost_ticks": 0,
+		"sum_charged_tokens": 0,
 		"n_commands": 0, "n_rejected": 0, "n_dropped": 0,
 		"orders_mode": OrdersScript.mode_of(ccfg), "orders_sched": OrdersScript.schedule(ccfg) if OrdersScript.mode_of(ccfg) == "coached" else [],
 		"wake": false, "last_apply_tick": 0, "n_orders": 0,
@@ -492,17 +508,49 @@ func _decide(a: Dictionary, t: int) -> void:
 	var measured := Time.get_ticks_msec() - t0
 	var timed_out: bool = res.get("_timeout", false)
 	var result: Dictionary = res.get("result", {}) if res.get("result") is Dictionary else {}
+	var raw_meta: Variant = result.get("raw", null)
 	if result.get("raw") is Dictionary and a.get("controller") != null and a["controller"].has_method("sanitize_error"):
 		var safe_raw: Dictionary = result["raw"].duplicate(true)
 		safe_raw["error"] = a["controller"].sanitize_error(str(safe_raw.get("error", "")))
 		result["raw"] = safe_raw
+		raw_meta = safe_raw
+	# LlmController also flags its own max_think_ms timeout in raw.timed_out (and discards the reply); honor it so a
+	# discarded answer is never charged as a successful token answer when raw.error is empty.
+	if not timed_out and raw_meta is Dictionary and bool(raw_meta.get("timed_out", false)):
+		timed_out = true
 	var latency := int(result.get("latency_ms", measured)) if result.has("latency_ms") else measured
 	if timed_out:
 		latency = a["max_think_ms"]
 		a["n_timeouts"] += 1
+	var err := ""
+	if raw_meta is Dictionary:
+		err = str(raw_meta.get("error", ""))
+	var tokens: Variant = result.get("tokens", {})
+	if not (tokens is Dictionary):
+		tokens = {}
 	var cost := 0
+	var thinking_rec: Dictionary = {}
 	if a["scripted"]:
 		cost = 0
+		if thinking_cost["mode"] == "tokens":
+			thinking_rec = {"mode": "tokens", "charged_tokens": 0, "token_source": "scripted",
+				"token_ticks": 0, "fixed_ticks": 0, "total_ticks": 0}
+	elif thinking_cost["mode"] == "tokens":
+		var fixed := int(thinking_cost["ticks_per_decision"])
+		if timed_out or err != "":
+			var fail_source := "timeout" if timed_out else "error"
+			cost = int(thinking_cost["failed_ticks"])
+			thinking_rec = {"mode": "tokens", "charged_tokens": 0, "token_source": fail_source,
+				"token_ticks": 0, "fixed_ticks": 0, "total_ticks": cost}
+		else:
+			var reported := U.completion_tokens_of(tokens)
+			var charged := reported if reported > 0 else int(thinking_cost["fallback_tokens"])
+			var source := "reported" if reported > 0 else "fallback"
+			var token_ticks := U.thinking_token_ticks(charged, int(thinking_cost["tokens_per_second"]))
+			cost = fixed + token_ticks
+			a["sum_charged_tokens"] += charged
+			thinking_rec = {"mode": "tokens", "charged_tokens": charged, "token_source": source,
+				"token_ticks": token_ticks, "fixed_ticks": fixed, "total_ticks": cost}
 	elif time_mode == "fixed":
 		cost = fixed_latency_ticks
 	else:
@@ -554,9 +602,6 @@ func _decide(a: Dictionary, t: int) -> void:
 	a["ready_tick"] = next_ready
 	a["last_apply_tick"] = apply_tick
 	var thinking := str(result.get("thinking", ""))
-	var tokens: Variant = result.get("tokens", {})
-	if not (tokens is Dictionary):
-		tokens = {}
 	var pm: Dictionary = {}
 	if result.get("prompt_meta") is Dictionary:
 		pm = result["prompt_meta"].duplicate()
@@ -572,9 +617,15 @@ func _decide(a: Dictionary, t: int) -> void:
 	}
 	if result.has("raw"):
 		rec["raw"] = result["raw"]
+	if not thinking_rec.is_empty():
+		rec["thinking_cost"] = thinking_rec
 	if omni:
 		rec["omniscient"] = true
-	a["last_cost"] = {"ms": latency, "ticks": cost}
+	# In token mode the model sees the charged game-time equivalent, not this machine's wall clock, so
+	# identical tokens give identical observations on busy and idle machines. The trace still records
+	# the real latency_ms separately.
+	var charge_ms := cost * U.TICK_MS if thinking_cost["mode"] == "tokens" else latency
+	a["last_cost"] = {"ms": charge_ms, "ticks": cost}
 	a["last_rec"] = rec
 	a["last_thinking_tokens"] = int(tokens.get("reasoning", 0))
 	a["n_decisions"] += 1
@@ -594,15 +645,20 @@ func _decide(a: Dictionary, t: int) -> void:
 	a["in_flight"] = false
 	# LLM failures (missing key, HTTP 4xx/5xx, refusals) live in raw.error; pass them on so the
 	# thinking panel can say why a controller produced no commands instead of looking idle.
-	var err := ""
-	if result.get("raw") is Dictionary:
-		err = str(result["raw"].get("error", ""))
 	if err != "":
 		a["n_errors"] += 1
 	if circuit != null and not a["scripted"] and (timed_out or err != "" or commands.is_empty()):
 		circuit.missed(p, int(sim.tick), "out of time" if timed_out else (err if err != "" else "no order in the answer"))
 	decision_made.emit(p, {"tick": t, "apply_tick": apply_tick, "thinking": thinking, "commands": commands,
 		"latency_ms": latency, "cost_ticks": cost, "timed_out": timed_out, "tokens": tokens, "error": err})
+
+
+## Token-mode audit record for actions that never think (human/online immediate commands); {} in clock mode.
+func _free_cost_meta(source: String) -> Dictionary:
+	if thinking_cost["mode"] != "tokens":
+		return {}
+	return {"mode": "tokens", "charged_tokens": 0, "token_source": source,
+		"token_ticks": 0, "fixed_ticks": 0, "total_ticks": 0}
 
 
 ## Runs controller.decide with a max_think_ms guard. Returns {"result": Dictionary, "_timeout": bool}.
@@ -687,10 +743,14 @@ func _apply_online(p: int, x: int, cmds: Array) -> void:
 	for c in cmds:
 		results.append(_submit(p, c))
 	var peer: Dictionary = agents[p]["cfg"].get("seat", {})
-	trace.write_human({"type": "decision", "player": p, "tick": x, "apply_tick": x, "obs": {},
+	var rec := {"type": "decision", "player": p, "tick": x, "apply_tick": x, "obs": {},
 		"prompt_meta": {"model": str(peer.get("model", "")) if str(peer.get("model", "")) != "" else str(peer.get("type", "online")),
 			"backend": "online", "system_hash": ""}, "thinking": "", "commands": cmds, "results": results,
-		"latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "online"})
+		"latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "online"}
+	var tc := _free_cost_meta("online")
+	if not tc.is_empty():
+		rec["thinking_cost"] = tc
+	trace.write_human(rec)
 
 
 ## ctx.last_results: [{"cmd", "result"}] for the controller's previous decision (results are
@@ -756,9 +816,13 @@ func submit_human(p: int, cmd: Dictionary) -> Dictionary:
 	if lockstep != null:
 		return _queue_human(p, c)
 	var r := _submit(p, c)
-	trace.write_human({"type": "decision", "player": p, "tick": int(sim.tick), "apply_tick": int(sim.tick),
+	var rec := {"type": "decision", "player": p, "tick": int(sim.tick), "apply_tick": int(sim.tick),
 		"obs": {}, "prompt_meta": {"model": "human", "backend": "human", "system_hash": ""}, "thinking": "",
-		"commands": [c], "results": [r], "latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "human"})
+		"commands": [c], "results": [r], "latency_ms": 0, "cost_ticks": 0, "tokens": {}, "controller": "human"}
+	var tc := _free_cost_meta("human")
+	if not tc.is_empty():
+		rec["thinking_cost"] = tc
+	trace.write_human(rec)
 	return r
 
 
@@ -773,6 +837,9 @@ func _queue_human(p: int, c: Dictionary) -> Dictionary:
 		"obs": {}, "prompt_meta": {"model": "human", "backend": "human", "system_hash": ""}, "thinking": "",
 		"commands": [c], "results": [{"ok": false, "error": "pending"}], "latency_ms": 0, "cost_ticks": 0, "tokens": {},
 		"controller": "human"}
+	var tc := _free_cost_meta("human")
+	if not tc.is_empty():
+		rec["thinking_cost"] = tc
 	_pending.append({"apply_tick": at, "seq": _seq, "player": p, "cmds": [{"idx": 0, "cmd": c}], "rec": rec, "human": true})
 	_seq += 1
 	lockstep.queue(at, [c])
@@ -830,6 +897,8 @@ func finish() -> Dictionary:
 		if a["orders_mode"] != OrdersScript.DEFAULT_MODE:   # benchmark summaries keep their exact shape
 			pp["orders_mode"] = a["orders_mode"]
 			pp["orders"] = a["n_orders"]
+		if thinking_cost["mode"] == "tokens":
+			pp["thinking_tokens"] = a["sum_charged_tokens"]
 		per_player.append(pp)
 	var st: Variant = sim.stats()
 	var end_extra := {"final_hash": h, "final_hash_hex": U.hex64(h), "players": per_player, "value_lost": _value_lost}
@@ -837,6 +906,8 @@ func finish() -> Dictionary:
 		end_extra["end_reason"] = reason
 	if friction != "off":
 		end_extra["friction"] = friction
+	if thinking_cost["mode"] == "tokens":
+		end_extra["thinking_cost"] = thinking_cost.duplicate()
 	var scn_res := scenario_result()
 	if not scn_res.is_empty():
 		end_extra["scenario"] = scn_res
@@ -854,6 +925,8 @@ func finish() -> Dictionary:
 	rep_extra.merge(sides)
 	if friction != "off":
 		rep_extra["friction"] = friction
+	if thinking_cost["mode"] == "tokens":
+		rep_extra["thinking_cost"] = thinking_cost.duplicate()
 	replay.finish(config, h, ticks, w, rep_extra)
 	if circuit != null:
 		circuit.close(sides["winners"] if multi else ([w] if w < agents.size() else []), ticks, str(reason) if reason != null else "")
@@ -874,6 +947,8 @@ func finish() -> Dictionary:
 		summary["end_reason"] = reason
 	if friction != "off":
 		summary["friction"] = friction
+	if thinking_cost["mode"] == "tokens":
+		summary["thinking_cost"] = thinking_cost.duplicate()
 	if not scn_res.is_empty():
 		summary["scenario"] = scn_res
 	match_finished.emit(summary)

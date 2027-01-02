@@ -107,6 +107,8 @@ class BatchTest(unittest.TestCase):
 class MockModel(BaseHTTPRequestHandler):
     """OpenAI-compatible /v1 endpoint: every turn is 'PLAN: holding.' plus wait(200). Records each request body."""
     requests: list = []
+    headers: list = []
+    paths: list = []
 
     def log_message(self, *a):
         pass
@@ -125,6 +127,8 @@ class MockModel(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         MockModel.requests.append(json.loads(self.rfile.read(n) or b"{}"))
+        MockModel.headers.append(dict(self.headers))
+        MockModel.paths.append(self.path)
         ev = [{"choices": [{"delta": {"content": "PLAN: holding."}}]},
               {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "w", "function": {"name": "wait", "arguments": "{\"ticks\": 200}"}}]}}]},
               {"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 20}}]

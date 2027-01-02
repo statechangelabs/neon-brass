@@ -11,10 +11,28 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;
 uniform float now = 0.0;
 varying vec4 cd;
 
+// From the bits of p (PCG), not from fract(sin()): that depends on how a graphics card rounds, and two
+// neighbouring cells of vnoise or voronoi may not agree on the corner they share. See street.gdshader (#162, #164).
 vec2 hash2(vec2 p) {
-	return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453);
+	uvec2 v = floatBitsToUint(p);
+	v = (v ^ (v >> 16u)) * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	return vec2(float((v.x ^ (v.x >> 16u)) >> 8u), float((v.y ^ (v.y >> 16u)) >> 8u)) / 16777216.0;
 }
-float hash1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash1(vec2 p) {
+	uvec2 v = floatBitsToUint(p);
+	v = (v ^ (v >> 16u)) * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	return float((v.x ^ (v.x >> 16u)) >> 8u) / 16777216.0;
+}
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);

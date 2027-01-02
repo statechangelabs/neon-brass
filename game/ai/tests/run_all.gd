@@ -19,6 +19,7 @@ const SUITES := [
 	"res://ai/tests/test_model_lists.gd",
 	"res://ai/tests/test_downloader.gd",
 	"res://ai/tests/test_orders.gd",
+	"res://ai/tests/test_thinking_cost.gd",
 	"res://ai/tests/test_voice.gd",
 	"res://ai/tests/test_profiles.gd",
 	"res://ai/tests/test_mechs.gd",
@@ -35,6 +36,7 @@ const SUITES := [
 	"res://ai/tests/test_webmcp.gd",
 	"res://ai/tests/test_updater.gd",
 	"res://ai/tests/test_slow_card.gd",
+	"res://ai/tests/test_circuit_adoption.gd",
 ]
 
 
