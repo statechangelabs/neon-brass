@@ -66,13 +66,12 @@ def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl")
     try:
         with tempfile.TemporaryDirectory(prefix="update-offer-sign-", dir=scratch) as directory:
             key_path = Path(directory) / "signing.key"
-            data_path = Path(directory) / "offer.data"
             key_path.write_bytes(key_bytes)
             os.chmod(key_path, 0o600)
-            data_path.write_bytes(payload)
-            os.chmod(data_path, 0o600)
+            # OpenSSL reads the payload from its stdin pipe; `/dev/stdin` is not a native Windows path.
             signed = subprocess.run(
-                [openssl, "dgst", "-sha256", "-binary", "-sign", str(key_path), str(data_path)],
+                [openssl, "dgst", "-sha256", "-binary", "-sign", str(key_path)],
+                input=payload,
                 capture_output=True,
                 check=True,
                 timeout=30,

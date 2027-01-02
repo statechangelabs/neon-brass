@@ -1,5 +1,6 @@
 import hashlib
 import unittest
+from unittest import mock
 
 from scripts import desktop_update_test as dut
 from scripts import update_offer
@@ -20,14 +21,20 @@ class DesktopUpdateOffer(unittest.TestCase):
         self.assertTrue(update_offer.verify_offer(signed_new, {"release": test_pin})["ok"])
         self.assertTrue(update_offer.verify_offer(signed_current, {"release": test_pin})["ok"])
 
-        supplied_private, _ = dut.make_loopback_test_key()
+        supplied_private, supplied_public = dut.make_loopback_test_key()
         supplied = dut.sign_test_offer(new, supplied_private)
-        preserved_new, _, no_test_pin = dut.prepare_local_offers(supplied, current)
-        self.assertEqual(preserved_new["signature"], supplied["signature"])
+        supplied_current = dut.sign_test_offer(current, supplied_private)
+        preserved_new, preserved_current, no_test_pin = dut.prepare_local_offers(supplied, supplied_current)
+        self.assertEqual(preserved_new, supplied)
+        self.assertEqual(preserved_current, supplied_current)
         self.assertEqual(no_test_pin, "")
+        self.assertTrue(update_offer.verify_offer(preserved_new, {"release": supplied_public})["ok"])
+        self.assertTrue(update_offer.verify_offer(preserved_current, {"release": supplied_public})["ok"])
 
         preview = dict(new, version="0.2.0-preview.abc")
-        unsigned_preview, unsigned_current, no_preview_pin = dut.prepare_local_offers(preview, current)
+        with mock.patch.object(update_offer, "sign_offer", side_effect=AssertionError("previews are not signed")) as signer:
+            unsigned_preview, unsigned_current, no_preview_pin = dut.prepare_local_offers(preview, current)
+        signer.assert_not_called()
         self.assertNotIn("signature", unsigned_preview)
         self.assertNotIn("signature", unsigned_current)
         self.assertEqual(no_preview_pin, "")

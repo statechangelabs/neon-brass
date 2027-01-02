@@ -371,16 +371,20 @@ class Tools:
         except (machines.MachineError, OSError, ValueError, subprocess.SubprocessError) as e:
             return ["%s: %s" % (type(e).__name__, e)]
 
-    def update_as_a_player(self, run, address=None):
-        """The version players had, as it was downloaded, looks for an update by itself; with an address it asks there and
-        not at its built-in one. Returns {"version": what it is afterwards, "error": what it said when it refused}."""
+    def update_as_a_player(self, run, rehearsal=False):
+        """Check the built-in update address, or explicitly use a local rehearsal server.
+
+        A rehearsal launch is the only launch that receives NB_UPDATE_URL. The follow-up normal launch
+        must use the address compiled into the older player, as it does outside a rehearsal.
+        """
         import desktop_check
         old, log = run.published["files"]["mac"], run.log("player")
         folder = os.path.join(run.folder, "player")
         os.makedirs(folder)
         server = None
         try:
-            if run.target == "rehearsal" and address is not None:
+            address = None
+            if run.target == "rehearsal" and rehearsal:
                 server = RehearsalOfferServer(self.store("rehearsal"), run.name + "/rehearsal.json")
                 address = server.url
             package = os.path.join(folder, old["name"])
@@ -735,7 +739,7 @@ class Release:
             read = self.settings["rehearsal"]["read"].rstrip("/") + "/" + pointer
             if json.loads(get(read)[1])["version"] != run.version:
                 raise Failed("check", "the rehearsal's pointer does not name the new version")
-            said = self.t.update_as_a_player(run, read)
+            said = self.t.update_as_a_player(run, rehearsal=True)
             if said["version"] != run.version or said["error"]:
                 raise Failed("check", "the earlier updater did not accept the canonical rehearsal path: %s" % said)
             normal = self.t.update_as_a_player(run)

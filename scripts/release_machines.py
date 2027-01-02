@@ -8,8 +8,8 @@
             `<command> test <out> <file> ... -- <args>` carries the files over, runs desktop_start_test.py there
             with these arguments and puts its result.json, and what else is worth reading, into the folder <out>.
 
-Both offer `test(args, files, out)`, which does this and returns the result. The machines get the packages and three
-scripts, never a login.
+Both offer `test(args, files, out)`, which does this and returns the result. The machines get the packages and the
+test scripts with their local Python dependencies, never a login.
 """
 import json
 import os
@@ -20,7 +20,9 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAME = "neon-brass-start-test"
-SCRIPTS = [os.path.join(HERE, s) for s in ("desktop_start_test.py", "desktop_check.py", "desktop_update_test.py")]
+SCRIPTS = [os.path.join(HERE, s) for s in (
+    "desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "update_offer.py",
+)]
 
 
 class MachineError(Exception):

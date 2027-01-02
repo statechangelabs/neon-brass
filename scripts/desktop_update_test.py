@@ -4,8 +4,9 @@
   python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package>
       --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
 
-The legacy --new-version caller is still supported for no-pin transition tests and creates a complete three-platform
-local offer. A release test that has a full manifest should pass it, so its signed offer is exercised unchanged.
+The legacy --new-version caller is still supported and creates a complete three-platform local offer. Unsigned
+numeric fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their original signatures and
+use the old package's real pins. Nonnumeric previews are never signed by this helper.
 
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
@@ -122,7 +123,7 @@ def sign_test_offer(manifest, private_key):
 
 
 def prepare_local_offers(new_offer, current_offer):
-    """Sign unsigned numeric fixtures; preserve supplied signatures and leave previews untouched."""
+    """Sign unsigned numeric fixtures; preserve supplied offers and leave previews untouched."""
     if not isinstance(new_offer, dict) or not isinstance(current_offer, dict):
         raise ValueError("complete current and new offers are required")
     if new_offer.get("signature") or current_offer.get("signature"):

@@ -62,13 +62,18 @@ class UpdateOffer(unittest.TestCase):
         real_run = subprocess.run
 
         def run_and_record(args, *pos, **kwargs):
-            openssl_calls.append(list(args))
+            openssl_calls.append((list(args), kwargs.get("input"), Path(args[5]).is_file()))
             return real_run(args, *pos, **kwargs)
 
         with mock.patch.object(update_offer.subprocess, "run", side_effect=run_and_record):
             signed = update_offer.sign_offer(offer, "release", expires, self.pem)
         self.assertTrue(openssl_calls)
-        self.assertTrue(all("/dev/stdin" not in args for args in openssl_calls))
+        self.assertTrue(all("/dev/stdin" not in " ".join(args) for args, _, _ in openssl_calls))
+        self.assertEqual(len(openssl_calls), 1)
+        args, piped_payload, key_existed_during_signing = openssl_calls[0]
+        self.assertEqual(args[:5], ["openssl", "dgst", "-sha256", "-binary", "-sign"])
+        self.assertTrue(key_existed_during_signing)
+        self.assertEqual(piped_payload, payload)
         self.assertEqual(set(signed["signature"]), {"key", "expires_at", "value"})
         self.assertEqual(signed["signature"]["key"], "release")
         self.assertEqual(signed["signature"]["expires_at"], expires)

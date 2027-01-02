@@ -2,14 +2,18 @@
 releases are due, what players see when a step fails, how a wait, a way back and an unfinished tag go on, and when
 somebody is told. The real parts are proved by the rehearsal (`release.py run --to=rehearsal`)."""
 import contextlib
+import ast
 import hashlib
 import io
 import json
 import os
+import subprocess
 import struct
 import sys
 import tempfile
+import types
 import unittest
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -18,6 +22,7 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import desktop_start_test as start_test  # noqa: E402
+import desktop_check  # noqa: E402
 import release  # noqa: E402
 import release_machines as machines  # noqa: E402
 import release_store as store  # noqa: E402
@@ -119,10 +124,10 @@ class FakeTools:
         self.done.append("start " + platform)
         return self.bad.get(platform, [])
 
-    def update_as_a_player(self, run, address=None):
-        self.update_launches.append(address)
+    def update_as_a_player(self, run, rehearsal=False):
+        self.update_launches.append("loopback-rehearsal" if rehearsal else "built-in")
         if run.target == "rehearsal":
-            if address:
+            if rehearsal:
                 store = self.stores["rehearsal"]
                 manifest = json.loads(store.read(run.name + "/rehearsal.json")[0])
                 self.rehearsal_manifest = manifest
@@ -138,7 +143,7 @@ class FakeTools:
                         return {"version": run.published["version"], "error": "the rehearsal URL returned different object bytes"}
                 return {"version": run.version, "error": ""}
             return {"version": run.published["version"], "error": ""}
-        if address:
+        if rehearsal:
             return {"version": run.published["version"], "error": "The update points somewhere other than the Neon Brass site."}
         return {"version": run.published["version"] if self.player_refuses else run.version, "error": ""}
 
@@ -469,8 +474,8 @@ class Rehearsal(Case):
         self.assertEqual(self.t.stores["players"].o, before)
         self.assertEqual((self.t.stores["rehearsal"].o, self.t.stores["copy"].o, self.t.tags, self.t.said), ({}, {}, ["v0.1.8"], []))
         self.assertEqual(len(self.t.update_launches), 2)
-        self.assertIsNotNone(self.t.update_launches[-2])
-        self.assertIsNone(self.t.update_launches[-1])
+        self.assertEqual(self.t.update_launches[-2:], ["loopback-rehearsal", "built-in"])
+        self.assertNotEqual(self.t.update_launches[-2], self.t.update_launches[-1])
         self.assertNotIn("draft", self.t.done)
 
     def test_requested_canonical_rehearsal_paths_return_the_uploaded_bytes(self):
@@ -506,6 +511,80 @@ class Rehearsal(Case):
         for step in ("build", "start", "publish", "check", "back"):
             self.assertEqual(self.go("rehearsal", fail_at=step), 1, step)
             self.assertEqual(self.t.stores["rehearsal"].o, {}, step)
+
+
+class PlayerLaunchContract(unittest.TestCase):
+    def test_only_rehearsal_launch_uses_the_local_offer_server(self):
+        scratch = SCRIPTS.parent / ".graveyard"
+        scratch.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as home:
+            old_bytes, new_bytes = b"old package bytes", b"candidate package bytes"
+            old_name = "neon-brass-0.1.8-mac.zip"
+            new_name = "neon-brass-0.1.9-mac.zip"
+            run_name = "rehearsal-contract"
+            new_url = "/download/files/0.1.9/" + new_name
+            offer = {"channel": "rehearsal", "version": "0.1.9", "files": {"mac": {
+                "name": new_name, "url": new_url, "key": "%s/0.1.9/%s" % (run_name, new_name)}}}
+
+            class Store:
+                def __init__(self):
+                    self.objects = {
+                        run_name + "/rehearsal.json": (json.dumps(offer).encode(), "offer-etag"),
+                        run_name + "/0.1.9/" + new_name: (new_bytes, "package-etag"),
+                    }
+
+                def read(self, key):
+                    return self.objects.get(key, (None, None))
+
+            store = Store()
+            run = types.SimpleNamespace(
+                target="rehearsal", name=run_name, folder=home,
+                published={"version": "0.1.8", "files": {"mac": {
+                    "name": old_name, "url": "/download/files/0.1.8/" + old_name,
+                    "sha256": hashlib.sha256(old_bytes).hexdigest()}}},
+                log=lambda name: os.path.join(home, name + ".log"),
+            )
+            tools = release.Tools(home, {})
+            tools.store = lambda _name: store
+            launches, served_packages = [], []
+
+            def run_player(_args, log=None, env=None, **_kwargs):
+                override = (env or {}).get("NB_UPDATE_URL")
+                launches.append(override)
+                version = "0.1.8"
+                if override:
+                    with urllib.request.urlopen(override, timeout=5) as response:
+                        manifest = json.load(response)
+                    self.assertEqual(manifest["version"], "0.1.9")
+                    package_url = urllib.parse.urljoin(override, manifest["files"]["mac"]["url"])
+                    with urllib.request.urlopen(package_url, timeout=5) as response:
+                        served_packages.append(response.read())
+                    version = manifest["version"]
+                Path(log).write_text(json.dumps({"version": version}) + "\n")
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            tools.run = run_player
+
+            def get_old_package(_url, path, _timeout):
+                Path(path).write_bytes(old_bytes)
+
+            def unpack_old_package(_package, folder):
+                executable = Path(folder) / desktop_check.EXECUTABLES["mac"]
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(b"stub executable")
+
+            with mock.patch.object(release, "get", side_effect=get_old_package), \
+                    mock.patch.object(desktop_check, "unpack", side_effect=unpack_old_package):
+                rehearsal = tools.update_as_a_player(run, rehearsal=True)
+                normal = tools.update_as_a_player(run)
+
+        self.assertEqual(rehearsal["version"], "0.1.9")
+        self.assertEqual(normal["version"], "0.1.8")
+        self.assertEqual(len(launches), 2)
+        self.assertRegex(launches[0] or "", r"^http://127\.0\.0\.1:\d+/download/latest\.json$")
+        self.assertIsNone(launches[1])
+        self.assertNotEqual(launches[0], launches[1])
+        self.assertEqual(served_packages, [new_bytes])
 
 
 class Login(unittest.TestCase):
@@ -558,12 +637,47 @@ class WindowsMachine(unittest.TestCase):
                                    "json.dump({'failures': [], 'files': sys.argv[3:cut], 'args': sys.argv[cut + 1:]}, open(os.path.join(out, 'result.json'), 'w'))")
             r = m.test(["--package=p.zip"], ["/x/p.zip"], os.path.join(home, "out"))
         self.assertEqual(r["args"], ["--package=p.zip"])
-        self.assertEqual([os.path.basename(f) for f in r["files"]], ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "p.zip"])
+        self.assertEqual([os.path.basename(f) for f in r["files"]],
+                         ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "update_offer.py", "p.zip"])
 
     def test_a_test_that_did_not_end_well_says_why(self):
         with tempfile.TemporaryDirectory() as home:
             with self.assertRaisesRegex(machines.MachineError, "no room"):
                 self.machine(home, "print('no room'); sys.exit(1)").test([], [], os.path.join(home, "out"))
+
+
+class ShippedMachineFiles(unittest.TestCase):
+    def test_only_the_shipped_file_list_imports_and_smoke_runs_every_entry_point(self):
+        scripts_dir = Path(machines.HERE)
+        shipped = {Path(path).name for path in machines.SCRIPTS}
+        local_modules = {path.stem for path in scripts_dir.glob("*.py")}
+        for source in (scripts_dir / name for name in sorted(shipped)):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            local_imports = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    local_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    local_imports.add(node.module.split(".", 1)[0])
+            missing = {name + ".py" for name in local_imports & local_modules} - shipped
+            self.assertFalse(missing, "%s imports unshipped local modules %s" % (source.name, sorted(missing)))
+
+        scratch = SCRIPTS.parent / ".graveyard"
+        scratch.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            shipped_dir = Path(directory)
+            for source in machines.SCRIPTS:
+                path = Path(source)
+                (shipped_dir / path.name).write_bytes(path.read_bytes())
+            self.assertEqual({p.name for p in shipped_dir.iterdir()}, shipped)
+
+            imported = subprocess.run([sys.executable, "-c", "import desktop_update_test"], cwd=directory,
+                                      capture_output=True, text=True)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            for name in sorted(shipped):
+                result = subprocess.run([sys.executable, str(shipped_dir / name), "--help"], cwd=directory,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, "%s: %s" % (name, result.stderr))
 
 
 class Turns(unittest.TestCase):
