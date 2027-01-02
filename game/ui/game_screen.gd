@@ -23,6 +23,7 @@ var sim: Object
 var driver: MatchDriver
 var world: WorldView
 var hud: Hud
+var phone_console: PhoneConsole
 var local_player := 0          # -1 = spectate
 var phone_mode := false        # phone observer presentation uses its own safe-area frame
 var me := -1                   # the seat this screen's player had at the start, also once they are out; -1 = only watching
@@ -349,7 +350,8 @@ func _begin() -> void:
 	if not agent_seats.is_empty():
 		_setup_agent()
 	if OS.has_feature("ios") or OS.get_cmdline_user_args().has("--phone-ui-preview"):
-		var phone_ui: Node = load("res://ui/phone_console.gd").new()
+		var phone_ui := load("res://ui/phone_console.gd").new() as PhoneConsole
+		phone_console = phone_ui
 		add_child(phone_ui)
 		phone_ui.setup(self)
 
@@ -1161,7 +1163,10 @@ func _key(k: InputEventKey) -> void:
 				_set_vision(vision + 1 if vision < factions.size() - 1 else -1)
 		KEY_ENTER, KEY_KP_ENTER:
 			if spectate and not coached.is_empty():
-				hud.thinking.focus_order()
+				if phone_mode and phone_console != null:
+					phone_console.focus_order()
+				else:
+					hud.thinking.focus_order()
 		KEY_TAB: hud.toggle_thinking()
 		KEY_C:
 			if director and not driver.online and agent_lock < 0:   # online: no follow camera (it would show fogged fights)

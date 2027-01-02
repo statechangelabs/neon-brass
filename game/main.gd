@@ -257,7 +257,10 @@ func _clear() -> void:
 
 func _show_menu() -> void:
 	if _phone_surface():
-		_show_phone_home()
+		if OS.get_cmdline_user_args().has("--phone-coach-setup-preview"):
+			_phone_coach_setup()
+		else:
+			_show_phone_home()
 		return
 	_clear()
 	var m := MainMenu.new()
@@ -311,13 +314,29 @@ func _phone_night_shift() -> void:
 
 func _phone_coach_setup() -> void:
 	_clear()
-	var m := MainMenu.new()
-	m.start.connect(func(cfg): _start_match(cfg, PackedStringArray(["--ui"])))
-	m.quit.connect(func(): GameExit.request(get_tree()))
-	m.start_online.connect(_start_online)
-	add_child(m)
-	m.open_coach_setup()
-	_screen = m
+	var setup = load("res://ui/phone_coach_setup.gd").new()
+	setup.back.connect(_show_phone_home)
+	setup.start_match.connect(_phone_start_coached)
+	add_child(setup)
+	_screen = setup
+
+func _phone_start_coached(options: Dictionary) -> void:
+	var controller := {
+		"type": "llm", "backend": "openai_compat",
+		"base_url": str(options.get("base_url", "")).strip_edges(),
+		"model": str(options.get("model", "")).strip_edges(),
+		"mode": "coached", "max_think_ms": 20000,
+		"strategy": {"notes": str(options.get("strategy", "")).strip_edges()}
+	}
+	var api_key := str(options.get("api_key", ""))
+	const KEY_ENV := "NEON_BRASS_PHONE_API_KEY"
+	if api_key != "":
+		OS.set_environment(KEY_ENV, api_key)
+		controller["api_key_env"] = KEY_ENV
+	var cfg := MatchSetup.default_quick_config("hackers", "suits", controller, {"type": "scripted", "level": "normal"})
+	_start_match(cfg, PackedStringArray(["--ui"]))
+	if api_key != "":
+		OS.set_environment(KEY_ENV, "")
 
 ## Online (docs/online.md): the match server started a match; this player's seat is `me` {faction, controller}.
 func _start_online(client: OnlineClient, me: Dictionary) -> void:

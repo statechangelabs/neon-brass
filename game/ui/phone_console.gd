@@ -161,6 +161,13 @@ func _submit_order(text: String) -> void:
 	else:
 		_status.text = "ORDER NOT SENT  ·  " + str(result.get("error", "unknown error"))
 	_order_edit.clear()
+	_order_edit.release_focus()
+
+func focus_order() -> bool:
+	if _coach_player < 0 or not _order_edit.visible:
+		return false
+	_order_edit.grab_focus()
+	return _order_edit.has_focus()
 
 func _toggle_notes() -> void:
 	_notes.visible = not _notes.visible

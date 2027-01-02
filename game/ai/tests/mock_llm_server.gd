@@ -45,7 +45,11 @@ func _serve(peer: StreamPeerTCP) -> void:
 	var t0 := Time.get_ticks_msec()
 	while running and Time.get_ticks_msec() - t0 < 5000:
 		peer.poll()
+		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+			break
 		var n := peer.get_available_bytes()
+		if n < 0:
+			break
 		if n > 0:
 			buf.append_array(peer.get_data(n)[1])
 		var s := buf.get_string_from_utf8()
@@ -58,6 +62,9 @@ func _serve(peer: StreamPeerTCP) -> void:
 		if header_end >= 0 and buf.size() >= header_end + 4 + content_len:
 			break
 		await tree.process_frame
+	if not running or header_end < 0 or buf.size() < header_end + 4 + content_len:
+		peer.disconnect_from_host()
+		return
 	var text := buf.get_string_from_utf8()
 	var first := text.get_slice("\r\n", 0)
 	var path := first.get_slice(" ", 1)
