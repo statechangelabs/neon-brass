@@ -126,6 +126,19 @@ func _attack_hq(t) -> void:
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4, 4, 4, 5], "target": "hq"}}, dup)
 	t.eq(r.call.arguments.target, 71, "duplicate attacker ids are not double-counted (nearest last)")
+	# "#5" is read as unit 5 by validation and cleanup, so it counts for targeting too.
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4, "#5"], "target": "hq"}}, dup)
+	t.eq(r.call.arguments.target, 71, "[4, \"#5\"] counts unit 5 for targeting (unit 4 alone favors hq 70)")
+	var hashed: Dictionary = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"units": [4, "#5"], "target": "hq"}}],
+		dup, {}, true, 12, "v2")
+	t.eq(hashed.batch.commands[0].target, 71, "v2 answer: \"#5\" target matches the surviving command units")
+	t.eq(hashed.batch.commands[0].units, [4, 5], "v2 answer: \"#5\" survives cleanup as unit 5")
+	hashed = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"units": [4, "#5"], "target": "hq"}}],
+		dup, {}, true, 12, "v1")
+	t.eq([hashed.batch.commands[0].target, hashed.batch.commands[0].units], [71, [4, 5]],
+		"v1 answer: \"#5\" target matches the surviving command units")
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4, "#5", "#99"], "target": "hq"}}, dup)
+	t.eq([r.call.arguments.target, r.call.arguments.units], [71, [4, 5]], "[4, \"#5\", \"#99\"] drops foreign #99 from both targeting and cleanup")
 	# Grouped own units resolve at their shared centre.
 	var grp := obs.duplicate(true)
 	grp.own.units = [{"ids": [8, 9], "type": "infantry", "center": [11.0, 9.0], "states": {"idle": 2}}]
@@ -223,4 +236,4 @@ func _workers(t) -> void:
 	obs.own.units = [{"ids": [6, 7], "type": "worker", "center": [5, 5]}]
 	r = answer.call(builds)
 	t.eq(r.batch.commands.map(func(c): return c.unit), [6, 7], "grouped workers, none idle")
-	t.eq(Repair.VERSION, 4, "repair version includes distinct workers and multi-seat hq targets")
+	t.eq(Repair.VERSION, 5, "repair version includes distinct workers, multi-seat hq targets and unit id conversion")

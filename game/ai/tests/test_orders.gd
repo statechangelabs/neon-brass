@@ -397,6 +397,10 @@ func run(t) -> bool:
 	var orderless := {"prompt_meta": {"model": "stub"}}
 	orderless.prompt_meta.merge(to_ctl.prompt_meta(), false)
 	t.check(not orderless.prompt_meta.has("order") and not orderless.prompt_meta.has("order_tick"), "timed-out probe: controller snapshot has no order before a prompt is built")
+	var probe_meta: Dictionary = to_ctl.prompt_meta()
+	t.eq([probe_meta.get("ruleset", ""), probe_meta.prompt_style, probe_meta.advisor], ["v2", "rules", false],
+		"timed-out probe: v2 seat metadata is initialized before the first probe")
+	t.check(not probe_meta.has("mechs"), "timed-out probe: mechs metadata stays off for a non-mechs v2 seat")
 	to_client.release_probe.emit()
 	while not to_out.has("d"):
 		await Engine.get_main_loop().process_frame
@@ -409,6 +413,21 @@ func run(t) -> bool:
 	var dt_next: Dictionary = await to_ctl.decide(obs_later, ctx_later)
 	t.eq([dt_next.prompt_meta.order, dt_next.prompt_meta.order_tick], ["New.", t0 + 1], "timed-out probe: next live decision sees the order that arrived after timeout")
 	t.check(int(dt_next.prompt_meta.order_tick) <= int(obs_later.tick), "timed-out probe: next order_tick <= decision tick")
+	# A v2 seat with mechs on also reports its static metadata while the first probe is held.
+	var mechs_obs: Dictionary = obs.duplicate(true)
+	mechs_obs["mechs"] = true
+	var mechs_client := ProbeHoldClient.new()
+	var mechs_ctl = _ctl({"mode": "coached", "strategy": "Rush."}, "hackers", mechs_client)
+	var mechs_out := {}
+	await _start_probe_await(mechs_ctl, mechs_client, mechs_obs, ctx, mechs_out)
+	var mechs_meta: Dictionary = mechs_ctl.prompt_meta()
+	t.eq([mechs_meta.get("ruleset", ""), mechs_meta.prompt_style, mechs_meta.advisor, mechs_meta.get("mechs", false)],
+		["v2", "rules", false, true], "timed-out probe: v2 mechs seat metadata is initialized before the first probe")
+	mechs_ctl.cancel()
+	mechs_client.release_probe.emit()
+	while not mechs_out.has("d"):
+		await Engine.get_main_loop().process_frame
+	t.eq(mechs_out["d"], {}, "timed-out probe: cancelled mechs call returns no decision")
 	# A superseded probe call must not overwrite the newer call's shared snapshot when it resumes.
 	var sup_client := ProbeHoldClient.new()
 	var sup_ctl = _ctl({"mode": "coached", "strategy": "Rush."}, "hackers", sup_client)

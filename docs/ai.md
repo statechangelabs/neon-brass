@@ -496,13 +496,15 @@ Each decision runs these steps:
 4. Repair common mistakes (`repair.gd`). `Repair.VERSION` goes up when the same answer would come out as other commands. Matches with a model seat name it in `match_start.repair_version` and, per model decision, `raw.repair_version` (0 = switched off, missing = 1). Scripted matches have no repair step and keep their trace unchanged.
 5. Validate with `validate_batch`.
 
-In Depth, repair version 4 reserves workers named by explicit orders anywhere in the answer.
+In Depth, repair version 5 reserves workers named by explicit orders anywhere in the answer.
 Builds that need a worker take distinct remaining workers in observation order, idle first.
 If none remain, the repair log says so and validation rejects the build. An explicit
 second order for the same worker stays as written. The next answer starts fresh.
 Rush keeps its original worker choices. With several enemy seats, an attack whose target is
 only `hq` goes to the enemy hq nearest the surviving attacking units (or your hq when attackers
 have no valid coordinates), breaking ties deterministically by smallest id.
+Attack unit lists are read the way validation reads them (e.g. `#5` is unit 5), so targeting and
+the surviving command agree.
 
 The output is at most 12 commands, counting `note` (first) and `wait` (last).
 
