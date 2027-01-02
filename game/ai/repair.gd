@@ -225,22 +225,12 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_w
 	return out
 
 
-## attack target "hq" with several enemy seats: the enemy hq nearest the attacking units (visible ones first).
+## attack target "hq" with several enemy seats: the enemy hq nearest the attacking units (visible ones first,
+## ties to the smallest id).
 static func _pick_enemy_hq(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> int:
-	var cands: Array = []
-	for e in obs.get("visible_enemies", []):
-		if typeof(e) == TYPE_DICTIONARY and String(e.get("type", "")) == "hq":
-			cands.append(e)
-	if cands.is_empty():
-		for kb in obs.get("known_enemy_buildings", []):
-			if typeof(kb) == TYPE_DICTIONARY and String(kb.get("type", "")) == "hq":
-				cands.append(kb)
-	var valid: Array = []
-	for c in cands:
-		var id: Variant = _Tools._to_int(c.get("id", null))
-		if id == null or int(id) < 0:
-			continue
-		valid.append({"id": int(id), "p": _xy(c)})
+	var valid: Array = _hq_candidates(obs.get("visible_enemies", []))
+	if valid.is_empty():
+		valid = _hq_candidates(obs.get("known_enemy_buildings", []))
 	if valid.is_empty():
 		return -1
 	var origin: Variant = _attack_origin(args, obs, own_ids)
@@ -256,6 +246,20 @@ static func _pick_enemy_hq(args: Dictionary, obs: Dictionary, own_ids: Dictionar
 	return best
 
 
+static func _hq_candidates(entries: Variant) -> Array:
+	var out: Array = []
+	if typeof(entries) != TYPE_ARRAY:
+		return out
+	for e in entries:
+		if typeof(e) != TYPE_DICTIONARY or String(e.get("type", "")) != "hq":
+			continue
+		var id: Variant = _Tools._to_int(e.get("id", null))
+		if id == null or int(id) < 0:
+			continue
+		out.append({"id": int(id), "p": _xy(e)})
+	return out
+
+
 static func _xy(e: Dictionary) -> Variant:
 	var x: Variant = _Tools._to_num(e.get("x", null))
 	var y: Variant = _Tools._to_num(e.get("y", null))
@@ -268,32 +272,58 @@ static func _xy(e: Dictionary) -> Variant:
 
 
 static func _attack_origin(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> Variant:
-	var ids: Variant = null
-	for k in args:
-		var key := String(k).strip_edges().to_lower()
-		if key != "units" and String(_Tools.ARG_ALIASES.get(key, "")) != "units":
+	var sum := Vector2.ZERO
+	var n := 0
+	for id in _attack_ids(args):
+		if not own_ids.has(id):
 			continue
-		var parsed: Variant = _Tools._to_ids(args[k])
-		ids = parsed if typeof(parsed) == TYPE_ARRAY else null
-		break
-	if typeof(ids) == TYPE_ARRAY:
-		var sum := Vector2.ZERO
-		var n := 0
-		for id in ids:
-			if not own_ids.has(int(id)):
-				continue
-			var u: Dictionary = own_ids[int(id)]
-			var p: Variant = _xy(u)
-			if p == null:
-				continue
-			sum += (p as Vector2)
-			n += 1
-		if n > 0:
-			return sum / float(n)
+		var u: Dictionary = own_ids[id]
+		var p: Variant = _xy(u)
+		if p == null:
+			continue
+		sum += (p as Vector2)
+		n += 1
+	if n > 0:
+		return sum / float(n)
 	var hq: Variant = obs.get("own", {}).get("hq", null)
 	if typeof(hq) == TYPE_DICTIONARY:
 		return _xy(hq)
 	return null
+
+
+## Attacker ids from a possibly aliased/scalar/string list, skipping unusable entries (as validation eventually
+## drops them) so one bad id does not discard the surviving attackers.
+static func _attack_ids(args: Dictionary) -> Array:
+	var raw: Variant = null
+	for k in args:
+		var key := String(k).strip_edges().to_lower()
+		if key != "units" and String(_Tools.ARG_ALIASES.get(key, "")) != "units":
+			continue
+		raw = args[k]
+		break
+	if raw == null:
+		return []
+	if typeof(raw) == TYPE_STRING:
+		var s: String = raw.strip_edges()
+		if s.begins_with("["):
+			var j := JSON.new()
+			if j.parse(s) == OK:
+				raw = j.data
+		elif s.contains(","):
+			raw = Array(s.split(",", false))
+	if typeof(raw) in [TYPE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY]:
+		var out: Array = []
+		for e in raw:
+			var id: Variant = _Tools._to_int(e)
+			if id == null or int(id) < 0:
+				continue
+			if not out.has(int(id)):
+				out.append(int(id))
+		return out
+	var one: Variant = _Tools._to_int(raw)
+	if one == null or int(one) < 0:
+		return []
+	return [int(one)]
 
 
 ## train at a building that cannot make that unit (e.g. worker at a barracks) ->

@@ -78,35 +78,42 @@ func _attack_hq(t) -> void:
 		{"id": 5, "type": "infantry", "x": 5.0, "y": 9.0, "state": "idle"},
 	]
 	obs["visible_enemies"] = [
-		{"id": 70, "type": "hq", "x": 12.0, "y": 9.0},   # first, nearest the attacker
-		{"id": 71, "type": "hq", "x": 49.0, "y": 50.0},  # last, nearest our hq
+		{"id": 71, "type": "hq", "x": 49.0, "y": 50.0},  # first, nearest our hq
+		{"id": 70, "type": "hq", "x": 12.0, "y": 9.0},   # last, nearest the attacker
 	]
 	var r := Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, obs)
-	t.eq(r.call.arguments.target, 70, "attack 'hq' -> nearest visible enemy hq (first in list, not home's nearest)")
+	t.eq(r.call.arguments.target, 70, "attack 'hq' -> nearest visible enemy hq (last in list, not home's nearest)")
 	t.eq(r.repairs, ["attack.target 'hq' -> 70"], "attack hq repair logged")
 	obs.visible_enemies = []
 	obs["known_enemy_buildings"] = [
-		{"id": 80, "type": "hq", "x": 11.0, "y": 9.0},
 		{"id": 81, "type": "hq", "x": 50.0, "y": 50.0},
+		{"id": 80, "type": "hq", "x": 11.0, "y": 9.0},
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "enemy hq"}}, obs)
-	t.eq(r.call.arguments.target, 80, "attack 'enemy hq' -> nearest known enemy hq (first in list)")
+	t.eq(r.call.arguments.target, 80, "attack 'enemy hq' -> nearest known enemy hq (last in list)")
 
-	# v2 answer-level path uses the same repair.
+	# v2 answer-level path uses the same repair and keeps only surviving attacker ids.
 	var v2 := obs.duplicate(true)
 	v2["ruleset"] = "v2"
 	v2["visible_enemies"] = [
-		{"id": 70, "type": "hq", "x": 12.0, "y": 9.0},
 		{"id": 71, "type": "hq", "x": 49.0, "y": 50.0},
+		{"id": 70, "type": "hq", "x": 12.0, "y": 9.0},
 	]
-	var ans: Dictionary = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"units": [4], "target": "hq"}}],
+	v2["known_enemy_buildings"] = [
+		{"id": 81, "type": "hq", "x": 50.0, "y": 50.0},
+		{"id": 80, "type": "hq", "x": 11.0, "y": 9.0},
+	]
+	var ans: Dictionary = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"units": [4, -1], "target": "hq"}}],
 		v2, {}, true, 12, "v2")
-	t.eq(ans.batch.commands[0].target, 70, "v2 answer: attack 'hq' resolved to nearest enemy hq")
-	t.eq(ans.repairs, ["attack.target 'hq' -> 70"], "v2 answer: repair logged")
+	t.eq(ans.batch.commands[0].target, 70, "v2 answer: [4, -1] uses surviving attacker and picks nearest enemy hq")
+	t.eq(ans.batch.commands[0].units, [4], "v2 answer: cleanup drops invalid attacker id")
+	t.check(ans.repairs.has("attack.target 'hq' -> 70"), "v2 answer: attack hq repair logged")
 
 	# Scalar/aliased attackers use that unit's position, not home hq.
 	r = Repair.repair({"name": "attack", "arguments": {"unit_ids": "4", "target": "hq"}}, obs)
-	t.eq(r.call.arguments.target, 80, "aliased scalar attacker coordinates are used")
+	t.eq(r.call.arguments.target, 80, "aliased scalar attacker coordinates are used (nearest known hq last)")
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4, -1], "target": "hq"}}, obs)
+	t.eq(r.call.arguments.target, 80, "invalid attacker id does not discard surviving attacker or fall back home")
 	# Duplicate ids are deduplicated before averaging.
 	var dup := obs.duplicate(true)
 	dup.own.units = [
@@ -114,55 +121,72 @@ func _attack_hq(t) -> void:
 		{"id": 5, "type": "infantry", "x": 100.0, "y": 0.0},
 	]
 	dup["known_enemy_buildings"] = [
-		{"id": 71, "type": "hq", "x": 60.0, "y": 0.0},
 		{"id": 70, "type": "hq", "x": 20.0, "y": 0.0},
+		{"id": 71, "type": "hq", "x": 60.0, "y": 0.0},
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4, 4, 4, 5], "target": "hq"}}, dup)
-	t.eq(r.call.arguments.target, 71, "duplicate attacker ids are not double-counted")
+	t.eq(r.call.arguments.target, 71, "duplicate attacker ids are not double-counted (nearest last)")
 	# Grouped own units resolve at their shared centre.
 	var grp := obs.duplicate(true)
 	grp.own.units = [{"ids": [8, 9], "type": "infantry", "center": [11.0, 9.0], "states": {"idle": 2}}]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [9], "target": "hq"}}, grp)
-	t.eq(r.call.arguments.target, 80, "grouped attacker uses its group centre")
+	t.eq(r.call.arguments.target, 80, "grouped attacker uses its group centre (nearest known hq last)")
 
 	# No valid attacker coordinates -> fall back to our hq.
 	var fb := obs.duplicate(true)
 	fb["known_enemy_buildings"] = [
-		{"id": 81, "type": "hq", "x": 50.0, "y": 50.0},
 		{"id": 80, "type": "hq", "x": 11.0, "y": 9.0},
+		{"id": 81, "type": "hq", "x": 50.0, "y": 50.0},
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [999], "target": "hq"}}, fb)
-	t.eq(r.call.arguments.target, 81, "fallback to own hq when attackers are not ours")
+	t.eq(r.call.arguments.target, 81, "fallback to own hq when attackers are not ours (nearest last)")
 	fb.own.units.append({"id": 9, "type": "infantry"})
 	r = Repair.repair({"name": "attack", "arguments": {"units": [9], "target": "hq"}}, fb)
-	t.eq(r.call.arguments.target, 81, "fallback to own hq when attackers have no coordinates")
+	t.eq(r.call.arguments.target, 81, "fallback to own hq when attackers have no coordinates (nearest last)")
 
 	# Invalid candidate ids are skipped; missing candidate coords do not act as (0,0); ties are deterministic.
 	var inv := obs.duplicate(true)
 	inv.own.units = [{"id": 4, "type": "infantry", "x": 49.0, "y": 50.0}]
 	inv.visible_enemies = [
+		{"type": "hq", "x": 50.0, "y": 50.0},
+		{"id": -5, "type": "hq", "x": 50.0, "y": 50.0},
 		{"id": 85, "type": "hq", "x": 50.0, "y": 50.0},
+	]
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, inv)
+	t.eq(r.call.arguments.target, 85, "invalid candidate ids are skipped (valid hq last)")
+	var inv_only := inv.duplicate(true)
+	inv_only["known_enemy_buildings"] = [
+		{"id": 91, "type": "hq", "x": 11.0, "y": 9.0},
+		{"id": 92, "type": "hq", "x": 50.0, "y": 50.0},
+	]
+	inv_only.visible_enemies = [
 		{"type": "hq", "x": 50.0, "y": 50.0},
 		{"id": -5, "type": "hq", "x": 50.0, "y": 50.0},
 	]
-	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, inv)
-	t.eq(r.call.arguments.target, 85, "invalid candidate ids do not suppress valid hq")
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, inv_only)
+	t.eq(r.call.arguments.target, 92, "invalid-only visible hqs fall back to valid known hqs (nearest last)")
 	var miss := inv.duplicate(true)
 	miss.own.units = [{"id": 4, "type": "infantry", "x": 1.0, "y": 1.0}]
 	miss.visible_enemies = [
-		{"id": 71, "type": "hq", "x": 49.0, "y": 50.0},
 		{"id": 70, "type": "hq"},                       # missing coords, would look like (0,0)
+		{"id": 71, "type": "hq", "x": 49.0, "y": 50.0},
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, miss)
-	t.eq(r.call.arguments.target, 71, "missing candidate coordinates are not treated as (0,0)")
-	var tie := inv.duplicate(true)
+	t.eq(r.call.arguments.target, 71, "missing candidate coordinates are not treated as (0,0) (valid last wins)")
+	var tie := obs.duplicate(true)
 	tie.own.units = [{"id": 4, "type": "infantry", "x": 20.0, "y": 20.0}]
 	tie.visible_enemies = [
 		{"id": 80, "type": "hq", "x": 10.0, "y": 20.0},
 		{"id": 90, "type": "hq", "x": 30.0, "y": 20.0},
 	]
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, tie)
-	t.eq(r.call.arguments.target, 80, "equidistant enemy hqs tie-break deterministically by id")
+	t.eq(r.call.arguments.target, 80, "equidistant enemy hqs tie-break to smallest id (80 before 90)")
+	tie.visible_enemies = [
+		{"id": 90, "type": "hq", "x": 30.0, "y": 20.0},
+		{"id": 80, "type": "hq", "x": 10.0, "y": 20.0},
+	]
+	r = Repair.repair({"name": "attack", "arguments": {"units": [4], "target": "hq"}}, tie)
+	t.eq(r.call.arguments.target, 80, "equidistant enemy hqs tie-break to smallest id (80 after 90)")
 
 func _workers(t) -> void:
 	var obs := OBS.duplicate(true)
