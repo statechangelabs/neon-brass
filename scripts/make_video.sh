@@ -7,14 +7,14 @@
 #
 # Pipeline: (optional) headless match via runner/cli_main.gd -> rendered replay playback in
 # movie mode under Godot Movie Maker (--write-movie, fixed fps => deterministic frames, game
-# audio included) -> ffmpeg (H.264 + AAC, scaled to --res). Prints the output path.
+# audio included, captured natively at --res) -> ffmpeg (H.264 + AAC). Prints the output path.
 #
 # Options (all --key=value):
 #   --replay=<file>      existing *.replay.json (thinking sidecar *.thinking.jsonl is used if present)
 #   --seed= --p0= --p1= --f0= --f1= --map=   match to play when no --replay (default seed 7,
 #                        scripted:normal vs scripted:hard, hackers vs suits, district_one)
 #   --out=<file.mp4>     default recordings/videos/<name>.mp4
-#   --res=WxH            output resolution (default 1280x720; captured at 1600x900 and scaled)
+#   --res=WxH            output and native capture resolution (default 1280x720)
 #   --fps=N              frame rate (default 30)
 #   --speed=X            game speed during the clip (default 4)
 #   --cam=follow|overview|x,y[,dist]   camera (default follow: auto-follows the action)
@@ -57,14 +57,20 @@ for a in "$@"; do
 		--crf=*) CRF="${a#*=}" ;;
 		--no-audio) AUDIO=0 ;;
 		--keep-avi) KEEP=1 ;;
-		-h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+		-h|--help) sed -n '2,28p' "$0"; exit 0 ;;
 		*) echo "make_video: unknown option $a (see --help)" >&2; exit 2 ;;
 	esac
 done
 
 command -v "$GODOT" >/dev/null || { echo "make_video: godot not found (set GODOT=...)" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "make_video: ffmpeg not found" >&2; exit 1; }
+if [[ ! "$RES" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]]; then
+	echo "make_video: --res expects WxH, got '$RES'" >&2; exit 2
+fi
 W="${RES%x*}"; H="${RES#*x}"
+if [ $((W % 2)) -ne 0 ] || [ $((H % 2)) -ne 0 ]; then
+	echo "make_video: --res dimensions must be even for yuv420p H.264, got '$RES'" >&2; exit 2
+fi
 mkdir -p "$ROOT/recordings/videos"
 abspath() { case "$1" in /*) echo "$1" ;; *) echo "$ROOT/$1" ;; esac; }
 
@@ -91,21 +97,35 @@ mkdir -p "$(dirname "$OUT")"
 # 2) capture with Godot Movie Maker (fixed fps; quits itself after the outro card)
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb_video.XXXXXX")"
 AVI="$TMP/capture.avi"
+# Movie Maker fixes its recording size at engine startup from the project's window-size
+# override settings (not from --resolution). Use a temporary project root whose override.cfg
+# sets that window size to --res, leaving game/ and normal launches untouched.
+PROJ="$TMP/game"
+mkdir -p "$PROJ"
+for p in "$ROOT"/game/* "$ROOT"/game/.[!.]*; do
+	[ -e "$p" ] || continue
+	name="${p##*/}"
+	[ "$name" = "override.cfg" ] && continue
+	ln -s "$p" "$PROJ/$name"
+done
+printf '[display]\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' "$W" "$H" > "$PROJ/override.cfg"
 PLAY="$DURATION"; [ "$DURATION" = "0" ] && PLAY=1800
 MAXF=$(awk -v f="$FPS" -v a="$INTRO" -v b="$OUTRO" -v p="$PLAY" 'BEGIN { printf "%d", f * (a + b + p + 8) }')
 GARGS=(--replay="$REPLAY" --movie "--movie-cam=$CAM" "--movie-speed=$SPEED" "--movie-duration=$DURATION"
 	"--movie-start=$START" "--intro=$INTRO" "--outro=$OUTRO" "--movie-hud=$HUD")
 [ -n "$TITLE" ] && GARGS+=("--title=$TITLE")
-echo "make_video: capturing $BASE (speed ${SPEED}x, cam $CAM, start $START, ${DURATION}s, ${FPS} fps)..." >&2
-"$GODOT" --path "$ROOT/game" --write-movie "$AVI" --fixed-fps "$FPS" --quit-after "$MAXF" -- "${GARGS[@]}" \
+echo "make_video: capturing $BASE at ${RES} (speed ${SPEED}x, cam $CAM, start $START, ${DURATION}s, ${FPS} fps)..." >&2
+"$GODOT" --path "$PROJ" --write-movie "$AVI" --fixed-fps "$FPS" --quit-after "$MAXF" -- "${GARGS[@]}" \
 	> "$TMP/godot.log" 2>&1 || { tail -20 "$TMP/godot.log" >&2; echo "make_video: godot failed (log $TMP/godot.log)" >&2; exit 1; }
 grep -E '^\{"movie' "$TMP/godot.log" >&2 || true
 [ -s "$AVI" ] || { tail -20 "$TMP/godot.log" >&2; echo "make_video: no frames captured" >&2; exit 1; }
+CAP="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$AVI" 2>/dev/null || true)"
+[ "$CAP" = "${W}x${H}" ] || { echo "make_video: captured $CAP, expected ${W}x${H}" >&2; exit 1; }
 
 # 3) encode
 AOPT=(-c:a aac -b:a 160k)
 [ "$AUDIO" = "1" ] || AOPT=(-an)
-ffmpeg -v error -y -i "$AVI" -vf "scale=${W}:${H}:flags=lanczos,format=yuv420p" \
+ffmpeg -v error -y -i "$AVI" -vf format=yuv420p \
 	-c:v libx264 -preset medium -crf "$CRF" -r "$FPS" "${AOPT[@]}" -movflags +faststart "$OUT"
 if [ "$KEEP" = "1" ]; then
 	cp "$AVI" "${OUT%.mp4}.avi"
