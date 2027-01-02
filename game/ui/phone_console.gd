@@ -223,6 +223,7 @@ func _layout() -> void:
 	_map.custom_minimum_size = Vector2(map_side, map_side)
 	_mode.custom_minimum_size.x = 94.0 if _portrait else 170.0
 	_mode.text = ("COACH P%d" % (_coach_player + 1)) if _coach_player >= 0 else "SPECTATOR"
+	_time.visible = not _portrait
 	_speed.visible = not _portrait
 	_follow.text = "CAM" if _portrait else ("FOLLOW" if game.auto_cam else "FREE")
 	_vision.visible = not _portrait
