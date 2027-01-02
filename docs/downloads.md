@@ -113,7 +113,7 @@ python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --platform=
 
 | Platform | Package | Inside |
 |---|---|---|
-| macOS 11+, universal (Apple Silicon and Intel) | `neon-brass-<v>-mac.zip`, 111 MB | `Neon Brass.app`, ad-hoc signed, not notarized |
+| macOS 11+, universal (Apple Silicon and Intel) | `neon-brass-<v>-mac.zip`, 111 MB | `Neon Brass.app` (with `Contents/Resources/circuit.json` for State Change Circuit), ad-hoc signed, not notarized |
 | Windows 10/11, x86_64 | `neon-brass-<v>-windows-x86_64.zip`, 89 MB | `Neon Brass/`: `Neon Brass.exe`, `Neon Brass.console.exe` (the same game with a console, for flags and logs), `Neon Brass.pck` (the game data), `README.txt` |
 | Linux, x86_64 | `neon-brass-<v>-linux-x86_64.tar.gz`, 80 MB | `neon-brass/`: `neon-brass.x86_64`, `neon-brass.pck`, `neon-brass.png` (the icon, for a launcher entry), `README.txt` |
 

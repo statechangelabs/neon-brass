@@ -55,6 +55,22 @@ export_preset() {  # <preset name> <absolute output path>
 	[[ -e "$2" ]] || { echo "desktop_bundle: the $1 export wrote no $2" >&2; exit 1; }
 }
 
+# State Change Circuit finds a game's description beside the macOS executable (docs/circuit.md). The root
+# circuit.json is the single source; adding it changes the bundle, so its ad-hoc signature is renewed on a Mac.
+bundle_circuit_json() {  # <app dir>
+	mkdir -p "$1/Contents/Resources"
+	cp "$ROOT/circuit.json" "$1/Contents/Resources/circuit.json"
+}
+
+sign_mac_bundle() {  # <app dir>
+	if command -v codesign >/dev/null 2>&1; then
+		codesign --force --deep --sign - --entitlements "$ROOT/scripts/macos.entitlements" "$1"
+		codesign --verify --deep --strict "$1"
+	else
+		echo "desktop_bundle: warning: codesign is unavailable on this host; Contents/Resources/circuit.json was added, so the ad-hoc signature is stale and scripts/desktop_sign_mac.sh must sign the package before release" >&2
+	fi
+}
+
 readme() {  # <how to start it>
 	cat <<EOF
 Neon Brass $version (commit ${commit:0:7})
@@ -79,10 +95,29 @@ IFS=',' read -r -a want <<< "$platforms"
 for p in "${want[@]}"; do
 	case "$p" in
 		mac)
-			# On a Linux or Windows host Godot can write the .app only inside a .zip; it signs it
-			# ad-hoc itself (preset codesign/codesign=1), which Apple Silicon needs to run it.
+			# Godot writes the .app inside a .zip (preset codesign/codesign=1 gives it an ad-hoc signature, which
+			# Apple Silicon needs). Unpack, add Contents/Resources/circuit.json, renew the signature on a Mac, repack.
 			name="neon-brass-$version-mac.zip"
 			export_preset "macOS" "$out/$name"
+			mac_dir="$stage/mac"
+			mkdir -p "$mac_dir"
+			if [[ "$(uname -s)" == Darwin ]] && command -v ditto >/dev/null 2>&1; then
+				ditto -x -k "$out/$name" "$mac_dir"
+			else
+				command -v unzip >/dev/null 2>&1 || { echo "desktop_bundle: unzip is needed to add circuit.json to the Mac app" >&2; exit 1; }
+				unzip -q "$out/$name" -d "$mac_dir"
+			fi
+			app="$mac_dir/Neon Brass.app"
+			[[ -d "$app" ]] || { echo "desktop_bundle: the macOS export has no Neon Brass.app" >&2; exit 1; }
+			bundle_circuit_json "$app"
+			sign_mac_bundle "$app"
+			rm -f "$out/$name"
+			if [[ "$(uname -s)" == Darwin ]] && command -v ditto >/dev/null 2>&1; then
+				ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/$name"
+			else
+				(cd "$mac_dir" && zip -q -r -X -9 "$out/$name" "Neon Brass.app")
+			fi
+			[[ -e "$out/$name" ]] || { echo "desktop_bundle: could not write $out/$name" >&2; exit 1; }
 			;;
 		windows)
 			dir="$stage/windows/Neon Brass"

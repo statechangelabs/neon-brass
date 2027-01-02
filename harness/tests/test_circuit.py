@@ -87,6 +87,8 @@ class MatchFileTest(Tmp):
         self.assertIn(f"const STRATEGY_MAX_CHARS := {circuit.GAME['prompt_limit']}\n", orders)
         self.assertLessEqual(set(circuit.GAME["short"]), set(circuit.RULES))
         self.assertTrue((REPO_ROOT / circuit.GAME["poster"]).exists())
+        self.assertIn("openai_compat", circuit.GAME["services"])
+        self.assertIn("replay.json", circuit.GAME["verify_from"])
 
     def four(self, *teams, n=4, **extra):
         seats = [{"seat": i, "contestant": script("ABCD"[i], "easy"), **({"team": t} if t else {})} for i, t in enumerate(teams or [None] * n)]
@@ -137,23 +139,56 @@ class MatchFileTest(Tmp):
 
 class ContestantTest(unittest.TestCase):
     def test_services(self):
-        def lines(service="ollama", **server):
-            text = circuit.profile_text("seat-0", model("A", service), server).splitlines()
-            self.assertEqual(text[-3:], ["---", "Be bold.", "Rush."], "who it is, then what it knows of this game, and of no other")
-            return text[1:-3]
-        self.assertEqual(lines(), ['name: "seat-0"', 'model: "ollama:qwen3.5:4b"'])
-        self.assertIn('model: "remote:gemini:qwen3.5:4b"', lines(service="google"))
-        self.assertEqual(lines(service="anthropic", key_env="MY_KEY")[1:], ['model: "remote:anthropic:qwen3.5:4b"', 'api_key_env: "MY_KEY"'])
-        self.assertEqual(lines(service="omlx", base_url="http://x/v1")[1:], ['model: "openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"'])
-        self.assertEqual(lines(service="openai_compat", base_url="http://x/v1", key_env="K")[1:],
-                         ['model: "remote:openai_compat:qwen3.5:4b"', 'base_url: "http://x/v1"', 'api_key_env: "K"'])
-        self.assertEqual(lines(service="llama_server")[1:], ['model: "qwen3.5:4b"', 'backend: "llama_server"'])
+        def parts(service="ollama", **server):
+            text = circuit.profile_text("seat-0", model("A", service), server)
+            head, body = text.split("\n---\n", 1)
+            return head.splitlines()[1:], body.strip()
+        head, body = parts()
+        self.assertEqual(head, ['name: "seat-0"', 'model: "ollama:qwen3.5:4b"'])
+        self.assertEqual(body, "Core soul: Be bold.\nNeon Brass addendum: Rush.", "soul and game addendum stay distinct")
+        self.assertIn('model: "remote:gemini:qwen3.5:4b"', parts(service="google")[0])
+        head, body = parts(service="anthropic", key_env="MY_KEY")
+        self.assertEqual(head[1:], ['model: "remote:anthropic:qwen3.5:4b"'])
+        self.assertNotIn("api_key_env", "\n".join(head), "no key variable name in the profile")
+        head, body = parts(service="omlx", base_url="http://x/v1")
+        self.assertEqual(head[1:], ['model: "openai_compat:qwen3.5:4b"'])
+        self.assertNotIn("base_url", "\n".join(head), "no endpoint in the profile")
+        head, body = parts(service="openai_compat", base_url="http://x/v1", key_env="K")
+        self.assertEqual(head[1:], ['model: "openai_compat:qwen3.5:4b"'], "a seat server always plays through OpenAI-compatible chat")
+        self.assertEqual("\n".join(head + body.splitlines()).count("http://x/v1"), 0)
+        self.assertEqual(parts(service="llama_server")[0][1:], ['model: "qwen3.5:4b"', 'backend: "llama_server"'])
         self.assertIn('max_think_ms: "9000"', circuit.profile_text("seat-0", model("A"), None, 9))
+        c = model("A")
+        c["settings"] = {"temperature": 0.4, "max_tokens": 512}
+        text = circuit.profile_text("seat-0", c, {})
+        self.assertIn('temperature: "0.4"', text)
+        self.assertIn('max_tokens: "512"', text)
+
+    def test_compose_soul_and_addendum(self):
+        self.assertEqual(circuit.compose_strategy("Be bold.", "Rush."), "Core soul: Be bold.\nNeon Brass addendum: Rush.")
+        self.assertEqual(circuit.compose_strategy("Only soul.", None), "Only soul.")
+        self.assertEqual(circuit.compose_strategy(None, "Only game."), "Only game.")
+        self.assertEqual(circuit.compose_strategy("  ", "Rush."), "Rush.")
+        both = circuit.compose_strategy("x" * 300, "y" * 300)
+        self.assertEqual(len(" ".join(both.split())), 600, "a 600-character contract entry is not refused by labels")
+        self.assertNotIn("Core soul:", both)
+
+    def test_runtime_env_handoff_and_no_server_in_config(self):
+        seat = {"seat": 0, "contestant": model("Ada", "openai_compat"), "server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "MY_BROKER_TOKEN"}}
+        # make_seat needs Godot's profile checker only for profile round-trip; use profile_text and controller fake here
+        text = circuit.profile_text("seat-0", seat["contestant"], circuit.server_of(seat))
+        self.assertNotIn("127.0.0.1", text)
+        self.assertNotIn("MY_BROKER_TOKEN", text)
+        made = {"runtime": {"base_url": seat["server"]["base_url"], "key_env": seat["server"]["key_env"]}}
+        env = circuit.runtime_env([made], base={})
+        self.assertEqual(env, {"NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1", "NEON_BRASS_RUNTIME_KEY_ENV_0": "MY_BROKER_TOKEN"})
 
     def test_refusals(self):
-        for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"), (model("A"), {"base_url": "http://x\nmode: y"}, "one plain line")]:
+        for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"),
+                               (model("A"), {"base_url": "http://x\nmode: y"}, "one line"),
+                               (model("A"), {"key_env": "sk-not-an-env-name"}, "NAME of an environment variable")]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
-                circuit.profile_text("seat-0", c, server)
+                circuit.profile_text("seat-0", c, circuit.server_of({"server": server}) if server else {})
         for s, why in [({"contestant": script("A", "brutal")}, "no script 'brutal'"),
                        ({"contestant": script("A", "easy"), "coach": "person"}, "takes no coach"),
                        ({"contestant": model("A"), "coaching": "x" * 201}, "the limit is 200"),
@@ -246,7 +281,7 @@ class GodotCircuitTest(Tmp):
         m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), seat, rules={"max_ticks": 900})
         self.assertEqual([r["ended_by"], r["seats"][0]["missed"], r["seats"][0]["coached"]], ["tick_cap", 0, False], "coaching before is not coaching during")
         self.assertGreater(r["seats"][0]["tokens"]["in"], 0)
-        self.assertTrue(all("- Strategy: Be bold. Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
+        self.assertTrue(all("- Strategy: Core soul: Be bold. Neon Brass addendum: Rush." in str(q) and "Attack now." in str(q) for q in MockModel.requests))
         self.assertEqual([(e["t"], e["sees"], e["text"], e["data"]) for e in ev if e.get("do") == "coach"],
                          [(0.0, [0], "Ada's coach says: Attack now.", {"note": "Attack now."})])
         circuit.verify(m, self.out, GODOT)
@@ -277,6 +312,55 @@ class GodotCircuitTest(Tmp):
             self.assertEqual({k: got[k] for k in want}, want)
             self.assertEqual("Scout." in got["order"], coach == "person")
 
+    def test_broker_server_env_and_zero_leak(self):
+        """The Circuit's per-match local broker: seat.server URL + key_env reach the game via its environment only."""
+        import os
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        token = "cbk_" + "ab" * 32
+        env_name = "NB_TEST_BROKER_TOKEN"
+        old = os.environ.get(env_name)
+        os.environ[env_name] = token
+        if old is None:
+            self.addCleanup(os.environ.pop, env_name, None)
+        else:
+            self.addCleanup(os.environ.__setitem__, env_name, old)
+        MockModel.requests = []
+        MockModel.headers = []
+        MockModel.paths = []
+        base_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+        seat = {"server": {"base_url": base_url, "key_env": env_name}}
+        m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), seat, rules={"max_ticks": 600})
+        self.assertEqual(r["ended_by"], "tick_cap")
+        self.assertGreater(len(MockModel.requests), 0)
+        self.assertTrue(any(str(q.get("Authorization", "")).lower() == "bearer " + token for q in MockModel.headers),
+                        "the child process authenticated with process.env[seat.server.key_env]")
+        self.assertTrue(any(p.endswith("/chat/completions") for p in MockModel.paths), MockModel.paths[:3])
+        circuit.verify(m, self.out, GODOT)
+        files = [p for p in self.out.rglob("*") if p.is_file()]
+        self.assertTrue(files)
+        forbidden = [base_url, env_name, token, '"base_url"', '"key_env"', '"api_key_env"']
+        for f in files:
+            text = f.read_text(encoding="utf-8", errors="replace")
+            for secret in forbidden:
+                self.assertNotIn(secret, text, "%s leaked into %s" % (secret, f.relative_to(self.out)))
+        replay = json.loads((self.out / "replay.json").read_text())
+        for pl in replay["config"]["players"]:
+            c = pl.get("controller", {})
+            self.assertNotIn("strategy", c, "verify_from replay carries no private prompt")
+            self.assertNotIn("orders", c)
+            self.assertNotIn("base_url", c)
+            self.assertNotIn("api_key_env", c)
+
+    def test_a_model_seat_has_no_endpoint_in_the_config(self):
+        s = circuit.make_seat({"seat": 0, "contestant": model("Ada", "ollama")}, self.out, GODOT)
+        self.assertNotIn("base_url", s["controller"])
+        self.assertNotIn("api_key_env", s["controller"])
+        self.assertTrue(s["controller"].get("circuit_runtime_env"))
+        self.assertEqual(s["runtime"]["base_url"], "http://127.0.0.1:11434")
+
     def test_a_live_order_reaches_the_model_and_the_events(self):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), MockModel)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -286,10 +370,11 @@ class GodotCircuitTest(Tmp):
         m = circuit.load_match(self.match(script("Ada", "easy"), model("Bo", "openai_compat"), None,
                                           {"coach": "person", "server": {"base_url": f"http://127.0.0.1:{srv.server_address[1]}/v1"}}))
         self.out.mkdir()
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
         cfg = self.out / "game_config.json"
-        cfg.write_text(json.dumps(circuit.game_config(m, [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]], self.out, window=True)))
+        cfg.write_text(json.dumps(circuit.game_config(m, seats, self.out, window=True)))
         subprocess.run([GODOT, "--headless", "--path", str(GAME_DIR), "-s", "res://ui/dev/circuit_view_check.gd", "--", f"--config={cfg}",
-                        "--order=Attack now."], capture_output=True, text=True, timeout=170)
+                        "--order=Attack now."], capture_output=True, text=True, timeout=170, env=circuit.runtime_env(seats))
         told = [e for e in read_jsonl(self.out / "events.jsonl") if e.get("do") == "coach"]
         self.assertEqual([(e["type"], e["sees"], e["text"], e["data"]) for e in told], [("fact", [1], "Bo's coach says: Attack now.", {"note": "Attack now."})])
         self.assertGreaterEqual(told[0]["t"], 2)

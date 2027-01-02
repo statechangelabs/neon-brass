@@ -29,7 +29,7 @@ const EXT := "md"
 
 ## Settings a profile may set. Anything else is an error, so a typo never passes silently.
 const KEYS := ["name", "model", "backend", "base_url", "api_key_env", "mode", "decision_interval", "max_think_ms",
-	"temperature", "description"]
+	"temperature", "max_tokens", "description"]
 ## The rules-only eval seat (harness/batches/eval_v2_*.json): every profile gets these and cannot change them, so the
 ## system prompt is the same for every profile, every model and both sides.
 const SEAT := {"prompt": "rules", "plan": true, "max_commands": 12, "advisor": false, "advisor_pick": false}
@@ -188,6 +188,11 @@ static func _build(f: Dictionary, body: String, path: String, cat: RefCounted) -
 		if not t.is_valid_float() or float(t) < 0.0 or float(t) > 2.0:
 			return _err("temperature '%s' must be a number from 0 to 2" % t)
 		cfg["temperature"] = float(t)
+	if f.has("max_tokens"):
+		var mt := String(f.max_tokens)
+		if not mt.is_valid_int() or int(mt) < 1:
+			return _err("max_tokens '%s' must be a whole number of 1 or more" % mt)
+		cfg["max_tokens"] = int(mt)
 	if mode != _Orders.DEFAULT_MODE:
 		cfg["mode"] = mode
 		if prompt != "":

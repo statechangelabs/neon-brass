@@ -25,6 +25,10 @@ const NOTES_MAX_CHARS := 300
 const ORDER_MAX_CHARS := 200
 
 const HEADER := "ORDERS FROM YOUR PLAYER (follow them when the rules allow; if one cannot be done or looks risky, say why in PLAN)"
+## The Circuit's portable entrant split (docs/circuit.md): Core Soul is who the entrant is everywhere; the addendum is
+## what it knows about this game. They reach the model as one ORDERS block, never the rules-only system prompt.
+const CORE_SOUL_LABEL := "Core soul: "
+const ADDENDUM_LABEL := "Neon Brass addendum: "
 
 ## The strategy form. Each field: label, then options [value, menu text, prompt sentence, rulesets, factions].
 ## Empty rulesets / factions = all. The "" option (model decides) adds nothing to the prompt.
@@ -161,6 +165,27 @@ static func strategy_text(strategy: Variant, faction: String, ruleset: String) -
 		var fields: Variant = strategy.get("fields", {})
 		return compile(fields if typeof(fields) == TYPE_DICTIONARY else {}, String(strategy.get("notes", "")), faction, ruleset)
 	return ""
+
+
+## Compose a portable Core Soul and an optional Neon Brass addendum for a Circuit entrant. One alone is kept as is;
+## with both they carry their labels when the 600-character strategy cap has room, so neither is mistaken for the other.
+static func entrant_strategy(soul: String, addendum: String) -> String:
+	var s := _collapse(soul)
+	var a := _collapse(addendum)
+	if s == "":
+		return a
+	if a == "":
+		return s
+	var labeled := CORE_SOUL_LABEL + s + " " + ADDENDUM_LABEL + a
+	if labeled.length() <= STRATEGY_MAX_CHARS:
+		return labeled
+	if s.length() + a.length() + 1 <= STRATEGY_MAX_CHARS:
+		return s + " " + a
+	return s + a
+
+
+static func _collapse(text: String) -> String:
+	return RegEx.create_from_string("\\s+").sub(text, " ", true).strip_edges()
 
 
 ## The ORDERS block, or "" when there is nothing to say. `order_tick` < 0 = no live order.

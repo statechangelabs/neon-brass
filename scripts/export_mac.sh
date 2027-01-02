@@ -15,4 +15,10 @@ mkdir -p "$ROOT/export"
 "$GODOT" --headless --path "$ROOT/game" --import >/dev/null 2>&1 || true
 "$GODOT" --headless --path "$ROOT/game" --export-release "macOS" "$OUT"
 [ -x "$OUT/Contents/MacOS/Neon Brass" ] || { echo "export: no app at $OUT" >&2; exit 1; }
+# State Change Circuit reads Contents/Resources/circuit.json beside the executable (docs/circuit.md). Adding it
+# changes the bundle, so renew the ad-hoc signature afterwards.
+mkdir -p "$OUT/Contents/Resources"
+cp "$ROOT/circuit.json" "$OUT/Contents/Resources/circuit.json"
+codesign --force --deep --sign - --entitlements "$ROOT/scripts/macos.entitlements" "$OUT"
+codesign --verify --deep --strict "$OUT"
 echo "$OUT"

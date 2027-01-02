@@ -68,6 +68,30 @@ def sha256(path):
     return h.hexdigest()
 
 
+def circuit_problem(path):
+    """What is wrong with a Mac bundle's Contents/Resources/circuit.json ("" when it is there and valid)."""
+    if not os.path.isfile(path):
+        return "the Mac app has no Contents/Resources/circuit.json for The Circuit"
+    try:
+        with open(path, encoding="utf-8") as f:
+            game = json.load(f)
+    except (OSError, ValueError) as e:
+        return "Contents/Resources/circuit.json cannot be read: %s" % e
+    if not isinstance(game, dict):
+        return "Contents/Resources/circuit.json is not a JSON object"
+    if game.get("circuit") != 1:
+        return "circuit.json must say \"circuit\": 1"
+    if game.get("game") != "neon-brass":
+        return "circuit.json names game %r, not 'neon-brass'" % (game.get("game"),)
+    services = game.get("services")
+    if not isinstance(services, list) or "openai_compat" not in services:
+        return "circuit.json must declare openai_compat under services (got %r)" % (services,)
+    commands = game.get("commands")
+    if not isinstance(commands, dict) or not commands.get("run") or not commands.get("verify"):
+        return "circuit.json needs run and verify commands"
+    return ""
+
+
 def unpack(package, dest):
     if package.endswith(".tar.gz"):
         with tarfile.open(package) as t:
@@ -251,6 +275,14 @@ def check(a, work):
     if not os.path.isfile(exe):
         failures.append("no %s in the package" % EXECUTABLES[a.platform])
     else:
+        if a.platform == "mac":
+            cpath = os.path.join(unpacked, "Neon Brass.app", "Contents", "Resources", "circuit.json")
+            why = circuit_problem(cpath)
+            results["circuit"] = {"path": "Contents/Resources/circuit.json", "ok": not why}
+            if why:
+                failures.append(why)
+            else:
+                log("Mac app carries Contents/Resources/circuit.json (openai_compat declared)")
         # As a player's game runs: no NB_OUT_ROOT, so traces go to the user data folder (RunnerUtil.repo_root).
         env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA")}
         results["install_folder_ok"] = accepts_own_folder(exe, env, work)

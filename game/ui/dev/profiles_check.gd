@@ -121,6 +121,16 @@ func _run() -> void:
 		and str(c1.strategy) == str(c0.strategy)
 	checks["remote_key_row_shown"] = _ms._slots[1].remote_box.visible and not _ms._slots[1].remote_model_row.visible
 	checks["warning_names_bad_files"] = _ms._warn.text.contains("broken.md") and _ms._warn.text.contains("typo.md")
+	# Save to Circuit exports a portable payload with no key variable, endpoint or secret.
+	checks["save_to_circuit_button"] = _ms._slots[1].save_box.visible and _ms._slots[1].save_btn.text == "Save to Circuit"
+	var saved: Dictionary = _ms.save_to_circuit_payload(_ms._slots[1], 1, {"name": "Circuit Bot", "maker": "Ray", "story": "test",
+		"soul": "Stay calm.", "addendum": ""})
+	var sp: Dictionary = saved.get("payload", {}) if saved.get("payload") is Dictionary else {}
+	var saved_txt := JSON.stringify(saved)
+	checks["save_to_circuit_payload"] = bool(saved.ok) and str(sp.get("schema", "")) == "circuit.save-to-circuit/v1" \
+		and str(sp.get("source_game", "")) == "neon-brass" and str(sp.get("service", "")) == "anthropic" \
+		and str(sp.get("model", "")) == "claude-sonnet-5-5" and str(sp.get("soul", "")) == "Stay calm." \
+		and not saved_txt.contains("ANTHROPIC_API_KEY") and not saved_txt.contains("api_key") and not saved_txt.contains("base_url")
 	notes["warning"] = _ms._warn.text
 	await _shot("profiles_setup")
 	# the profile menu open: every profile the game found
