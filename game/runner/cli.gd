@@ -22,6 +22,9 @@ extends RefCounted
 #   --ruleset=v1|v2   (docs/spec-v2.md §1; v1 removes the key, since a v1 config carries none)
 #   --mechs           the mechs prototype on top of ruleset v2 (docs/mechs.md): config "mechs": true
 #   --friction=off|low|medium|high   (v2 only, docs/friction.md; off removes the key)
+#   --thinking-cost=clock|tokens   charge thinking by wall clock (default) or generated tokens (#119)
+#   --tokens-per-second=N  --ticks-per-decision=N  --fallback-tokens=N  --failed-ticks=N
+#                                  token-mode rates (set --thinking-cost=tokens unless the config already says so)
 #   --airships        airships on top of ruleset v2 (docs/airships.md): config "airships": true
 #   --pressure        overpressure on top of ruleset v2 (docs/pressure.md): config "pressure": true
 #   --war             the match begins in the middle of a war (docs/warlord.md): more brass, workers and room, masts that pay
@@ -215,6 +218,36 @@ static func apply_overrides(cfg_in: Dictionary, opts: Dictionary) -> Dictionary:
 			cfg.erase("friction")
 		else:
 			cfg["friction"] = fr
+	if opts.has("thinking-cost"):
+		# docs/harness.md Scheduling (#119): clock is the default, so it removes the key.
+		var tc := str(opts["thinking-cost"])
+		if tc in ["clock", "off", ""] or str(opts["thinking-cost"]) == "true":
+			cfg.erase("thinking_cost")
+		else:
+			cfg["thinking_cost"] = tc
+	var tc_flags := {"tokens-per-second": "tokens_per_second", "ticks-per-decision": "ticks_per_decision",
+		"fallback-tokens": "fallback_tokens", "failed-ticks": "failed_ticks"}
+	var has_tc_knob := false
+	for flag in tc_flags:
+		if opts.has(flag):
+			has_tc_knob = true
+	if has_tc_knob:
+		var raw_tc: Variant = cfg.get("thinking_cost", null)
+		var spec: Dictionary = {}
+		if raw_tc is Dictionary:
+			spec = raw_tc.duplicate(true)
+		elif raw_tc is String and str(raw_tc) == "tokens":
+			spec = {"mode": "tokens"}
+		elif opts.has("thinking-cost"):
+			spec = {"mode": str(raw_tc) if raw_tc != null and str(raw_tc) != "" else "clock"}
+		else:
+			spec = {"mode": "tokens"}
+		if not opts.has("thinking-cost") and str(spec.get("mode", "")) != "tokens":
+			spec["mode"] = "tokens"
+		for flag in tc_flags:
+			if opts.has(flag):
+				spec[tc_flags[flag]] = int(opts[flag])
+		cfg["thinking_cost"] = spec
 	if opts.has("false-reports"):
 		if str(opts["false-reports"]) in ["false", "0", "off"]:
 			cfg.erase("false_reports")

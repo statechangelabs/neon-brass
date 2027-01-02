@@ -67,7 +67,8 @@ class MatchFileTest(Tmp):
     def test_refusals(self):
         a, b = script("A", "hard"), script("B", "easy")
         for kw, why in [({"game": "chess"}, "not neon-brass"), ({"seed": 7}, "seed must be"), ({"seed": "9F" * 16}, "seed must be"), ({"rules": {"fog": 1}}, "unknown rules: fog"),
-                        ({"rules": {"map": "moon"}}, "rule map cannot be 'moon'"), ({"rules": {"max_ticks": 0}}, "rule max_ticks"),
+                        ({"rules": {"map": "moon"}}, "rule map cannot be 'moon'"), ({"rules": {"thinking_cost": "fog"}}, "rule thinking_cost cannot be 'fog'"),
+                        ({"rules": {"max_ticks": 0}}, "rule max_ticks"),
                         ({"seats": []}, "takes 2 to 4 seats"), ({"circuit": 2}, '"circuit": 1')]:
             with self.assertRaisesRegex(circuit.CircuitError, why):
                 circuit.load_match(self.match(a, b, **kw))
@@ -126,8 +127,11 @@ class MatchFileTest(Tmp):
         self.assertTrue(c["circuit"]["hold"], "a person could read the file, so it waits for the end")
         self.assertNotIn("friction", c)
         self.assertNotIn("airships", c)
+        self.assertNotIn("thinking_cost", c)
         m["rules"]["airships"] = "on"
         self.assertIs(circuit.game_config(m, seats, Path("/tmp/x"), window=True)["airships"], True)
+        m["rules"]["thinking_cost"] = "tokens"
+        self.assertEqual(circuit.game_config(m, seats, Path("/tmp/x"), window=True)["thinking_cost"], "tokens")
         self.assertGreater(int(c["seed"]), 2**53, "all 63 bits, as text")
         m["rules"]["ruleset"] = "v1"
         c = circuit.game_config(m, seats, self.out, window=False)

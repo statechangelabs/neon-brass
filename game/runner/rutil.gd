@@ -5,6 +5,13 @@ extends RefCounted
 # class_name cache, so `-s` scripts work in a fresh clone).
 
 const TICK_MS := 50
+# Thinking-cost rule (#119, docs/harness.md Scheduling). Absent/"clock" is the original wall-clock charge;
+# "tokens" is opt-in and charges generated tokens at a fixed rate plus a fixed part per decision.
+const THINKING_COST_MODES := ["clock", "tokens"]
+const DEFAULT_TOKENS_PER_SECOND := 50
+const DEFAULT_TICKS_PER_DECISION := 2
+const DEFAULT_FALLBACK_TOKENS := 128
+const DEFAULT_FAILED_TICKS := 20
 # Keys whose values are floats in the §5 command schema (except for `build`, where x/y are ints).
 const FLOAT_KEYS := ["x", "y"]
 # Rulesets a match config may name (docs/spec-v2.md §1). A config without "ruleset" is v1.
@@ -52,6 +59,91 @@ static func friction_error(config: Dictionary) -> String:
 	if on and ruleset_of(config) != "v2":
 		return "friction needs ruleset v2 (docs/friction.md)"
 	return ""
+
+
+static func _thinking_num_error(spec: Dictionary, key: String, minimum: int) -> String:
+	if not spec.has(key):
+		return ""
+	var v: Variant = spec[key]
+	if typeof(v) == TYPE_BOOL or not (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
+		return "thinking_cost.%s must be a whole number" % key
+	var fv := float(v)
+	if not is_finite(fv) or fv != floorf(fv):
+		return "thinking_cost.%s must be a whole number" % key
+	if fv < float(minimum):
+		return "thinking_cost.%s must be >= %d" % [key, minimum]
+	return ""
+
+
+## "" when config "thinking_cost" is valid, else why not. Missing, "clock" or {"mode": "clock"} is the
+## default wall-clock rule; "tokens" or {"mode": "tokens", ...} is opt-in.
+static func thinking_cost_error(config: Dictionary) -> String:
+	var raw: Variant = config.get("thinking_cost", null)
+	if raw == null:
+		return ""
+	if raw is String:
+		var s := str(raw)
+		if s in ["", "clock"]:
+			return ""
+		if s == "tokens":
+			return ""
+		return "bad thinking_cost '%s' (clock or tokens)" % s
+	if not (raw is Dictionary):
+		return "bad thinking_cost: \"clock\", \"tokens\" or {\"mode\": ...}"
+	var spec: Dictionary = raw
+	var mode := str(spec.get("mode", ""))
+	if not mode in THINKING_COST_MODES:
+		return "bad thinking_cost mode '%s' (clock or tokens)" % mode
+	if mode == "clock":
+		return ""
+	for pair in [["tokens_per_second", 1], ["ticks_per_decision", 0], ["fallback_tokens", 0], ["failed_ticks", 0]]:
+		var err := _thinking_num_error(spec, str(pair[0]), int(pair[1]))
+		if err != "":
+			return err
+	return ""
+
+
+## The resolved thinking-cost rule: {"mode": "clock"} for the default (nothing is recorded for it), or
+## {"mode": "tokens", tokens_per_second, ticks_per_decision, fallback_tokens, failed_ticks}.
+static func thinking_cost_of(config: Dictionary) -> Dictionary:
+	var raw: Variant = config.get("thinking_cost", null)
+	if raw is String:
+		if str(raw) == "tokens":
+			return {"mode": "tokens", "tokens_per_second": DEFAULT_TOKENS_PER_SECOND,
+				"ticks_per_decision": DEFAULT_TICKS_PER_DECISION, "fallback_tokens": DEFAULT_FALLBACK_TOKENS,
+				"failed_ticks": DEFAULT_FAILED_TICKS}
+		return {"mode": "clock"}
+	if raw is Dictionary and str(raw.get("mode", "")) == "tokens":
+		return {
+			"mode": "tokens",
+			"tokens_per_second": int(raw.get("tokens_per_second", DEFAULT_TOKENS_PER_SECOND)),
+			"ticks_per_decision": int(raw.get("ticks_per_decision", DEFAULT_TICKS_PER_DECISION)),
+			"fallback_tokens": int(raw.get("fallback_tokens", DEFAULT_FALLBACK_TOKENS)),
+			"failed_ticks": int(raw.get("failed_ticks", DEFAULT_FAILED_TICKS)),
+		}
+	return {"mode": "clock"}
+
+
+## Generated tokens charged at `tokens_per_second` of game time, rounded up to whole ticks.
+static func thinking_token_ticks(tokens: int, tokens_per_second: int) -> int:
+	if tokens <= 0 or tokens_per_second <= 0:
+		return 0
+	var denom := tokens_per_second * TICK_MS
+	return (tokens * 1000 + denom - 1) / denom
+
+
+## The reported generated (output/completion) token count, or 0 when absent/null/non-numeric. Prompt and
+## reasoning tokens are not charged here: completion already includes reasoning on backends that report it.
+static func completion_tokens_of(tokens: Variant) -> int:
+	if not (tokens is Dictionary):
+		return 0
+	var v: Variant = tokens.get("completion", null)
+	if typeof(v) == TYPE_BOOL or not (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
+		return 0
+	var fv := float(v)
+	if not is_finite(fv):
+		return 0
+	return maxi(0, int(fv))
 
 
 ## Name of the map the sim actually loaded (spec-v2 §1: a v2 config may leave the map to the sim, or say

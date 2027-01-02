@@ -106,6 +106,7 @@ func clone() -> Variant:
 	r.speed = speed
 	r.max_ticks = max_ticks
 	r.fixed_latency_ticks = fixed_latency_ticks
+	r.thinking_cost = thinking_cost.duplicate()
 	r.match_id = match_id
 	r.finished = finished
 	r.ruleset = ruleset

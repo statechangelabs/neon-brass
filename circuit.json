@@ -212,6 +212,14 @@
       ],
       "about": "how often orders come late and machines break down (v2 only)"
     },
+    "thinking_cost": {
+      "default": "off",
+      "values": [
+        "off",
+        "tokens"
+      ],
+      "about": "how model thinking is charged: off = wall-clock seconds on this machine, tokens = generated tokens at a fixed rate (opt-in; docs/harness.md Scheduling)"
+    },
     "max_ticks": {
       "default": 72000,
       "about": "the time limit, 20 to the second; then the healthier headquarters wins"
