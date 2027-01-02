@@ -14,7 +14,7 @@ scripts/play_vr.sh --replay=recordings/x.replay.json
 scripts/play_vr.sh --spectate --p0=scripted --p1=scripted --seed=7
 ```
 
-The script re-imports if needed and runs:
+The script runs a headless project import first, then runs:
 
 ```sh
 godot --path game --xr-mode on -- --vr-observer [options]

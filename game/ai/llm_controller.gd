@@ -282,6 +282,10 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	var order_snap := {"order": order_text, "order_tick": order_tick, "revision": order_revision}
 	if faction == "":
 		faction = String(obs.get("faction", ""))
+	# Static seat metadata is set before the first probe await so a prompt_meta read while that probe is in
+	# flight (or after its timeout) already describes this seat's ruleset/mechs rather than the v1 defaults.
+	_ruleset = ruleset_for(obs, ctx)
+	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
 	if _probe.is_empty():
 		var pr: Variant = await client.probe()
 		if not _call_live(call_id):
@@ -289,8 +293,6 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 			return {}
 		_probe = pr if pr is Dictionary else {}
 	var t0 := Time.get_ticks_msec()
-	_ruleset = ruleset_for(obs, ctx)
-	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
 	var tools: Array = _Tools.openai_tools(PackedStringArray(), _ruleset, _mechs, _ruleset == "v2" and not _Rules.seats_of(obs).is_empty(), _Rules.extras_of(obs))
 	var attempts := 0
 	var res: Dictionary = {}

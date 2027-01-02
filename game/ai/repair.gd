@@ -26,7 +26,8 @@ const _Rules = preload("res://ai/game_rules.gd")
 ##                  also when it names the building's centre tile
 ##   3  v2: reserve workers for explicit orders before assigning distinct workers to repaired builds (#183)
 ##   4  multi-seat: attack target "hq"/"enemy hq" picks the enemy hq nearest the attackers (visible first)
-const VERSION := 4
+##   5  unit lists: ids validation reads (e.g. "#5") count for attack hq targeting and survive cleanup alike
+const VERSION := 5
 const _Tools := preload("res://ai/tools.gd")
 
 
@@ -209,12 +210,23 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_w
 					reps.append("attack.target '%s' -> %d" % [t, hid])
 	if rs == "v2":
 		_repair_v2(name, args, obs, units, buildings, reps)
-	# Drop foreign ids from unit lists (keep the call if any own id remains).
-	if args.has("units") and typeof(args.units) == TYPE_ARRAY and name in ["move", "attack", "attack_move", "stop", "gather"]:
-		var mine: Array = args.units.filter(func(id): return _num(id) and own_ids.has(int(float(id))))
-		if not mine.is_empty() and mine.size() < args.units.size():
-			reps.append("%s.units: dropped %d unknown ids" % [name, args.units.size() - mine.size()])
-			args["units"] = mine
+	# Drop foreign ids from unit lists (keep the call if any own id remains), resolving the same argument key
+	# (canonical, aliased or string) and filtering it the same way as attack targeting.
+	if name in ["move", "attack", "attack_move", "stop", "gather"]:
+		var ukey := _unit_arg_key(args)
+		if ukey != "":
+			var raw: Variant = args[ukey]
+			# The v1 golden records stop strings left as written; keep that legacy case frozen.
+			var frozen_v1_stop := rs == "v1" and name == "stop" and typeof(raw) == TYPE_STRING
+			if not frozen_v1_stop:
+				var mine := _own_unit_ids(raw, own_ids)
+				var dropped := 0
+				for e in _raw_unit_entries(raw):
+					if _own_id(e, own_ids) < 0:
+						dropped += 1
+				if dropped > 0 and not mine.is_empty():
+					reps.append("%s.units: dropped %d unknown ids" % [name, dropped])
+					args[ukey] = mine
 	if wrapped:
 		c = {"name": name, "arguments": args}
 	else:
@@ -274,10 +286,8 @@ static func _xy(e: Dictionary) -> Variant:
 static func _attack_origin(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> Variant:
 	var sum := Vector2.ZERO
 	var n := 0
-	for id in _attack_ids(args):
-		if not own_ids.has(id):
-			continue
-		var u: Dictionary = own_ids[id]
+	for id in _own_unit_ids(_unit_arg(args), own_ids):
+		var u: Dictionary = own_ids[int(id)]
 		var p: Variant = _xy(u)
 		if p == null:
 			continue
@@ -291,16 +301,21 @@ static func _attack_origin(args: Dictionary, obs: Dictionary, own_ids: Dictionar
 	return null
 
 
-## Attacker ids from a possibly aliased/scalar/string list, skipping unusable entries (as validation eventually
-## drops them) so one bad id does not discard the surviving attackers.
-static func _attack_ids(args: Dictionary) -> Array:
-	var raw: Variant = null
+static func _unit_arg_key(args: Dictionary) -> String:
 	for k in args:
 		var key := String(k).strip_edges().to_lower()
-		if key != "units" and String(_Tools.ARG_ALIASES.get(key, "")) != "units":
-			continue
-		raw = args[k]
-		break
+		if key == "units" or String(_Tools.ARG_ALIASES.get(key, "")) == "units":
+			return String(k)
+	return ""
+
+
+static func _unit_arg(args: Dictionary) -> Variant:
+	var key := _unit_arg_key(args)
+	return args[key] if key != "" else null
+
+
+## Raw entries from a possibly scalar/string/JSON/comma unit list.
+static func _raw_unit_entries(raw: Variant) -> Array:
 	if raw == null:
 		return []
 	if typeof(raw) == TYPE_STRING:
@@ -314,16 +329,29 @@ static func _attack_ids(args: Dictionary) -> Array:
 	if typeof(raw) in [TYPE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY]:
 		var out: Array = []
 		for e in raw:
-			var id: Variant = _Tools._to_int(e)
-			if id == null or int(id) < 0:
-				continue
-			if not out.has(int(id)):
-				out.append(int(id))
+			out.append(e)
 		return out
-	var one: Variant = _Tools._to_int(raw)
-	if one == null or int(one) < 0:
-		return []
-	return [int(one)]
+	return [raw]
+
+
+## Convert one id as validation reads it ("#5", "5" and 5 mean unit 5); -1 if not an own unit.
+static func _own_id(e: Variant, own_ids: Dictionary) -> int:
+	var id: Variant = _Tools._to_int(e)
+	if id == null or int(id) < 0 or not own_ids.has(int(id)):
+		return -1
+	return int(id)
+
+
+## Own unit ids from a possibly aliased/scalar/string list, converted as validation reads them (so "#5", "5" and
+## 5 all mean unit 5), skipping unusable entries so one bad id does not discard the survivors. Used both for attack
+## targeting and final command cleanup so the two always agree.
+static func _own_unit_ids(raw: Variant, own_ids: Dictionary) -> Array:
+	var out: Array = []
+	for e in _raw_unit_entries(raw):
+		var id := _own_id(e, own_ids)
+		if id >= 0 and not out.has(id):
+			out.append(id)
+	return out
 
 
 ## train at a building that cannot make that unit (e.g. worker at a barracks) ->
