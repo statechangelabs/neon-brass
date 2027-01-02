@@ -49,22 +49,6 @@ fi
 dir=export/desktop
 [[ -f "$dir/manifest.json" ]] || { echo "desktop_deploy: run scripts/desktop_bundle.sh first" >&2; exit 1; }
 
-# The manifest plus where each file is served; this is what /download/<channel>.json returns.
-published="$(mktemp)"
-python3 - "$dir/manifest.json" "$channel" > "$published" <<'EOF'
-import json, sys, time
-m = json.load(open(sys.argv[1]))
-m["channel"] = sys.argv[2]
-m["published_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-prefix = "/download/" if m["channel"] == "latest" else "/download/%s/" % m["channel"]
-for platform, f in m["files"].items():
-    f["key"] = "desktop/%s/%s" % (m["version"], f["name"])
-    f["url"] = "/download/files/%s/%s" % (m["version"], f["name"])
-    f["download"] = prefix + platform
-print(json.dumps(m, indent=2))
-EOF
-version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$published")"
-
 wr r2 bucket list | grep -qw "$BUCKET" || wr r2 bucket create "$BUCKET"
 
 # What the pointer holds now, and the monotonic rule: latest only ever moves forward.
@@ -79,6 +63,14 @@ else
 	echo "desktop_deploy: could not read the current $channel pointer; stopping so it cannot move backwards" >&2
 	exit 1
 fi
+
+# The deployed schema records the version this pointer replaces. On a same-version redeploy, keep the pointer's
+# existing predecessor rather than creating a self-link; this is required for a verified rollback offer.
+bundle_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$dir/manifest.json")"
+previous_version="$(python3 scripts/desktop_manifest.py previous "$bundle_version" "$previous")"
+published="$(mktemp)"
+python3 scripts/desktop_manifest.py publish "$dir/manifest.json" "$channel" "$previous_version" > "$published"
+version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$published")"
 if [[ "$channel" == latest && -s "$previous" ]]; then
 	current="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$previous")"
 	order="$(python3 scripts/release_check.py compare "$version" "$current")"

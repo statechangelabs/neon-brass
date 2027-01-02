@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """Test the desktop game's updater (#104) against real packages, on this platform:
 
-  python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package> [--new-manifest=<manifest.json>]
+  python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package>
+      --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
+
+The legacy --new-version caller is still supported and creates a complete three-platform local offer. Unsigned
+numeric or supported preview fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their
+original signatures and use the old package's real pins. A current offer is signed only when the `current` scenario
+is requested, so unused free-text current labels do not affect the update scenarios.
 
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
@@ -17,11 +23,13 @@ game's headless `--update-now` flow, which is the menu's Update button without t
   gui        (macOS, needs a display; --gui) the real menu: the notice shows, a screenshot is saved, the
              Update button is pressed by NB_UPDATE_AUTOPILOT, the app swaps itself and relaunches
 
-With --same-package the NEW package may be the same file as the OLD one (the CI check jobs have only one
+With --same-package the NEW package may be the same file as the OLD one (the workflow check jobs have only one
 package): the manifest then claims a bumped version, so the flow runs end to end and the replaced folder is
-proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. Standard library only.
+proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. The Windows workflow
+installs `cryptography` for in-memory fixture signing; macOS and Linux use OpenSSL with an anonymous key pipe.
 """
 import argparse
+import copy
 import hashlib
 import http.server
 import json
@@ -34,8 +42,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import desktop_check as dc  # noqa: E402
+import update_offer  # noqa: E402
 
 FAKE_HASH = "0" * 64
+TEST_UPDATE_VERSION = "999999999.999999999.999999999"
 
 
 def log(msg):
@@ -80,12 +90,66 @@ class Site:
         self.httpd.shutdown()
 
 
-def serve(site, platform, version, name, data, size=None, sha=None, url=None):
-    path = "/download/files/%s/%s" % (version, name)
-    site.files = {path: data}
-    site.manifest = {"version": version, "channel": "latest", "files": {platform: {
-        "name": name, "size": len(data) if size is None else size,
-        "sha256": sha or hashlib.sha256(data).hexdigest(), "url": url or path}}}
+def serve(site, manifest, platform=None, data=None):
+    """Serve the complete offer unchanged; optional package bytes only override the HTTP body."""
+    site.manifest = copy.deepcopy(manifest)
+    site.files = {}
+    if platform is not None and data is not None:
+        file = site.manifest["files"][platform]
+        site.files[file["url"]] = data
+
+
+def synthetic_offer(version, platform, package_name="", package_data=b""):
+    """Compatibility fixture for old CLI callers; keep all platform rows explicit."""
+    suffixes = {"mac": "mac.zip", "windows": "windows-x86_64.zip", "linux": "linux-x86_64.tar.gz"}
+    files = {}
+    for plat, suffix in suffixes.items():
+        name = package_name if plat == platform and update_offer.NAME_RE.fullmatch(package_name or "") else "neon-brass-%s-%s" % (version, suffix)
+        data = package_data if plat == platform and package_name else b"fixture"
+        files[plat] = {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                       "url": "/download/files/%s/%s" % (version, name)}
+    return {"version": version, "channel": "latest", "files": files}
+
+
+def make_loopback_test_key():
+    """Return an ephemeral private PEM in memory and its public PEM for the local-only updater test pin."""
+    private = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                             check=True, capture_output=True).stdout
+    public = subprocess.run(["openssl", "pkey", "-pubout"], input=private, check=True, capture_output=True).stdout.decode("ascii")
+    return private, public
+
+
+def sign_test_offer(manifest, private_key):
+    if not update_offer.VERSION_RE.fullmatch(str(manifest.get("version", ""))):
+        raise ValueError("test signatures need a numeric release or supported preview version")
+    return update_offer.sign_offer(manifest, "release", int(time.time()) + 86400, private_key)
+
+
+def prepare_local_offers(new_offer, current_offer=None, include_current=True):
+    """Sign the offers used by this run; only require a signable current offer for the current scenario."""
+    if not isinstance(new_offer, dict) or (include_current and not isinstance(current_offer, dict)):
+        raise ValueError("a complete new offer and any requested current offer are required")
+    offers = [new_offer] + ([current_offer] if include_current else [])
+    if any(offer.get("signature") for offer in offers):
+        return new_offer, current_offer if include_current else None, ""
+    versions = [str(offer.get("version", "")) for offer in offers]
+    if not all(update_offer.VERSION_RE.fullmatch(version) for version in versions):
+        raise ValueError("a pinned updater fixture needs supported versions on every offer used")
+    private_key, public_key = make_loopback_test_key()
+    signed_new = sign_test_offer(new_offer, private_key)
+    signed_current = sign_test_offer(current_offer, private_key) if include_current else None
+    return signed_new, signed_current, public_key
+
+
+def update_test_environment(update_url="", test_public_key="", inherited=None):
+    """Drop ambient updater overrides, then add only values owned by this local test."""
+    source = os.environ if inherited is None else inherited
+    env = {k: v for k, v in source.items() if k not in ("NB_UPDATE_URL", "NB_UPDATE_TEST_PUBLIC_KEY")}
+    if update_url:
+        env["NB_UPDATE_URL"] = update_url
+    if test_public_key:
+        env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
+    return env
 
 
 def tree_digest(root):
@@ -130,8 +194,9 @@ def main():
     ap.add_argument("--platform", required=True, choices=sorted(dc.EXECUTABLES))
     ap.add_argument("--old", required=True, help="the installed (old) package")
     ap.add_argument("--new", required=True, help="the package the site offers")
-    ap.add_argument("--new-manifest", help="manifest.json of the new package (its version is what the site announces)")
-    ap.add_argument("--new-version", help="the version the site announces (default: the new manifest's)")
+    ap.add_argument("--new-manifest", help="the complete offer manifest for the new package")
+    ap.add_argument("--current-manifest", help="the complete current offer for the no-update scenario")
+    ap.add_argument("--new-version", help="synthetic fixture version; prefer a complete manifest")
     ap.add_argument("--same-package", action="store_true", help="the new package is the old one, announced as a newer version")
     ap.add_argument("--scenarios", default="corrupt,truncated,offsite,current,ok")
     ap.add_argument("--gui", action="store_true", help="macOS: also drive the real menu (needs a display)")
@@ -139,7 +204,7 @@ def main():
     ap.add_argument("--workdir", help="where to unpack the games; emptied first, and it stays (default: a temporary folder, deleted at the end)")
     ap.add_argument("--json-out")
     a = ap.parse_args()
-    if not a.new_version and not a.new_manifest:
+    if not a.new_manifest and not a.new_version:
         ap.error("give --new-manifest or --new-version")
     if a.workdir:
         shutil.rmtree(a.workdir, ignore_errors=True)
@@ -151,16 +216,29 @@ def test(a, work):
     new_pkg = os.path.abspath(a.new)
     new_name = os.path.basename(new_pkg)
     new_data = open(new_pkg, "rb").read()
-    new_version = a.new_version or json.load(open(a.new_manifest))["version"]
+    new_offer = json.load(open(a.new_manifest)) if a.new_manifest else None
+    new_version = new_offer["version"] if new_offer else a.new_version
+    if new_offer is None:
+        new_offer = synthetic_offer(new_version, a.platform, new_name, new_data)
+        new_name = new_offer["files"][a.platform]["name"]
+    elif new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
+        raise ValueError("new package name does not match the complete offer")
+    scenarios = [scenario for scenario in a.scenarios.split(",") if scenario]
+    needs_current_offer = "current" in scenarios
+    current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
+    if new_offer.get("signature") and needs_current_offer and current_offer is None:
+        raise ValueError("a signed new offer requires --current-manifest for the no-update scenario")
+    # The old caller signs only offers exercised by these scenarios.
     results, failures = {}, []
 
     def fail(msg):
         failures.append(msg)
         log("FAIL " + msg)
 
-    base_env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT")}
+    base_env = {k: v for k, v in os.environ.items() if k not in (
+        "NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT", "NB_UPDATE_URL", "NB_UPDATE_TEST_PUBLIC_KEY")}
     site = Site()
-    env = dict(base_env, NB_UPDATE_URL=site.url)
+    env = update_test_environment(site.url, inherited=base_env)
 
     def fresh_install(tag):
         root = os.path.join(work, "install-" + tag)
@@ -183,8 +261,16 @@ def test(a, work):
         fail("the old game printed no version (--version)")
     if old_version == new_version and not a.same_package:
         fail("old and new report the same version; they must differ")
+    if needs_current_offer and current_offer is None:
+        current_offer = synthetic_offer(old_version or "0.0.1", a.platform)
+    elif not needs_current_offer:
+        current_offer = None
+    new_offer, current_offer, test_public_key = prepare_local_offers(new_offer, current_offer, include_current=needs_current_offer)
+    env = update_test_environment(site.url, test_public_key, base_env)
+    if current_offer is not None and current_offer.get("version") != old_version:
+        fail("current offer does not name the version in the old package")
 
-    for scenario in [s for s in a.scenarios.split(",") if s]:
+    for scenario in scenarios:
         root, exe, install_dir = fresh_install(scenario)
         marker = os.path.join(install_dir, "desktop.ini")
         if a.platform != "mac":  # a file inside a signed .app would break its signature
@@ -195,16 +281,18 @@ def test(a, work):
         if scenario == "corrupt":
             bad = bytearray(new_data)
             bad[len(bad) // 2] ^= 0xFF
-            serve(site, a.platform, new_version, new_name, bytes(bad), sha=hashlib.sha256(new_data).hexdigest())
+            serve(site, new_offer, a.platform, bytes(bad))
         elif scenario == "truncated":
-            serve(site, a.platform, new_version, new_name, new_data[:-4096], size=len(new_data), sha=hashlib.sha256(new_data).hexdigest())
+            serve(site, new_offer, a.platform, new_data[:-4096])
         elif scenario == "offsite":
-            serve(site, a.platform, new_version, new_name, new_data,
-                  url="https://evil.example/download/files/%s/%s" % (new_version, new_name))
+            offsite_offer = copy.deepcopy(new_offer)
+            offsite_offer["files"][a.platform]["url"] = "https://evil.example/download/files/%s/%s" % (new_version, new_name)
+            serve(site, offsite_offer)
         elif scenario == "current":
-            serve(site, a.platform, old_version or "0.0.1", new_name, new_data)
+            current = current_offer or synthetic_offer(old_version or "0.0.1", a.platform)
+            serve(site, current)
         else:
-            serve(site, a.platform, new_version, new_name, new_data)
+            serve(site, new_offer, a.platform, new_data)
         code, steps, text = update_now(exe, root)
         last = steps[-1] if steps else {}
         if scenario in ("corrupt", "truncated"):
@@ -300,7 +388,7 @@ def test(a, work):
 
     if a.gui and a.platform == "mac":
         try:
-            results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
+            results["gui"] = gui_scenario(a, work, site, base_env, test_public_key, new_version, new_name, new_data, new_offer, fail)
         finally:  # the game it started, or the one that game started
             subprocess.run(["pkill", "-f", os.path.join(work, "install-gui")], capture_output=True)
 
@@ -317,15 +405,15 @@ def dc_stage():
     return ".neon-brass-update"
 
 
-def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail):
+def gui_scenario(a, work, site, base_env, test_public_key, new_version, new_name, new_data, new_offer, fail):
     """The real menu on macOS: notice, screenshot, Update through the autopilot, relaunch."""
     res = {"ok": False}
     root = os.path.join(work, "install-gui")
     dc.unpack(os.path.abspath(a.old), root)
     app = os.path.join(root, "Neon Brass.app")
     exe = os.path.join(app, "Contents", "MacOS", "Neon Brass")
-    serve(site, "mac", new_version, new_name, new_data)
-    env = dict(base_env, NB_UPDATE_URL=site.url)
+    serve(site, new_offer, "mac", new_data)
+    env = update_test_environment(site.url, test_public_key, base_env)
     # 1. the notice, as a screenshot
     shot = os.path.abspath(a.screenshot or os.path.join(work, "update-notice.png"))
     if os.path.exists(shot):

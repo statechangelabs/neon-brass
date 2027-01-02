@@ -2,14 +2,19 @@
 releases are due, what players see when a step fails, how a wait, a way back and an unfinished tag go on, and when
 somebody is told. The real parts are proved by the rehearsal (`release.py run --to=rehearsal`)."""
 import contextlib
+import ast
 import hashlib
 import io
 import json
 import os
+import subprocess
 import struct
 import sys
 import tempfile
+import types
 import unittest
+import urllib.parse
+import urllib.request
 import zlib
 from pathlib import Path
 from unittest import mock
@@ -17,6 +22,7 @@ from unittest import mock
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import desktop_start_test as start_test  # noqa: E402
+import desktop_check  # noqa: E402
 import release  # noqa: E402
 import release_machines as machines  # noqa: E402
 import release_store as store  # noqa: E402
@@ -63,6 +69,12 @@ class FakeTools:
         self.stores = {"players": FakeStore(), "copy": FakeStore(keep=10), "rehearsal": FakeStore("rehearsal")}
         self.tags, self.main, self.changed, self.main_time = ["v0.1.8"], "c9", ["game/x.gd"], T0 - 7200
         self.lacks, self.github, self.bad, self.said, self.tag_works, self.offline = [], None, {}, [], True, False
+        self.verified = []
+        self.invalid_offers = set()
+        self.rehearsal_reads = []
+        self.rehearsal_manifest = None
+        self.last_run = None
+        self.update_launches = []
         self.since, self.done, self.player_refuses = [], [], False
         self.publish_first("0.1.8", "c8")
 
@@ -108,11 +120,30 @@ class FakeTools:
         self.done.append("sign")
 
     def start(self, run, platform):
+        self.last_run = run
         self.done.append("start " + platform)
         return self.bad.get(platform, [])
 
-    def update_as_a_player(self, run, address=None):
-        if address:
+    def update_as_a_player(self, run, rehearsal=False):
+        self.update_launches.append("loopback-rehearsal" if rehearsal else "built-in")
+        if run.target == "rehearsal":
+            if rehearsal:
+                store = self.stores["rehearsal"]
+                manifest = json.loads(store.read(run.name + "/rehearsal.json")[0])
+                self.rehearsal_manifest = manifest
+                for file in manifest["files"].values():
+                    path = file["url"]
+                    key = release.rehearsal_object_key(manifest, path)
+                    if key is None:
+                        return {"version": run.published["version"], "error": "the requested rehearsal URL has no stored object"}
+                    content = store.read(key)[0]
+                    expected = Path(run.packages, file["name"]).read_bytes()
+                    self.rehearsal_reads.append((path, key, content, expected))
+                    if content != expected:
+                        return {"version": run.published["version"], "error": "the rehearsal URL returned different object bytes"}
+                return {"version": run.version, "error": ""}
+            return {"version": run.published["version"], "error": ""}
+        if rehearsal:
             return {"version": run.published["version"], "error": "The update points somewhere other than the Neon Brass site."}
         return {"version": run.published["version"] if self.player_refuses else run.version, "error": ""}
 
@@ -134,6 +165,16 @@ class FakeTools:
 
     def store(self, target, name="store"):
         return self.stores["copy" if name == "copy" else target] if (target, name) != ("rehearsal", "copy") else None
+
+    def sign_offer(self, manifest):
+        manifest["invalid_signature"] = manifest["version"] in self.invalid_offers
+        return manifest
+
+    def verify_offer(self, manifest):
+        self.verified.append(manifest["version"])
+        if manifest.get("invalid_signature") or manifest.get("version") in self.invalid_offers:
+            raise release.Failed("back", "signature invalid or expired")
+        return True
 
 
 class Case(unittest.TestCase):
@@ -241,6 +282,13 @@ class Fails(Case):
         self.assertEqual(self.go(), 1)
         self.assertEqual((self.offered(), self.t.tags, self.t.done[-1]), ("0.1.8", ["v0.1.8"], "drop draft"))
         self.assertTrue(self.last()["detail"].startswith("check: "))
+
+    def test_automatic_restore_does_not_copy_an_unverified_offer(self):
+        self.t.player_refuses = True
+        self.t.invalid_offers.add("0.1.9")
+        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.offered(), "0.1.9")
+        self.assertIn("automatic restore blocked", self.last()["detail"])
 
     def test_a_number_players_saw_is_not_used_again(self):
         self.t.player_refuses = True
@@ -371,6 +419,7 @@ class Back(Case):
         self.go()
         self.t.main, self.t.changed = "c9", ["game/x.gd"]
         self.assertEqual(self.back(), 0)
+        self.assertEqual(self.t.verified[-2:], ["0.1.9", "0.1.8"])
         self.assertEqual(self.offered(), "0.1.8")
         self.go()
         self.assertEqual((self.offered(), self.t.published()["commit"]), ("0.1.10", "c8"))
@@ -394,6 +443,28 @@ class Back(Case):
         self.assertEqual(self.offered(), "0.1.8")
         self.assertEqual(self.release().state.d["wanted"], {"commit": "c8"})
 
+    def test_invalid_current_offer_is_not_copied(self):
+        self.go()
+        current = self.t.published()
+        current["invalid_signature"] = True
+        pointer = "desktop/latest.json"
+        store = self.t.stores["players"]
+        store.replace(pointer, json.dumps(current).encode(), store.etag(pointer))
+        before = store.read(pointer)[0]
+        self.assertEqual(self.back(), 1)
+        self.assertEqual(store.read(pointer)[0], before)
+
+    def test_invalid_rollback_offer_is_not_copied(self):
+        self.go()
+        store = self.t.stores["players"]
+        rollback_key = "desktop/0.1.8/manifest.json"
+        rollback = json.loads(store.read(rollback_key)[0])
+        rollback["invalid_signature"] = True
+        store.replace(rollback_key, json.dumps(rollback).encode(), store.etag(rollback_key))
+        before = store.read("desktop/latest.json")[0]
+        self.assertEqual(self.back(), 1)
+        self.assertEqual(store.read("desktop/latest.json")[0], before)
+
 
 class Rehearsal(Case):
     def test_whole_and_nothing_stays(self):
@@ -402,7 +473,33 @@ class Rehearsal(Case):
         self.assertEqual(self.last()["result"], "rehearsed")
         self.assertEqual(self.t.stores["players"].o, before)
         self.assertEqual((self.t.stores["rehearsal"].o, self.t.stores["copy"].o, self.t.tags, self.t.said), ({}, {}, ["v0.1.8"], []))
+        self.assertEqual(len(self.t.update_launches), 2)
+        self.assertEqual(self.t.update_launches[-2:], ["loopback-rehearsal", "built-in"])
+        self.assertNotEqual(self.t.update_launches[-2], self.t.update_launches[-1])
         self.assertNotIn("draft", self.t.done)
+
+    def test_requested_canonical_rehearsal_paths_return_the_uploaded_bytes(self):
+        self.assertEqual(self.go("rehearsal"), 0)
+        self.assertEqual(len(self.t.rehearsal_reads), 3)
+        run = self.t.last_run
+        for path, key, content, expected in self.t.rehearsal_reads:
+            self.assertEqual(path, "/download/files/%s/%s" % (run.version, os.path.basename(key)))
+            self.assertEqual(key, "%s/%s/%s" % (run.name, run.version, os.path.basename(key)))
+            self.assertEqual(content, expected)
+
+    def test_rehearsal_route_or_object_divergence_fails(self):
+        self.assertEqual(self.go("rehearsal"), 0)
+        store = FakeStore("rehearsal")
+        for path, key, content, expected in self.t.rehearsal_reads:
+            self.assertEqual(release.rehearsal_object_key(self.t.rehearsal_manifest, path), key)
+            store.replace(key, content, None)
+            self.assertEqual(store.read(key)[0], expected)
+        _, key, _, expected = self.t.rehearsal_reads[0]
+        version = self.t.rehearsal_manifest["version"]
+        name = self.t.rehearsal_manifest["files"]["mac"]["name"]
+        self.assertIsNone(release.rehearsal_object_key(self.t.rehearsal_manifest, "/rehearsal/rehearsal-run/%s/%s" % (version, name)))
+        store.replace(key, b"diverged", store.etag(key))
+        self.assertNotEqual(store.read(key)[0], expected)
 
     def test_no_name_a_game_asks_for(self):
         self.go("rehearsal")
@@ -414,6 +511,82 @@ class Rehearsal(Case):
         for step in ("build", "start", "publish", "check", "back"):
             self.assertEqual(self.go("rehearsal", fail_at=step), 1, step)
             self.assertEqual(self.t.stores["rehearsal"].o, {}, step)
+
+
+class PlayerLaunchContract(unittest.TestCase):
+    def test_only_rehearsal_launch_uses_the_local_offer_server(self):
+        scratch = SCRIPTS.parent / ".graveyard"
+        scratch.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as home:
+            old_bytes, new_bytes = b"old package bytes", b"candidate package bytes"
+            old_name = "neon-brass-0.1.8-mac.zip"
+            new_name = "neon-brass-0.1.9-mac.zip"
+            run_name = "rehearsal-contract"
+            new_url = "/download/files/0.1.9/" + new_name
+            offer = {"channel": "rehearsal", "version": "0.1.9", "files": {"mac": {
+                "name": new_name, "url": new_url, "key": "%s/0.1.9/%s" % (run_name, new_name)}}}
+
+            class Store:
+                def __init__(self):
+                    self.objects = {
+                        run_name + "/rehearsal.json": (json.dumps(offer).encode(), "offer-etag"),
+                        run_name + "/0.1.9/" + new_name: (new_bytes, "package-etag"),
+                    }
+
+                def read(self, key):
+                    return self.objects.get(key, (None, None))
+
+            store = Store()
+            run = types.SimpleNamespace(
+                target="rehearsal", name=run_name, folder=home,
+                published={"version": "0.1.8", "files": {"mac": {
+                    "name": old_name, "url": "/download/files/0.1.8/" + old_name,
+                    "sha256": hashlib.sha256(old_bytes).hexdigest()}}},
+                log=lambda name: os.path.join(home, name + ".log"),
+            )
+            tools = release.Tools(home, {})
+            tools.store = lambda _name: store
+            launches, launch_pins, served_packages = [], [], []
+
+            def run_player(_args, stdout=None, env=None, **_kwargs):
+                override = (env or {}).get("NB_UPDATE_URL")
+                launches.append(override)
+                launch_pins.append((env or {}).get("NB_UPDATE_TEST_PUBLIC_KEY"))
+                version = "0.1.8"
+                if override:
+                    with urllib.request.urlopen(override, timeout=5) as response:
+                        manifest = json.load(response)
+                    self.assertEqual(manifest["version"], "0.1.9")
+                    package_url = urllib.parse.urljoin(override, manifest["files"]["mac"]["url"])
+                    with urllib.request.urlopen(package_url, timeout=5) as response:
+                        served_packages.append(response.read())
+                    version = manifest["version"]
+                stdout.write(json.dumps({"version": version}) + "\n")
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            def get_old_package(_url, path, _timeout):
+                Path(path).write_bytes(old_bytes)
+
+            def unpack_old_package(_package, folder):
+                executable = Path(folder) / desktop_check.EXECUTABLES["mac"]
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(b"stub executable")
+
+            with mock.patch.dict(os.environ, {"NB_UPDATE_URL": "http://127.0.0.1:1/ambient", "NB_UPDATE_TEST_PUBLIC_KEY": "ambient"}), \
+                    mock.patch.object(release, "get", side_effect=get_old_package), \
+                    mock.patch.object(desktop_check, "unpack", side_effect=unpack_old_package), \
+                    mock.patch.object(release.subprocess, "run", side_effect=run_player):
+                rehearsal = tools.update_as_a_player(run, rehearsal=True)
+                normal = tools.update_as_a_player(run)
+
+        self.assertEqual(rehearsal["version"], "0.1.9")
+        self.assertEqual(normal["version"], "0.1.8")
+        self.assertEqual(len(launches), 2)
+        self.assertRegex(launches[0] or "", r"^http://127\.0\.0\.1:\d+/download/latest\.json$")
+        self.assertIsNone(launches[1])
+        self.assertNotEqual(launches[0], launches[1])
+        self.assertEqual(launch_pins, [None, None])
+        self.assertEqual(served_packages, [new_bytes])
 
 
 class Login(unittest.TestCase):
@@ -466,12 +639,47 @@ class WindowsMachine(unittest.TestCase):
                                    "json.dump({'failures': [], 'files': sys.argv[3:cut], 'args': sys.argv[cut + 1:]}, open(os.path.join(out, 'result.json'), 'w'))")
             r = m.test(["--package=p.zip"], ["/x/p.zip"], os.path.join(home, "out"))
         self.assertEqual(r["args"], ["--package=p.zip"])
-        self.assertEqual([os.path.basename(f) for f in r["files"]], ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "p.zip"])
+        self.assertEqual([os.path.basename(f) for f in r["files"]],
+                         ["desktop_start_test.py", "desktop_check.py", "desktop_update_test.py", "update_offer.py", "p.zip"])
 
     def test_a_test_that_did_not_end_well_says_why(self):
         with tempfile.TemporaryDirectory() as home:
             with self.assertRaisesRegex(machines.MachineError, "no room"):
                 self.machine(home, "print('no room'); sys.exit(1)").test([], [], os.path.join(home, "out"))
+
+
+class ShippedMachineFiles(unittest.TestCase):
+    def test_only_the_shipped_file_list_imports_and_smoke_runs_every_entry_point(self):
+        scripts_dir = Path(machines.HERE)
+        shipped = {Path(path).name for path in machines.SCRIPTS}
+        local_modules = {path.stem for path in scripts_dir.glob("*.py")}
+        for source in (scripts_dir / name for name in sorted(shipped)):
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            local_imports = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    local_imports.update(alias.name.split(".", 1)[0] for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    local_imports.add(node.module.split(".", 1)[0])
+            missing = {name + ".py" for name in local_imports & local_modules} - shipped
+            self.assertFalse(missing, "%s imports unshipped local modules %s" % (source.name, sorted(missing)))
+
+        scratch = SCRIPTS.parent / ".graveyard"
+        scratch.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+            shipped_dir = Path(directory)
+            for source in machines.SCRIPTS:
+                path = Path(source)
+                (shipped_dir / path.name).write_bytes(path.read_bytes())
+            self.assertEqual({p.name for p in shipped_dir.iterdir()}, shipped)
+
+            imported = subprocess.run([sys.executable, "-c", "import desktop_update_test"], cwd=directory,
+                                      capture_output=True, text=True)
+            self.assertEqual(imported.returncode, 0, imported.stderr)
+            for name in sorted(shipped):
+                result = subprocess.run([sys.executable, str(shipped_dir / name), "--help"], cwd=directory,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, "%s: %s" % (name, result.stderr))
 
 
 class Turns(unittest.TestCase):
@@ -538,6 +746,99 @@ class Picture(unittest.TestCase):
         self.assertEqual(start_test.picture(self.png(lambda x, y: (0, 0, 0)))[2], 1)
         for how in (0, 2):
             self.assertEqual(start_test.picture(self.png(lambda x, y: (x * 4, y * 4, 0), how)), (64, 64, 64))
+
+
+class SignedOffer(unittest.TestCase):
+    def test_configured_key_command_is_captured_and_used_without_logging_material(self):
+        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"],
+                                                   "key": "release", "lifetime_seconds": 120,
+                                                   "public_keys": {"release": "public PEM"}}})
+        tools.run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="PRIVATE KEY PEM", stderr=""))
+        expected = {"version": "0.1.9", "signature": {"key": "release"}}
+        with mock.patch.object(release.update_offer, "sign_offer", return_value=expected) as signer, \
+                mock.patch.object(release.update_offer, "verify_offer", return_value={"ok": True}) as verifier, \
+                mock.patch.object(release, "now", return_value=1800):
+            actual = tools.sign_offer({"version": "0.1.9"})
+        self.assertEqual(actual, expected)
+        tools.run.assert_called_once_with(["password-manager", "read", "release"], timeout=120)
+        args = signer.call_args.args
+        self.assertEqual(args[1:3], ("release", 1920))
+        self.assertEqual(args[3], "PRIVATE KEY PEM")
+        verifier.assert_called_once_with(expected, {"release": "public PEM"}, 1800)
+
+    def test_unconfigured_transition_keeps_manifest_unchanged_and_provider_failure_does_not_leak(self):
+        manifest = {"version": "0.1.9"}
+        self.assertIs(release.Tools(".", {}).sign_offer(manifest), manifest)
+        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"],
+                                               "public_keys": {"release": "public PEM"}}})
+        tools.run = mock.Mock(return_value=mock.Mock(returncode=1, stdout="SECRET MATERIAL", stderr="details"))
+        with self.assertRaisesRegex(release.Failed, "could not be read") as error:
+            tools.sign_offer(manifest)
+        self.assertNotIn("SECRET", str(error.exception))
+
+    def test_missing_signing_key_or_pin_fails_closed_once_pins_are_configured(self):
+        manifest = {"version": "0.1.9"}
+        pinned_without_signer = release.Tools(".", {"updates": {"public_keys": {"release": "public PEM"}}})
+        with self.assertRaisesRegex(release.Failed, "signing key command is missing"):
+            pinned_without_signer.sign_offer(manifest)
+        signer_without_pin = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"]}})
+        with self.assertRaisesRegex(release.Failed, "no matching pinned public key"):
+            signer_without_pin.sign_offer(manifest)
+
+    def test_release_tool_verifies_offer_signature_and_expiry_with_pins(self):
+        private = release.subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                                         check=True, capture_output=True).stdout
+        public = release.subprocess.run(["openssl", "pkey", "-pubout"], input=private, check=True, capture_output=True).stdout.decode()
+        files = {}
+        for p, suffix in (("mac", "mac.zip"), ("windows", "windows-x86_64.zip"), ("linux", "linux-x86_64.tar.gz")):
+            name = "neon-brass-0.1.9-%s" % suffix
+            files[p] = {"name": name, "size": 1234, "sha256": "0" * 64, "url": "/download/files/0.1.9/" + name}
+        signed = release.update_offer.sign_offer({"version": "0.1.9", "files": files}, "release", int(release.now()) + 600, private)
+        tools = release.Tools(".", {"updates": {"public_keys": {"release": public}}})
+        self.assertTrue(tools.verify_offer(signed))
+        expired = dict(signed, signature=dict(signed["signature"], expires_at=int(release.now()) - 1))
+        with self.assertRaisesRegex(release.Failed, "invalid or expired"):
+            tools.verify_offer(expired)
+
+
+class RehearsalPath(unittest.TestCase):
+    def test_pre_232_updater_path_shape_is_preserved(self):
+        settings = {"rehearsal": {"read": "https://rehearsal.example/prefix"}}
+        pointer, key, _, url = release.place("rehearsal", settings, "rehearsal-20270102-0.1.9")
+        version, name = "0.1.9", "neon-brass-0.1.9-mac.zip"
+        self.assertEqual(pointer, "rehearsal-20270102-0.1.9/rehearsal.json")
+        self.assertEqual(key(version, name), "rehearsal-20270102-0.1.9/0.1.9/neon-brass-0.1.9-mac.zip")
+        self.assertEqual(url(version, name), "/download/files/0.1.9/neon-brass-0.1.9-mac.zip")
+        # Pre-232 clients accepted only this exact package path.
+        self.assertEqual(url(version, name), "/download/files/%s/%s" % (version, name))
+
+    def test_loopback_rehearsal_serves_canonical_paths_as_uploaded_object_bytes(self):
+        version, run_name = "0.1.9", "rehearsal-20270102-0.1.9"
+        files, uploaded = {}, {}
+        for platform, suffix in (("mac", "mac.zip"), ("windows", "windows-x86_64.zip"), ("linux", "linux-x86_64.tar.gz")):
+            name = "neon-brass-%s-%s" % (version, suffix)
+            key = "%s/%s/%s" % (run_name, version, name)
+            data = (platform + " package bytes").encode()
+            files[platform] = {"name": name, "key": key, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                               "url": "/download/files/%s/%s" % (version, name)}
+            uploaded[key] = data
+        manifest = {"channel": "rehearsal", "version": version, "files": files}
+        fake_store = FakeStore("rehearsal")
+        pointer = run_name + "/rehearsal.json"
+        fake_store.replace(pointer, json.dumps(manifest).encode(), None)
+        for key, data in uploaded.items():
+            fake_store.replace(key, data, None)
+        with release.RehearsalOfferServer(fake_store, pointer) as site:
+            response = json.loads(urllib.request.urlopen(site.url, timeout=5).read())
+            self.assertEqual(response["version"], version)
+            origin = site.url.rsplit("/download/latest.json", 1)[0]
+            for file in response["files"].values():
+                requested = origin + file["url"]
+                returned = urllib.request.urlopen(requested, timeout=5).read()
+                self.assertEqual(returned, uploaded[file["key"]])
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                urllib.request.urlopen(origin + "/rehearsal/%s/%s/%s" % (run_name, version, files["mac"]["name"]), timeout=5)
+            self.assertEqual(missing.exception.code, 404)
 
 
 if __name__ == "__main__":

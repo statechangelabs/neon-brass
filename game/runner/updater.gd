@@ -39,6 +39,16 @@ const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
 const FILE_NAME_RE := "^neon-brass-[0-9A-Za-z._-]+\\.(zip|tar\\.gz)$"
 const STAGE_NAME := ".neon-brass-update"
+const MAC_BUNDLE_ID := "com.statechangelabs.neonbrass"
+## Transition keeps existing unsigned feeds usable. Flip to "enforce" only after the live
+## offer and the rollback offer have signatures made with keys represented below.
+const SIGNATURE_POLICY := "transition"
+## Production public keys go here after the generated fingerprints have been checked.
+## Empty values deliberately make enforcement fail closed until that setup is complete.
+const TRUSTED_UPDATE_KEYS := {"release": "", "recovery": ""}
+const SIGNATURE_ERROR := "We couldn't verify this update. You can keep playing."
+const SIGNED_PLATFORMS := ["mac", "windows", "linux"]
+const SIGNATURE_DOMAIN := "Neon Brass signed update offer v1\n"
 
 static var _checked := false
 
@@ -114,7 +124,7 @@ static func platform_key() -> String:
 # Versions
 # ---------------------------------------------------------------------------
 
-## "0.1.12" (a leading v and a "-suffix" / "+suffix" are ignored) -> [0, 1, 12]; [] when it is not x.y.z.
+## "0.1.12" -> [0, 1, 12] and dated preview "2027.01.02-0752df8" -> [2027, 1, 2]; [] for another prefix.
 static func parse_version(v: String) -> Array:
 	var s := v.strip_edges().trim_prefix("v")
 	for sep in ["-", "+"]:
@@ -136,8 +146,8 @@ static func is_prerelease(v: String) -> bool:
 	return v.contains("-") or v.contains("+")
 
 
-## Is `latest` a newer version than `current`? A game with no version (a checkout in a test) is older than any release,
-## and a pre-release label (1.2.3-preview.abc) is older than the release it leads up to.
+## Is `latest` a newer version than `current`? Date-preview suffixes are ignored for numeric ordering, and remain
+## previews; a numeric test release must use a value above their date prefix to be offered over an installed preview.
 static func is_newer(latest: String, current: String) -> bool:
 	var a := parse_version(latest)
 	if a.is_empty() or is_prerelease(latest):
@@ -157,8 +167,9 @@ static func is_newer(latest: String, current: String) -> bool:
 
 ## Validate a parsed manifest. Returns {"ok", "update", "version", "file": {name, size, sha256, url}, "error"}.
 ## `url` is absolute, on the manifest's own host. `file` is empty when there is nothing newer or this
-## platform has no package.
-static func evaluate(manifest: Variant, from_url: String, current: String, platform: String) -> Dictionary:
+## platform has no package. `policy`, `trusted_keys` and `now_unix` are injectable for offline tests.
+static func evaluate(manifest: Variant, from_url: String, current: String, platform: String,
+		policy: String = SIGNATURE_POLICY, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS, now_unix: int = -1) -> Dictionary:
 	var out := {"ok": false, "update": false, "version": "", "file": {}, "error": ""}
 	if not (manifest is Dictionary):
 		out.error = "The update information could not be read."
@@ -168,6 +179,21 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 		out.error = "The update information has no usable version."
 		return out
 	out.version = version
+	if policy not in ["transition", "enforce"]:
+		out.error = SIGNATURE_ERROR
+		return out
+	var has_trusted_pin := false
+	for pem in trusted_keys.values():
+		if str(pem).strip_edges() != "":
+			has_trusted_pin = true
+			break
+	# Only a pre-pin transition build keeps the legacy path usable. Once a pin exists, the offer
+	# must be signed and verify; enforce also fails closed when there are no pins at all.
+	if policy == "enforce" or has_trusted_pin:
+		var checked := verify_offer(manifest, trusted_keys, now_unix)
+		if not checked.ok:
+			out.error = SIGNATURE_ERROR
+			return out
 	out.ok = true
 	if not is_newer(version, current) or platform == "":
 		return out
@@ -196,6 +222,102 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 	return out
 
 
+## A fixed, line-oriented encoding. Values are restricted so no signed field can add a row or line.
+## The release tool uses the same domain and field order in scripts/update_offer.py.
+static func offer_payload(manifest: Dictionary, key_id: String, expires_at: int) -> PackedByteArray:
+	if key_id not in ["release", "recovery"]:
+		return PackedByteArray()
+	var version := str(manifest.get("version", ""))
+	if parse_version(version).is_empty() or version.contains("\n") or version.contains("|"):
+		return PackedByteArray()
+	var files: Variant = manifest.get("files", {})
+	if not (files is Dictionary):
+		return PackedByteArray()
+	var lines := [SIGNATURE_DOMAIN.trim_suffix("\n"), "key=" + key_id, "version=" + version, "expires=" + str(expires_at)]
+	var name_re := RegEx.create_from_string(FILE_NAME_RE)
+	var sha_re := RegEx.create_from_string("^[0-9a-fA-F]{64}$")
+	var path_re := RegEx.create_from_string("^/[A-Za-z0-9/._-]+$")
+	for p in SIGNED_PLATFORMS:
+		var f: Variant = files.get(p)
+		if not (f is Dictionary):
+			return PackedByteArray()
+		var name := str(f.get("name", ""))
+		var size_int := positive_integer(f.get("size", null), MAX_PACKAGE_BYTES)
+		var sha := str(f.get("sha256", "")).to_lower()
+		var path := str(f.get("url", ""))
+		if name_re.search(name) == null or size_int <= 0 or size_int > MAX_PACKAGE_BYTES:
+			return PackedByteArray()
+		if sha_re.search(sha) == null or path_re.search(path) == null:
+			return PackedByteArray()
+		if path.contains("..") or path.contains("//"):
+			return PackedByteArray()
+		lines.append("%s|%s|%d|%s|%s" % [p, name, size_int, sha, path])
+	return ("\n".join(lines) + "\n").to_utf8_buffer()
+
+
+## JSON parsers may represent integer tokens as float variants; accept only exact positive integers.
+static func positive_integer(value: Variant, maximum: float) -> int:
+	if typeof(value) == TYPE_INT:
+		var integer := int(value)
+		return integer if integer > 0 and integer <= maximum else -1
+	if typeof(value) == TYPE_FLOAT:
+		var number: float = value
+		if number <= 0.0 or number > maximum or floor(number) != number:
+			return -1
+		return int(number)
+	return -1
+
+
+static func offer_digest(payload: PackedByteArray) -> PackedByteArray:
+	var hashing := HashingContext.new()
+	if hashing.start(HashingContext.HASH_SHA256) != OK:
+		return PackedByteArray()
+	if hashing.update(payload) != OK:
+		return PackedByteArray()
+	return hashing.finish()
+
+
+## Verify a signed offer before looking for a newer version. That way an expired or incomplete
+## enforced feed cannot look like a healthy no-op. Returns only a boolean, never key material.
+static func verify_offer(manifest: Dictionary, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS, now_unix: int = -1) -> Dictionary:
+	var result := {"ok": false, "error": SIGNATURE_ERROR}
+	var sig: Variant = manifest.get("signature")
+	if not (sig is Dictionary):
+		return result
+	var key_id := str(sig.get("key", ""))
+	var expires: Variant = sig.get("expires_at", null)
+	var expires_at := positive_integer(expires, 9007199254740991.0)
+	var value := str(sig.get("value", ""))
+	if key_id not in ["release", "recovery"] or expires_at <= 0 or value == "":
+		return result
+	var now_value := now_unix if now_unix >= 0 else int(Time.get_unix_time_from_system())
+	if expires_at <= now_value:
+		return result
+	var public_pem := str(trusted_keys.get(key_id, ""))
+	if public_pem == "":
+		return result
+	var payload := offer_payload(manifest, key_id, expires_at)
+	if payload.is_empty():
+		return result
+	var key := CryptoKey.new()
+	if key.load_from_string(public_pem, true) != OK or not key.is_public_only():
+		return result
+	var signature := Marshalls.base64_to_raw(value)
+	if signature.is_empty():
+		return result
+	var digest := offer_digest(payload)
+	if digest.is_empty() or not Crypto.new().verify(HashingContext.HASH_SHA256, digest, signature, key):
+		return result
+	result.ok = true
+	result.error = ""
+	return result
+
+
+## Only signature failures need a startup notice. Offline and ordinary no-update results stay quiet.
+static func player_check_error(result: Dictionary) -> String:
+	return SIGNATURE_ERROR if str(result.get("error", "")) == SIGNATURE_ERROR else ""
+
+
 ## One GET of the manifest. Returns evaluate()'s dictionary; {"ok": false, "offline": true} when the site cannot be reached.
 static func check(url: String = "") -> Dictionary:
 	var u := url if url != "" else manifest_url()
@@ -203,7 +325,16 @@ static func check(url: String = "") -> Dictionary:
 		PackedStringArray(["Accept: application/json", "User-Agent: NeonBrass"]), "", {"timeout_ms": 8000, "max_redirects": 0})
 	if not r.ok:
 		return {"ok": false, "update": false, "offline": true, "error": str(r.get("error", "")), "version": "", "file": {}}
-	return evaluate(_Http.parse_json(r.body), u, current_version(), platform_key())
+	var trust := test_trust_for_url(u, OS.get_environment("NB_UPDATE_TEST_PUBLIC_KEY"), TRUSTED_UPDATE_KEYS)
+	return evaluate(_Http.parse_json(r.body), u, current_version(), platform_key(), SIGNATURE_POLICY, trust)
+
+
+## A test pin can replace production pins only for a loopback manifest URL.
+static func test_trust_for_url(url: String, test_public_pem: String, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS) -> Dictionary:
+	var parsed := _Http.parse_url(url)
+	if parsed.scheme == "http" and parsed.host in ["127.0.0.1", "localhost"] and test_public_pem.strip_edges() != "":
+		return {"release": test_public_pem}
+	return trusted_keys
 
 
 # ---------------------------------------------------------------------------
@@ -323,18 +454,41 @@ static func cleanup_downloads() -> void:
 
 ## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}. "out" is only what
 ## it prints, not its warnings: those are no names in an archive (#147), and whether it failed is what "code" says.
-static func _run(exe: String, args: Array) -> Dictionary:
+static func _run(exe: String, args: Array, read_stderr: bool = false) -> Dictionary:
 	var box := {"code": -1, "out": ""}
 	var th := Thread.new()
 	th.start(func() -> void:
 		var out: Array = []
-		box.code = OS.execute(exe, PackedStringArray(args), out, false)
+		box.code = OS.execute(exe, PackedStringArray(args), out, read_stderr)
 		box.out = "".join(out))
 	var tree := Engine.get_main_loop() as SceneTree
 	while th.is_alive():
 		await tree.process_frame
 	th.wait_to_finish()
 	return box
+
+
+static func mac_code_identity(output: String) -> Dictionary:
+	var identity := {"bundle_id": "", "team_id": ""}
+	for raw in output.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("Identifier="):
+			identity.bundle_id = line.trim_prefix("Identifier=")
+		elif line.begins_with("TeamIdentifier="):
+			identity.team_id = line.trim_prefix("TeamIdentifier=")
+	return identity
+
+
+static func mac_identity_problem(current_output: String, staged_output: String, expected_bundle_id: String = MAC_BUNDLE_ID) -> String:
+	var current := mac_code_identity(current_output)
+	var staged := mac_code_identity(staged_output)
+	if str(current.bundle_id) != expected_bundle_id or str(staged.bundle_id) != expected_bundle_id:
+		return "The update is for a different Mac app."
+	var current_team := str(current.team_id)
+	var staged_team := str(staged.team_id)
+	if current_team != "" and current_team != "not set" and staged_team != current_team:
+		return "The update was signed by a different Apple team."
+	return ""
 
 
 static func _fail(msg: String) -> Dictionary:
@@ -450,6 +604,12 @@ static func _install_mac(pkg: String, file: Dictionary) -> Dictionary:
 	if cs.code != 0:
 		await _rm_tree(stage)
 		return _fail("The update did not pass the signature check.")
+	var old_identity := await _run("/usr/bin/codesign", ["--display", "--verbose=4", app], true)
+	var new_identity := await _run("/usr/bin/codesign", ["--display", "--verbose=4", new_app], true)
+	var identity_error := mac_identity_problem(old_identity.out, new_identity.out)
+	if old_identity.code != 0 or new_identity.code != 0 or identity_error != "":
+		await _rm_tree(stage)
+		return _fail(identity_error if identity_error != "" else "The update identity could not be checked.")
 	var old := parent.path_join(".Neon Brass.previous.app")
 	if not InstallFiles.game_only(app):
 		await _rm_tree(stage)

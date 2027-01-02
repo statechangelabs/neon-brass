@@ -152,8 +152,8 @@ a build whose preset lost the icon fails instead of shipping the Godot icon. Cha
 
 | Piece | What |
 |---|---|
-| `scripts/desktop_bundle.sh` | imports, exports the three presets, packages them, writes `export/desktop/manifest.json` (version, commit, Godot version, each file's name, size and SHA-256) |
-| `scripts/desktop_deploy.sh` | uploads each package to `desktop/<version>/<file>`, the manifest to `desktop/<version>/manifest.json`, then the channel pointer `desktop/<channel>.json` |
+| `scripts/desktop_bundle.sh` | imports, exports the three presets, packages them, writes `export/desktop/manifest.json` (version, previous version, commit, Godot version, each file's name, size and SHA-256) |
+| `scripts/desktop_deploy.sh` | fills `previous` from the existing channel pointer (preserving its predecessor on a same-version redeploy), uploads each package to `desktop/<version>/<file>`, the manifest to `desktop/<version>/manifest.json`, then the channel pointer `desktop/<channel>.json` |
 | `web/functions/download/[[path]].js` | the Pages Function behind `/download/*` (routes below); `web/site/_routes.json` sends `/download/*` to it |
 | `scripts/desktop_check.py` | downloads a package from a site the way a player does, compares size and SHA-256 with the manifest, unpacks it, runs a headless match (its final hash must equal the Godot editor's on the same commit), runs the menu headless for 600 frames with no script errors, and with `--screenshot` saves the rendered menu |
 | `.github/workflows/desktop.yml` | on a `v*` tag, by hand, or called by `release.yml`: export and package, a reference match in the editor, the Linux launch check, publish, download-and-launch checks of the Linux and Windows packages from the site, then (from `release.yml`) the GitHub Release; rolls latest back if a later step fails |
@@ -331,12 +331,37 @@ checked with `codesign --verify --deep --strict`, `spctl -a -t exec -vv` and
 `signtool verify /pa`. The `.pck` game data is not code and is not signed. `manifest.json` records
 `"signed": {"mac": true, "windows": false, ...}` for the build (the game ignores it).
 
-**The updater.** `game/runner/updater.gd` needed no change. A package the game downloads has no
+**The Mac install check.** A package the game downloads has no
 quarantine flag, it unpacks the new `.app` with `ditto` (which keeps the signature, the stapled
 ticket and the bundle layout), and its existing `codesign --verify --deep --strict` before the swap
 now checks a Developer ID signature instead of an ad-hoc one. The swap renames the whole bundle,
 so the signature stays valid. A signed release that then fails that check is refused by the
-game, not installed.
+game, not installed. The updater also checks that the staged bundle identifier is Neon Brass and,
+when the running app has a Developer ID Team ID, that the staged app has the same Team ID.
+
+## Signed update offers
+
+The manifest's `signed` object says which downloaded applications have a platform code signature.
+The separate `signature` object authorizes the offer itself: its `key`, `expires_at` (Unix seconds)
+and base64 `value` cover the version and the Mac, Windows and Linux package names, integer sizes,
+SHA-256 hashes and relative download paths in that fixed order. `scripts/update_offer.py` signs the
+canonical bytes with OpenSSL RSA-SHA256 on macOS/Linux through an anonymous key pipe, and with
+pyca/cryptography in memory on Windows. It never writes the private PEM to disk; the desktop workflow
+installs a pinned cryptography wheel for its Windows fixture. The game verifies offers with Godot
+`Crypto` before showing an update.
+
+The client starts in `transition` policy so a pre-pin build can read the unsigned feed during the
+switch. With no pinned public keys, that transition path also reads a signed feed as legacy data; it
+does not claim to verify that signature. As soon as any pin is present, both `transition` and `enforce`
+require and verify a signature. `enforce` also fails closed when no pins are installed. Missing,
+invalid or expired signatures show: “We couldn't verify this update. You can keep playing.” Set
+enforce only after both production public keys are fingerprint-checked into the client and the
+current and rollback offers have signatures. This change contains no production key; the running
+feed remains independent of the code change.
+
+When `updates.signing_key` is set in the release settings, `release.py` captures the provider
+command's PEM output in memory and signs before upload. A provider failure stops the run; it never
+falls back to an unsigned offer. With no key command, transition releases remain unsigned.
 
 **Trying it without certificates.** `scripts/desktop_sign_mac.sh --zip=<package> --adhoc` runs the
 same signing and repacking path with an ad-hoc identity and only the `codesign` check; the steps

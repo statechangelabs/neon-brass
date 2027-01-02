@@ -23,12 +23,14 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import http.server
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import urllib.error
@@ -39,6 +41,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import release_check as rc  # noqa: E402
 import release_machines as machines  # noqa: E402
 from release_store import Changed, Store, StoreError  # noqa: E402
+import update_offer  # noqa: E402
 
 REPO = "statechangelabs/neon-brass"
 SITE = "https://neonbrass.rakheja.xyz"
@@ -158,13 +161,18 @@ class Tools:
         if heavy:  # the build is the one long piece of work, so where turns have a limit it can have another kind of turn
             turn = self.settings.get("heavy", [])
             args = list(self.settings.get("heavy_build", turn) if heavy == "build" else turn) + list(args)
-        env = dict(os.environ, **(env or {}))
+        process_env = os.environ.copy()
+        for key, value in (env or {}).items():
+            if value is None:
+                process_env.pop(key, None)
+            else:
+                process_env[key] = value
         if log is None:
-            return subprocess.run(args, capture_output=True, text=True, env=env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
+            return subprocess.run(args, capture_output=True, text=True, env=process_env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
         with open(log, "a") as f:
             f.write("\n$ %s\n" % " ".join(args))
             f.flush()
-            return subprocess.run(args, stdout=f, stderr=subprocess.STDOUT, env=env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
+            return subprocess.run(args, stdout=f, stderr=subprocess.STDOUT, env=process_env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
 
     def out(self, *args, cwd=ROOT):
         p = self.run(args, cwd=cwd, timeout=300)
@@ -273,8 +281,9 @@ class Tools:
         with open(presets, "w") as f:
             f.write(re.sub(r"(?m)^(application/(?:short_version|version|file_version|product_version))=.*$", r'\1="%s"' % run.version, text))
         one_thread(os.path.join(src, "game", "project.godot"))
-        # Packed by this checkout's script, also for an older commit (`back`), whose own may lack what a Mac needs.
+        # Pack and manifest schema come from this checkout, also for an older commit (`back`).
         shutil.copy(os.path.join(ROOT, "scripts", "desktop_bundle.sh"), os.path.join(src, "scripts"))
+        shutil.copy(os.path.join(ROOT, "scripts", "desktop_manifest.py"), os.path.join(src, "scripts"))
         # Both in one go: where heavy work takes turns (settings, "heavy"), each turn is a wait.
         self.must("build", ["bash", "-c", 'scripts/desktop_bundle.sh --version="$0" && '
                             '"$GODOT" --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000', run.version],
@@ -289,19 +298,64 @@ class Tools:
 
     def sign(self, run, notary=True):
         apple, manifest = self.settings["apple"], run.manifest()
+        team = re.search(r"\(([A-Z0-9]{10})\)$", str(apple.get("identity", "")))
+        if not team:
+            raise Failed("sign", "Apple signing settings must include the 10-character Team ID in the identity")
         self.must("sign", ["scripts/desktop_sign_mac.sh", "--zip=" + os.path.join(run.packages, manifest["files"]["mac"]["name"])] + ([] if notary else ["--no-notary"]),
-                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "NOTARY_LOGIN": " ".join(apple["notary_login"])})
+                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "APPLE_TEAM_ID": team.group(1),
+                                        "NOTARY_LOGIN": " ".join(apple["notary_login"])})
         # The place for a signature of the Windows package (scripts/desktop_repack_windows.py unpacks and packs around it).
         self.must("sign", [sys.executable, "scripts/desktop_manifest_refresh.py", run.packages, "--signed=mac"], run.log("sign"))
+
+    def sign_offer(self, manifest):
+        """Sign the complete platform offer only when the private release checkout supplies its key command."""
+        config = self.settings.get("updates", {})
+        command = config.get("signing_key", []) if isinstance(config, dict) else []
+        pinned = config.get("public_keys", {}) if isinstance(config, dict) else {}
+        if not command:
+            if isinstance(pinned, dict) and any(str(value).strip() for value in pinned.values()):
+                raise Failed("sign", "update public keys are pinned but the release signing key command is missing")
+            return manifest  # transition releases keep working before the production keys are prepared
+        if not isinstance(command, list) or not all(isinstance(part, str) and part for part in command):
+            raise Failed("sign", "update signing_key must be a nonempty argument list")
+        key_id = config.get("key", "release")
+        lifetime = config.get("lifetime_seconds", 365 * 24 * 3600)
+        if type(lifetime) is not int or lifetime <= 0:
+            raise Failed("sign", "update signing lifetime must be a positive number of seconds")
+        if not isinstance(pinned, dict) or not pinned.get(key_id):
+            raise Failed("sign", "the signing key has no matching pinned public key")
+        result = self.run(command, timeout=120)
+        if result.returncode != 0 or not result.stdout:
+            raise Failed("sign", "the configured update signing key could not be read")
+        try:
+            signed = update_offer.sign_offer(manifest, key_id, int(now()) + lifetime, result.stdout)
+            checked = update_offer.verify_offer(signed, pinned, int(now()))
+            if not checked["ok"]:
+                raise Failed("sign", "the update signing key does not match its pinned public key")
+            return signed
+        except update_offer.OfferSignatureError as error:
+            raise Failed("sign", str(error)) from None
+
+    def verify_offer(self, manifest):
+        config = self.settings.get("updates", {})
+        public_keys = config.get("public_keys", {}) if isinstance(config, dict) else {}
+        checked = update_offer.verify_offer(manifest, public_keys, int(now()))
+        if not checked["ok"]:
+            raise Failed("back", "the current or rollback offer signature is invalid or expired")
+        return True
 
     def start(self, run, platform):
         """Start the new version on one system and update the version players have to it. Returns what went wrong."""
         out = os.path.join(run.folder, platform)
         manifest, old = run.manifest(), run.published["files"][platform]
+        os.makedirs(out, exist_ok=True)
+        current_manifest_path = os.path.join(out, "current-manifest.json")
+        with open(current_manifest_path, "w") as f:
+            json.dump(run.published, f, indent=2)
         package = os.path.join(run.packages, manifest["files"][platform]["name"])
         same = ["--old=" + SITE + old["url"], "--old-sha256=" + old["sha256"], "--expect-hash=" + run.hash]
-        there = ["--package=" + os.path.basename(package), "--manifest=manifest.json"] + same
-        files = [package, os.path.join(run.packages, "manifest.json")]
+        there = ["--package=" + os.path.basename(package), "--manifest=manifest.json", "--current-manifest=current-manifest.json"] + same
+        files = [package, os.path.join(run.packages, "manifest.json"), current_manifest_path]
         try:
             if platform == "linux":
                 with machines.Rented(self.settings.get("linux", {})) as m:
@@ -311,7 +365,8 @@ class Tools:
             failures = []
             for part in ("start", "update"):  # two goes, since each may have a limit
                 p = self.run([sys.executable, "scripts/desktop_start_test.py", "--platform=mac", "--package=" + package, "--out=" + out, "--parts=" + part,
-                              "--manifest=" + os.path.join(run.packages, "manifest.json")] + same, log=run.log("mac"), heavy=True)
+                              "--manifest=" + os.path.join(run.packages, "manifest.json"), "--current-manifest=" + current_manifest_path] + same,
+                             log=run.log("mac"), heavy=True)
                 try:
                     with open(os.path.join(out, "result-%s.json" % part)) as f:
                         failures += json.load(f)["failures"]
@@ -321,14 +376,22 @@ class Tools:
         except (machines.MachineError, OSError, ValueError, subprocess.SubprocessError) as e:
             return ["%s: %s" % (type(e).__name__, e)]
 
-    def update_as_a_player(self, run, address=None):
-        """The version players had, as it was downloaded, looks for an update by itself; with an address it asks there and
-        not at its built-in one. Returns {"version": what it is afterwards, "error": what it said when it refused}."""
+    def update_as_a_player(self, run, rehearsal=False):
+        """Check the built-in update address, or explicitly use a local rehearsal server.
+
+        A rehearsal launch is the only launch that receives NB_UPDATE_URL. The follow-up normal launch
+        must use the address compiled into the older player, as it does outside a rehearsal.
+        """
         import desktop_check
         old, log = run.published["files"]["mac"], run.log("player")
         folder = os.path.join(run.folder, "player")
         os.makedirs(folder)
+        server = None
         try:
+            address = None
+            if run.target == "rehearsal" and rehearsal:
+                server = RehearsalOfferServer(self.store("rehearsal"), run.name + "/rehearsal.json")
+                address = server.url
             package = os.path.join(folder, old["name"])
             get(SITE + old["url"], package, 600)
             if sha256(package) != old["sha256"]:
@@ -336,11 +399,13 @@ class Tools:
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
             self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
-                     env={"NB_UPDATE_URL": address} if address else {}, heavy=True)
+                     env={"NB_UPDATE_URL": address, "NB_UPDATE_TEST_PUBLIC_KEY": None}, heavy=True)
             with open(log, errors="replace") as f:
                 said = [json.loads(l) for l in f if l.startswith("{")]
             return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
         finally:
+            if server is not None:
+                server.close()
             shutil.rmtree(folder)
 
     def gh(self, *args):
@@ -408,11 +473,78 @@ def place(target, settings, run_name):
         key = lambda v, n: "desktop/%s/%s" % (v, n)
         url = lambda v, n: "/download/files/%s/%s" % (v, n)
         return "desktop/latest.json", key, (lambda v, n: SITE + url(v, n)), url
-    # A rehearsal has a folder of its own and no name a game asks for. Its `url`s have another form too, so a game that
-    # is pointed at it on purpose refuses it (game/runner/updater.gd, evaluate).
+    # A rehearsal keeps its object keys under its own run prefix. Its manifest uses the legacy canonical
+    # download path; RehearsalOfferServer maps that exact request path back to the prefixed object.
     key = lambda v, n: "%s/%s/%s" % (run_name, v, n)
     read = settings["rehearsal"]["read"].rstrip("/")
-    return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), (lambda v, n: "/rehearsal/%s" % key(v, n))
+    url = lambda v, n: "/download/files/%s/%s" % (v, n)
+    return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), url
+
+
+def rehearsal_object_key(manifest, request_path):
+    """Map the legacy updater's canonical request path to this isolated rehearsal's stored object."""
+    if not isinstance(manifest, dict) or manifest.get("channel") != "rehearsal":
+        return None
+    version = str(manifest.get("version", ""))
+    for file in manifest.get("files", {}).values():
+        if not isinstance(file, dict):
+            continue
+        name, key, url = str(file.get("name", "")), str(file.get("key", "")), str(file.get("url", ""))
+        expected_url = "/download/files/%s/%s" % (version, name)
+        key_parts = key.split("/")
+        if url == expected_url and request_path == expected_url and len(key_parts) == 3 and key_parts[1:] == [version, name]:
+            return key
+    return None
+
+
+class RehearsalOfferServer:
+    """Local compatibility endpoint for a rehearsal's legacy `/download/files/<v>/<name>` requests."""
+
+    def __init__(self, store, pointer):
+        raw, _ = store.read(pointer)
+        if not raw:
+            raise Failed("check", "the rehearsal offer is missing")
+        manifest = json.loads(raw)
+        store_ref = store
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                if self.path == "/download/latest.json":
+                    body, content_type = raw, "application/json"
+                else:
+                    key = rehearsal_object_key(manifest, self.path)
+                    if key is None:
+                        self.send_error(404)
+                        return
+                    body, _ = store_ref.read(key)
+                    if body is None:
+                        self.send_error(404)
+                        return
+                    content_type = "application/octet-stream"
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.url = "http://127.0.0.1:%d/download/latest.json" % self.server.server_address[1]
+
+    def close(self):
+        self.server.shutdown()
+        self.thread.join(timeout=5)
+        self.server.server_close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
 
 
 class Release:
@@ -509,6 +641,15 @@ class Release:
             begin("sign")
             if "sign" not in skip:
                 self.t.sign(run, notary="notary" not in skip)
+            begin("offer")
+            manifest = run.manifest()
+            for name, f in manifest["files"].items():
+                f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
+            manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
+            manifest = self.t.sign_offer(manifest)
+            with open(os.path.join(run.packages, "manifest.json"), "w") as f:
+                json.dump(manifest, f, indent=2)
+                f.write("\n")
             begin("start")
             wanted = [p for p in PLATFORMS if p not in skip]
             with concurrent.futures.ThreadPoolExecutor(len(PLATFORMS)) as pool:
@@ -517,10 +658,6 @@ class Release:
             if bad:
                 raise Failed("start", "; ".join(bad))
             begin("upload")
-            manifest = run.manifest()
-            for name, f in manifest["files"].items():
-                f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
-            manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
             data = (json.dumps(manifest, indent=2) + "\n").encode()
             for place_ in [s for s in (store, copy) if s]:
                 self.upload(place_, run, manifest, key, data)
@@ -543,6 +680,13 @@ class Release:
                 begin("check")
                 self.check(run, manifest, address, pointer)
             except Exception:
+                if players and before:
+                    try:
+                        self.t.verify_offer(manifest)
+                        self.t.verify_offer(json.loads(before))
+                    except Failed:
+                        self.state.set(owed=None)
+                        raise Failed("back", "automatic restore blocked: the current or rollback offer is not verified") from None
                 self.put_back(store, pointer, before, mine)
                 self.state.set(owed=None)
                 raise
@@ -600,9 +744,12 @@ class Release:
             read = self.settings["rehearsal"]["read"].rstrip("/") + "/" + pointer
             if json.loads(get(read)[1])["version"] != run.version:
                 raise Failed("check", "the rehearsal's pointer does not name the new version")
-            said = self.t.update_as_a_player(run, read)
-            if said["version"] != run.published["version"] or "somewhere other than the Neon Brass site" not in said["error"]:
-                raise Failed("check", "a game pointed at the rehearsal must refuse it and did not: %s" % said)
+            said = self.t.update_as_a_player(run, rehearsal=True)
+            if said["version"] != run.version or said["error"]:
+                raise Failed("check", "the earlier updater did not accept the canonical rehearsal path: %s" % said)
+            normal = self.t.update_as_a_player(run)
+            if normal["version"] != run.published["version"] or normal["error"]:
+                raise Failed("check", "the normal player address changed during rehearsal: %s" % normal)
             return
         for _ in range(12):  # the site may answer with the old one for a moment
             with contextlib.suppress(NotNow):
@@ -711,6 +858,15 @@ class Release:
             print("release: %s does not say which version was before it, or that version is gone" % bad["version"], file=sys.stderr)
             return 1
         good = json.loads(old)
+        if good.get("version") != bad.get("previous") or number(good.get("version")) >= number(bad.get("version")):
+            print("release: rollback offer does not match the current offer's previous version", file=sys.stderr)
+            return 1
+        try:
+            self.t.verify_offer(bad)
+            self.t.verify_offer(good)
+        except Failed as error:
+            print("release: cannot restore an unverified offer: %s" % error.why, file=sys.stderr)
+            return 1
         store.replace("desktop/latest.json", old, etag)
         self.state.set(hold={"commit": bad["commit"], "version": bad["version"]}, wanted={"commit": good["commit"]}, owed=None, failed=None,
                        highest=max(bad["version"], self.state.d.get("highest", "0.0.0"), key=number))
@@ -777,7 +933,7 @@ def main(argv=None):
     r.add_argument("--commit")
     r.add_argument("--force", action="store_true")
     r.add_argument("--skip", default="")
-    r.add_argument("--fail-at", choices=["build", "sign", "start", "upload", "publish", "check", "back"])
+    r.add_argument("--fail-at", choices=["build", "sign", "offer", "start", "upload", "publish", "check", "back"])
     sub.add_parser("hourly")
     sub.add_parser("back")
     sub.add_parser("status")

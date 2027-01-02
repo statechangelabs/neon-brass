@@ -16,10 +16,20 @@ func _manifest(version: String = "0.2.0", over: Dictionary = {}) -> Dictionary:
 	return {"version": version, "files": {"linux": f, "mac": f.duplicate(), "windows": f.duplicate()}}
 
 
+func _sign(manifest: Dictionary, key: CryptoKey, key_id: String, expires_at: int) -> void:
+	var payload := Up.offer_payload(manifest, key_id, expires_at)
+	var signature := Crypto.new().sign(HashingContext.HASH_SHA256, Up.offer_digest(payload), key)
+	manifest.signature = {"key": key_id, "expires_at": expires_at, "value": Marshalls.raw_to_base64(signature)}
+
+
 func run(t) -> bool:
 	t.eq(Up.parse_version("0.1.12"), [0, 1, 12], "parse x.y.z")
 	t.eq(Up.parse_version("v1.2.3-preview.abc"), [1, 2, 3], "a suffix is ignored")
 	t.eq(Up.parse_version("2026.12.13-0752df8"), [2026, 12, 13], "a date label reads as numbers")
+	t.eq(Up.parse_version("0.1.21-preview.0752df8"), [0, 1, 21], "a release dry-run preview reads as its release version")
+	t.check(not Up.is_newer("999.0.0", "2027.01.02-0752df8"), "a short numeric test version sorts below a dated preview")
+	t.check(Up.is_newer("999999999.999999999.999999999", "2027.01.02-0752df8"), "the maximum test version sorts above dated previews")
+	t.check(Up.is_newer("999999999.999999999.999999999", "preview"), "a valid numeric test version sorts above an unreadable current label")
 	t.eq(Up.parse_version("dev"), [], "no version")
 	t.eq(Up.parse_version("1.2"), [], "two parts")
 	t.eq(Up.parse_version("1.2.x"), [], "non-numeric part")
@@ -58,6 +68,75 @@ func run(t) -> bool:
 		var r := Up.evaluate(_manifest("0.2.0", bad), "https://x.test/m.json", "0.1.0", "linux")
 		t.check(not r.update, "rejected: %s" % JSON.stringify(bad))
 		t.check(not r.ok and r.error != "", "rejected with a message: %s" % JSON.stringify(bad))
+
+	# Signed offers use the same fixed offer encoding as scripts/update_offer.py. Keys stay in memory here.
+	var crypto := Crypto.new()
+	var release_key := crypto.generate_rsa(2048)
+	var recovery_key := crypto.generate_rsa(2048)
+	var trusted := {"release": release_key.save_to_string(true), "recovery": recovery_key.save_to_string(true)}
+	t.eq(Up.test_trust_for_url("http://127.0.0.1:18000/download/latest.json", "loopback test pin", trusted),
+		{"release": "loopback test pin"}, "test pin overrides production trust only on loopback")
+	t.eq(Up.test_trust_for_url("https://neonbrass.statechange.ai/download/latest.json", "loopback test pin", trusted),
+		trusted, "loopback test pin is ignored for a production URL")
+	var signed := _manifest("0.2.0")
+	_sign(signed, release_key, "release", 2_000_000_000)
+	var hashed_preview := _manifest("0.1.21-preview.0752df8")
+	_sign(hashed_preview, release_key, "release", 2_000_000_000)
+	t.check(Up.verify_offer(hashed_preview, trusted, 1_900_000_000).ok, "a signed release dry-run preview verifies")
+	var enforced := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(enforced.ok and enforced.update, "a current RSA-SHA256 offer is accepted in enforce mode")
+	var signed_without_pins := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {}, 1_900_000_000)
+	t.check(signed_without_pins.ok and signed_without_pins.update, "a signed feed remains usable during no-pin transition")
+	var rehearsal: Dictionary = _manifest("0.2.0")
+	rehearsal.channel = "rehearsal"
+	for platform in ["mac", "windows", "linux"]:
+		var file: Dictionary = rehearsal.files[platform]
+		file.url = "/download/files/0.2.0/" + file.name
+	_sign(rehearsal, release_key, "release", 2_000_000_000)
+	var local_rehearsal := Up.evaluate(rehearsal, "http://127.0.0.1:18181/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(local_rehearsal.ok and local_rehearsal.update, "a canonical signed rehearsal offer is accepted by the local test server")
+	t.eq(rehearsal.files.linux.url, "/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz", "rehearsal path matches pre-232 updater rules")
+	var legacy_rehearsal: Dictionary = rehearsal.duplicate(true)
+	legacy_rehearsal.files.linux.url = "/rehearsal/rehearsal-run/0.2.0/" + legacy_rehearsal.files.linux.name
+	var bad_rehearsal := Up.evaluate(legacy_rehearsal, "http://127.0.0.1:18181/download/latest.json", "0.1.0", "linux", "transition", {}, 1_900_000_000)
+	t.check(not bad_rehearsal.ok and bad_rehearsal.error.contains("somewhere other than"), "the pre-232 rehearsal path remains rejected")
+	var fractional_size: Dictionary = _manifest("0.2.0")
+	fractional_size.files.linux.size = 1000.5
+	t.check(Up.offer_payload(fractional_size, "release", 2_000_000_000).is_empty(), "a signed package size must be an exact integer")
+	var tampered: Dictionary = signed.duplicate(true)
+	tampered.files.linux.sha256 = "f".repeat(64)
+	var bad_signature := Up.evaluate(tampered, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not bad_signature.ok and not bad_signature.update and bad_signature.error == Up.SIGNATURE_ERROR, "a changed signed field is withheld")
+	var wrong_key := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce",
+		{"release": recovery_key.save_to_string(true)}, 1_900_000_000)
+	t.check(not wrong_key.ok and not wrong_key.update, "a signature from the other public key is withheld")
+	var expired: Dictionary = _manifest("0.2.0")
+	_sign(expired, release_key, "release", 1_899_999_999)
+	var expired_check := Up.evaluate(expired, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not expired_check.ok and not expired_check.update, "an expired offer is withheld")
+	var downgraded: Dictionary = _manifest("0.1.0")
+	_sign(downgraded, release_key, "release", 2_000_000_000)
+	var downgrade_check := Up.evaluate(downgraded, "https://x.test/download/latest.json", "0.1.1", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(downgrade_check.ok and not downgrade_check.update, "an enforced signed downgrade is not offered")
+	var no_signature: Dictionary = _manifest("0.2.0")
+	var missing_check := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not missing_check.ok and not missing_check.update and missing_check.error == Up.SIGNATURE_ERROR, "enforce mode refuses a missing signature with the plain message")
+	var pinned_transition_missing := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", trusted, 1_900_000_000)
+	t.check(not pinned_transition_missing.ok and not pinned_transition_missing.update, "transition refuses unsigned offers once pins exist")
+	t.eq(Up.player_check_error(missing_check), Up.SIGNATURE_ERROR, "the player can see a signature failure")
+	t.eq(Up.player_check_error({"offline": true, "error": "offline"}), "", "offline checks stay quiet")
+	var old_unsigned := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {})
+	t.check(old_unsigned.ok and old_unsigned.update, "transition mode keeps the unsigned legacy offer working")
+	var bad_transition := Up.evaluate(tampered, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", trusted, 1_900_000_000)
+	t.check(not bad_transition.ok and not bad_transition.update, "transition mode does not ignore a present invalid signature")
+	var current_identity := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ABCDE12345\n"
+	var good_identity := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ABCDE12345\n"
+	var wrong_team := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ZZZZZ99999\n"
+	var wrong_bundle := "Identifier=com.other.game\nTeamIdentifier=ABCDE12345\n"
+	t.eq(Up.mac_identity_problem(current_identity, good_identity), "", "staged Mac identity matches bundle and team")
+	t.check(Up.mac_identity_problem(current_identity, wrong_team).contains("different Apple team"), "codesign stub rejects a staged app from another Team ID")
+	t.check(Up.mac_identity_problem(current_identity, wrong_bundle).contains("different Mac app"), "codesign stub rejects a staged app with another bundle id")
+
 
 	t.check(Up.listing_ok("neon-brass/\nneon-brass/neon-brass.x86_64\nneon-brass/x.pck\n", "neon-brass"), "a clean listing")
 	t.check(Up.listing_ok("Neon Brass.app/Contents/MacOS/Neon Brass\n", "Neon Brass.app"), "a clean mac listing")
