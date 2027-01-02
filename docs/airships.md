@@ -51,6 +51,8 @@ smoke stays behind. While it falls the simulation no longer has it; `WorldView._
 in game time, over a ring that shows where it will hit and how far the crash reaches; it fills like a clock. The wreck lies glowing for 15 seconds
 and is only a picture.
 
+For the faction-specific armored silhouettes and the in-engine before/after comparison, see [airship lookdev](airships-lookdev.md).
+
 By hand: the ship is the factory's third unit (`C`). A right click on a gun or a house sends it there to bomb; `J` lets a
 Moonshiner fall.
 
