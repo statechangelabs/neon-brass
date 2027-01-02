@@ -28,11 +28,11 @@ var _portrait := true
 
 func setup(p_game: GameScreen) -> void:
 	game = p_game
+	game.phone_mode = true
 	layer = 20
 	game.hud.root.visible = false
 	game.world.cam.edge_scroll = false
 	game.world.cam.keys_enabled = false
-	game.set_auto_cam(false, false)
 	_coach_player = int(game.coached[0]) if not game.coached.is_empty() else -1
 	_build()
 	get_viewport().size_changed.connect(_layout)

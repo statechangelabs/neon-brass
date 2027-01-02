@@ -24,6 +24,7 @@ var driver: MatchDriver
 var world: WorldView
 var hud: Hud
 var local_player := 0          # -1 = spectate
+var phone_mode := false        # phone observer presentation uses its own safe-area frame
 var me := -1                   # the seat this screen's player had at the start, also once they are out; -1 = only watching
 var seat_board: SeatBoard      # matches of more than two, or with allies (docs/seats.md); null otherwise
 var spectate := false
@@ -451,7 +452,13 @@ func _process(delta: float) -> void:
 	hud.overlay.mode_hint = _mode_hint()
 	hud.set_clock(int(sim.tick), driver.speed, driver.paused)
 	if auto_cam and director:
-		director.free_center = Vector2(590, 350) if hud.thinking_visible() else Vector2(800, 430)
+		if phone_mode:
+			var screen := get_viewport().get_visible_rect().size
+			var bottom := 200.0 if screen.y > screen.x else 138.0
+			director.free_rect = Rect2(12, 60, maxf(1, screen.x - 24), maxf(1, screen.y - bottom - 72))
+			director.free_center = director.free_rect.get_center()
+		else:
+			director.free_center = Vector2(590, 350) if hud.thinking_visible() else Vector2(800, 430)
 		director.update(delta, int(sim.tick))
 	var ph := Perf.t0()
 	_hud_t += delta
