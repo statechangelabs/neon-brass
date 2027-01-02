@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -17,29 +18,36 @@ from common import GAME_DIR, REPO_ROOT, find_godot
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
 SCRIPTS = REPO_ROOT / "scripts"
 INSTALL_FILES = REPO_ROOT / "game" / "runner" / "install_files.gd"
-
-# Files installed by each branch of desktop_bundle.sh, relative to the game's install folder.
-# Godot supplies the executable, .pck and app bundle metadata; the script adds the listed sidecars.
-DESKTOP_BUNDLES = {
-    "Windows": {"Neon Brass.exe", "Neon Brass.console.exe", "Neon Brass.pck", "README.txt"},
-    "Linux": {"neon-brass.x86_64", "neon-brass.pck", "neon-brass.png", "README.txt"},
-    "macOS": {
-        "Contents/MacOS/Neon Brass", "Contents/Resources/Neon Brass.pck", "Contents/Resources/icon.icns",
-        "Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Resources/circuit.json", "Contents/Info.plist",
-        "Contents/PkgInfo", "Contents/_CodeSignature/CodeResources", "Contents/CodeResources",
-    },
+PACKAGE_LAYOUTS = {
+    "mac": ("macOS", "mac.zip", "Neon Brass.app"),
+    "windows": ("Windows", "windows-x86_64.zip", "Neon Brass"),
+    "linux": ("Linux", "linux-x86_64.tar.gz", "neon-brass"),
 }
 
 
 def install_allowlists():
     source = INSTALL_FILES.read_text(encoding="utf-8")
     lists = {}
-    for platform in DESKTOP_BUNDLES:
+    for platform in ("macOS", "Windows", "Linux"):
         match = re.search(r'"%s"\s*:\s*\[(.*?)\]' % re.escape(platform), source, re.S)
         if not match:
             raise AssertionError("no %s allowlist in install_files.gd" % platform)
         lists[platform] = set(re.findall(r'"([^"]+)"', match.group(1)))
     return lists
+
+
+def bundled_files(package: Path, kind: str, root: str) -> set[str]:
+    if kind == "linux":
+        with tarfile.open(package) as archive:
+            names = [member.name for member in archive.getmembers() if member.isfile()]
+    else:
+        with zipfile.ZipFile(package) as archive:
+            names = [info.filename for info in archive.infolist() if not info.is_dir()]
+    prefix = root + "/"
+    if any(not name.startswith(prefix) for name in names):
+        raise AssertionError("%s package contains a file outside %s: %s" %
+                             (kind, root, sorted(name for name in names if not name.startswith(prefix))))
+    return {name[len(prefix):] for name in names}
 
 
 def load_script(name: str):
@@ -50,13 +58,23 @@ def load_script(name: str):
 
 
 class BundleDescriptionTest(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "desktop_bundle.sh needs a POSIX shell")
     def test_desktop_bundle_files_are_in_updater_allowlists(self):
         allowed = install_allowlists()
-        bundle_script = (SCRIPTS / "desktop_bundle.sh").read_text(encoding="utf-8")
-        self.assertIn('cp "$ROOT/circuit.json" "$1/Contents/Resources/circuit.json"', bundle_script)
-        for platform, files in DESKTOP_BUNDLES.items():
+        bash = shutil.which("bash")
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        repo, bindir = self._fake_bundle_repo(tmp, "ok")
+        p = subprocess.run([bash, str(repo / "scripts" / "desktop_bundle.sh"), "--version=0.0.0-test",
+                            "--platforms=mac,windows,linux"], cwd=str(repo),
+                           env={"PATH": str(bindir), "HOME": str(tmp)}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        for kind, (platform, suffix, root) in PACKAGE_LAYOUTS.items():
             with self.subTest(platform=platform):
-                self.assertEqual(files, allowed[platform], "%s package and updater file lists differ" % platform)
+                package = repo / "export" / "desktop" / ("neon-brass-0.0.0-test-%s" % suffix)
+                self.assertTrue(package.is_file(), "desktop_bundle.sh did not write %s" % package.name)
+                self.assertEqual(bundled_files(package, kind, root), allowed[platform],
+                                 "%s package and updater file lists differ" % platform)
 
     def test_root_circuit_json_is_ready_for_a_bundle(self):
         game = json.loads((REPO_ROOT / "circuit.json").read_text(encoding="utf-8"))
@@ -111,7 +129,9 @@ class BundleDescriptionTest(unittest.TestCase):
         shutil.copy(SCRIPTS / "macos.entitlements", repo / "scripts" / "macos.entitlements")
         shutil.copy(REPO_ROOT / "circuit.json", repo / "circuit.json")
         bindir = repo / "bin"
-        for tool in ("python3", "zip", "unzip", "cp", "mkdir", "rm", "dirname", "head", "cut", "chmod", "du"):
+        (repo / "game" / "icon.png").write_bytes(b"fake icon")
+        (repo / "scripts" / "check_exe_icon.py").write_text("raise SystemExit(0)\n", encoding="utf-8")
+        for tool in ("python3", "zip", "unzip", "tar", "cat", "cp", "mkdir", "rm", "dirname", "head", "cut", "sed", "chmod", "du"):
             found = shutil.which(tool)
             if found:
                 os.symlink(found, bindir / tool)
@@ -120,10 +140,25 @@ class BundleDescriptionTest(unittest.TestCase):
             "uname": "#!/bin/sh\necho Linux\n",
             "godot": "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 4.7.2.stable; exit 0; fi\n"
                      "case \" $* \" in *\" --import \"*) exit 0 ;; esac\n"
-                     "for a in \"$@\"; do out=\"$a\"; done\n"
-                     + sys.executable + " - \"$out\" <<'PY'\n"
-                     "import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w') as z:\n"
-                     "    z.writestr('Neon Brass.app/Contents/MacOS/Neon Brass', '#!/bin/sh\\n')\nPY\n",
+                     "preset=\"$5\"; for a in \"$@\"; do out=\"$a\"; done\n"
+                     + sys.executable + " - \"$preset\" \"$out\" <<'PY'\n"
+                     "import sys, zipfile\nfrom pathlib import Path\n"
+                     "preset, output = sys.argv[1], Path(sys.argv[2])\noutput.parent.mkdir(parents=True, exist_ok=True)\n"
+                     "if preset == 'macOS':\n"
+                     "    files = ['Contents/MacOS/Neon Brass', 'Contents/Resources/Neon Brass.pck', "
+                     "'Contents/Resources/icon.icns', 'Contents/Resources/PrivacyInfo.xcprivacy', "
+                     "'Contents/Info.plist', 'Contents/PkgInfo', 'Contents/_CodeSignature/CodeResources', "
+                     "'Contents/CodeResources']\n"
+                     "    with zipfile.ZipFile(output, 'w') as z:\n"
+                     "        for name in files: z.writestr('Neon Brass.app/' + name, 'fixture')\n"
+                     "elif preset == 'Windows':\n"
+                     "    output.write_bytes(b'exe')\n"
+                     "    output.with_name('Neon Brass.console.exe').write_bytes(b'console')\n"
+                     "    output.with_name('Neon Brass.pck').write_bytes(b'pck')\n"
+                     "elif preset == 'Linux':\n"
+                     "    output.write_bytes(b'linux')\n"
+                     "    output.with_name('neon-brass.pck').write_bytes(b'pck')\n"
+                     "else: raise SystemExit('unexpected preset ' + preset)\nPY\n",
         }
         if codesign == "fails":
             scripts["codesign"] = ("#!/bin/sh\ncase \" $* \" in *\" --verify \"*) "
@@ -144,16 +179,16 @@ class BundleDescriptionTest(unittest.TestCase):
                 tmp = Path(tempfile.mkdtemp())
                 self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
                 repo, bindir = self._fake_bundle_repo(tmp, mode)
-                p = subprocess.run([bash, str(repo / "scripts" / "desktop_bundle.sh"), "--version=0.0.0-test", "--platforms=mac"],
+                p = subprocess.run([bash, str(repo / "scripts" / "desktop_bundle.sh"), "--version=0.0.0-test",
+                                    "--platforms=mac"],
                                    cwd=str(repo), env={"PATH": str(bindir), "HOME": str(tmp)}, capture_output=True, text=True, timeout=60)
-                package = repo / "export" / "desktop" / "neon-brass-0.0.0-test-mac.zip"
                 if mode == "ok":
                     self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
-                    self.assertTrue(package.is_file())
-                    with zipfile.ZipFile(package) as z:
-                        names = z.namelist()
-                    self.assertIn("Neon Brass.app/Contents/Resources/circuit.json", names)
+                    package = repo / "export" / "desktop" / "neon-brass-0.0.0-test-mac.zip"
+                    with zipfile.ZipFile(package) as archive:
+                        self.assertIn("Neon Brass.app/Contents/Resources/circuit.json", archive.namelist())
                 else:
+                    package = repo / "export" / "desktop" / "neon-brass-0.0.0-test-mac.zip"
                     self.assertNotEqual(p.returncode, 0, "must fail rather than ship a stale signature")
                     self.assertFalse(package.exists(), "no signed-looking package may remain after failure")
                     self.assertIn("codesign" if mode == "missing" else "sealed resource", p.stderr)

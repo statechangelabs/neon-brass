@@ -162,6 +162,10 @@ func _check_folder(t) -> void:
 		t.check(Up.InstallFiles.game_only(game, platform), "system metadata in %s" % platform)
 		for n in Up.InstallFiles.METADATA:
 			DirAccess.remove_absolute(game.path_join(n))
+		var hidden := game.path_join("Contents/Resources/.extra" if platform == "macOS" else ".extra")
+		FileAccess.open(hidden, FileAccess.WRITE).store_string("keep")
+		t.check(not Up.InstallFiles.game_only(game, platform), "a hidden foreign file in %s" % platform)
+		DirAccess.remove_absolute(hidden)
 		var foreign_name := "Contents/Resources/genuinely-foreign.txt" if platform == "macOS" else "genuinely-foreign.txt"
 		var foreign := game.path_join(foreign_name)
 		FileAccess.open(foreign, FileAccess.WRITE).store_string("keep")
