@@ -9,6 +9,7 @@ var _root: Control
 var _top: PanelContainer
 var _bottom: PanelContainer
 var _notes: PanelContainer
+var _result_panel: PanelContainer
 var _map: Minimap
 var _mode: Label
 var _status: Label
@@ -21,6 +22,7 @@ var _pause: Button
 var _follow: Button
 var _vision: Button
 var _home: Button
+var _gesture_hint: Label
 var _notes_scroll: ScrollContainer
 var _thinking: ThinkingPanel
 var _coach_player := -1
@@ -62,9 +64,11 @@ func _build() -> void:
 	_home = _button("HOME", func(): game.exit_requested.emit(true))
 
 	_bottom = _panel()
+	_bottom.clip_contents = true
 	_root.add_child(_bottom)
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation", 5)
+	body.clip_contents = true
 	_bottom.add_child(body)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -80,6 +84,8 @@ func _build() -> void:
 	row.add_child(controls)
 	_status = UiTheme.label("", 13, Art.TEXT)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.max_lines_visible = 2
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_status.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	controls.add_child(_status)
 	var edit_row := HBoxContainer.new()
@@ -95,6 +101,7 @@ func _build() -> void:
 	_send = _button("SEND", func(): _submit_order(_order_edit.text))
 	edit_row.add_child(_send)
 	_quick = HFlowContainer.new()
+	_quick.clip_contents = true
 	_quick.add_theme_constant_override("h_separation", 5)
 	_quick.add_theme_constant_override("v_separation", 4)
 	body.add_child(_quick)
@@ -120,6 +127,7 @@ func _build() -> void:
 		_notes_scroll.add_child(UiTheme.label("AI plans and orders appear here when a model is running.", 14, Art.TEXT_DIM))
 	for card: ThinkingPanel.Card in _thinking.cards.values():
 		card.custom_minimum_size.x = 0
+		card.hide_voice_ui()
 	_quick.add_child(_button("NOTES", _toggle_notes))
 	_refresh()
 
@@ -128,7 +136,12 @@ func _build_coach_controls() -> void:
 		_status.text = "Watch the fight from the minimap. Coach setup lets you choose a model and enable live orders."
 		_order_edit.visible = false
 		_send.visible = false
-		_quick.add_child(UiTheme.label("Drag: orbit and pan  ·  pinch: zoom  ·  double-tap: jump", 12, Art.TEXT_DIM))
+		_gesture_hint = UiTheme.label("Drag: orbit and pan  ·  pinch: zoom  ·  double-tap: jump", 12, Art.TEXT_DIM)
+		_gesture_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_gesture_hint.custom_minimum_size = Vector2(0, 16)
+		_gesture_hint.clip_text = true
+		_gesture_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_quick.add_child(_gesture_hint)
 		return
 	var cfg: Dictionary = game.config.get("players", [])[ _coach_player ].get("controller", {})
 	var strategy := Orders.strategy_text(cfg.get("strategy", ""), str(game.factions[_coach_player]), GameData.ruleset)
@@ -173,11 +186,13 @@ func _toggle_notes() -> void:
 	_notes.visible = not _notes.visible
 
 func _toggle_follow() -> void:
+	if game.driver.online or game.agent_lock >= 0:
+		return
 	game.set_auto_cam(not game.auto_cam)
 	_refresh()
 
 func _cycle_vision() -> void:
-	if not game.spectate:
+	if not game.spectate or game.driver.online or game.agent_lock >= 0:
 		return
 	if not game.coached.is_empty():
 		game.hud.alert("Vision follows the coached side", Art.AMBER, 1.6)
@@ -197,6 +212,8 @@ func _refresh() -> void:
 	_pause.text = "▶" if game.driver.paused else "Ⅱ"
 	_vision.text = "VIEW " + ("ALL" if game.vision < 0 else "P%d" % (game.vision + 1))
 	_follow.text = "CAM " + ("FOLLOW" if game.auto_cam else "FREE")
+	_vision.disabled = not game.spectate or game.driver.online or game.agent_lock >= 0 or not game.coached.is_empty()
+	_follow.disabled = game.driver.online or game.agent_lock >= 0
 	if _coach_player < 0 and game.spectate and not game.coached.is_empty():
 		_coach_player = int(game.coached[0])
 		_status.text = "COACHING P%d · open Notes for strategy and model reasoning." % (_coach_player + 1)
@@ -224,6 +241,59 @@ func _layout() -> void:
 	_speed.visible = not _portrait
 	_notes.position = Vector2(safe.position.x + margin, maxf(safe.position.y + top_h + margin * 2.0, _bottom.position.y - 202.0 - margin))
 	_notes.size = Vector2(maxf(1, safe.size.x - margin * 2.0), minf(202.0, maxf(90.0, _bottom.position.y - _notes.position.y - margin)))
+	if _result_panel != null:
+		_place_result_panel(safe)
+
+func camera_center() -> Vector2:
+	if _root == null:
+		return get_viewport().get_visible_rect().size * 0.5
+	var safe := _safe_rect(get_viewport().get_visible_rect().size)
+	var top := safe.position.y + 58.0
+	var bottom := _bottom.position.y - 10.0
+	return Vector2(safe.get_center().x, maxf(top, (top + bottom) * 0.5))
+
+func show_result(title: String, color: Color, lines: Array) -> void:
+	if _result_panel != null:
+		_result_panel.queue_free()
+	_result_panel = PanelContainer.new()
+	_result_panel.add_theme_stylebox_override("panel", UiTheme.box(Color(0.025, 0.035, 0.065, 0.98), Art.BRASS_DARK, 1, 8, 12))
+	_result_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_result_panel.clip_contents = true
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	body.clip_contents = true
+	_result_panel.add_child(body)
+	var heading := UiTheme.neon_label(title, 28, color)
+	heading.clip_text = true
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	heading.custom_minimum_size = Vector2(1, 36)
+	body.add_child(heading)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 120
+	body.add_child(scroll)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 5)
+	scroll.add_child(details)
+	for line in lines:
+		var label := UiTheme.label(str(line), 14, Art.TEXT)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.max_lines_visible = 4
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.add_child(label)
+	body.add_child(UiTheme.button("HOME", func(): game.exit_requested.emit(true)))
+	_root.add_child(_result_panel)
+	_place_result_panel(_safe_rect(get_viewport().get_visible_rect().size))
+
+func _place_result_panel(safe: Rect2) -> void:
+	var size := Vector2(maxf(1.0, minf(390.0, safe.size.x - 20.0)), maxf(1.0, minf(300.0, safe.size.y - 24.0)))
+	_result_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_result_panel.position = safe.position + (safe.size - size) * 0.5
+	_result_panel.custom_minimum_size = size
+	_result_panel.size = size
 
 func _safe_rect(view: Vector2) -> Rect2:
 	if not OS.has_feature("ios"):

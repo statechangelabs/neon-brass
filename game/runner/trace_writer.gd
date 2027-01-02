@@ -11,6 +11,7 @@ extends RefCounted
 #              or allies every seat of the winning team gets +1; in a draw those who share first place get 0, the others −1.
 
 const U := preload("res://runner/rutil.gd")
+const Http := preload("res://ai/net/ai_http.gd")
 const V := 1
 
 const W_BRASS := 0.001
@@ -60,7 +61,7 @@ func _write(obj: Dictionary) -> void:
 		var pm: Variant = line.get("prompt_meta")
 		if not (pm is Dictionary and pm.has("system_prompt")):
 			line.erase("obs")
-	_f.store_line(JSON.stringify(line, "", false))
+	_f.store_line(JSON.stringify(Http.sanitize_record_value(line), "", false))
 	lines_written += 1
 
 

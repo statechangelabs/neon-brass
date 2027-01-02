@@ -13,6 +13,7 @@ extends RefCounted
 # Thinking sidecar: <replay minus .replay.json>.thinking.jsonl, one {tick, apply_tick, player, thinking}.
 
 const U := preload("res://runner/rutil.gd")
+const Http := preload("res://ai/net/ai_http.gd")
 const Factory := preload("res://runner/factory.gd")
 const CHECKPOINT_EVERY := 1000
 
@@ -58,11 +59,11 @@ func finish(config: Dictionary, final_hash: int, ticks: int, winner: int, extra:
 	if path == "":
 		return
 	var rep := {
-		"v": 1, "config": config, "actions": actions, "final_hash": final_hash,
+		"v": 1, "config": Http.sanitize_record_value(config), "actions": actions, "final_hash": final_hash,
 		"final_hash_hex": U.hex64(final_hash), "ticks": ticks, "winner": winner,
 		"checkpoints": checkpoints,
 	}
-	rep.merge(extra)
+	rep.merge(Http.sanitize_record_value(extra))
 	U.write_json(path, rep)
 
 

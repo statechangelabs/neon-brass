@@ -49,6 +49,7 @@ extends Node
 ##        [--movie-hud=cinematic|full|none]   combine with Godot --write-movie <out.avi>
 
 const Cli := preload("res://runner/cli.gd")
+const Http := preload("res://ai/net/ai_http.gd")
 
 var _screen: Node
 var _args: PackedStringArray
@@ -321,12 +322,17 @@ func _phone_coach_setup() -> void:
 	_screen = setup
 
 func _phone_start_coached(options: Dictionary) -> void:
+	var endpoint := Http.validate_base_url(str(options.get("base_url", "")))
+	var model := str(options.get("model", "")).strip_edges()
+	if not bool(endpoint.ok) or not Http.valid_model_id(model):
+		push_error("phone coach setup refused an invalid endpoint or model ID")
+		return
 	var controller := {
 		"type": "llm", "backend": "openai_compat",
-		"base_url": str(options.get("base_url", "")).strip_edges(),
-		"model": str(options.get("model", "")).strip_edges(),
+		"base_url": str(endpoint.url),
+		"model": model,
 		"mode": "coached", "max_think_ms": 20000,
-		"strategy": {"notes": str(options.get("strategy", "")).strip_edges()}
+		"strategy": {"notes": str(options.get("strategy", "")).strip_edges().substr(0, AiOrders.NOTES_MAX_CHARS)}
 	}
 	var api_key := str(options.get("api_key", ""))
 	const KEY_ENV := "NEON_BRASS_PHONE_API_KEY"

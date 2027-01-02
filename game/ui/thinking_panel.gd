@@ -130,6 +130,7 @@ class Card extends PanelContainer:
 	var _voice_act: Button
 	var _voice_action := ""
 	var _heard_lbl: RichTextLabel
+	var voice_ui_hidden := false
 	var voice_on := false
 
 	func _init(p: int, title: String, subtitle: String) -> void:
@@ -279,8 +280,17 @@ class Card extends PanelContainer:
 		_orders_box.add_child(_heard_lbl)
 		_orders_box.move_child(_heard_lbl, _voice_act.get_index() + 1)
 
+	func hide_voice_ui() -> void:
+		voice_ui_hidden = true
+		if _voice_btn != null and _voice_btn.get_parent() != null:
+			(_voice_btn.get_parent() as Control).visible = false
+		if _voice_act != null:
+			_voice_act.visible = false
+		if _heard_lbl != null:
+			_heard_lbl.visible = false
+
 	func voice_state(st: Dictionary) -> void:
-		if _voice_btn == null:
+		if _voice_btn == null or voice_ui_hidden:
 			return
 		voice_on = bool(st.get("on", false))
 		var kind := str(st.get("kind", "off"))
@@ -303,7 +313,7 @@ class Card extends PanelContainer:
 
 	## Live transcript: grey while the coach is still speaking, then the text that went out.
 	func voice_heard(text: String, final: bool) -> void:
-		if _heard_lbl == null:
+		if _heard_lbl == null or voice_ui_hidden:
 			return
 		_heard_lbl.visible = true
 		var t := text.replace("[", "[lb]")

@@ -69,8 +69,8 @@ static func http_error(r: Dictionary) -> String:
 	var e := String(r.get("error", ""))
 	var body := String(r.get("body", ""))
 	if body == "" or bool(r.get("timed_out", false)) or bool(r.get("aborted", false)):
-		return e
-	return "%s: %s" % [e, error_message(body)]
+		return _Http.redact_error(e)
+	return _Http.redact_error("%s: %s" % [e, error_message(body)])
 
 
 ## The message in an API's JSON error body, tagged with its type / code / status words, e.g.
@@ -88,7 +88,12 @@ static func error_message(body: String) -> String:
 ## Key-like strings (sk-..., AIza...) in an API's error text, masked before it reaches a trace or the screen: OpenAI
 ## quotes part of a rejected key back ("Incorrect API key provided: sk-proj-...").
 static func redact(text: String) -> String:
-	return RegEx.create_from_string("(sk-[A-Za-z0-9_\\-\\*\\.]{4,}|AIza[0-9A-Za-z_\\-]{8,})").sub(text, "[key]", true)
+	return _Http.redact_error(text).replace("[redacted]", "[key]")
+
+
+## Scrub the key this client actually used as well as generic bearer / provider key shapes.
+func sanitize_error(text: String) -> String:
+	return _Http.redact_error(text, api_key)
 
 
 ## An error object ({"code", "message", "type", "status", "metadata"}) as one line. with_http: a numeric code becomes

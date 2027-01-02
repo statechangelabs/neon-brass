@@ -152,7 +152,7 @@ func _screen_drag(drag: InputEventScreenDrag) -> void:
 		var dt := clampf(float(now - _last_drag_us) / 1000000.0, 0.004, 0.08) if _last_drag_us > 0 else 1.0 / 60.0
 		_last_drag_us = now
 		var pan := delta.y * dist / 900.0 * 1.6
-		position.z += pan
+		position += Vector3(0, 0, pan).rotated(Vector3.UP, deg_to_rad(orbit_degrees))
 		_orbit_velocity = clampf(delta.x * 0.22 / dt, -360.0, 360.0)
 		_pan_velocity = clampf(pan / dt, -90.0, 90.0)
 		_clamp()
@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 		moved.emit()
 	if _touches.is_empty() and (absf(_orbit_velocity) > 0.1 or absf(_pan_velocity) > 0.1):
 		orbit_degrees = wrapf(orbit_degrees + _orbit_velocity * delta, -180.0, 180.0)
-		position.z += _pan_velocity * delta
+		position += Vector3(0, 0, _pan_velocity * delta).rotated(Vector3.UP, deg_to_rad(orbit_degrees))
 		var friction := exp(-delta * 4.2)
 		_orbit_velocity *= friction
 		_pan_velocity *= friction

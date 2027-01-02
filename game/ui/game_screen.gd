@@ -456,8 +456,12 @@ func _process(delta: float) -> void:
 	if auto_cam and director:
 		if phone_mode:
 			var screen := get_viewport().get_visible_rect().size
+			var design_scale := Vector2(1600.0, 900.0) / screen
 			var bottom := 200.0 if screen.y > screen.x else 138.0
-			director.free_rect = Rect2(12, 60, maxf(1, screen.x - 24), maxf(1, screen.y - bottom - 72))
+			# Director stores its free rect in the legacy 1600x900 reference space and converts once.
+			# Convert the phone viewport into that space here to avoid scaling it a second time.
+			director.free_rect = Rect2(Vector2(12, 60) * design_scale,
+				Vector2(maxf(1, screen.x - 24), maxf(1, screen.y - bottom - 72)) * design_scale)
 			director.free_center = director.free_rect.get_center()
 		else:
 			director.free_center = Vector2(590, 350) if hud.thinking_visible() else Vector2(800, 430)
@@ -771,18 +775,23 @@ func _score(w: int, words: RefCounted = null) -> void:
 		if decided and (seat < 0 or hotseat):
 			title = words.win_title(w)
 		if TitleArt.there():
-			hud.show_end(title, col, rest, table, false)
+			_present_end(title, col, rest, table, false)
 		else:
-			hud.show_end(title, col, lines, [], false)
+			_present_end(title, col, lines, [], false)
 		return
 	AudioManager.music("victory" if (won or seat < 0 or hotseat) else "defeat")
 	AudioManager.duck(10.0, 3.0)
 	if seat >= 0 and not hotseat:
 		AudioManager.sfx("announce.victory" if won else ("announce.draw" if not decided else "announce.defeat"), 0.0, 0.0)
 	if TitleArt.there():
-		hud.show_end(title, col, rest, table)
+		_present_end(title, col, rest, table)
 	else:
-		hud.show_end(title, col, lines)
+		_present_end(title, col, lines)
+
+func _present_end(title: String, color: Color, lines: Array, table: Array = [], fade := true) -> void:
+	hud.show_end(title, color, lines, table, fade)
+	if phone_mode and phone_console != null:
+		phone_console.show_result(title, color, lines)
 
 ## End panel for a microscenario: the drill's result and score for seat 0.
 func _scenario_over(sr: Dictionary) -> void:
@@ -797,7 +806,7 @@ func _scenario_over(sr: Dictionary) -> void:
 	]
 	AudioManager.music("menu")
 	AudioManager.duck(10.0, 3.0)
-	hud.show_end(title, col, lines)
+	_present_end(title, col, lines)
 
 ## The last word of a guided shift, and the way into a real match.
 func _shift_over(sr: Dictionary) -> void:
@@ -817,7 +826,7 @@ func _shift_over(sr: Dictionary) -> void:
 	night_shift_finished.emit(current, favor)
 	hud.end_next = w[2]
 	hud.end_again = w[3]
-	hud.show_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
+	_present_end(w[0], Art.LIME if won else Color(1, 0.25, 0.3), [w[1], "%s on the clock · %d brass dug · %d hired · %d lost · %d of theirs down" % [_clock(int(sim.tick)),
 		int(s.get("resources_gathered", 0)), int(s.get("units_built", 0)), int(s.get("units_lost", 0)), int(s.get("kills", 0))]])
 
 func _clock(t: int) -> String:
@@ -1645,10 +1654,14 @@ func _recall_group(slot: int) -> void:
 ## Centre `tile` in the part of the screen the HUD leaves free (not under the bottom panels).
 func look_at_tile(tile: Vector2, manual := true) -> void:
 	world.cam.focus(tile)
-	var a = world.cam.screen_to_tile(Vector2(800, 450))
+	var view_size := get_viewport().get_visible_rect().size
+	var center := view_size * 0.5
+	var target := Vector2(590 if hud.thinking_visible() else 800, 340 if not is_shift() or config.scenario.name != "last_ferry" or tile.x < 18 else 450) * (view_size / Vector2(1600, 900))
+	if phone_mode and phone_console != null:
+		target = phone_console.camera_center()
+	var a = world.cam.screen_to_tile(center)
 	# Keep the landing and its approaching boat in sight when following the watch to the quay.
-	var y := 340 if not is_shift() or config.scenario.name != "last_ferry" or tile.x < 18 else 450
-	var b = world.cam.screen_to_tile(Vector2(590 if hud.thinking_visible() else 800, y))
+	var b = world.cam.screen_to_tile(target)
 	if a != null and b != null:
 		world.cam.focus(tile + (a as Vector2) - (b as Vector2))
 	if manual and auto_cam:
@@ -1657,8 +1670,10 @@ func look_at_tile(tile: Vector2, manual := true) -> void:
 func set_auto_cam(on: bool, announce := true) -> void:
 	if director == null:
 		return
+	if on and (driver.online or agent_lock >= 0):
+		return
 	auto_cam = on
-	world.cam.edge_scroll = not on
+	world.cam.edge_scroll = not on and not phone_mode
 	if on:
 		director.setup(world, "follow")
 		director.free_center = Vector2(590, 350)

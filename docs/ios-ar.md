@@ -43,8 +43,8 @@ exports an Xcode project only; the Godot iOS template is `4.7.2.stable/ios.zip`.
 From the repository root:
 
 ```sh
-/Users/ray/.orca/bots/money/skills/game-turns/turn.sh --quick godot --headless --path game --import
-/Users/ray/.orca/bots/money/skills/game-turns/turn.sh --quick godot --headless --path game --export-debug "iOS" "../export/ios/Neon Brass.xcodeproj"
+godot --headless --path game --import
+godot --headless --path game --export-debug "iOS" "../export/ios/Neon Brass.xcodeproj"
 xcodebuild -project "export/ios/Neon Brass.xcodeproj" -scheme "Neon Brass" -configuration Debug -sdk iphoneos -destination "id=$IOS_DEVICE_ID" -allowProvisioningUpdates -allowProvisioningDeviceRegistration -derivedDataPath "export/ios-derived" DEVELOPMENT_TEAM="$IOS_TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="ai.statechange.neon-brass" CODE_SIGN_STYLE=Automatic build
 xcrun devicectl device install app --device "$IOS_DEVICE_ID" "export/ios-derived/Build/Products/Debug-iphoneos/Neon Brass.app"
 xcrun devicectl device process launch --device "$IOS_DEVICE_ID" ai.statechange.neon-brass
@@ -136,8 +136,10 @@ The concrete reference is `rhdeck/riches-at-the-edges` `origin/main` at
   before the first jump. This game's existing `WorldView._prewarm()` is the phone
   baseline; any AR camera or world-board materials need their own prewarm step.
 
-Degrees of Freedom has physical boards below the eyes and a whole-battle table, not a
-separate waist-level minimap console. Neon Brass can add that compact console while
-reusing the same scale/place and field-focus model. The source's comfort notes also
-include claims written before a headset session; recheck those in a session before
-using them as settled design evidence.
+The merged PC OpenXR observer now includes the waist-level minimap + console as well as
+the below-eye boards. Its current architecture and controls are in
+[`docs/vr-observer.md`](https://github.com/statechangelabs/neon-brass/blob/main/docs/vr-observer.md)
+(merged from PR #222); the same observer, `world_scale`, `place(size, room_point,
+field_point)` and field-focus model can carry between phone, tabletop AR and headset.
+The source's comfort notes also include claims written before a headset session; recheck
+those in a session before using them as settled design evidence.

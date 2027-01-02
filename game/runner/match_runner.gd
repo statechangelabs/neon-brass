@@ -492,6 +492,10 @@ func _decide(a: Dictionary, t: int) -> void:
 	var measured := Time.get_ticks_msec() - t0
 	var timed_out: bool = res.get("_timeout", false)
 	var result: Dictionary = res.get("result", {}) if res.get("result") is Dictionary else {}
+	if result.get("raw") is Dictionary and a.get("controller") != null and a["controller"].has_method("sanitize_error"):
+		var safe_raw: Dictionary = result["raw"].duplicate(true)
+		safe_raw["error"] = a["controller"].sanitize_error(str(safe_raw.get("error", "")))
+		result["raw"] = safe_raw
 	var latency := int(result.get("latency_ms", measured)) if result.has("latency_ms") else measured
 	if timed_out:
 		latency = a["max_think_ms"]

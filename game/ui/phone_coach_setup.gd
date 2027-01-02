@@ -4,11 +4,14 @@ extends Control
 signal start_match(options: Dictionary)
 signal back
 
+const Http := preload("res://ai/net/ai_http.gd")
+
 var _panel: PanelContainer
 var _base_url: LineEdit
 var _model: LineEdit
 var _key: LineEdit
 var _strategy: LineEdit
+var _validation: Label
 var _back: Button
 var _start: Button
 
@@ -34,10 +37,14 @@ func _ready() -> void:
 	var intro := UiTheme.label("Connect to a reachable OpenAI-compatible model server. This phone sends match observations and your coach orders to that endpoint.", 15, Art.TEXT)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(intro)
-	_base_url = _field(body, "Server URL", "https://your-model-server/v1", false)
-	_model = _field(body, "Model ID", "model-id", false)
-	_key = _field(body, "API key (optional)", "Only used for this match; never saved", true)
-	_strategy = _field(body, "Starting strategy (optional)", "What should this model prioritize?", false)
+	_base_url = _field(body, "Server URL", "https://your-model-server/v1", false, 2048)
+	_model = _field(body, "Model ID", "model-id", false, 256)
+	_key = _field(body, "API key (optional)", "Only used for this match; never saved", true, 1024)
+	_strategy = _field(body, "Starting strategy (optional)", "What should this model prioritize?", false, AiOrders.NOTES_MAX_CHARS)
+	_validation = UiTheme.label("", 12, Art.TEXT_DIM)
+	_validation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_validation.visible = false
+	body.add_child(_validation)
 	var local := UiTheme.label("Use an endpoint reachable from this phone. No request is sent until Start. Remote providers can charge; a local server can run without a key.", 13, Art.TEXT_DIM)
 	local.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(local)
@@ -60,7 +67,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 
-func _field(body: VBoxContainer, title: String, placeholder: String, secret: bool) -> LineEdit:
+func _field(body: VBoxContainer, title: String, placeholder: String, secret: bool, limit: int) -> LineEdit:
 	var wrap := VBoxContainer.new()
 	wrap.add_theme_constant_override("separation", 4)
 	body.add_child(wrap)
@@ -71,20 +78,26 @@ func _field(body: VBoxContainer, title: String, placeholder: String, secret: boo
 	field.secret = secret
 	field.custom_minimum_size = Vector2(0, 44)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	field.max_length = 1024
+	field.max_length = limit
 	wrap.add_child(field)
 	return field
 
 func _refresh_start() -> void:
 	if _start != null:
-		_start.disabled = _base_url.text.strip_edges() == "" or _model.text.strip_edges() == ""
+		var endpoint := Http.validate_base_url(_base_url.text)
+		var model_ok := Http.valid_model_id(_model.text)
+		_start.disabled = not bool(endpoint.ok) or not model_ok
+		_validation.text = str(endpoint.error) if not endpoint.ok else ("Enter a valid model ID." if not model_ok else "")
+		_validation.visible = _validation.text != ""
 
 func _start_match_now() -> void:
 	var url := _base_url.text.strip_edges()
 	var model := _model.text.strip_edges()
-	if url == "" or model == "":
+	var endpoint := Http.validate_base_url(url)
+	if not bool(endpoint.ok) or not Http.valid_model_id(model):
 		return
-	start_match.emit({"base_url": url, "model": model, "api_key": _key.text, "strategy": _strategy.text.strip_edges()})
+	start_match.emit({"base_url": str(endpoint.url), "model": model, "api_key": _key.text,
+		"strategy": _strategy.text.strip_edges().substr(0, AiOrders.NOTES_MAX_CHARS)})
 
 func _layout() -> void:
 	if _panel == null:

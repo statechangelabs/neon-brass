@@ -52,7 +52,7 @@ func probe() -> Dictionary:
 		return {"ok": false, "error": "missing_api_key (set env %s)" % String(extra.api_key_env)}
 	var r: Dictionary = await _Http.get_json(_endpoint("/models"), 4000, _headers())
 	if not r.ok:
-		return {"ok": false, "error": r.error}
+		return {"ok": false, "error": sanitize_error(str(r.error))}
 	var ids: Array = []
 	if typeof(r.json) == TYPE_DICTIONARY:
 		for m in r.json.get("data", []):
@@ -208,6 +208,8 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 	elif st.error != "":
 		res.error = st.error
 		res.ok = false
+	if res.error != "":
+		res.error = sanitize_error(str(res.error))
 	var u: Dictionary = st.usage
 	var reasoning := 0
 	var estimated := false
