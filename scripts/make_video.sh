@@ -25,7 +25,7 @@
 #   --title=<text>       extra line on the intro card
 #   --hud=cinematic|full|none   overlay (default cinematic: top bar, minimap, thinking panels)
 #   --crf=N              x264 quality (default 20)  --no-audio   --keep-avi
-# Env: GODOT (default "godot").
+# Env: GODOT (default "godot"). Needs ffmpeg, ffprobe and POSIX symlinks.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -64,6 +64,7 @@ done
 
 command -v "$GODOT" >/dev/null || { echo "make_video: godot not found (set GODOT=...)" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "make_video: ffmpeg not found" >&2; exit 1; }
+command -v ffprobe >/dev/null || { echo "make_video: ffprobe not found" >&2; exit 1; }
 if [[ ! "$RES" =~ ^[1-9][0-9]*x[1-9][0-9]*$ ]]; then
 	echo "make_video: --res expects WxH, got '$RES'" >&2; exit 2
 fi
@@ -95,6 +96,17 @@ OUT="$(abspath "$OUT")"
 mkdir -p "$(dirname "$OUT")"
 
 # 2) capture with Godot Movie Maker (fixed fps; quits itself after the outro card)
+TMP=""
+cleanup() { [ -z "$TMP" ] || rm -rf "$TMP"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+godot_log_tail() {
+	if [ -s "$TMP/godot.log" ]; then
+		echo "make_video: godot output:" >&2
+		tail -30 "$TMP/godot.log" >&2 || true
+	fi
+}
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/nb_video.XXXXXX")"
 AVI="$TMP/capture.avi"
 # Movie Maker fixes its recording size at engine startup from the project's window-size
@@ -102,25 +114,96 @@ AVI="$TMP/capture.avi"
 # sets that window size to --res, leaving game/ and normal launches untouched.
 PROJ="$TMP/game"
 mkdir -p "$PROJ"
-for p in "$ROOT"/game/* "$ROOT"/game/.[!.]*; do
+# Git Bash without symlinks silently copies on `ln -s`; fail before duplicating game/.
+: > "$TMP/symlink-target"
+if ! ln -s "$TMP/symlink-target" "$TMP/symlink-probe" 2>/dev/null || [ ! -L "$TMP/symlink-probe" ]; then
+	echo "make_video: POSIX symbolic links are required to build the capture project (on Windows use WSL or enable symlinks in Git Bash)" >&2
+	exit 1
+fi
+rm -f "$TMP/symlink-probe" "$TMP/symlink-target"
+for p in "$ROOT"/game/* "$ROOT"/game/.[!.]* "$ROOT"/game/..?*; do
 	[ -e "$p" ] || continue
 	name="${p##*/}"
-	[ "$name" = "override.cfg" ] && continue
+	case "$name" in override.cfg|project.godot) continue ;; esac
 	ln -s "$p" "$PROJ/$name"
 done
-printf '[display]\nwindow/size/window_width_override=%s\nwindow/size/window_height_override=%s\n' "$W" "$H" > "$PROJ/override.cfg"
+# Copy project.godot with application/config/project_settings_override disabled, so the
+# player's user://engine_override.cfg (docs/voice.md) loaded later by Godot cannot change
+# the capture size; user:// settings/saves themselves are untouched.
+awk '/^[[:space:]]*config\/project_settings_override[[:space:]]*=/ { print "config/project_settings_override=\"\""; next } { print }' \
+	"$ROOT/game/project.godot" > "$PROJ/project.godot"
+# Keep non-size entries from an existing game/override.cfg, replacing only the two window
+# size keys (and neutralising an external override path if one was set there).
+OVERRIDE_SRC="$ROOT/game/override.cfg"
+[ -f "$OVERRIDE_SRC" ] || OVERRIDE_SRC="/dev/null"
+awk -v w="$W" -v h="$H" '
+	function section(s) {
+		sub(/^[[:space:]]*\[[[:space:]]*/, "", s)
+		sub(/[[:space:]]*\][[:space:]]*$/, "", s)
+		return s
+	}
+	function emit_missing() {
+		if (in_display) {
+			if (!seen_w) { print "window/size/window_width_override=" w; seen_w = 1 }
+			if (!seen_h) { print "window/size/window_height_override=" h; seen_h = 1 }
+		}
+	}
+	BEGIN { in_display = 0; seen_display = 0; seen_w = 0; seen_h = 0; sect = "" }
+	/^[[:space:]]*\[[^]]*\][[:space:]]*$/ {
+		if (in_display) emit_missing()
+		sect = section($0)
+		in_display = (sect == "display")
+		if (in_display) seen_display = 1
+		print
+		next
+	}
+	sect == "application" && /^[[:space:]]*config\/project_settings_override[[:space:]]*=/ {
+		print "config/project_settings_override=\"\""
+		next
+	}
+	in_display && /^[[:space:]]*window\/size\/window_width_override[[:space:]]*=/ {
+		if (!seen_w) { print "window/size/window_width_override=" w; seen_w = 1 }
+		next
+	}
+	in_display && /^[[:space:]]*window\/size\/window_height_override[[:space:]]*=/ {
+		if (!seen_h) { print "window/size/window_height_override=" h; seen_h = 1 }
+		next
+	}
+	{ print }
+	END {
+		if (in_display) emit_missing()
+		if (!seen_display) {
+			if (NR > 0) print ""
+			print "[display]"
+			print "window/size/window_width_override=" w
+			print "window/size/window_height_override=" h
+		}
+	}
+' "$OVERRIDE_SRC" > "$PROJ/override.cfg"
 PLAY="$DURATION"; [ "$DURATION" = "0" ] && PLAY=1800
 MAXF=$(awk -v f="$FPS" -v a="$INTRO" -v b="$OUTRO" -v p="$PLAY" 'BEGIN { printf "%d", f * (a + b + p + 8) }')
 GARGS=(--replay="$REPLAY" --movie "--movie-cam=$CAM" "--movie-speed=$SPEED" "--movie-duration=$DURATION"
 	"--movie-start=$START" "--intro=$INTRO" "--outro=$OUTRO" "--movie-hud=$HUD")
 [ -n "$TITLE" ] && GARGS+=("--title=$TITLE")
 echo "make_video: capturing $BASE at ${RES} (speed ${SPEED}x, cam $CAM, start $START, ${DURATION}s, ${FPS} fps)..." >&2
-"$GODOT" --path "$PROJ" --write-movie "$AVI" --fixed-fps "$FPS" --quit-after "$MAXF" -- "${GARGS[@]}" \
-	> "$TMP/godot.log" 2>&1 || { tail -20 "$TMP/godot.log" >&2; echo "make_video: godot failed (log $TMP/godot.log)" >&2; exit 1; }
+if ! "$GODOT" --path "$PROJ" --write-movie "$AVI" --fixed-fps "$FPS" --quit-after "$MAXF" -- "${GARGS[@]}" \
+	> "$TMP/godot.log" 2>&1; then
+	godot_log_tail
+	echo "make_video: godot failed" >&2
+	exit 1
+fi
 grep -E '^\{"movie' "$TMP/godot.log" >&2 || true
-[ -s "$AVI" ] || { tail -20 "$TMP/godot.log" >&2; echo "make_video: no frames captured" >&2; exit 1; }
+if [ ! -s "$AVI" ]; then
+	godot_log_tail
+	echo "make_video: no frames captured" >&2
+	exit 1
+fi
 CAP="$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$AVI" 2>/dev/null || true)"
-[ "$CAP" = "${W}x${H}" ] || { echo "make_video: captured $CAP, expected ${W}x${H}" >&2; exit 1; }
+if [ "$CAP" != "${W}x${H}" ]; then
+	godot_log_tail
+	echo "make_video: captured $CAP, expected ${W}x${H}" >&2
+	exit 1
+fi
 
 # 3) encode
 AOPT=(-c:a aac -b:a 160k)
@@ -130,7 +213,6 @@ ffmpeg -v error -y -i "$AVI" -vf format=yuv420p \
 if [ "$KEEP" = "1" ]; then
 	cp "$AVI" "${OUT%.mp4}.avi"
 fi
-rm -rf "$TMP"
 DUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$OUT" 2>/dev/null || echo '?')"
 echo "make_video: wrote $OUT (${DUR}s, ${RES} @ ${FPS} fps)" >&2
 echo "$OUT"

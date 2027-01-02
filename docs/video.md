@@ -43,11 +43,17 @@ scripts/make_video.sh --replay=recordings/run_default.replay.json --start=0 --du
 
 **Resolution:** Movie Maker fixes its recording size at engine startup from the project's
 window-size override settings, not from Godot's `--resolution` flag. `make_video.sh` starts
-Godot from a temporary project directory (linked to `game/`, plus an `override.cfg` that sets
-`display/window/size/window_width_override` and `window_height_override` to `--res`), so
+Godot from a temporary project directory: `game/` entries are symlinked, `project.godot` is
+copied with `application/config/project_settings_override` disabled so the player's
+`user://engine_override.cfg` cannot change the capture size, and `override.cfg` keeps any
+non-size settings from an existing `game/override.cfg` while replacing only
+`display/window/size/window_width_override` and `window_height_override` with `--res` (and
+neutralising any external override path set there). So
 1920×1080, 1280×720 or any other even size is rendered and captured natively at that size.
 The UI is still laid out on the 1600×900 logical canvas. ffmpeg only converts to yuv420p and
-encodes; it does not scale. Normal game launches are unchanged.
+encodes; it does not scale. Normal game launches and `user://` settings/saves are unchanged.
+`make_video.sh` needs `ffmpeg`, `ffprobe` and POSIX symlinks (on Windows use WSL or enable
+symlinks in Git Bash); its temporary directory is removed on exit, failure or signal.
 
 ## What's in a clip
 
@@ -81,8 +87,10 @@ make_video.sh
   └─ ffmpeg -i capture.avi -vf format=yuv420p -c:v libx264 -crf … -c:a aac out.mp4
 ```
 
-- `<tmp>/game` holds symlinks to `game/` entries and an `override.cfg` with the window-size
-  overrides for `--res`; the real `game/` directory is never changed.
+- `<tmp>/game` holds symlinks to `game/` entries, a copy of `project.godot` with the user
+  override path disabled, and an `override.cfg` with the window-size overrides for `--res`
+  merged over any existing `game/override.cfg`; the real `game/` directory is never changed
+  and the temporary tree is removed on exit.
 - `--movie` (in `game/main.gd`) attaches `MovieMode` (`game/ui/movie_mode.gd`) to the game
   screen. It runs the intro → play → outro timeline and quits when done. With
   `--write-movie`, every frame advances exactly 1/fps, so a given replay and set of options
