@@ -345,8 +345,10 @@ The manifest's `signed` object says which downloaded applications have a platfor
 The separate `signature` object authorizes the offer itself: its `key`, `expires_at` (Unix seconds)
 and base64 `value` cover the version and the Mac, Windows and Linux package names, integer sizes,
 SHA-256 hashes and relative download paths in that fixed order. `scripts/update_offer.py` signs the
-canonical bytes with OpenSSL RSA-SHA256; the game verifies them with Godot `Crypto` before showing
-an update.
+canonical bytes with OpenSSL RSA-SHA256 on macOS/Linux through an anonymous key pipe, and with
+pyca/cryptography in memory on Windows. It never writes the private PEM to disk; the desktop workflow
+installs a pinned cryptography wheel for its Windows fixture. The game verifies offers with Godot
+`Crypto` before showing an update.
 
 The client starts in `transition` policy so a pre-pin build can read the unsigned feed during the
 switch. With no pinned public keys, that transition path also reads a signed feed as legacy data; it

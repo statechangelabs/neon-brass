@@ -5,8 +5,8 @@
       --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
 
 The legacy --new-version caller is still supported and creates a complete three-platform local offer. Unsigned
-numeric fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their original signatures and
-use the old package's real pins. Nonnumeric previews are never signed by this helper.
+numeric or dated-preview fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their original
+signatures and use the old package's real pins. Other malformed version labels are refused.
 
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
@@ -22,9 +22,10 @@ game's headless `--update-now` flow, which is the menu's Update button without t
   gui        (macOS, needs a display; --gui) the real menu: the notice shows, a screenshot is saved, the
              Update button is pressed by NB_UPDATE_AUTOPILOT, the app swaps itself and relaunches
 
-With --same-package the NEW package may be the same file as the OLD one (the CI check jobs have only one
+With --same-package the NEW package may be the same file as the OLD one (the workflow check jobs have only one
 package): the manifest then claims a bumped version, so the flow runs end to end and the replaced folder is
-proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. Standard library only.
+proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. The Windows workflow
+installs `cryptography` for in-memory fixture signing; macOS and Linux use OpenSSL with an anonymous key pipe.
 """
 import argparse
 import copy
@@ -43,6 +44,7 @@ import desktop_check as dc  # noqa: E402
 import update_offer  # noqa: E402
 
 FAKE_HASH = "0" * 64
+TEST_UPDATE_VERSION = "999999999.999999999.999999999"
 
 
 def log(msg):
@@ -118,21 +120,32 @@ def make_loopback_test_key():
 
 def sign_test_offer(manifest, private_key):
     if not update_offer.VERSION_RE.fullmatch(str(manifest.get("version", ""))):
-        raise ValueError("test signatures are limited to numeric release versions")
+        raise ValueError("test signatures need a numeric release or dated-preview version")
     return update_offer.sign_offer(manifest, "release", int(time.time()) + 86400, private_key)
 
 
 def prepare_local_offers(new_offer, current_offer):
-    """Sign unsigned numeric fixtures; preserve supplied offers and leave previews untouched."""
+    """Sign unsigned numeric or dated-preview fixtures; preserve supplied signatures unchanged."""
     if not isinstance(new_offer, dict) or not isinstance(current_offer, dict):
         raise ValueError("complete current and new offers are required")
     if new_offer.get("signature") or current_offer.get("signature"):
         return new_offer, current_offer, ""
     versions = (str(new_offer.get("version", "")), str(current_offer.get("version", "")))
     if not all(update_offer.VERSION_RE.fullmatch(version) for version in versions):
-        return new_offer, current_offer, ""
+        raise ValueError("a pinned updater fixture needs numeric or dated-preview versions on both offers")
     private_key, public_key = make_loopback_test_key()
     return sign_test_offer(new_offer, private_key), sign_test_offer(current_offer, private_key), public_key
+
+
+def update_test_environment(update_url="", test_public_key="", inherited=None):
+    """Drop ambient updater overrides, then add only values owned by this local test."""
+    source = os.environ if inherited is None else inherited
+    env = {k: v for k, v in source.items() if k not in ("NB_UPDATE_URL", "NB_UPDATE_TEST_PUBLIC_KEY")}
+    if update_url:
+        env["NB_UPDATE_URL"] = update_url
+    if test_public_key:
+        env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
+    return env
 
 
 def tree_digest(root):
@@ -209,16 +222,17 @@ def test(a, work):
     current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
     if new_offer.get("signature") and current_offer is None:
         raise ValueError("a signed new offer requires --current-manifest for the no-update scenario")
-    # The old caller is a pre-pin transition fixture; sign it only when both offers are numeric.
+    # The old caller signs numeric releases and the dated preview label used by the desktop workflow.
     results, failures = {}, []
 
     def fail(msg):
         failures.append(msg)
         log("FAIL " + msg)
 
-    base_env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT")}
+    base_env = {k: v for k, v in os.environ.items() if k not in (
+        "NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT", "NB_UPDATE_URL", "NB_UPDATE_TEST_PUBLIC_KEY")}
     site = Site()
-    env = dict(base_env, NB_UPDATE_URL=site.url)
+    env = update_test_environment(site.url, inherited=base_env)
 
     def fresh_install(tag):
         root = os.path.join(work, "install-" + tag)
@@ -244,9 +258,7 @@ def test(a, work):
     if current_offer is None:
         current_offer = synthetic_offer(old_version or "0.0.1", a.platform)
     new_offer, current_offer, test_public_key = prepare_local_offers(new_offer, current_offer)
-    if test_public_key:
-        base_env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
-        env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
+    env = update_test_environment(site.url, test_public_key, base_env)
     if current_offer is not None and current_offer.get("version") != old_version:
         fail("current offer does not name the version in the old package")
 
@@ -368,7 +380,7 @@ def test(a, work):
 
     if a.gui and a.platform == "mac":
         try:
-            results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, new_offer, fail)
+            results["gui"] = gui_scenario(a, work, site, base_env, test_public_key, new_version, new_name, new_data, new_offer, fail)
         finally:  # the game it started, or the one that game started
             subprocess.run(["pkill", "-f", os.path.join(work, "install-gui")], capture_output=True)
 
@@ -385,7 +397,7 @@ def dc_stage():
     return ".neon-brass-update"
 
 
-def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, new_offer, fail):
+def gui_scenario(a, work, site, base_env, test_public_key, new_version, new_name, new_data, new_offer, fail):
     """The real menu on macOS: notice, screenshot, Update through the autopilot, relaunch."""
     res = {"ok": False}
     root = os.path.join(work, "install-gui")
@@ -393,7 +405,7 @@ def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, new_o
     app = os.path.join(root, "Neon Brass.app")
     exe = os.path.join(app, "Contents", "MacOS", "Neon Brass")
     serve(site, new_offer, "mac", new_data)
-    env = dict(base_env, NB_UPDATE_URL=site.url)
+    env = update_test_environment(site.url, test_public_key, base_env)
     # 1. the notice, as a screenshot
     shot = os.path.abspath(a.screenshot or os.path.join(work, "update-notice.png"))
     if os.path.exists(shot):

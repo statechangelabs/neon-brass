@@ -161,13 +161,18 @@ class Tools:
         if heavy:  # the build is the one long piece of work, so where turns have a limit it can have another kind of turn
             turn = self.settings.get("heavy", [])
             args = list(self.settings.get("heavy_build", turn) if heavy == "build" else turn) + list(args)
-        env = dict(os.environ, **(env or {}))
+        process_env = os.environ.copy()
+        for key, value in (env or {}).items():
+            if value is None:
+                process_env.pop(key, None)
+            else:
+                process_env[key] = value
         if log is None:
-            return subprocess.run(args, capture_output=True, text=True, env=env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
+            return subprocess.run(args, capture_output=True, text=True, env=process_env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
         with open(log, "a") as f:
             f.write("\n$ %s\n" % " ".join(args))
             f.flush()
-            return subprocess.run(args, stdout=f, stderr=subprocess.STDOUT, env=env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
+            return subprocess.run(args, stdout=f, stderr=subprocess.STDOUT, env=process_env, cwd=cwd, timeout=timeout, stdin=subprocess.DEVNULL)
 
     def out(self, *args, cwd=ROOT):
         p = self.run(args, cwd=cwd, timeout=300)
@@ -394,7 +399,7 @@ class Tools:
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
             self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
-                     env={"NB_UPDATE_URL": address} if address else {}, heavy=True)
+                     env={"NB_UPDATE_URL": address}, heavy=True)
             with open(log, errors="replace") as f:
                 said = [json.loads(l) for l in f if l.startswith("{")]
             return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
@@ -532,8 +537,8 @@ class RehearsalOfferServer:
 
     def close(self):
         self.server.shutdown()
+        self.thread.join(timeout=5)
         self.server.server_close()
-        self.thread.join()
 
     def __enter__(self):
         return self

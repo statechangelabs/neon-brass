@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Canonical signed update offers. Private PEM text is accepted only in memory and never logged."""
+"""Canonical signed update offers. Private PEM text is accepted only in memory and never logged or written to disk."""
 import base64
 import os
 import re
@@ -12,7 +12,7 @@ from pathlib import Path
 DOMAIN = b"Neon Brass signed update offer v1\n"
 PLATFORMS = ("mac", "windows", "linux")
 NAME_RE = re.compile(r"^neon-brass-[0-9A-Za-z._-]+\.(?:zip|tar\.gz)$")
-VERSION_RE = re.compile(r"^\d{1,9}\.\d{1,9}\.\d{1,9}$")
+VERSION_RE = re.compile(r"^(?:\d{1,9}\.\d{1,9}\.\d{1,9}|\d{4}\.\d{2}\.\d{2}-[0-9A-Fa-f]{7})$")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9/._-]+$")
 MAX_PACKAGE_BYTES = 600 * 1024 * 1024
@@ -55,34 +55,67 @@ def offer_payload(manifest, key_id, expires_at):
     return DOMAIN + ("key=%s\nversion=%s\nexpires=%d\n" % (key_id, version, expires_at)).encode("ascii") + "".join(rows).encode("ascii")
 
 
+def _sign_with_openssl_pipe(payload, key_bytes, openssl):
+    """Use an inherited anonymous pipe for the PEM and stdin for the public offer payload."""
+    if len(key_bytes) > 4096:
+        raise OfferSignatureError("update signing key is too large")
+    read_fd, write_fd = os.pipe()
+    try:
+        pending = memoryview(key_bytes)
+        while pending:
+            pending = pending[os.write(write_fd, pending):]
+        os.close(write_fd)
+        write_fd = -1
+        result = subprocess.run(
+            [openssl, "dgst", "-sha256", "-binary", "-sign", "/dev/fd/%d" % read_fd],
+            input=payload,
+            capture_output=True,
+            check=True,
+            timeout=30,
+            pass_fds=(read_fd,),
+        )
+        return result.stdout
+    finally:
+        os.close(read_fd)
+        if write_fd >= 0:
+            os.close(write_fd)
+
+
+def _sign_with_cryptography(payload, key_bytes):
+    """Native Windows fallback: pyca/cryptography parses and signs from PEM bytes in memory."""
+    try:
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    except ImportError:
+        raise OfferSignatureError("zero-disk signing on Windows requires cryptography") from None
+    try:
+        key = serialization.load_pem_private_key(key_bytes, password=None)
+        if not isinstance(key, rsa.RSAPrivateKey):
+            raise OfferSignatureError("update signing key is not RSA")
+        return key.sign(payload, padding.PKCS1v15(), hashes.SHA256())
+    except OfferSignatureError:
+        raise
+    except Exception:
+        raise OfferSignatureError("in-memory RSA signing failed") from None
+
+
 def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl"):
-    """Return a copy with an RSA-SHA256 signature; the temporary private PEM is removed on return."""
+    """Return an RSA-SHA256 signature without putting private PEM bytes on disk."""
     payload = offer_payload(manifest, key_id, expires_at)
     key_bytes = private_key_pem.encode("utf-8") if isinstance(private_key_pem, str) else bytes(private_key_pem)
     if b"-----BEGIN " not in key_bytes or b"PRIVATE KEY-----" not in key_bytes:
         raise OfferSignatureError("update signing key is not PEM")
-    scratch = Path(__file__).resolve().parents[1] / ".graveyard"
-    scratch.mkdir(mode=0o700, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(prefix="update-offer-sign-", dir=scratch) as directory:
-            key_path = Path(directory) / "signing.key"
-            key_path.write_bytes(key_bytes)
-            os.chmod(key_path, 0o600)
-            # OpenSSL reads the payload from its stdin pipe; `/dev/stdin` is not a native Windows path.
-            signed = subprocess.run(
-                [openssl, "dgst", "-sha256", "-binary", "-sign", str(key_path)],
-                input=payload,
-                capture_output=True,
-                check=True,
-                timeout=30,
-            )
-    except (OSError, subprocess.SubprocessError):
+        signed_bytes = _sign_with_cryptography(payload, key_bytes) if os.name == "nt" else _sign_with_openssl_pipe(payload, key_bytes, openssl)
+    except OfferSignatureError:
+        raise
+    except Exception:
         raise OfferSignatureError("OpenSSL could not sign the update offer") from None
     result = dict(manifest)
     result["signature"] = {
         "key": key_id,
         "expires_at": expires_at,
-        "value": base64.b64encode(signed.stdout).decode("ascii"),
+        "value": base64.b64encode(signed_bytes).decode("ascii"),
     }
     return result
 

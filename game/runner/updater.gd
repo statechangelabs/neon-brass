@@ -124,7 +124,7 @@ static func platform_key() -> String:
 # Versions
 # ---------------------------------------------------------------------------
 
-## "0.1.12" (a leading v and a "-suffix" / "+suffix" are ignored) -> [0, 1, 12]; [] when it is not x.y.z.
+## "0.1.12" -> [0, 1, 12] and dated preview "2027.01.02-0752df8" -> [2027, 1, 2]; [] for another prefix.
 static func parse_version(v: String) -> Array:
 	var s := v.strip_edges().trim_prefix("v")
 	for sep in ["-", "+"]:
@@ -146,8 +146,8 @@ static func is_prerelease(v: String) -> bool:
 	return v.contains("-") or v.contains("+")
 
 
-## Is `latest` a newer version than `current`? A game with no version (a checkout in a test) is older than any release,
-## and a pre-release label (1.2.3-preview.abc) is older than the release it leads up to.
+## Is `latest` a newer version than `current`? Date-preview suffixes are ignored for numeric ordering, and remain
+## previews; a numeric test release must use a value above their date prefix to be offered over an installed preview.
 static func is_newer(latest: String, current: String) -> bool:
 	var a := parse_version(latest)
 	if a.is_empty() or is_prerelease(latest):

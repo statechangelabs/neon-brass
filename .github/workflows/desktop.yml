@@ -104,6 +104,7 @@ jobs:
             version="${GITHUB_REF_NAME#v}"
           else
             channel="${INPUT_CHANNEL:-preview}"
+            # Preview versions are YYYY.MM.DD-<7 hex>; the updater reads their date prefix for ordering.
             version="${INPUT_VERSION:-$(date -u +%Y.%m.%d)-${BUILD_SHA:0:7}}"
           fi
           # What the site links is built from main: the commit must be on it.
@@ -466,11 +467,14 @@ jobs:
       # a newer version, the update it installs. Rejected downloads, the swap, the relaunch-free install and the
       # new game's headless match are checked (scripts/desktop_update_test.py). It signs complete local offers with
       # an ephemeral test key and pins it only for the loopback test server, so pinned builds exercise verification.
-      # Keep this fixture version numeric: preview labels can be nonnumeric and are not signature payloads.
+      # The maximum supported numeric version sorts above every dated preview current version.
+      - name: Install zero-disk Windows test signer
+        if: matrix.platform == 'windows'
+        run: python -m pip install --disable-pip-version-check cryptography==51.0.1
       - name: Update flow
         run: |
           pkg="check-work/$(python -c 'import json; print(json.load(open("check.json"))["file"])')"
-          test_version=999.0.0
+          test_version=999999999.999999999.999999999
           python scripts/desktop_update_test.py --platform=${{ matrix.platform }} --old="$pkg" --new="$pkg" \
             --same-package --new-version="$test_version" --scenarios=corrupt,truncated,offsite,ok --workdir=update-work --json-out=update.json
           echo '```json' >> "$GITHUB_STEP_SUMMARY"; cat update.json >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"

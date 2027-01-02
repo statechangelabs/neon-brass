@@ -548,7 +548,7 @@ class PlayerLaunchContract(unittest.TestCase):
             tools.store = lambda _name: store
             launches, served_packages = [], []
 
-            def run_player(_args, log=None, env=None, **_kwargs):
+            def run_player(_args, stdout=None, env=None, **_kwargs):
                 override = (env or {}).get("NB_UPDATE_URL")
                 launches.append(override)
                 version = "0.1.8"
@@ -560,10 +560,8 @@ class PlayerLaunchContract(unittest.TestCase):
                     with urllib.request.urlopen(package_url, timeout=5) as response:
                         served_packages.append(response.read())
                     version = manifest["version"]
-                Path(log).write_text(json.dumps({"version": version}) + "\n")
+                stdout.write(json.dumps({"version": version}) + "\n")
                 return types.SimpleNamespace(returncode=0, stdout="", stderr="")
-
-            tools.run = run_player
 
             def get_old_package(_url, path, _timeout):
                 Path(path).write_bytes(old_bytes)
@@ -573,8 +571,10 @@ class PlayerLaunchContract(unittest.TestCase):
                 executable.parent.mkdir(parents=True)
                 executable.write_bytes(b"stub executable")
 
-            with mock.patch.object(release, "get", side_effect=get_old_package), \
-                    mock.patch.object(desktop_check, "unpack", side_effect=unpack_old_package):
+            with mock.patch.dict(os.environ, {"NB_UPDATE_URL": "http://127.0.0.1:1/ambient", "NB_UPDATE_TEST_PUBLIC_KEY": "ambient"}), \
+                    mock.patch.object(release, "get", side_effect=get_old_package), \
+                    mock.patch.object(desktop_check, "unpack", side_effect=unpack_old_package), \
+                    mock.patch.object(release.subprocess, "run", side_effect=run_player):
                 rehearsal = tools.update_as_a_player(run, rehearsal=True)
                 normal = tools.update_as_a_player(run)
 
