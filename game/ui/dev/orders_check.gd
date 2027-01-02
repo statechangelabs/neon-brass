@@ -115,36 +115,56 @@ func _within_slack(outer: Rect2, inner: Rect2, slack := 1.0) -> bool:
 func _rect_text(r: Rect2) -> String:
 	return "(%.1f,%.1f %.1fx%.1f)" % [r.position.x, r.position.y, r.size.x, r.size.y]
 
-## Laid-out bounds of a thinking/Notes scroll area: the scroll viewport stays inside `bounds`, its
-## content fits horizontally (vertical scrolling is allowed), every visible control stays inside the
-## content and its parent, and labels which do not ask for truncation have room for their text.
+func _usable_scroll_rect(scroll: ScrollContainer) -> Rect2:
+	var sr := scroll.get_global_rect()
+	var w := sr.size.x
+	var h := sr.size.y
+	var vbar := scroll.get_v_scroll_bar()
+	if vbar != null and is_instance_valid(vbar) and vbar.is_visible_in_tree():
+		w = minf(w, vbar.get_global_rect().position.x - sr.position.x)
+	var hbar := scroll.get_h_scroll_bar()
+	if hbar != null and is_instance_valid(hbar) and hbar.is_visible_in_tree():
+		h = minf(h, hbar.get_global_rect().position.y - sr.position.y)
+	return Rect2(sr.position, Vector2(maxf(0.0, w), maxf(0.0, h)))
+
+## Laid-out bounds of a thinking/Notes scroll area: the scroll viewport stays inside `bounds`, has a
+## positive usable inner area outside visible scrollbars, its content fits that width (vertical
+## scrolling is allowed), every visible control stays inside the content and its parent, and labels
+## which do not ask for truncation have room for their text.
 func _layout_problems(scroll: ScrollContainer, content: Control, bounds: Rect2) -> Array:
 	var bad: Array = []
-	if scroll == null or content == null:
+	if scroll == null or not is_instance_valid(scroll) or content == null or not is_instance_valid(content):
 		return ["missing scroll or content"]
 	var sr := scroll.get_global_rect()
 	if not scroll.is_visible_in_tree():
 		bad.append("scroll hidden")
+	if sr.size.x <= 0.5 or sr.size.y <= 0.5:
+		bad.append("scroll has no size %s" % _rect_text(sr))
 	if not _within_slack(bounds, sr):
 		bad.append("scroll %s outside bounds %s" % [_rect_text(sr), _rect_text(bounds)])
+	var usable := _usable_scroll_rect(scroll)
+	if usable.size.x <= 0.5 or usable.size.y <= 0.5:
+		bad.append("scroll usable viewport has no size %s (scroll %s)" % [_rect_text(usable), _rect_text(sr)])
 	var cr := content.get_global_rect()
 	if not content.is_visible_in_tree():
 		bad.append("content hidden")
 	if cr.size.x <= 0.5 or cr.size.y <= 0.5:
 		bad.append("content has no size %s" % _rect_text(cr))
-	if cr.position.x < sr.position.x - 1.0 or cr.end.x > sr.end.x + 1.0:
-		bad.append("content width %s outside scroll %s" % [_rect_text(cr), _rect_text(sr)])
+	if cr.position.x < usable.position.x - 1.0 or cr.end.x > usable.end.x + 1.0:
+		bad.append("content width %s outside usable scroll %s (scroll %s)" % [_rect_text(cr), _rect_text(usable), _rect_text(sr)])
 	for node in [content] + content.find_children("*", "Control", true, false):
 		var ctl := node as Control
-		if ctl == null or not ctl.is_visible_in_tree():
+		if ctl == null or not is_instance_valid(ctl) or not ctl.is_visible_in_tree():
 			continue
 		var gr := ctl.get_global_rect()
 		if gr.size.x <= 0.5 or gr.size.y <= 0.5:
 			bad.append("%s has no size %s" % [ctl.get_class(), _rect_text(gr)])
 		if gr.position.x < cr.position.x - 1.0 or gr.end.x > cr.end.x + 1.0:
 			bad.append("%s x %.1f..%.1f outside content %.1f..%.1f" % [ctl.get_class(), gr.position.x, gr.end.x, cr.position.x, cr.end.x])
+		if usable.size.x > 0.5 and (gr.position.x < usable.position.x - 1.0 or gr.end.x > usable.end.x + 1.0):
+			bad.append("%s x %.1f..%.1f outside usable scroll %.1f..%.1f" % [ctl.get_class(), gr.position.x, gr.end.x, usable.position.x, usable.end.x])
 		var parent := ctl.get_parent() as Control
-		if parent != null and parent.is_visible_in_tree():
+		if parent != null and is_instance_valid(parent) and parent.is_visible_in_tree():
 			var pr := parent.get_global_rect()
 			if gr.position.x < pr.position.x - 1.0 or gr.end.x > pr.end.x + 1.0:
 				bad.append("%s x %.1f..%.1f outside parent %.1f..%.1f" % [ctl.get_class(), gr.position.x, gr.end.x, pr.position.x, pr.end.x])
@@ -165,36 +185,119 @@ func _layout_problems(scroll: ScrollContainer, content: Control, bounds: Rect2) 
 				bad.append("rich text height %.1f in %.1f" % [rt.get_content_height(), rt.size.y])
 	return bad
 
+func _required_control_problems(prefix: String, required: Dictionary) -> Array:
+	var bad: Array = []
+	for label in required:
+		var ctl := required[label] as Control
+		if ctl == null or not is_instance_valid(ctl):
+			bad.append("%s %s missing" % [prefix, label])
+		elif not ctl.is_visible_in_tree():
+			bad.append("%s %s hidden" % [prefix, label])
+		elif ctl.get_global_rect().size.x <= 0.5 or ctl.get_global_rect().size.y <= 0.5:
+			bad.append("%s %s has no size" % [prefix, label])
+	return bad
+
+func _coached_visibility_problems(cards: Dictionary) -> Array:
+	var bad: Array = []
+	var found := 0
+	for node in cards.values():
+		var card := node as ThinkingPanel.Card
+		if card == null or not is_instance_valid(card) or not card.coached:
+			continue
+		found += 1
+		if not card.is_visible_in_tree():
+			bad.append("coached card hidden")
+		if card.collapsed:
+			bad.append("coached card collapsed")
+		bad.append_array(_required_control_problems("coached card", {
+			"body": card._body, "reasoning": card._text, "tool calls": card._tools, "stats": card._stats,
+			"status": card._status, "orders box": card._orders_box, "order label": card._order_lbl,
+			"order edit": card._order_edit}))
+	if found == 0:
+		bad.append("no coached card in thinking content")
+	return bad
+
 func _check_notes_layout(phone: PhoneConsole, orientation: String) -> void:
 	var view_size := get_viewport().get_visible_rect().size
-	var safe: Rect2 = phone._safe_rect(view_size)
-	var notes_rect := phone._notes.get_global_rect()
-	var scroll_rect := phone._notes_scroll.get_global_rect()
-	var content_rect := phone._thinking.get_global_rect()
-	var problems := _layout_problems(phone._notes_scroll, phone._thinking, safe)
-	checks["phone_notes_open_" + orientation] = phone._notes.visible and phone._notes_scroll.is_visible_in_tree() \
-		and phone._thinking.is_visible_in_tree() and not phone._thinking.cards.is_empty()
-	checks["phone_notes_sheet_bounded_" + orientation] = _within_slack(safe, notes_rect)
-	checks["phone_notes_scroll_bounded_" + orientation] = _within_slack(safe, scroll_rect) \
-		and _within_slack(notes_rect, scroll_rect)
-	checks["phone_notes_content_laid_out_" + orientation] = not phone._thinking.cards.is_empty() \
+	var phone_ok := phone != null and is_instance_valid(phone)
+	var safe: Rect2 = phone._safe_rect(view_size) if phone_ok else Rect2()
+	var notes_panel: Control = phone._notes if phone_ok else null
+	var scroll: ScrollContainer = phone._notes_scroll if phone_ok else null
+	var content: Control = phone._thinking if phone_ok else null
+	if notes_panel != null and not is_instance_valid(notes_panel):
+		notes_panel = null
+	if scroll != null and not is_instance_valid(scroll):
+		scroll = null
+	if content != null and not is_instance_valid(content):
+		content = null
+	var missing: Array = []
+	if not phone_ok:
+		missing.append("phone console")
+	if notes_panel == null:
+		missing.append("notes panel")
+	if scroll == null:
+		missing.append("notes scroll")
+	if content == null:
+		missing.append("thinking content")
+	var notes_rect := notes_panel.get_global_rect() if notes_panel != null else Rect2()
+	var scroll_rect := scroll.get_global_rect() if scroll != null else Rect2()
+	var usable_rect := _usable_scroll_rect(scroll) if scroll != null else Rect2()
+	var content_rect := content.get_global_rect() if content != null else Rect2()
+	var has_cards := phone_ok and content != null and not phone._thinking.cards.is_empty()
+	var problems: Array = []
+	if not missing.is_empty():
+		problems.append("missing " + ", ".join(missing))
+	else:
+		problems.append_array(_layout_problems(scroll, content, safe))
+		problems.append_array(_coached_visibility_problems(phone._thinking.cards))
+	checks["phone_notes_open_" + orientation] = phone_ok and notes_panel != null and notes_panel.visible \
+		and scroll != null and scroll.is_visible_in_tree() and content != null and content.is_visible_in_tree() and has_cards
+	checks["phone_notes_sheet_bounded_" + orientation] = notes_panel != null and _within_slack(safe, notes_rect)
+	checks["phone_notes_scroll_bounded_" + orientation] = scroll != null and _within_slack(safe, scroll_rect) \
+		and notes_panel != null and _within_slack(notes_rect, scroll_rect)
+	checks["phone_notes_content_laid_out_" + orientation] = content != null and has_cards \
 		and content_rect.size.x > 0.5 and content_rect.size.y > 0.5
 	checks["phone_notes_content_no_overflow_" + orientation] = problems.is_empty()
-	notes["phone_notes_bounds_" + orientation] = "notes=%s scroll=%s content=%s safe=%s problems=%s" % [
-		_rect_text(notes_rect), _rect_text(scroll_rect), _rect_text(content_rect), _rect_text(safe), problems.slice(0, 8)]
+	notes["phone_notes_bounds_" + orientation] = "notes=%s scroll=%s usable=%s content=%s safe=%s problems=%s" % [
+		_rect_text(notes_rect), _rect_text(scroll_rect), _rect_text(usable_rect), _rect_text(content_rect),
+		_rect_text(safe), problems.slice(0, 8)]
 
 func _check_desktop_thinking(tag: String) -> void:
 	var view_rect := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	var scroll: ScrollContainer = g.hud._think_scroll
-	var content: Control = g.hud.thinking
-	var problems := _layout_problems(scroll, content, view_rect)
-	var content_rect := content.get_global_rect()
-	checks["desktop_thinking_scroll_bounded_" + tag] = scroll.is_visible_in_tree() and _within_slack(view_rect, scroll.get_global_rect())
-	checks["desktop_thinking_content_laid_out_" + tag] = content.is_visible_in_tree() \
-		and not g.hud.thinking.cards.is_empty() and content_rect.size.x > 0.5 and content_rect.size.y > 0.5
+	var scroll: ScrollContainer = null
+	var content: Control = null
+	var cards: Dictionary = {}
+	if g != null and is_instance_valid(g) and g.hud != null and is_instance_valid(g.hud):
+		scroll = g.hud._think_scroll
+		content = g.hud.thinking
+	if scroll != null and not is_instance_valid(scroll):
+		scroll = null
+	if content != null and not is_instance_valid(content):
+		content = null
+	if content != null:
+		cards = (content as ThinkingPanel).cards
+	var missing: Array = []
+	if scroll == null:
+		missing.append("thinking scroll")
+	if content == null:
+		missing.append("thinking content")
+	var scroll_rect := scroll.get_global_rect() if scroll != null else Rect2()
+	var usable_rect := _usable_scroll_rect(scroll) if scroll != null else Rect2()
+	var content_rect := content.get_global_rect() if content != null else Rect2()
+	var has_cards := not cards.is_empty()
+	var problems: Array = []
+	if not missing.is_empty():
+		problems.append("missing " + ", ".join(missing))
+	else:
+		problems.append_array(_layout_problems(scroll, content, view_rect))
+		problems.append_array(_coached_visibility_problems(cards))
+	checks["desktop_thinking_scroll_bounded_" + tag] = scroll != null and scroll.is_visible_in_tree() \
+		and _within_slack(view_rect, scroll_rect)
+	checks["desktop_thinking_content_laid_out_" + tag] = content != null and content.is_visible_in_tree() \
+		and has_cards and content_rect.size.x > 0.5 and content_rect.size.y > 0.5
 	checks["desktop_thinking_content_no_overflow_" + tag] = problems.is_empty()
-	notes["desktop_thinking_bounds_" + tag] = "scroll=%s content=%s view=%s problems=%s" % [
-		_rect_text(scroll.get_global_rect()), _rect_text(content_rect), _rect_text(view_rect), problems.slice(0, 8)]
+	notes["desktop_thinking_bounds_" + tag] = "scroll=%s usable=%s content=%s view=%s problems=%s" % [
+		_rect_text(scroll_rect), _rect_text(usable_rect), _rect_text(content_rect), _rect_text(view_rect), problems.slice(0, 8)]
 
 func _phone_controls() -> void:
 	var cam: CameraRig = g.world.cam
