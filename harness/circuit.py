@@ -214,6 +214,9 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
     need(kind == "model", f"{c['name']}: Neon Brass does not seat a player of kind {kind!r}")
     need(len(coaching) <= COACHING_LIMIT, f"{c['name']}: the coaching is {len(coaching)} characters; the limit is {COACHING_LIMIT}")
     server = server_of(seat)
+    if server.get("base_url") and server.get("key_env") and not broker_key_env_allowed(server["key_env"]):
+        raise CircuitError(f"{c['name']}: a brokered seat cannot name cloud/provider key_env '{server['key_env']}'; "
+                           "it must name its ephemeral broker token variable")
     name = f"seat-{seat['seat']}"
     f = out / "profiles" / f"{name}.md"
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -239,6 +242,11 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
     return {"name": c["name"], "controller": controller, "profile": r["profile"], "runtime": runtime}
 
 
+def broker_key_env_allowed(key_env: str) -> bool:
+    """A brokered seat may name only its own non-cloud broker token variable, never a provider/keychain key."""
+    return bool(key_env) and key_env not in CLOUD_KEY_ENVS and not key_env.startswith(NEON_BRASS_API_KEY_PREFIX)
+
+
 def runtime_env(seats: list[dict], base: dict | None = None) -> dict:
     """The child game's environment: runtime server handoff per seat, never written to disk.
 
@@ -249,15 +257,16 @@ def runtime_env(seats: list[dict], base: dict | None = None) -> dict:
         while stripping every other cloud/provider key and unrelated secret-looking variable.
     No broad prefix survives: a synthetic CIRCUIT_BROKER_SECRET is removed unless it is literally a named key_env."""
     allowed: set[str] = set()
-    for made in seats:
+    for i, made in enumerate(seats):
         rt = made.get("runtime") or {}
         key_env = str(rt.get("key_env") or "")
         if not key_env:
             continue
         mode = str(rt.get("mode") or ("brokered" if rt.get("base_url") else "direct"))
         if mode == "brokered":
-            if key_env in CLOUD_KEY_ENVS or key_env.startswith(NEON_BRASS_API_KEY_PREFIX):
-                continue
+            if not broker_key_env_allowed(key_env):
+                raise CircuitError(f"seat {i} ({made.get('name', 'model')}): a brokered seat cannot name "
+                                   f"cloud/provider key_env '{key_env}'; it must name its ephemeral broker token variable")
         allowed.add(key_env)
     env = clean_env(base, allowed=allowed)
     for i, made in enumerate(seats):

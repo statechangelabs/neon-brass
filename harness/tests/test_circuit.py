@@ -215,9 +215,10 @@ class ContestantTest(unittest.TestCase):
         for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                     "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
             self.assertNotIn(bad, env)
-        # A brokered seat cannot smuggle a cloud key through key_env either.
+        # A brokered seat cannot smuggle a cloud key through key_env; reject loudly before launch.
         smuggled = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1", "key_env": "ANTHROPIC_API_KEY"}}
-        self.assertNotIn("ANTHROPIC_API_KEY", circuit.runtime_env([smuggled], base=clouds))
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.runtime_env([smuggled], base=clouds)
         # Direct hosted.json seat: its explicitly named ANTHROPIC_API_KEY is kept; every other cloud/secret var is stripped.
         hosted = circuit.load_match(REPO_ROOT / "circuit/matches" / "hosted.json")
         server = circuit.server_of(hosted["seats"][0])
@@ -229,6 +230,30 @@ class ContestantTest(unittest.TestCase):
         self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
         for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
                     "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+
+    def test_mixed_seats_reject_shared_cloud_key_broker_binding(self):
+        # Direct seat names ANTHROPIC_API_KEY; a brokered seat trying to bind the same cloud key must be rejected
+        # before launch rather than inheriting the direct seat's allowed key through the shared environment.
+        direct = {"runtime": {"mode": "direct", "key_env": "ANTHROPIC_API_KEY"}}
+        bad_broker = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1",
+                                  "key_env": "ANTHROPIC_API_KEY"}}
+        base = {"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct", "OPENAI_API_KEY": "sk-openai",
+                "CIRCUIT_BROKER_SECRET": "broker-secret"}
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.runtime_env([direct, bad_broker], base=base)
+        # Valid mixed match: the direct seat keeps its named cloud key, and the brokered seat uses a distinct
+        # non-cloud ephemeral token key_env; all unrelated secrets stay stripped and each seat gets its own binding.
+        good_broker = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1",
+                                   "key_env": "CIRCUIT_BROKER_TOKEN_SEAT_1"}}
+        env = circuit.runtime_env([direct, good_broker], base={**base, "CIRCUIT_BROKER_TOKEN_SEAT_1": "cbk-seat1"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct")
+        self.assertEqual(env.get("CIRCUIT_BROKER_TOKEN_SEAT_1"), "cbk-seat1")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_0"), "ANTHROPIC_API_KEY")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_1"), "CIRCUIT_BROKER_TOKEN_SEAT_1")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_BASE_URL_1"), "http://127.0.0.1:54321/v1")
+        self.assertNotIn("NEON_BRASS_RUNTIME_BASE_URL_0", env)
+        for bad in ("OPENAI_API_KEY", "CIRCUIT_BROKER_SECRET"):
             self.assertNotIn(bad, env)
 
     def test_profile_validation_subprocess_gets_filtered_env(self):
@@ -450,6 +475,35 @@ class GodotCircuitTest(Tmp):
             self.assertNotIn("api_key_env", c)
             for setting in ("temperature", "max_tokens", "effort", "settings"):
                 self.assertNotIn(setting, c, "verify_from replay carries no private seat setting %s" % setting)
+
+    def test_mixed_seats_reject_shared_cloud_key_before_launch(self):
+        direct = model("Ada", "anthropic")
+        direct["player"] = {"kind": "model", "service": "anthropic", "model": "claude-sonnet-5-5"}
+        brokered = model("Bo", "openai_compat")
+        bad = circuit.load_match(self.match(
+            direct, brokered,
+            {"server": {"key_env": "ANTHROPIC_API_KEY"}},
+            {"server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "ANTHROPIC_API_KEY"}}))
+        with self.assertRaisesRegex(circuit.CircuitError, "brokered seat cannot name cloud/provider key_env 'ANTHROPIC_API_KEY'"):
+            circuit.play(bad, self.out, GODOT)
+        self.assertFalse((self.out / "game_config.json").exists(), "rejected before writing/launching the match")
+        self.assertFalse((self.out / "game.log").exists(), "the game was never started")
+        # Valid mixed match: direct seat keeps ANTHROPIC_API_KEY, broker uses its distinct ephemeral token key_env.
+        good = circuit.load_match(self.match(
+            direct, brokered,
+            {"server": {"key_env": "ANTHROPIC_API_KEY"}},
+            {"server": {"base_url": "http://127.0.0.1:9/v1", "key_env": "NB_TEST_BROKER_TOKEN"}}))
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in good["seats"]]
+        self.assertEqual([s["runtime"].get("mode") for s in seats], ["direct", "brokered"])
+        env = circuit.runtime_env(seats, base={"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct",
+                                               "OPENAI_API_KEY": "sk-openai", "NB_TEST_BROKER_TOKEN": "cbk-mixed",
+                                               "CIRCUIT_BROKER_SECRET": "broker-secret"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct")
+        self.assertEqual(env.get("NB_TEST_BROKER_TOKEN"), "cbk-mixed")
+        self.assertEqual([env.get("NEON_BRASS_RUNTIME_KEY_ENV_%d" % i) for i in range(2)],
+                         ["ANTHROPIC_API_KEY", "NB_TEST_BROKER_TOKEN"])
+        self.assertNotIn("OPENAI_API_KEY", env)
+        self.assertNotIn("CIRCUIT_BROKER_SECRET", env)
 
     def test_hosted_direct_seat_uses_its_named_key_env(self):
         m = circuit.load_match(REPO_ROOT / "circuit" / "matches" / "hosted.json")
