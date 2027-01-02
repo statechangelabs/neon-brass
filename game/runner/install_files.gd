@@ -8,7 +8,8 @@ const FILES := {
 	"Windows": ["Neon Brass.exe", "Neon Brass.console.exe", "Neon Brass.pck", "README.txt"],
 	"Linux": ["neon-brass.x86_64", "neon-brass.pck", "neon-brass.png", "README.txt"],
 	"macOS": ["Contents/MacOS/Neon Brass", "Contents/Resources/Neon Brass.pck", "Contents/Resources/icon.icns",
-		"Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Info.plist", "Contents/PkgInfo", "Contents/_CodeSignature/CodeResources", "Contents/CodeResources"],
+		"Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Resources/circuit.json", "Contents/Info.plist", "Contents/PkgInfo",
+		"Contents/_CodeSignature/CodeResources", "Contents/CodeResources"],
 }
 const BUNDLE_DIRS := ["Contents", "Contents/MacOS", "Contents/Resources", "Contents/_CodeSignature"]
 const KEPT := "Previous game kept at "

@@ -148,6 +148,8 @@ func _check_folder(t) -> void:
 	var folder := game.path_join("notes")
 	DirAccess.make_dir_recursive_absolute(game)
 	FileAccess.open(outside, FileAccess.WRITE).store_string("keep")
+	t.check("Contents/Resources/circuit.json" in Up.InstallFiles.FILES.macOS,
+		"the Mac package's bundled circuit.json is an install file")
 	for platform in ["Linux", "Windows", "macOS"]:
 		var names: Array = Up.InstallFiles.FILES[platform]
 		for name in names:
@@ -160,10 +162,11 @@ func _check_folder(t) -> void:
 		t.check(Up.InstallFiles.game_only(game, platform), "system metadata in %s" % platform)
 		for n in Up.InstallFiles.METADATA:
 			DirAccess.remove_absolute(game.path_join(n))
-		var extra := game.path_join("Contents/Resources/.extra" if platform == "macOS" else ".extra")
-		FileAccess.open(extra, FileAccess.WRITE).store_string("keep")
-		t.check(not Up.InstallFiles.game_only(game, platform), "an extra file in %s" % platform)
-		DirAccess.remove_absolute(extra)
+		var foreign_name := "Contents/Resources/genuinely-foreign.txt" if platform == "macOS" else "genuinely-foreign.txt"
+		var foreign := game.path_join(foreign_name)
+		FileAccess.open(foreign, FileAccess.WRITE).store_string("keep")
+		t.check(not Up.InstallFiles.game_only(game, platform), "a foreign file in %s" % platform)
+		DirAccess.remove_absolute(foreign)
 		DirAccess.make_dir_absolute(folder)
 		t.check(not Up.InstallFiles.game_only(game, platform), "an extra folder in %s" % platform)
 		DirAccess.remove_absolute(folder)

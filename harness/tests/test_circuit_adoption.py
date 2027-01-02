@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,30 @@ from common import GAME_DIR, REPO_ROOT, find_godot
 
 GODOT = None if os.environ.get("NB_SKIP_GODOT") else find_godot()
 SCRIPTS = REPO_ROOT / "scripts"
+INSTALL_FILES = REPO_ROOT / "game" / "runner" / "install_files.gd"
+
+# Files installed by each branch of desktop_bundle.sh, relative to the game's install folder.
+# Godot supplies the executable, .pck and app bundle metadata; the script adds the listed sidecars.
+DESKTOP_BUNDLES = {
+    "Windows": {"Neon Brass.exe", "Neon Brass.console.exe", "Neon Brass.pck", "README.txt"},
+    "Linux": {"neon-brass.x86_64", "neon-brass.pck", "neon-brass.png", "README.txt"},
+    "macOS": {
+        "Contents/MacOS/Neon Brass", "Contents/Resources/Neon Brass.pck", "Contents/Resources/icon.icns",
+        "Contents/Resources/PrivacyInfo.xcprivacy", "Contents/Resources/circuit.json", "Contents/Info.plist",
+        "Contents/PkgInfo", "Contents/_CodeSignature/CodeResources", "Contents/CodeResources",
+    },
+}
+
+
+def install_allowlists():
+    source = INSTALL_FILES.read_text(encoding="utf-8")
+    lists = {}
+    for platform in DESKTOP_BUNDLES:
+        match = re.search(r'"%s"\s*:\s*\[(.*?)\]' % re.escape(platform), source, re.S)
+        if not match:
+            raise AssertionError("no %s allowlist in install_files.gd" % platform)
+        lists[platform] = set(re.findall(r'"([^"]+)"', match.group(1)))
+    return lists
 
 
 def load_script(name: str):
@@ -25,6 +50,14 @@ def load_script(name: str):
 
 
 class BundleDescriptionTest(unittest.TestCase):
+    def test_desktop_bundle_files_are_in_updater_allowlists(self):
+        allowed = install_allowlists()
+        bundle_script = (SCRIPTS / "desktop_bundle.sh").read_text(encoding="utf-8")
+        self.assertIn('cp "$ROOT/circuit.json" "$1/Contents/Resources/circuit.json"', bundle_script)
+        for platform, files in DESKTOP_BUNDLES.items():
+            with self.subTest(platform=platform):
+                self.assertEqual(files, allowed[platform], "%s package and updater file lists differ" % platform)
+
     def test_root_circuit_json_is_ready_for_a_bundle(self):
         game = json.loads((REPO_ROOT / "circuit.json").read_text(encoding="utf-8"))
         self.assertEqual(game["circuit"], 1)
