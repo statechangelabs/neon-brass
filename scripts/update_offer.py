@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Canonical signed update offers. Private PEM text is accepted only in memory and never logged."""
+import base64
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+DOMAIN = b"Neon Brass signed update offer v1\n"
+PLATFORMS = ("mac", "windows", "linux")
+NAME_RE = re.compile(r"^neon-brass-[0-9A-Za-z._-]+\.(?:zip|tar\.gz)$")
+VERSION_RE = re.compile(r"^\d{1,9}\.\d{1,9}\.\d{1,9}$")
+SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+PATH_RE = re.compile(r"^/[A-Za-z0-9/._-]+$")
+MAX_PACKAGE_BYTES = 600 * 1024 * 1024
+
+
+class OfferSignatureError(ValueError):
+    pass
+
+
+def offer_payload(manifest, key_id, expires_at):
+    """The byte encoding verified by game/runner/updater.gd."""
+    if key_id not in ("release", "recovery"):
+        raise OfferSignatureError("unknown update signing key")
+    version = manifest.get("version") if isinstance(manifest, dict) else None
+    if not isinstance(version, str) or not VERSION_RE.fullmatch(version):
+        raise OfferSignatureError("signed update version is invalid")
+    if type(expires_at) is not int or expires_at <= 0:
+        raise OfferSignatureError("signed update expiry is invalid")
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        raise OfferSignatureError("signed update files are missing")
+
+    rows = []
+    for platform in PLATFORMS:
+        file = files.get(platform)
+        if not isinstance(file, dict):
+            raise OfferSignatureError("signed update is missing a platform")
+        name, size, digest, path = (file.get("name"), file.get("size"), file.get("sha256"), file.get("url"))
+        if not isinstance(name, str) or not NAME_RE.fullmatch(name):
+            raise OfferSignatureError("signed update package name is invalid")
+        if type(size) is not int or size <= 0 or size > MAX_PACKAGE_BYTES:
+            raise OfferSignatureError("signed update package size is invalid")
+        if not isinstance(digest, str) or not SHA_RE.fullmatch(digest):
+            raise OfferSignatureError("signed update package hash is invalid")
+        if not isinstance(path, str) or not PATH_RE.fullmatch(path):
+            raise OfferSignatureError("signed update package path is invalid")
+        if ".." in path or "//" in path:
+            raise OfferSignatureError("signed update package path is invalid")
+        rows.append("%s|%s|%d|%s|%s\n" % (platform, name, size, digest.lower(), path))
+    return DOMAIN + ("key=%s\nversion=%s\nexpires=%d\n" % (key_id, version, expires_at)).encode("ascii") + "".join(rows).encode("ascii")
+
+
+def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl"):
+    """Return a copy with an RSA-SHA256 signature; OpenSSL reads the PEM from stdin, never a file."""
+    payload = offer_payload(manifest, key_id, expires_at)
+    key_bytes = private_key_pem.encode("utf-8") if isinstance(private_key_pem, str) else bytes(private_key_pem)
+    if b"-----BEGIN " not in key_bytes or b"PRIVATE KEY-----" not in key_bytes:
+        raise OfferSignatureError("update signing key is not PEM")
+    scratch = Path(__file__).resolve().parents[1] / ".graveyard"
+    scratch.mkdir(mode=0o700, exist_ok=True)
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-", dir=scratch, delete=True) as data:
+            os.chmod(data.name, 0o600)
+            data.write(payload)
+            data.flush()
+            signed = subprocess.run(
+                [openssl, "dgst", "-sha256", "-binary", "-sign", "/dev/stdin", data.name],
+                input=key_bytes,
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+    except (OSError, subprocess.SubprocessError):
+        raise OfferSignatureError("OpenSSL could not sign the update offer") from None
+    result = dict(manifest)
+    result["signature"] = {
+        "key": key_id,
+        "expires_at": expires_at,
+        "value": base64.b64encode(signed.stdout).decode("ascii"),
+    }
+    return result
+
+
+def main(argv=None):
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest", help="local manifest JSON; output is a signed JSON manifest on stdout")
+    parser.add_argument("--key", choices=("release", "recovery"), default="release")
+    parser.add_argument("--expires-at", type=int, default=0, help="Unix seconds; default is one year from now")
+    args = parser.parse_args(argv)
+    try:
+        manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        pem = sys.stdin.buffer.read()
+        expiry = args.expires_at or int(time.time()) + 365 * 86400
+        signed = sign_offer(manifest, args.key, expiry, pem)
+    except (OSError, ValueError, OfferSignatureError):
+        print("update_offer: could not sign manifest", file=sys.stderr)
+        return 1
+    json.dump(signed, sys.stdout, indent=2)
+    sys.stdout.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

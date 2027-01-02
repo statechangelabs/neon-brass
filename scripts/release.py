@@ -39,6 +39,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import release_check as rc  # noqa: E402
 import release_machines as machines  # noqa: E402
 from release_store import Changed, Store, StoreError  # noqa: E402
+import update_offer  # noqa: E402
 
 REPO = "statechangelabs/neon-brass"
 SITE = "https://neonbrass.rakheja.xyz"
@@ -289,10 +290,34 @@ class Tools:
 
     def sign(self, run, notary=True):
         apple, manifest = self.settings["apple"], run.manifest()
+        team = re.search(r"\(([A-Z0-9]{10})\)$", str(apple.get("identity", "")))
+        if not team:
+            raise Failed("sign", "Apple signing settings must include the 10-character Team ID in the identity")
         self.must("sign", ["scripts/desktop_sign_mac.sh", "--zip=" + os.path.join(run.packages, manifest["files"]["mac"]["name"])] + ([] if notary else ["--no-notary"]),
-                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "NOTARY_LOGIN": " ".join(apple["notary_login"])})
+                  run.log("sign"), env={"APPLE_SIGNING_IDENTITY": apple["identity"], "APPLE_TEAM_ID": team.group(1),
+                                        "NOTARY_LOGIN": " ".join(apple["notary_login"])})
         # The place for a signature of the Windows package (scripts/desktop_repack_windows.py unpacks and packs around it).
         self.must("sign", [sys.executable, "scripts/desktop_manifest_refresh.py", run.packages, "--signed=mac"], run.log("sign"))
+
+    def sign_offer(self, manifest):
+        """Sign the complete platform offer only when the private release checkout supplies its key command."""
+        config = self.settings.get("updates", {})
+        command = config.get("signing_key", []) if isinstance(config, dict) else []
+        if not command:
+            return manifest  # transition releases keep working before the production keys are prepared
+        if not isinstance(command, list) or not all(isinstance(part, str) and part for part in command):
+            raise Failed("sign", "update signing_key must be a nonempty argument list")
+        key_id = config.get("key", "release")
+        lifetime = config.get("lifetime_seconds", 365 * 24 * 3600)
+        if type(lifetime) is not int or lifetime <= 0:
+            raise Failed("sign", "update signing lifetime must be a positive number of seconds")
+        result = self.run(command, timeout=120)
+        if result.returncode != 0 or not result.stdout:
+            raise Failed("sign", "the configured update signing key could not be read")
+        try:
+            return update_offer.sign_offer(manifest, key_id, int(now()) + lifetime, result.stdout)
+        except update_offer.OfferSignatureError as error:
+            raise Failed("sign", str(error)) from None
 
     def start(self, run, platform):
         """Start the new version on one system and update the version players have to it. Returns what went wrong."""
@@ -521,6 +546,7 @@ class Release:
             for name, f in manifest["files"].items():
                 f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
             manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
+            manifest = self.t.sign_offer(manifest)
             data = (json.dumps(manifest, indent=2) + "\n").encode()
             for place_ in [s for s in (store, copy) if s]:
                 self.upload(place_, run, manifest, key, data)

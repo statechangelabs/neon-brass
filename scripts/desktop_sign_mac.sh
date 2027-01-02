@@ -127,10 +127,19 @@ if (( ask_apple )); then
 	xcrun stapler staple "$app"
 	rm -f "$work/key.p8"
 
-	# The three checks the release depends on; any failure fails the build.
-	codesign --verify --deep --strict --verbose=2 "$app"
-	spctl -a -t exec -vv "$app"
-	xcrun stapler validate "$app"
+fi
+
+# A Developer ID package must keep this identity through staging. The checker invokes only
+# read-only Apple verification tools; it never inspects or changes a keychain.
+if (( ! adhoc )); then
+	team_id="${APPLE_TEAM_ID:-}"
+	if [[ -z "$team_id" && "$identity" =~ \(([A-Z0-9]{10})\)$ ]]; then
+		team_id="${BASH_REMATCH[1]}"
+	fi
+	[[ -n "$team_id" ]] || { echo "desktop_sign_mac: no 10-character Team ID for the code-requirement check" >&2; exit 1; }
+	check=(python3 scripts/macos_signature_check.py --app "$app" --team-id "$team_id" --bundle-id "com.statechangelabs.neonbrass")
+	(( ask_apple )) && check+=(--expect-notarized)
+	"${check[@]}"
 fi
 
 # Repack the way the updater unpacks it (ditto -x -k). Without the Mac's own file attributes: nothing of the signature or

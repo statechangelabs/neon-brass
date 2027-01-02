@@ -16,6 +16,12 @@ func _manifest(version: String = "0.2.0", over: Dictionary = {}) -> Dictionary:
 	return {"version": version, "files": {"linux": f, "mac": f.duplicate(), "windows": f.duplicate()}}
 
 
+func _sign(manifest: Dictionary, key: CryptoKey, key_id: String, expires_at: int) -> void:
+	var payload := Up.offer_payload(manifest, key_id, expires_at)
+	var signature := Crypto.new().sign(HashingContext.HASH_SHA256, Up.offer_digest(payload), key)
+	manifest.signature = {"key": key_id, "expires_at": expires_at, "value": Marshalls.raw_to_base64(signature)}
+
+
 func run(t) -> bool:
 	t.eq(Up.parse_version("0.1.12"), [0, 1, 12], "parse x.y.z")
 	t.eq(Up.parse_version("v1.2.3-preview.abc"), [1, 2, 3], "a suffix is ignored")
@@ -58,6 +64,42 @@ func run(t) -> bool:
 		var r := Up.evaluate(_manifest("0.2.0", bad), "https://x.test/m.json", "0.1.0", "linux")
 		t.check(not r.update, "rejected: %s" % JSON.stringify(bad))
 		t.check(not r.ok and r.error != "", "rejected with a message: %s" % JSON.stringify(bad))
+
+	# Signed offers use the same fixed offer encoding as scripts/update_offer.py. Keys stay in memory here.
+	var crypto := Crypto.new()
+	var release_key := crypto.generate_rsa(2048)
+	var recovery_key := crypto.generate_rsa(2048)
+	var trusted := {"release": release_key.save_to_string(true), "recovery": recovery_key.save_to_string(true)}
+	var signed := _manifest("0.2.0")
+	_sign(signed, release_key, "release", 2_000_000_000)
+	var enforced := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(enforced.ok and enforced.update, "a current RSA-SHA256 offer is accepted in enforce mode")
+	var fractional_size: Dictionary = _manifest("0.2.0")
+	fractional_size.files.linux.size = 1000.5
+	t.check(Up.offer_payload(fractional_size, "release", 2_000_000_000).is_empty(), "a signed package size must be an exact integer")
+	var tampered: Dictionary = signed.duplicate(true)
+	tampered.files.linux.sha256 = "f".repeat(64)
+	var bad_signature := Up.evaluate(tampered, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not bad_signature.ok and not bad_signature.update and bad_signature.error == Up.SIGNATURE_ERROR, "a changed signed field is withheld")
+	var wrong_key := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce",
+		{"release": recovery_key.save_to_string(true)}, 1_900_000_000)
+	t.check(not wrong_key.ok and not wrong_key.update, "a signature from the other public key is withheld")
+	var expired: Dictionary = _manifest("0.2.0")
+	_sign(expired, release_key, "release", 1_899_999_999)
+	var expired_check := Up.evaluate(expired, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not expired_check.ok and not expired_check.update, "an expired offer is withheld")
+	var downgraded: Dictionary = _manifest("0.1.0")
+	_sign(downgraded, release_key, "release", 2_000_000_000)
+	var downgrade_check := Up.evaluate(downgraded, "https://x.test/download/latest.json", "0.1.1", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(downgrade_check.ok and not downgrade_check.update, "an enforced signed downgrade is not offered")
+	var no_signature: Dictionary = _manifest("0.2.0")
+	var missing_check := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not missing_check.ok and not missing_check.update and missing_check.error == Up.SIGNATURE_ERROR, "enforce mode refuses a missing signature with the plain message")
+	var old_unsigned := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {})
+	t.check(old_unsigned.ok and old_unsigned.update, "transition mode keeps the unsigned legacy offer working")
+	var bad_transition := Up.evaluate(tampered, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", trusted, 1_900_000_000)
+	t.check(not bad_transition.ok and not bad_transition.update, "transition mode does not ignore a present invalid signature")
+
 
 	t.check(Up.listing_ok("neon-brass/\nneon-brass/neon-brass.x86_64\nneon-brass/x.pck\n", "neon-brass"), "a clean listing")
 	t.check(Up.listing_ok("Neon Brass.app/Contents/MacOS/Neon Brass\n", "Neon Brass.app"), "a clean mac listing")

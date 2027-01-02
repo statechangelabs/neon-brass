@@ -331,12 +331,32 @@ checked with `codesign --verify --deep --strict`, `spctl -a -t exec -vv` and
 `signtool verify /pa`. The `.pck` game data is not code and is not signed. `manifest.json` records
 `"signed": {"mac": true, "windows": false, ...}` for the build (the game ignores it).
 
-**The updater.** `game/runner/updater.gd` needed no change. A package the game downloads has no
+**The Mac install check.** A package the game downloads has no
 quarantine flag, it unpacks the new `.app` with `ditto` (which keeps the signature, the stapled
 ticket and the bundle layout), and its existing `codesign --verify --deep --strict` before the swap
 now checks a Developer ID signature instead of an ad-hoc one. The swap renames the whole bundle,
 so the signature stays valid. A signed release that then fails that check is refused by the
 game, not installed.
+
+## Signed update offers
+
+The manifest's `signed` object says which downloaded applications have a platform code signature.
+The separate `signature` object authorizes the offer itself: its `key`, `expires_at` (Unix seconds)
+and base64 `value` cover the version and the Mac, Windows and Linux package names, integer sizes,
+SHA-256 hashes and relative download paths in that fixed order. `scripts/update_offer.py` signs the
+canonical bytes with OpenSSL RSA-SHA256; the game verifies them with Godot `Crypto` before showing
+an update.
+
+The client starts in `transition` policy so installed versions can read an unsigned feed during the
+switch. A present but invalid or expired signature is always refused. `enforce` also refuses an
+unsigned offer and shows: “We couldn't verify this update. You can keep playing.” Set it only after
+both production public keys are fingerprint-checked into the client and the current and rollback
+offers have signatures. This change contains no production key; the running feed remains independent
+of the code change.
+
+When `updates.signing_key` is set in the release settings, `release.py` captures the provider
+command's PEM output in memory and signs before upload. A provider failure stops the run; it never
+falls back to an unsigned offer. With no key command, transition releases remain unsigned.
 
 **Trying it without certificates.** `scripts/desktop_sign_mac.sh --zip=<package> --adhoc` runs the
 same signing and repacking path with an ad-hoc identity and only the `codesign` check; the steps

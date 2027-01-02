@@ -135,6 +135,9 @@ class FakeTools:
     def store(self, target, name="store"):
         return self.stores["copy" if name == "copy" else target] if (target, name) != ("rehearsal", "copy") else None
 
+    def sign_offer(self, manifest):
+        return manifest
+
 
 class Case(unittest.TestCase):
     def setUp(self):
@@ -538,6 +541,31 @@ class Picture(unittest.TestCase):
         self.assertEqual(start_test.picture(self.png(lambda x, y: (0, 0, 0)))[2], 1)
         for how in (0, 2):
             self.assertEqual(start_test.picture(self.png(lambda x, y: (x * 4, y * 4, 0), how)), (64, 64, 64))
+
+
+class SignedOffer(unittest.TestCase):
+    def test_configured_key_command_is_captured_and_used_without_logging_material(self):
+        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"],
+                                                   "key": "release", "lifetime_seconds": 120}})
+        tools.run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="PRIVATE KEY PEM", stderr=""))
+        expected = {"version": "0.1.9", "signature": {"key": "release"}}
+        with mock.patch.object(release.update_offer, "sign_offer", return_value=expected) as signer, \
+                mock.patch.object(release, "now", return_value=1800):
+            actual = tools.sign_offer({"version": "0.1.9"})
+        self.assertEqual(actual, expected)
+        tools.run.assert_called_once_with(["password-manager", "read", "release"], timeout=120)
+        args = signer.call_args.args
+        self.assertEqual(args[1:3], ("release", 1920))
+        self.assertEqual(args[3], "PRIVATE KEY PEM")
+
+    def test_unconfigured_transition_keeps_manifest_unchanged_and_provider_failure_does_not_leak(self):
+        manifest = {"version": "0.1.9"}
+        self.assertIs(release.Tools(".", {}).sign_offer(manifest), manifest)
+        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"]}})
+        tools.run = mock.Mock(return_value=mock.Mock(returncode=1, stdout="SECRET MATERIAL", stderr="details"))
+        with self.assertRaisesRegex(release.Failed, "could not be read") as error:
+            tools.sign_offer(manifest)
+        self.assertNotIn("SECRET", str(error.exception))
 
 
 if __name__ == "__main__":

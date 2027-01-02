@@ -29,7 +29,9 @@ It stops at the first step that fails, and players notice nothing until step 7.
 2. **Is everything there?** Storage, certificate, Apple's check, the other machines, disk space. If not, the run waits, and
    the next one asks again; `release.py attention` says so after six hours and then once a day. No network is a wait too.
 3. **Build** the commit in a folder of its own.
-4. **Sign** the Mac version and have Apple check it. Windows and Linux packages are not signed.
+4. **Sign** the Mac version and have Apple check it. The staged app must satisfy the expected Developer ID requirement,
+   bundle identifier and Team ID, and a full Mac release must pass Gatekeeper and the stapled-ticket check. Windows and
+   Linux packages are not signed.
 5. **Start all three**: checksum, a match with the same result as in the editor, the menu, a picture of the menu that must
    not be empty. Then the published version updates itself to the new one, and refuses a damaged, a cut off and a foreign
    package (`scripts/desktop_start_test.py`). Linux runs on a machine rented for this and deleted afterwards.
@@ -43,6 +45,11 @@ A commit that fails is tried three times, then not again until `main` has moved 
 
 `release.py` refuses to publish while `release.yml` or `desktop.yml` is on: a tag pushed by a person starts `desktop.yml`,
 which would build the same version again and put it over this one.
+
+When private settings include `updates.signing_key`, the command captures that password-manager provider's PEM output in
+memory and signs the version and all three platform rows before upload. The key id is `release` or `recovery`; the
+default offer lifetime is one year. A configured key that cannot be read or used stops the run before upload. Leaving the
+command out keeps this client revision in `transition` mode while the current and rollback offers are prepared.
 
 ## The way back
 

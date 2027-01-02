@@ -39,6 +39,15 @@ const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
 const FILE_NAME_RE := "^neon-brass-[0-9A-Za-z._-]+\\.(zip|tar\\.gz)$"
 const STAGE_NAME := ".neon-brass-update"
+## Transition keeps existing unsigned feeds usable. Flip to "enforce" only after the live
+## offer and the rollback offer have signatures made with keys represented below.
+const SIGNATURE_POLICY := "transition"
+## Production public keys go here after Ray has created and fingerprint-checked them.
+## Empty values deliberately make enforcement fail closed until that setup is complete.
+const TRUSTED_UPDATE_KEYS := {"release": "", "recovery": ""}
+const SIGNATURE_ERROR := "We couldn't verify this update. You can keep playing."
+const SIGNED_PLATFORMS := ["mac", "windows", "linux"]
+const SIGNATURE_DOMAIN := "Neon Brass signed update offer v1\n"
 
 static var _checked := false
 
@@ -157,8 +166,9 @@ static func is_newer(latest: String, current: String) -> bool:
 
 ## Validate a parsed manifest. Returns {"ok", "update", "version", "file": {name, size, sha256, url}, "error"}.
 ## `url` is absolute, on the manifest's own host. `file` is empty when there is nothing newer or this
-## platform has no package.
-static func evaluate(manifest: Variant, from_url: String, current: String, platform: String) -> Dictionary:
+## platform has no package. `policy`, `trusted_keys` and `now_unix` are injectable for offline tests.
+static func evaluate(manifest: Variant, from_url: String, current: String, platform: String,
+		policy: String = SIGNATURE_POLICY, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS, now_unix: int = -1) -> Dictionary:
 	var out := {"ok": false, "update": false, "version": "", "file": {}, "error": ""}
 	if not (manifest is Dictionary):
 		out.error = "The update information could not be read."
@@ -168,6 +178,15 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 		out.error = "The update information has no usable version."
 		return out
 	out.version = version
+	if policy not in ["transition", "enforce"]:
+		out.error = SIGNATURE_ERROR
+		return out
+	var has_signature: bool = manifest.has("signature")
+	if has_signature or policy == "enforce":
+		var checked := verify_offer(manifest, trusted_keys, now_unix)
+		if not checked.ok:
+			out.error = SIGNATURE_ERROR
+			return out
 	out.ok = true
 	if not is_newer(version, current) or platform == "":
 		return out
@@ -194,6 +213,97 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 	out.update = true
 	out.file = {"name": name, "size": size, "sha256": sha, "url": _Http.parse_url(from_url).origin + rel}
 	return out
+
+
+## A fixed, line-oriented encoding. Values are restricted so no signed field can add a row or line.
+## The release tool uses the same domain and field order in scripts/update_offer.py.
+static func offer_payload(manifest: Dictionary, key_id: String, expires_at: int) -> PackedByteArray:
+	if key_id not in ["release", "recovery"]:
+		return PackedByteArray()
+	var version := str(manifest.get("version", ""))
+	if parse_version(version).is_empty() or version.contains("\n") or version.contains("|"):
+		return PackedByteArray()
+	var files: Variant = manifest.get("files", {})
+	if not (files is Dictionary):
+		return PackedByteArray()
+	var lines := [SIGNATURE_DOMAIN.trim_suffix("\n"), "key=" + key_id, "version=" + version, "expires=" + str(expires_at)]
+	var name_re := RegEx.create_from_string(FILE_NAME_RE)
+	var sha_re := RegEx.create_from_string("^[0-9a-fA-F]{64}$")
+	var path_re := RegEx.create_from_string("^/[A-Za-z0-9/._-]+$")
+	for p in SIGNED_PLATFORMS:
+		var f: Variant = files.get(p)
+		if not (f is Dictionary):
+			return PackedByteArray()
+		var name := str(f.get("name", ""))
+		var size_int := positive_integer(f.get("size", null), MAX_PACKAGE_BYTES)
+		var sha := str(f.get("sha256", "")).to_lower()
+		var path := str(f.get("url", ""))
+		if name_re.search(name) == null or size_int <= 0 or size_int > MAX_PACKAGE_BYTES:
+			return PackedByteArray()
+		if sha_re.search(sha) == null or path_re.search(path) == null:
+			return PackedByteArray()
+		if path.contains("..") or path.contains("//"):
+			return PackedByteArray()
+		lines.append("%s|%s|%d|%s|%s" % [p, name, size_int, sha, path])
+	return ("\n".join(lines) + "\n").to_utf8_buffer()
+
+
+## JSON parsers may represent integer tokens as float variants; accept only exact positive integers.
+static func positive_integer(value: Variant, maximum: float) -> int:
+	if typeof(value) == TYPE_INT:
+		var integer := int(value)
+		return integer if integer > 0 and integer <= maximum else -1
+	if typeof(value) == TYPE_FLOAT:
+		var number: float = value
+		if number <= 0.0 or number > maximum or floor(number) != number:
+			return -1
+		return int(number)
+	return -1
+
+
+static func offer_digest(payload: PackedByteArray) -> PackedByteArray:
+	var hashing := HashingContext.new()
+	if hashing.start(HashingContext.HASH_SHA256) != OK:
+		return PackedByteArray()
+	if hashing.update(payload) != OK:
+		return PackedByteArray()
+	return hashing.finish()
+
+
+## Verify a signed offer before looking for a newer version. That way an expired or incomplete
+## enforced feed cannot look like a healthy no-op. Returns only a boolean, never key material.
+static func verify_offer(manifest: Dictionary, trusted_keys: Dictionary = TRUSTED_UPDATE_KEYS, now_unix: int = -1) -> Dictionary:
+	var result := {"ok": false, "error": SIGNATURE_ERROR}
+	var sig: Variant = manifest.get("signature")
+	if not (sig is Dictionary):
+		return result
+	var key_id := str(sig.get("key", ""))
+	var expires: Variant = sig.get("expires_at", null)
+	var expires_at := positive_integer(expires, 9007199254740991.0)
+	var value := str(sig.get("value", ""))
+	if key_id not in ["release", "recovery"] or expires_at <= 0 or value == "":
+		return result
+	var now_value := now_unix if now_unix >= 0 else int(Time.get_unix_time_from_system())
+	if expires_at <= now_value:
+		return result
+	var public_pem := str(trusted_keys.get(key_id, ""))
+	if public_pem == "":
+		return result
+	var payload := offer_payload(manifest, key_id, expires_at)
+	if payload.is_empty():
+		return result
+	var key := CryptoKey.new()
+	if key.load_from_string(public_pem, true) != OK or not key.is_public_only():
+		return result
+	var signature := Marshalls.base64_to_raw(value)
+	if signature.is_empty():
+		return result
+	var digest := offer_digest(payload)
+	if digest.is_empty() or not Crypto.new().verify(HashingContext.HASH_SHA256, digest, signature, key):
+		return result
+	result.ok = true
+	result.error = ""
+	return result
 
 
 ## One GET of the manifest. Returns evaluate()'s dictionary; {"ok": false, "offline": true} when the site cannot be reached.
