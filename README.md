@@ -242,10 +242,12 @@ contracts are [docs/spec.md](docs/spec.md) and [docs/spec-v2.md](docs/spec-v2.md
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Branch from `main`, open pull
-requests against `main`, and run the local suites AGENTS.md lists: there is no CI for tests (the
-workflows only build and deploy the website, desktop releases and the online server). Work is
-tracked in [GitHub issues](https://github.com/statechangelabs/neon-brass/issues); comment and label
-when you start and finish ([docs/HANDOFF.md](docs/HANDOFF.md)). The live label families are:
+requests against `main`, and run the local suites AGENTS.md lists on your own machine: there is no
+general CI for the game, harness or desktop builds. The workflows build and deploy the website,
+desktop releases and the online server; `.github/workflows/online.yml` also runs the online
+server's unit tests before deploying it. Work is tracked in
+[GitHub issues](https://github.com/statechangelabs/neon-brass/issues); comment and label when you
+start and finish ([docs/HANDOFF.md](docs/HANDOFF.md)). The live label families are:
 
 - `lane:` `sim`, `ui`, `ai`, `assets`, `harness`, `replay`
 - `status:` `blocked`, `in-progress`, `done`
