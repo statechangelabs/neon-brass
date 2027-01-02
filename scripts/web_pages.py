@@ -61,8 +61,8 @@ PAGE = """<!doctype html>
       <a href="/get-started">Get started</a>
       <a href="https://github.com/statechangelabs/neon-brass">GitHub</a>
       <a href="/credits">Credits and licenses</a>
-      <a href="/privacy">Privacy Policy</a>
-      <a href="/terms">Terms of Service</a>
+      <a href="https://statechange.ai/privacy-policy">Privacy Policy</a>
+      <a href="https://statechange.ai/terms-of-service">Terms of Service</a>
       <a href="/#download">Download</a>
     </span>
   </div>

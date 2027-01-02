@@ -35,9 +35,15 @@ fi
 # only the first 64 KB and the length: every byte the site sends costs credits.
 check() {
 	local to="${1%/}" bad=0 f path part size
-	for f in index.html get-started.html credits.html privacy.html terms.html style.css main.js flight.js flight/war.json; do
+	for f in index.html get-started.html credits.html style.css main.js flight.js flight/war.json; do
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
 		cmp -s <(curl -fsSL "$to/$path") "$out/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
+	done
+	for f in index.html get-started.html credits.html; do
+		grep -Fq '<a href="https://statechange.ai/privacy-policy">Privacy Policy</a>' "$out/$f" \
+			|| { echo "web_publish: $f does not link to the central Privacy Policy" >&2; bad=1; }
+		grep -Fq '<a href="https://statechange.ai/terms-of-service">Terms of Service</a>' "$out/$f" \
+			|| { echo "web_publish: $f does not link to the central Terms of Service" >&2; bad=1; }
 	done
 	part="$(mktemp)"
 	for f in "$out"/flight/*.mp4; do
