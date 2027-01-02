@@ -20,9 +20,7 @@ var _speed: Label
 var _pause: Button
 var _follow: Button
 var _vision: Button
-var _quick_follow: Button
-var _quick_vision: Button
-var _top_buttons: Array[Button] = []
+var _home: Button
 var _notes_scroll: ScrollContainer
 var _thinking: ThinkingPanel
 var _coach_player := -1
@@ -59,14 +57,9 @@ func _build() -> void:
 	_speed = UiTheme.label("1×", 14, Art.CYAN)
 	bar.add_child(_speed)
 	_pause = _button("Ⅱ", func(): game.driver.toggle_pause())
-	bar.add_child(_pause)
 	_vision = _button("ALL", _cycle_vision)
-	bar.add_child(_vision)
 	_follow = _button("FOLLOW", _toggle_follow)
-	bar.add_child(_follow)
-	var home := _button("HOME", func(): game.exit_requested.emit(true))
-	bar.add_child(home)
-	_top_buttons = [_pause, _vision, _follow, home]
+	_home = _button("HOME", func(): game.exit_requested.emit(true))
 
 	_bottom = _panel()
 	_root.add_child(_bottom)
@@ -106,10 +99,10 @@ func _build() -> void:
 	_quick.add_theme_constant_override("v_separation", 4)
 	body.add_child(_quick)
 	_build_coach_controls()
-	_quick_vision = _button("VIEW", _cycle_vision)
-	_quick_follow = _button("CAM", _toggle_follow)
-	_quick.add_child(_quick_vision)
-	_quick.add_child(_quick_follow)
+	_quick.add_child(_vision)
+	_quick.add_child(_follow)
+	_quick.add_child(_pause)
+	_quick.add_child(_home)
 	_notes = _panel()
 	_notes.visible = false
 	_root.add_child(_notes)
@@ -195,11 +188,8 @@ func _refresh() -> void:
 	_time.text = "%02d:%02d" % [seconds / 60, seconds % 60]
 	_speed.text = Hud._fmt_speed(game.driver.speed)
 	_pause.text = "▶" if game.driver.paused else "Ⅱ"
-	_follow.text = "CAM" if _portrait else ("FOLLOW" if game.auto_cam else "FREE")
-	_vision.text = "ALL" if game.vision < 0 else "P%d" % (game.vision + 1)
-	if _quick_vision != null:
-		_quick_vision.text = "VIEW " + _vision.text
-		_quick_follow.text = "CAM " + ("FOLLOW" if game.auto_cam else "FREE")
+	_vision.text = "VIEW " + ("ALL" if game.vision < 0 else "P%d" % (game.vision + 1))
+	_follow.text = "CAM " + ("FOLLOW" if game.auto_cam else "FREE")
 	if _coach_player < 0 and game.spectate and not game.coached.is_empty():
 		_coach_player = int(game.coached[0])
 		_status.text = "COACHING P%d · open Notes for strategy and model reasoning." % (_coach_player + 1)
@@ -225,17 +215,6 @@ func _layout() -> void:
 	_mode.text = ("COACH P%d" % (_coach_player + 1)) if _coach_player >= 0 else "SPECTATOR"
 	_time.visible = not _portrait
 	_speed.visible = not _portrait
-	_follow.text = "CAM" if _portrait else ("FOLLOW" if game.auto_cam else "FREE")
-	_vision.visible = not _portrait
-	_follow.visible = not _portrait
-	if _quick_vision != null:
-		_quick_vision.visible = _portrait
-		_quick_follow.visible = _portrait
-	_vision.custom_minimum_size.x = 36.0 if _portrait else 42.0
-	_follow.custom_minimum_size.x = 36.0 if _portrait else 50.0
-	for button in _top_buttons:
-		button.custom_minimum_size.x = 34.0 if _portrait else 42.0
-		button.add_theme_font_size_override("font_size", 11 if _portrait else 13)
 	_notes.position = Vector2(safe.position.x + margin, maxf(safe.position.y + top_h + margin * 2.0, _bottom.position.y - 202.0 - margin))
 	_notes.size = Vector2(maxf(1, safe.size.x - margin * 2.0), minf(202.0, maxf(90.0, _bottom.position.y - _notes.position.y - margin)))
 
