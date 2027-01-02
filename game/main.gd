@@ -16,6 +16,11 @@ extends Node
 ##                             --p0 is given), or play seat 0 yourself with --play. Seat 1 is the scenario's
 ##                             opponent unless --p1 is given. Names: game/data/scenarios/*.json
 ##   --shift[=monday|tuesday|wednesday|thursday|friday]  a guided night (docs/night-shifts.md)
+##   --vr-observer             OpenXR / SteamVR tabletop observer over a match (docs/vr-observer.md):
+##                             add --play/--spectate/--replay/--match as usual; alone it spectates.
+##                             With no OpenXR runtime it says so and keeps the desktop window.
+##   --as-headset              with --vr-observer: use the made-up headset and hands (offline, no runtime)
+##   --vr-open=console|boards|both   with --vr-observer: start with the minimap console / eye boards summoned
 ##   --online=create|quick|join:<CODE>   play online (docs/online.md) from the command line: seat --p0 (default human)
 ##                             as faction --f0; --online-server=<url> overrides data/online.json and $NB_ONLINE_SERVER
 ##   --seats=3|4 --teams=2v2   --play / --spectate with more than two players (docs/seats.md); --p2 --p3 say who sits there
@@ -91,7 +96,7 @@ func _ready() -> void:
 		_start_match(scenario_config(str(opts.scenario), opts.has("play")), _args)
 	elif opts.has("online"):
 		_online_from_flags(opts)
-	elif opts.has("spectate"):
+	elif opts.has("spectate") or (opts.has("vr-observer") and not opts.has("play")):
 		var c0: Dictionary = {"type": "scripted", "level": "normal"}
 		var c1: Dictionary = {"type": "scripted", "level": "hard"}
 		if opts.has("orders-check") or opts.has("voice-check"):
@@ -170,6 +175,12 @@ func _ready() -> void:
 			t.out_png = str(opts["ui-selftest"])
 		t.e2e = opts.has("ui-e2e")
 		add_child(t)
+	if opts.has("vr-observer") and _screen is GameScreen:
+		var xr_host: Node = load("res://xr/xr_observer_host.gd").new()
+		add_child(xr_host)
+		xr_host.begin(_screen, {"fake": opts.has("as-headset"), "veil": str(opts.get("veil", "soft")),
+			"look": str(opts.get("look", "")), "turn": float(opts.get("turn", -1.0)),
+			"open": str(opts.get("vr-open", ""))})
 
 ## HiDPI (#33): project.godot's 1600x900 is in physical pixels, so on a 2x Retina display the
 ## window would open at a quarter of the screen with half-size text. Interactive runs open at
