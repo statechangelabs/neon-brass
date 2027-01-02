@@ -317,14 +317,15 @@ The landing page at neonbrass.rakheja.xyz (#66, #82, #84) uses only the game's o
 
 ## App icon (`game/icon.png`, `game/icons/`)
 
-The icon of the Mac app, the Windows .exe, the game window and the Linux build (#112). Drawn by `scripts/make_icon.py` from the game's own palette (`game/render/art.gd`, the same colours as the landing page) and its title face, Audiowide (SIL OFL 1.1, in `game/assets/fonts/audiowide/`), whose "N" outline is rasterised into the artwork; the design is a brass diamond, the game's mark since the site favicon, with a cyan neon edge. No third-party image and nothing AI-generated is in it. The other designs the script draws for the contact sheet use the Hackers portrait of `game/assets/ui/neon_brass_concept/` (our concept art, already logged above) and are not shipped.
+The app icon uses a full-bleed, tight crop of the Suits executive portrait artwork at `game/assets/ui/neon_brass_concept/portrait_suits.png`, with the authentic State Change Circuit badge flush to the bottom-right canvas edges. `scripts/make_icon.py` applies a slight contrast, color and sharpness adjustment to help the face read at small sizes, crops only the Circuit source's transparent outer padding, and reuses that composite for iOS, macOS, Windows and the project/window icon. The Circuit icon source is kept byte-for-byte at `art/branding/circuit-icon-1024.png`; it was supplied by State Change Labs for this app-icon use on 2027-01-02. The white mark is verified clear of both rounded masks at 1024, 180, 60 and 32 px. The portrait artwork is already logged under “Made for Neon Brass, with AI tools” above.
 
 | Path | Tool | Date | Notes | Made by |
 |---|---|---|---|---|
-| `game/icon.png` | `scripts/make_icon.py` (Pillow) | 2026-12-19 | 1024x1024 master: `config/icon` of the project, the Linux window icon, `neon-brass.png` in the Linux package | Claude (Sonnet 5.5) for Akshay Rakheja |
-| `game/icons/icon.icns` | the same script, then macOS `iconutil` | 2026-12-19 | 16 to 1024 px including @2x; the macOS preset's `application/icon` | same |
-| `game/icons/icon.ico` | the same script | 2026-12-19 | 16, 24, 32, 48, 64, 128, 256 px; the Windows preset's `application/icon` | same |
-| `docs/screens/icon-*.png` | the same script (`--sheet`) | 2026-12-19 | Contact sheet of the designs tried, and the icon at 16, 32, 128 and 1024 px on dark and light | same |
+| `art/branding/circuit-icon-1024.png` | Copy of the State Change Circuit brand PNG icon supplied for this use | 2027-01-02 | Byte-for-byte app-icon badge source; the generator embeds it without altering the mark | State Change Labs |
+| `game/icon.png`, `game/icons/ios/icon-{1024,180,120}.png` | `scripts/make_icon.py` (Pillow) | 2027-01-02 | Opaque RGB; 1024x1024 project/window icon and App Store/base iOS icon, plus exact 180x180 and 120x120 iPhone icons | Codex for State Change Labs |
+| `game/icons/icon.icns` | the same script, then macOS `iconutil` | 2027-01-02 | 16, 32, 64, 128, 256, 512 and 1024 px including Retina sizes; the macOS preset's `application/icon` | same |
+| `game/icons/icon.ico` | the same script | 2027-01-02 | 16, 24, 32, 48, 64, 128 and 256 px; the Windows preset's `application/icon` | same |
+| `docs/screens/icon-sizes-{dark,light}.png`, `icon-mac-app.png`, `icon-contact-sheet.png` | the same script | 2027-01-02 | Dark/light size checks at 16, 32, 128 and 1024 px; rounded macOS icon sample; optional contact sheet for small-size review | same |
 
 ## WebMCP in the browser build (`web/game/static/webmcp/`)
 
