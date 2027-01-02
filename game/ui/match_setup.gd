@@ -294,7 +294,7 @@ func _build_online(slots: GridContainer, opts: HBoxContainer) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
-	v.add_child(BrassPlate.heading(ONLINE_TITLES[online], 32, Art.CYAN))
+	v.add_child(BrassPlate.heading(ONLINE_TITLES[online], UiTheme.FS_HEADING, Art.CYAN))
 	var body := HBoxContainer.new()   # the seats, and beside them the map
 	body.add_theme_constant_override("separation", 20)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -328,7 +328,7 @@ func _build_online(slots: GridContainer, opts: HBoxContainer) -> void:
 	row.add_child(sp2)
 	var go := UiTheme.button(ONLINE_START.get(online, "START MATCH ›"), func(): _start())
 	go.custom_minimum_size = Vector2(240, 48)
-	go.add_theme_font_size_override("font_size", 20)
+	go.add_theme_font_size_override("font_size", UiTheme.FS_MENU_BUTTON)
 	BrassPlate.dress(go, true)
 	go.focus_mode = Control.FOCUS_ALL
 	row.add_child(go)
@@ -429,7 +429,7 @@ func _slot_card(i: int) -> Control:
 	v.add_theme_constant_override("separation", 10)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(v)
-	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), 22, col)
+	var head := UiTheme.neon_label("YOUR SEAT" if online != "" else "PLAYER %d" % (i + 1), UiTheme.FS_HEADING, col)
 	v.add_child(head)
 	var slot := {}
 	var banner: FactionBanner = FactionBanner.make() if TitleArt.there() else null   # new look: who leads the side one picks
@@ -856,7 +856,7 @@ func _build_save_panel() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	_save_panel.add_child(v)
-	v.add_child(BrassPlate.heading("SAVE TO CIRCUIT", 26, Art.CYAN))
+	v.add_child(BrassPlate.heading("SAVE TO CIRCUIT", UiTheme.FS_HEADING, Art.CYAN))
 	var intro := UiTheme.label("Export this bot as circuit.save-to-circuit/v1 JSON. Keys, tokens and local endpoints are never included.", UiTheme.FS_BODY, Art.TEXT_DIM)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(intro)
@@ -1514,7 +1514,7 @@ func _online_card() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	pc.add_child(v)
-	v.add_child(UiTheme.neon_label("THE OTHER PLAYER", 22, Art.team_color(1)))
+	v.add_child(UiTheme.neon_label("THE OTHER PLAYER", UiTheme.FS_HEADING, Art.team_color(1)))
 	var lines := {
 		"create": "You get a code to share. The other player types it in Online › Join with code, picks their own seat on their own machine, and the match starts.",
 		"join": "Type the code the other player shared. They already picked the rules and the map; you pick your seat here.",
@@ -1532,12 +1532,12 @@ func _online_card() -> Control:
 func _online_code_row() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 14)
-	h.add_child(UiTheme.label("Match code", 16, Art.TEXT_DIM))
+	h.add_child(UiTheme.label("Match code", UiTheme.FS_BODY, Art.TEXT_DIM))
 	_online_code = LineEdit.new()
 	_online_code.placeholder_text = "e.g. K7Q2MX"
 	_online_code.max_length = 9
 	_online_code.custom_minimum_size = Vector2(220, 40)
-	_online_code.add_theme_font_size_override("font_size", 22)
+	_online_code.add_theme_font_size_override("font_size", UiTheme.FS_SUBTITLE)
 	_online_code.text_submitted.connect(func(_t): _start())
 	h.add_child(_online_code)
 	return h

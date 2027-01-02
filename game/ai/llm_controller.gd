@@ -83,6 +83,14 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "",
 ## The live order (order_text, order_tick) may be newer: a coach can speak while the model still thinks.
 var told := {}
 var order_revision := 0   # identical words can be spoken twice at the same tick
+## The metadata of the last prompt built, frozen before the model call (#177). prompt_meta() reads this snapshot
+## so an order (or any other controller change) while the model thinks cannot rewrite the decision record.
+var _prompt_meta_snap: Dictionary = {}
+## Ownership token for decide(): a cancelled or superseded call must not clear cancellation, overwrite the
+## shared prompt snapshot, or publish a decision after it resumes from an await.
+var _call_seq: int = 0
+var _active_call: int = 0
+var _cancelled_call: int = 0
 
 
 func describe() -> String:
@@ -90,6 +98,12 @@ func describe() -> String:
 
 
 func prompt_meta() -> Dictionary:
+	if not _prompt_meta_snap.is_empty():
+		return _prompt_meta_snap.duplicate(true)
+	return _prompt_meta_now()
+
+
+func _prompt_meta_now() -> Dictionary:
 	var pm := {"backend": client.backend if client else "", "model": client.model if client else "",
 		"system_hash": _system_hash, "native_tools": client.native_tools if client else false,
 		"prompt_style": "rules" if rules_only else ("lite" if lite else "full"), "advisor": use_advisor, "plan": plan}
@@ -126,15 +140,19 @@ func strategy_text(ruleset: String = "") -> String:
 	return _Orders.strategy_text(_strategy_cfg, faction, ruleset if ruleset != "" else _ruleset)
 
 
-## The ORDERS block for this turn ("" in benchmark mode or with nothing to say).
-func orders_block(obs: Dictionary, ctx: Dictionary) -> String:
+## The ORDERS block for this turn ("" in benchmark mode or with nothing to say). `order_snap` freezes the
+## live order, tick and revision captured when a decision started; empty uses the live state (direct callers).
+func orders_block(obs: Dictionary, ctx: Dictionary, order_snap: Dictionary = {}) -> String:
 	if orders_mode == _Orders.DEFAULT_MODE:
 		return ""
 	var now := int(obs.get("tick", ctx.get("tick", 0)))
-	var live := orders_mode == "coached" and order_tick >= 0
-	told = {"strategy": strategy_text(ruleset_for(obs, ctx)), "order": order_text if live else "", "order_tick": order_tick if live else -1,
-		"revision": order_revision, "tick": now}
-	return _Orders.block(told.strategy, order_text if live else "", order_tick if live else -1, now)
+	var o_text: String = str(order_snap.get("order", order_text))
+	var o_tick: int = int(order_snap.get("order_tick", order_tick))
+	var o_rev: int = int(order_snap.get("revision", order_revision))
+	var live := orders_mode == "coached" and o_tick >= 0
+	told = {"strategy": strategy_text(ruleset_for(obs, ctx)), "order": o_text if live else "", "order_tick": o_tick if live else -1,
+		"revision": o_rev, "tick": now}
+	return _Orders.block(told.strategy, o_text if live else "", o_tick if live else -1, now)
 
 
 ## The ruleset to play: obs.ruleset (spec-v2 §1), else ctx.ruleset, else this controller's config "ruleset", else v1.
@@ -150,17 +168,36 @@ func prepare() -> Dictionary:
 ## Spec §15: runner calls cancel() on max_think_ms; aborts the in-flight HTTP request.
 func cancel() -> void:
 	_abort_requested = true
+	if _active_call > 0:
+		_cancelled_call = _active_call
 
 
 func abort() -> void:
 	cancel()
 
 
-func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
+func _begin_call() -> int:
+	_call_seq += 1
+	_active_call = _call_seq
+	_cancelled_call = 0
+	_abort_requested = false
+	return _call_seq
+
+
+func _call_live(call_id: int) -> bool:
+	return call_id == _active_call and call_id != _cancelled_call
+
+
+func _finish_call(call_id: int) -> void:
+	if call_id == _active_call:
+		busy = false
+
+
+func build_messages(obs: Dictionary, ctx: Dictionary, order_snap: Dictionary = {}) -> Array:
 	var f := faction if faction != "" else String(obs.get("faction", "hackers"))
 	_ruleset = ruleset_for(obs, ctx)
 	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
-	_orders_block = orders_block(obs, ctx)
+	_orders_block = orders_block(obs, ctx, order_snap)
 	# A microscenario's SCENARIO block (docs/scenarios.md) goes first, then the ORDERS block; both "" in a normal
 	# benchmark match, so its prompts are unchanged.
 	var top := _Prompt.scenario_block(obs)
@@ -187,6 +224,7 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
 		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	_system_hash = str(sys.hash())
+	_prompt_meta_snap = _prompt_meta_now()
 	return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
 
@@ -232,13 +270,24 @@ static func _with_orders(block: String, user: String) -> String:
 
 
 func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
+	var call_id := _begin_call()
+	busy = true
 	told = {}
+	_prompt_meta_snap = {}
+	_orders_block = ""
+	_system_hash = ""
+	_advice = {}
+	# Freeze the live order at decision entry: a coach order arriving while the probe runs or a capability retry
+	# is pending belongs to the next decision, not this one (its say tick is after this decision's tick).
+	var order_snap := {"order": order_text, "order_tick": order_tick, "revision": order_revision}
 	if faction == "":
 		faction = String(obs.get("faction", ""))
 	if _probe.is_empty():
-		await prepare()
-	busy = true
-	_abort_requested = false
+		var pr: Variant = await client.probe()
+		if not _call_live(call_id):
+			_finish_call(call_id)
+			return {}
+		_probe = pr if pr is Dictionary else {}
 	var t0 := Time.get_ticks_msec()
 	_ruleset = ruleset_for(obs, ctx)
 	_mechs = _ruleset == "v2" and _Rules.mechs_of(obs)
@@ -246,31 +295,44 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	var attempts := 0
 	var res: Dictionary = {}
 	var messages: Array = []
+	# The exact prompt metadata sent on the last attempt, snapshotted before the model call (#177).
+	var sent_meta: Dictionary = {}
 	# Reasoning tokens stream as thinking; without them (lite mode) the reply prose streams instead.
 	var streamed := {"thinking": false, "prose": ""}
 	while true:
 		attempts += 1
-		messages = build_messages(obs, ctx)
+		messages = build_messages(obs, ctx, order_snap)
+		sent_meta = prompt_meta()
+		sent_meta["system_prompt"] = String(messages[0].content) if not messages.is_empty() else ""
+		sent_meta["user_prompt"] = String(messages[1].content) if messages.size() > 1 else ""
+		sent_meta["tools_hash"] = str(JSON.stringify(tools).hash())
 		var remaining: int = max_think_ms - (Time.get_ticks_msec() - t0)
 		res = await client.chat(messages, tools, {
 			"max_ms": max(remaining, 1),
 			"on_thinking": func(t: String) -> void:
+				if not _call_live(call_id):
+					return
 				streamed.thinking = true
 				thinking_partial.emit(player, t),
 			"on_content": func(t: String) -> void:
-				if streamed.thinking:
+				if not _call_live(call_id) or streamed.thinking:
 					return
 				var pr := _Prompt.stream_prose(t)
 				if pr != "" and pr != streamed.prose:
 					streamed.prose = pr
 					thinking_partial.emit(player, pr),
-			"should_abort": func() -> bool: return _abort_requested,
+			"should_abort": func() -> bool: return _abort_requested or not _call_live(call_id),
 		})
+		if not _call_live(call_id):
+			_finish_call(call_id)
+			return {}
+		var raw_error := str(res.get("error", ""))
+		res["error"] = client.call("sanitize_error", raw_error) if client.has_method("sanitize_error") else AiHttp.redact_error(raw_error)
 		# Capability mismatch discovered at call time: rebuild prompt and retry once.
 		if not res.ok and attempts < 2 and String(res.error) in ["tools_unsupported", "thinking_unsupported"]:
 			continue
 		break
-	busy = false
+	_finish_call(call_id)
 	var latency: int = Time.get_ticks_msec() - t0
 	var timed_out: bool = bool(res.get("timed_out", false)) or latency >= max_think_ms
 	var cr := commands_from_reply(String(res.get("thinking", "")), String(res.get("content", "")), res.get("tool_calls", []),
@@ -317,14 +379,15 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		raw["advisor_calls"] = _advice.get("calls", [])
 		raw["advisor_followed"] = _followed(_advice.get("calls", []), commands)
 	var d := make_decision(commands, ex.thinking, latency, tokens, raw)
-	# Spec §15: exact prompt for HALO export.
-	var pm := prompt_meta()
-	pm["system_prompt"] = String(messages[0].content) if not messages.is_empty() else ""
-	pm["user_prompt"] = String(messages[1].content) if messages.size() > 1 else ""
-	pm["tools_hash"] = str(JSON.stringify(tools).hash())
-	d["prompt_meta"] = pm
+	# Spec §15: exact prompt for HALO export, frozen before the call so a mid-flight order cannot change it (#177).
+	d["prompt_meta"] = sent_meta
 	decision_made.emit(player, d)
 	return d
+
+
+## Keep a provider's echoed credentials out of the decision, UI and all downstream trace/replay writers.
+func sanitize_error(text: String) -> String:
+	return str(client.call("sanitize_error", text)) if client != null and client.has_method("sanitize_error") else AiHttp.redact_error(text)
 
 
 ## Reply -> commands, the LLM seat's whole post-processing path: reasoning/tool-call extraction,

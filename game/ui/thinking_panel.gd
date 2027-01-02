@@ -130,6 +130,7 @@ class Card extends PanelContainer:
 	var _voice_act: Button
 	var _voice_action := ""
 	var _heard_lbl: RichTextLabel
+	var voice_ui_hidden := false
 	var voice_on := false
 
 	func _init(p: int, title: String, subtitle: String) -> void:
@@ -150,9 +151,9 @@ class Card extends PanelContainer:
 		dot.custom_minimum_size = Vector2(10, 10)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(dot)
-		_title = UiTheme.label(" " + title, 15, col.lightened(0.3))
+		_title = UiTheme.label(" " + title, UiTheme.FS_BODY, col.lightened(0.3))
 		head.add_child(_title)
-		var sub := UiTheme.label("  " + subtitle, 12, Art.TEXT_DIM)
+		var sub := UiTheme.label("  " + subtitle, UiTheme.FS_SMALL, Art.TEXT_DIM)
 		sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sub.clip_text = true
 		head.add_child(sub)
@@ -164,7 +165,7 @@ class Card extends PanelContainer:
 		if MatchPanels.there():
 			MatchPanels.dress(_toggle)
 		head.add_child(_toggle)
-		_status = UiTheme.label("waiting for first decision", 12, Art.AMBER)
+		_status = UiTheme.label("waiting for first decision", UiTheme.FS_SMALL, Art.AMBER)
 		_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(_status)
 		_body = VBoxContainer.new()
@@ -174,20 +175,20 @@ class Card extends PanelContainer:
 		_text.fit_content = false
 		_text.scroll_following = true
 		_text.custom_minimum_size = Vector2(0, 120)
-		_text.add_theme_font_size_override("normal_font_size", 13)
+		_text.add_theme_font_size_override("normal_font_size", UiTheme.FS_MONO)
 		_text.add_theme_color_override("default_color", Color(0.82, 0.86, 0.95))
 		var mf := Art.font("font.mono")
 		if mf:
 			_text.add_theme_font_override("normal_font", mf)
 		_body.add_child(_text)
-		_body.add_child(UiTheme.label("TOOL CALLS", 11, Art.TEXT_DIM))
+		_body.add_child(UiTheme.label("TOOL CALLS", UiTheme.FS_SMALL, Art.TEXT_DIM))
 		_tools = RichTextLabel.new()
 		_tools.bbcode_enabled = true
 		_tools.custom_minimum_size = Vector2(0, 64)
-		_tools.add_theme_font_size_override("normal_font_size", 12)
+		_tools.add_theme_font_size_override("normal_font_size", UiTheme.FS_MONO)
 		_tools.add_theme_color_override("default_color", Color(0.75, 0.8, 0.9))
 		_body.add_child(_tools)
-		_stats = UiTheme.label("", 11, Art.TEXT_DIM)
+		_stats = UiTheme.label("", UiTheme.FS_SMALL, Art.TEXT_DIM)
 		_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_body.add_child(_stats)
 
@@ -205,7 +206,7 @@ class Card extends PanelContainer:
 		_orders_box = VBoxContainer.new()
 		_orders_box.add_theme_constant_override("separation", 3)
 		var strat := str(orders.get("strategy", "")).strip_edges()
-		var sl := UiTheme.label(("STRATEGY  " + strat) if strat != "" else "STRATEGY  (none: the model decides)", 12, Art.AMBER if strat != "" else Art.TEXT_DIM)
+		var sl := UiTheme.label(("STRATEGY  " + strat) if strat != "" else "STRATEGY  (none: the model decides)", UiTheme.FS_SMALL, Art.AMBER if strat != "" else Art.TEXT_DIM)
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sl.tooltip_text = "Sent to the model at the top of every turn's message, never in the system prompt."
 		_orders_box.add_child(sl)
@@ -213,7 +214,7 @@ class Card extends PanelContainer:
 			_order_lbl = RichTextLabel.new()
 			_order_lbl.bbcode_enabled = true
 			_order_lbl.fit_content = true
-			_order_lbl.add_theme_font_size_override("normal_font_size", 12)
+			_order_lbl.add_theme_font_size_override("normal_font_size", UiTheme.FS_SMALL)
 			_order_lbl.text = "[color=#8892b0]ORDER  none yet: pick one below or type your own (Enter)[/color]"
 			_orders_box.add_child(_order_lbl)
 			var quick := HFlowContainer.new()
@@ -221,16 +222,16 @@ class Card extends PanelContainer:
 			quick.add_theme_constant_override("v_separation", 4)
 			for q in _Orders.quick_orders(ruleset):
 				var qb := UiTheme.button(str(q[0]), func(): _submit(str(q[1])), str(q[1]))
-				qb.add_theme_font_size_override("font_size", 12)
+				qb.add_theme_font_size_override("font_size", UiTheme.FS_SMALL)
 				quick.add_child(qb)
 			var clr := UiTheme.button("Clear", func(): _submit(""), "Withdraw the current order")
-			clr.add_theme_font_size_override("font_size", 12)
+			clr.add_theme_font_size_override("font_size", UiTheme.FS_SMALL)
 			quick.add_child(clr)
 			_orders_box.add_child(quick)
 			_order_edit = LineEdit.new()
 			_order_edit.placeholder_text = "Type an order for this AI, Enter to send"
 			_order_edit.max_length = _Orders.ORDER_MAX_CHARS
-			_order_edit.add_theme_font_size_override("font_size", 13)
+			_order_edit.add_theme_font_size_override("font_size", UiTheme.FS_BODY)
 			_order_edit.text_submitted.connect(func(t: String) -> void:
 				if t.strip_edges() != "":
 					_submit(t)
@@ -255,10 +256,10 @@ class Card extends PanelContainer:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		_voice_btn = UiTheme.button("MIC OFF", func(): toggle.call(), "Voice orders: speak and pause to send. M toggles, hold V to talk (spectate). Speech is transcribed on this machine; no audio is sent anywhere.")
-		_voice_btn.add_theme_font_size_override("font_size", 12)
+		_voice_btn.add_theme_font_size_override("font_size", UiTheme.FS_SMALL)
 		_voice_btn.custom_minimum_size = Vector2(78, 0)
 		row.add_child(_voice_btn)
-		_voice_status = UiTheme.label("voice: checking…", 11, Art.TEXT_DIM)
+		_voice_status = UiTheme.label("voice: checking…", UiTheme.FS_SMALL, Art.TEXT_DIM)
 		_voice_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_voice_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_voice_status.custom_minimum_size = Vector2(200, 0)
@@ -267,20 +268,29 @@ class Card extends PanelContainer:
 		_orders_box.add_child(row)
 		_orders_box.move_child(row, _order_lbl.get_index() + 1)
 		_voice_act = UiTheme.button("", func(): act.call(_voice_action), "Downloads the speech model once into the game's data folder (Settings › Voice can delete it), or turns on microphone input from the next start.")
-		_voice_act.add_theme_font_size_override("font_size", 11)
+		_voice_act.add_theme_font_size_override("font_size", UiTheme.FS_SMALL)
 		_voice_act.visible = false
 		_orders_box.add_child(_voice_act)
 		_orders_box.move_child(_voice_act, row.get_index() + 1)
 		_heard_lbl = RichTextLabel.new()
 		_heard_lbl.bbcode_enabled = true
 		_heard_lbl.fit_content = true
-		_heard_lbl.add_theme_font_size_override("normal_font_size", 12)
+		_heard_lbl.add_theme_font_size_override("normal_font_size", UiTheme.FS_SMALL)
 		_heard_lbl.visible = false
 		_orders_box.add_child(_heard_lbl)
 		_orders_box.move_child(_heard_lbl, _voice_act.get_index() + 1)
 
+	func hide_voice_ui() -> void:
+		voice_ui_hidden = true
+		if _voice_btn != null and _voice_btn.get_parent() != null:
+			(_voice_btn.get_parent() as Control).visible = false
+		if _voice_act != null:
+			_voice_act.visible = false
+		if _heard_lbl != null:
+			_heard_lbl.visible = false
+
 	func voice_state(st: Dictionary) -> void:
-		if _voice_btn == null:
+		if _voice_btn == null or voice_ui_hidden:
 			return
 		voice_on = bool(st.get("on", false))
 		var kind := str(st.get("kind", "off"))
@@ -303,7 +313,7 @@ class Card extends PanelContainer:
 
 	## Live transcript: grey while the coach is still speaking, then the text that went out.
 	func voice_heard(text: String, final: bool) -> void:
-		if _heard_lbl == null:
+		if _heard_lbl == null or voice_ui_hidden:
 			return
 		_heard_lbl.visible = true
 		var t := text.replace("[", "[lb]")

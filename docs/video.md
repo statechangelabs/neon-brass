@@ -29,7 +29,7 @@ scripts/make_video.sh --replay=recordings/run_default.replay.json --start=0 --du
 | `--replay=<file>` | — | existing replay. Without it, a headless match is played first (`runner/cli_main.gd`) |
 | `--seed= --p0= --p1= --f0= --f1= --map=` | `7`, `scripted:normal`, `scripted:hard`, `hackers`, `suits` | the match to play when no replay is given (same shorthands as the runner CLI, e.g. `llm:ollama:qwen3:4b`) |
 | `--out=<file.mp4>` | `recordings/videos/<name>.mp4` | output |
-| `--res=WxH` | `1280x720` | output resolution (see note below) |
+| `--res=WxH` | `1280x720` | output and native capture resolution (see below) |
 | `--fps=N` | `30` | frame rate; also the Movie Maker fixed fps |
 | `--speed=X` | `4` | game speed during the clip (20 ticks/s × X) |
 | `--cam=` | `follow` | `follow` (auto-director), `overview` (whole map), or `x,y[,dist]` (fixed tile + zoom) |
@@ -41,10 +41,19 @@ scripts/make_video.sh --replay=recordings/run_default.replay.json --start=0 --du
 | `--crf=N` `--no-audio` `--keep-avi` | `20` | x264 quality, drop the audio track, keep the raw capture |
 | env `GODOT` | `godot` | Godot 4.7 binary |
 
-**Resolution:** Movie Maker records the project viewport, which is 1600×900, the size the UI
-is laid out for; Godot's `--resolution` flag does not change it. ffmpeg then scales the
-capture to `--res` with lanczos. 1280×720 and 1600×900 are sharp, and 1920×1080 is a mild
-upscale.
+**Resolution:** Movie Maker fixes its recording size at engine startup from the project's
+window-size override settings, not from Godot's `--resolution` flag. `make_video.sh` starts
+Godot from a temporary project directory: `game/` entries are symlinked, `project.godot` is
+copied with `application/config/project_settings_override` disabled so the player's
+`user://engine_override.cfg` cannot change the capture size, and `override.cfg` keeps any
+non-size settings from an existing `game/override.cfg` while replacing only
+`display/window/size/window_width_override` and `window_height_override` with `--res` (and
+neutralising any external override path set there). So
+1920×1080, 1280×720 or any other even size is rendered and captured natively at that size.
+The UI is still laid out on the 1600×900 logical canvas. ffmpeg only converts to yuv420p and
+encodes; it does not scale. Normal game launches and `user://` settings/saves are unchanged.
+`make_video.sh` needs `ffmpeg`, `ffprobe` and POSIX symlinks (on Windows use WSL or enable
+symlinks in Git Bash); its temporary directory is removed on exit, failure or signal.
 
 ## What's in a clip
 
@@ -72,12 +81,16 @@ Game audio (music, SFX, ambience) is recorded by Movie Maker and encoded as AAC.
 ```
 make_video.sh
   ├─ [no --replay] godot --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=… --replay-out=…
-  ├─ godot --path game --write-movie <tmp>/capture.avi --fixed-fps <fps> --quit-after <cap> \
+  ├─ godot --path <tmp>/game --write-movie <tmp>/capture.avi --fixed-fps <fps> --quit-after <cap> \
   │        -- --replay=<file> --movie --movie-cam=… --movie-speed=… --movie-duration=… \
   │           --movie-start=… --intro=… --outro=… --movie-hud=… [--title=…]
-  └─ ffmpeg -i capture.avi -vf scale=W:H:flags=lanczos,format=yuv420p -c:v libx264 -crf … -c:a aac out.mp4
+  └─ ffmpeg -i capture.avi -vf format=yuv420p -c:v libx264 -crf … -c:a aac out.mp4
 ```
 
+- `<tmp>/game` holds symlinks to `game/` entries, a copy of `project.godot` with the user
+  override path disabled, and an `override.cfg` with the window-size overrides for `--res`
+  merged over any existing `game/override.cfg`; the real `game/` directory is never changed
+  and the temporary tree is removed on exit.
 - `--movie` (in `game/main.gd`) attaches `MovieMode` (`game/ui/movie_mode.gd`) to the game
   screen. It runs the intro → play → outro timeline and quits when done. With
   `--write-movie`, every frame advances exactly 1/fps, so a given replay and set of options
