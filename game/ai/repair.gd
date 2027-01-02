@@ -25,7 +25,8 @@ const _Rules = preload("res://ai/game_rules.gd")
 ##   2  2026-12-29  v2: a build on an own unfinished building goes on with it instead of starting another (#176),
 ##                  also when it names the building's centre tile
 ##   3  v2: reserve workers for explicit orders before assigning distinct workers to repaired builds (#183)
-const VERSION := 3
+##   4  multi-seat: attack target "hq"/"enemy hq" picks the enemy hq nearest the attackers (visible first)
+const VERSION := 4
 const _Tools := preload("res://ai/tools.gd")
 
 
@@ -234,38 +235,64 @@ static func _pick_enemy_hq(args: Dictionary, obs: Dictionary, own_ids: Dictionar
 		for kb in obs.get("known_enemy_buildings", []):
 			if typeof(kb) == TYPE_DICTIONARY and String(kb.get("type", "")) == "hq":
 				cands.append(kb)
-	if cands.is_empty():
+	var valid: Array = []
+	for c in cands:
+		var id: Variant = _Tools._to_int(c.get("id", null))
+		if id == null or int(id) < 0:
+			continue
+		valid.append({"id": int(id), "p": _xy(c)})
+	if valid.is_empty():
 		return -1
-	if cands.size() == 1:
-		return int(cands[0].get("id", -1))
 	var origin: Variant = _attack_origin(args, obs, own_ids)
 	var best := -1
 	var best_d := INF
-	for c in cands:
-		var d := 0.0
-		if origin != null:
-			d = Vector2(float(c.get("x", 0)), float(c.get("y", 0))).distance_to(origin)
-		if best < 0 or d < best_d:
+	for c in valid:
+		var d := INF
+		if origin != null and c.p != null:
+			d = (c.p as Vector2).distance_to(origin)
+		if best < 0 or d < best_d or (d == best_d and int(c.id) < best):
 			best_d = d
-			best = int(c.get("id", -1))
+			best = int(c.id)
 	return best
 
 
+static func _xy(e: Dictionary) -> Variant:
+	var x: Variant = _Tools._to_num(e.get("x", null))
+	var y: Variant = _Tools._to_num(e.get("y", null))
+	if x == null or y == null:
+		return null
+	var f := Vector2(float(x), float(y))
+	if is_nan(f.x) or is_inf(f.x) or is_nan(f.y) or is_inf(f.y):
+		return null
+	return f
+
+
 static func _attack_origin(args: Dictionary, obs: Dictionary, own_ids: Dictionary) -> Variant:
-	var us: Variant = args.get("units", null)
-	if typeof(us) == TYPE_ARRAY:
+	var ids: Variant = null
+	for k in args:
+		var key := String(k).strip_edges().to_lower()
+		if key != "units" and String(_Tools.ARG_ALIASES.get(key, "")) != "units":
+			continue
+		var parsed: Variant = _Tools._to_ids(args[k])
+		ids = parsed if typeof(parsed) == TYPE_ARRAY else null
+		break
+	if typeof(ids) == TYPE_ARRAY:
 		var sum := Vector2.ZERO
 		var n := 0
-		for id in us:
-			if _num(id) and own_ids.has(int(float(id))):
-				var u: Dictionary = own_ids[int(float(id))]
-				sum += Vector2(float(u.get("x", 0)), float(u.get("y", 0)))
-				n += 1
+		for id in ids:
+			if not own_ids.has(int(id)):
+				continue
+			var u: Dictionary = own_ids[int(id)]
+			var p: Variant = _xy(u)
+			if p == null:
+				continue
+			sum += (p as Vector2)
+			n += 1
 		if n > 0:
-			return sum / n
+			return sum / float(n)
 	var hq: Variant = obs.get("own", {}).get("hq", null)
 	if typeof(hq) == TYPE_DICTIONARY:
-		return Vector2(float(hq.get("x", 0)), float(hq.get("y", 0)))
+		return _xy(hq)
 	return null
 
 
