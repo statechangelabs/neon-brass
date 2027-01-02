@@ -1,7 +1,18 @@
 // How much of a broken building still stands, shared by its walls (thing.gdshaderinc) and by the heap inside it
 // (ruin.gdshader), so that both break along the same ragged line. q: place on the footprint, -0.5 to 0.5;
 // broken: 0 = whole, 1 = fallen; wound: 0 to 1, which side was hit. The answer is a share of the height of its eaves.
-float ruin_hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 23758.5453); }
+// From the bits of p (PCG), not from fract(sin()): that depends on how a graphics card rounds, and two
+// neighbouring cells of ruin_noise may not agree on the corner they share. See street.gdshader (#162, #164).
+float ruin_hash(vec2 p) {
+	uvec2 v = floatBitsToUint(p);
+	v = (v ^ (v >> 16u)) * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	return float((v.x ^ (v.x >> 16u)) >> 8u) / 16777216.0;
+}
 float ruin_noise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);

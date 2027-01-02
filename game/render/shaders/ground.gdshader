@@ -34,7 +34,18 @@ uniform float light_k = 1.0;
 
 varying vec3 wpos;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// From the bits of p (PCG), not from fract(sin()): that depends on how a graphics card rounds, and two
+// neighbouring cells of vnoise may not agree on the corner they share. See street.gdshader (#162, #164).
+float hash(vec2 p) {
+	uvec2 v = floatBitsToUint(p);
+	v = (v ^ (v >> 16u)) * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	return float((v.x ^ (v.x >> 16u)) >> 8u) / 16777216.0;
+}
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p);
 	vec2 u = f * f * (3.0 - 2.0 * f);
