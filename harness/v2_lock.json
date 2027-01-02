@@ -2,93 +2,93 @@
  "_doc": "harness/v1_lock.py record --set v2; final state and trace digest per two-player v2 match",
  "matches": {
   "canal_cross-adaptive-bulwark-sh-23": {
-   "hash": "0000000073652a59",
-   "ticks": 9319,
-   "trace": "4973cb085660c1fe",
+   "hash": "00000000dd695d54",
+   "ticks": 18340,
+   "trace": "30ae3ecb2adc5089",
    "winner": 0
   },
   "canal_cross-mast-mast-hs-23": {
-   "hash": "000000007f729d93",
-   "ticks": 19300,
-   "trace": "828b709a89fc526f",
+   "hash": "000000009cea684d",
+   "ticks": 16023,
+   "trace": "fe320f076b95af6b",
    "winner": 1
   },
   "canal_cross-raiders-harass-hh-11": {
-   "hash": "00000000e0fce67d",
-   "ticks": 15170,
-   "trace": "c6523da125fef08a",
-   "winner": 0
+   "hash": "00000000c0caf412",
+   "ticks": 12985,
+   "trace": "04be6f1f831949d8",
+   "winner": 1
   },
   "canal_cross-rush-boom-sh-47": {
-   "hash": "0000000061dbf4dc",
-   "ticks": 9842,
-   "trace": "02b3205aa1dcd126",
+   "hash": "00000000967db417",
+   "ticks": 9790,
+   "trace": "b83401e77be7b901",
    "winner": 1
   },
   "district_two-drone_wing-turtle-ss-11": {
    "hash": "00000000420a1214",
    "ticks": 13716,
-   "trace": "ecb99dfc0cacad8d",
+   "trace": "76ee2bf507b0b08e",
    "winner": 0
   },
   "district_two-hard-normal-hs-11": {
-   "hash": "00000000a4b31eb8",
-   "ticks": 9985,
-   "trace": "cc43c0a65e101dd9",
+   "hash": "00000000e8d36186",
+   "ticks": 9911,
+   "trace": "dedd75c15c7dd522",
    "winner": 0
   },
   "district_two-mech-hard-hs-23-mechs": {
-   "hash": "00000000b558b95c",
-   "ticks": 15124,
-   "trace": "39a3c931ebf07038",
+   "hash": "00000000c38e56c6",
+   "ticks": 14597,
+   "trace": "a670312f6a323407",
    "winner": 1
   },
   "district_two-outpost-swarm-sh-23": {
-   "hash": "000000000f7698f5",
-   "ticks": 10091,
-   "trace": "f8fe40b8273d2dac",
-   "winner": 1
+   "hash": "00000000e7bfd56c",
+   "ticks": 15736,
+   "trace": "cdbdf21b653902ef",
+   "winner": 0
   },
   "district_two-overclock-fortress-hs-47": {
-   "hash": "00000000cb694691",
-   "ticks": 8081,
-   "trace": "418581fe9530e336",
+   "hash": "0000000024da2b02",
+   "ticks": 8330,
+   "trace": "389acd69aac5979e",
    "winner": 0
   },
   "frontier-bulwark-raiders-sh-47": {
-   "hash": "00000000b03807c7",
-   "ticks": 19015,
-   "trace": "0d078ede3d6aea36",
+   "hash": "00000000122980a7",
+   "ticks": 18044,
+   "trace": "9a64fac784c12364",
    "winner": 0
   },
   "frontier-outpost-tycoon-hs-23": {
-   "hash": "00000000c55aed1a",
+   "hash": "00000000b2f8ab24",
    "ticks": 36000,
-   "trace": "e3741a7d9f047da8",
+   "trace": "67a694cd6a0f04c3",
    "winner": 1
   },
   "long_haul-hard-hard-sh-11": {
-   "hash": "0000000059b8d369",
-   "ticks": 17638,
-   "trace": "add6f6c46192d1d3",
+   "hash": "00000000f23376ad",
+   "ticks": 13500,
+   "trace": "21b736c41d898396",
    "winner": 1
   },
   "long_haul-tycoon-timing-hs-47": {
-   "hash": "000000005554270e",
-   "ticks": 10802,
-   "trace": "6c2a6e2760ab5234",
+   "hash": "0000000045a90294",
+   "ticks": 10710,
+   "trace": "695d31f0294e664f",
    "winner": 1
   },
   "pool-easy-normal-sh-13-friction": {
-   "hash": "00000000a5485705",
-   "ticks": 8828,
-   "trace": "068976f6d10c07cc",
+   "hash": "000000004dd58cd4",
+   "ticks": 12367,
+   "trace": "fd165f5654100d22",
    "winner": 1
   },
   "pool-hard-hard-hs-12-friction": {
-   "hash": "00000000e46ef37b",
-   "ticks": 8383,
-   "trace": "4df7f3c8319aaa16",
+   "hash": "0000000052422ddc",
+   "ticks": 7554,
+   "trace": "684aec0e0bebcc6e",
    "winner": 0
   }
  }

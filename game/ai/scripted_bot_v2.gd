@@ -575,6 +575,13 @@ func _sp(p: Vector2) -> Dictionary:
 	return {"x": _snap(q.x, _mw, _far.x == 1), "y": _snap(q.y, _mh, _far.y == 1)}
 
 
+func _terrain_blocks_order(point: Vector2) -> bool:
+	if _terrain.is_empty():
+		return false
+	var command := _sp(point)
+	return _Rules.tile_blocked(_terrain, floori(float(command.x)), floori(float(command.y)))
+
+
 func _value(list: Array, fac: String) -> float:
 	var v := 0.0
 	for e in list:
@@ -1216,6 +1223,12 @@ func _compute_staging() -> void:
 		var lamp := _front_light(18.0)
 		if lamp.distance_to(_estart) < front.distance_to(_estart) - 3.0:
 			_staging = lamp + (lamp - _estart).normalized() * 1.5
+	if _terrain_blocks_order(_staging):
+		for back in range(1, 17):
+			var safe := _staging - dir * float(back)
+			if not _terrain_blocks_order(safe):
+				_staging = safe
+				break
 
 
 ## Results of our previous decision (ctx.last_results): forget failed placements, learn costs and gates.
@@ -2152,6 +2165,13 @@ func _scout() -> void:
 const WAVE_PLACES := 1.3
 
 
+## A straight waypoint inside public terrain cannot be reached; let the sim pathfind to the real target instead.
+func _wave_waypoint(point: Vector2, target: Vector2) -> Vector2:
+	if _terrain_blocks_order(point):
+		return target
+	return point
+
+
 func _by_places() -> bool:
 	return _air_on or _seat_fac.values().any(func(f): return not ["hackers", "suits"].has(f))
 
@@ -2229,7 +2249,7 @@ func _army() -> void:
 		_wave_size += int(P.wave_growth)
 		return
 	var ac := _body_center(army)
-	var fwd_rally := _staging + (_estart - _staging).normalized() * 7.0
+	var fwd_rally := _wave_waypoint(_staging + (_estart - _staging).normalized() * 7.0, _wave_target(ac))
 	if _t < _regroup_until:
 		var near_rally := army.filter(func(u): return _v(u).distance_to(fwd_rally) < 5.0).size()
 		if near_rally >= int(ceil(army.size() * 0.8)):
@@ -2288,13 +2308,14 @@ func _army() -> void:
 		_why.append("take masts at (%d,%d)" % [target.x, target.y])
 	_last_attack_order = _t
 	if bool(P.regroup) and ac.distance_to(target) > 12.0:
-		var step_p: Vector2 = ac + (target - ac).normalized() * 8.0
+		var step_p := _wave_waypoint(ac + (target - ac).normalized() * 8.0, target)
+		var lag_p := _wave_waypoint(ac, target)
 		var front: Array = army.filter(func(u): return _v(u).distance_to(ac) <= 6.0)
 		var lag: Array = army.filter(func(u): return _v(u).distance_to(ac) > 6.0)
 		if not front.is_empty():
 			_order(PR_ARMY, "attack_move", _ids(front), _sp(step_p))
 		if not lag.is_empty():
-			_order(PR_ARMY, "attack_move", _ids(lag), _sp(ac))
+			_order(PR_ARMY, "attack_move", _ids(lag), _sp(lag_p))
 		_why.append("advance %d units (+%d stragglers) -> (%d,%d) toward (%d,%d)" % [front.size(), lag.size(), step_p.x, step_p.y, target.x, target.y])
 	else:
 		_order(PR_ARMY, "attack_move", _ids(army), _sp(target), "attack-move %d units -> (%d,%d)" % [army.size(), target.x, target.y])

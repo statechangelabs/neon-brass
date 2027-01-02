@@ -279,6 +279,85 @@ func run(t) -> bool:
 	var b2 := first(d2, func(c): return c.tool == "build")
 	t.check(not b2.is_empty() and (b2.x != b1.x or b2.y != b1.y), "supply: a bad placement moves to another spot (%s then %s)" % [str(b1), str(b2)])
 
+	# --- waves use the target when a straight waypoint enters public terrain --------------------------------------
+	var ow := obs_v2("hackers", 9000)
+	ow.map = {"name": "roundhouse", "w": 88, "h": 80, "your_start": [12, 40], "enemy_start": [76, 40]}
+	ow.own.hq.x = 12.5
+	ow.own.hq.y = 40.5
+	ow.own.units = []
+	for i in 5:
+		ow.own.units.append(unit(200 + i, "infantry", 24.5, 40.5))
+	ow.bases = [{"id": 1, "type": "hq", "x": 12.5, "y": 40.5, "nodes": 5, "brass_left": 4500, "miners": 5, "waiting": 0}]
+	var pit := Rules.map_terrain("roundhouse")
+	var enemy_hq := {"id": 900, "type": "hq", "x": 76.5, "y": 40.5, "hp": 2000, "max_hp": 2000}
+	var march := BotV2.new(0, {"level": "normal"}, "hackers")
+	march._begin(ow, CTX)
+	march._enemy_hq = enemy_hq
+	march._attack_active = true
+	march._regroup_until = -1
+	march._last_attack_order = -100000
+	march._army()
+	var wave_order := {}
+	for entry in march._cmds:
+		if entry.c.get("tool", "") == "attack_move":
+			wave_order = entry.c
+			break
+	t.check(Rules.tile_blocked(pit, 32, 40), "roundhouse fixture: the eight-tile straight step enters the pit")
+	t.check(not wave_order.is_empty() and Vector2(wave_order.x, wave_order.y).distance_to(Vector2(enemy_hq.x, enemy_hq.y)) < 1.0,
+		"wave orders the real target so the sim can path around the roundhouse pit: %s" % str(wave_order))
+	var snap_bot := BotV2.new(0, {"level": "normal"}, "hackers")
+	snap_bot._begin(ow, CTX)
+	var before_snap := Vector2(31.96, 52.7)
+	var snapped := snap_bot._sp(before_snap)
+	t.check(Rules.tile_blocked(pit, floori(snapped.x), floori(snapped.y)), "roundhouse fixture: command snapping moves this waypoint onto a wall")
+	t.eq(snap_bot._wave_waypoint(before_snap, Vector2(enemy_hq.x, enemy_hq.y)), Vector2(enemy_hq.x, enemy_hq.y),
+		"wave checks its snapped waypoint and routes to the target")
+	var lag_obs := ow.duplicate(true)
+	lag_obs.own.units = []
+	for x in [63.5, 63.5, 63.5, 63.5, 66.5, 73.5]:
+		lag_obs.own.units.append(unit(300 + lag_obs.own.units.size(), "infantry", x, 47.5))
+	var lag_bot := BotV2.new(0, {"level": "normal"}, "hackers")
+	lag_bot._begin(lag_obs, CTX)
+	lag_bot._enemy_hq = enemy_hq
+	lag_bot._attack_active = true
+	lag_bot._regroup_until = -1
+	lag_bot._last_attack_order = -100000
+	lag_bot._army()
+	var lag_orders: Array = lag_bot._cmds.filter(func(c): return c.c.get("tool", "") == "attack_move").map(func(c): return c.c)
+	t.check(Rules.tile_blocked(pit, 64, 47), "roundhouse fixture: the army center used for stragglers is in the pit")
+	var straggler_order := first({"commands": lag_orders}, func(c): return c.units.has(305))
+	t.check(not straggler_order.is_empty() and Vector2(straggler_order.x, straggler_order.y).distance_to(Vector2(enemy_hq.x, enemy_hq.y)) < 1.0,
+		"stragglers use the real wave target when the army center is blocked: %s" % str(straggler_order))
+	var gather := BotV2.new(0, {"level": "normal"}, "hackers")
+	gather._begin(ow, CTX)
+	gather._enemy_hq = enemy_hq
+	gather._attack_active = true
+	gather._staging = Vector2(27.5, 40.5)  # its seven-tile forward rally lands in the pit at (34,40)
+	gather._regroup_until = 9100
+	gather._last_attack_order = -100000
+	gather._army()
+	var gather_order := {}
+	for entry in gather._cmds:
+		if entry.c.get("tool", "") == "move":
+			gather_order = entry.c
+			break
+	t.check(Rules.tile_blocked(pit, 34, 40), "roundhouse fixture: the forward gathering point is in the pit")
+	t.check(not gather_order.is_empty() and Vector2(gather_order.x, gather_order.y).distance_to(Vector2(enemy_hq.x, enemy_hq.y)) < 1.0,
+		"regroup orders the real target when its gathering point is blocked: %s" % str(gather_order))
+	var stage_obs := ow.duplicate(true)
+	stage_obs.you = 1
+	stage_obs.map = {"name": "roundhouse", "w": 88, "h": 80, "your_start": [76, 40], "enemy_start": [12, 40]}
+	stage_obs.own.hq.x = 76.5
+	stage_obs.own.hq.y = 40.5
+	var stage_bot := BotV2.new(1, {"level": "normal"}, "suits")
+	stage_bot._begin(stage_obs, CTX)
+	stage_bot._bases = [{"type": "depot", "pos": Vector2(71.5, 43.1)}]
+	stage_bot._compute_staging()
+	t.check(Rules.tile_blocked(pit, 64, 42), "roundhouse fixture: the forward staging point is in the pit")
+	var safe_stage := stage_bot._sp(stage_bot._staging)
+	t.check(not Rules.tile_blocked(pit, floori(safe_stage.x), floori(safe_stage.y)),
+		"a blocked staging point moves back to open ground on the base side: %s" % str(stage_bot._staging))
+
 	# --- mid game: every level and preset stays valid -------------------------------------------------------------
 	for fac in ["hackers", "suits"]:
 		for lvl in ["easy", "normal", "hard"]:
