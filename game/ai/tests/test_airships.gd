@@ -88,9 +88,8 @@ func _a_full_house_buys_by_places(t) -> void:
 		t.eq(bot._crowded(), c[2], "56 of 60 places, %d brass, %s airships" % [c[1], "with" if c[0] else "without"])
 
 
-## Fourteen soldiers make a first wave and three go for a mast, numbers tuned on Hackers, whose soldiers take 1.3 places each.
-## Of fourteen Enforcers two go for a mast and one looks at the enemy: the eleven left take 22 places, as much as sixteen of
-## those, so they go. Without airships Hackers against Suits is played as before, by heads.
+## The hard bot's ten-head first-wave gate lets the eleven Enforcers left after a mast squad attack.
+## Fourteen Enforcers send three to a mast, leaving eleven; those eleven are enough with or without airships.
 func _a_wave_counts_places(t) -> void:
 	const BotV2 = preload("res://ai/scripted_bot_v2.gd")
 	for air in [true, false]:
@@ -104,4 +103,4 @@ func _a_wave_counts_places(t) -> void:
 		o.tick = 6000
 		var bot = BotV2.new(0, {"level": "hard"}, "suits")
 		bot.decide(o, {"tick": 6000})
-		t.eq([bot._mast_ids.size(), bot._attack_active], [2 if air else 3, air], "14 Enforcers %s" % ("are a wave where places count" if air else "wait for more without airships"))
+		t.eq([bot._mast_ids.size(), bot._attack_active], [2 if air else 3, true], "14 Enforcers launch after a three-unit mast squad with %s airships" % ("two" if air else "no"))

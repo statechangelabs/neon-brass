@@ -201,6 +201,10 @@ func run(t) -> bool:
 	t.eq(int(BotV2.config_for("hard", {}, "suits").scout_at), 1200, "hard Suits keep the level value")
 	t.eq(int(BotV2.config_for("hard", {}, "suits").max_barracks), 3, "hard Suits may build a third barracks (level override)")
 	t.eq(int(BotV2.config_for("hard", {}, "hackers").max_barracks), 2, "... hard Hackers keep two")
+	t.eq(int(BotV2.config_for("normal", {}).first_wave), 14, "normal bots keep the 14-head first wave")
+	t.eq(float(BotV2.config_for("hard", {}).advantage), 1.1, "hard bots keep their enemy-strength margin")
+	for fac in BotV2.DOCTRINES:
+		t.eq(int(BotV2.config_for("hard", {}, fac).first_wave), 10, "hard %s bots use the smaller first-wave gate" % fac)
 	t.eq(int(BotV2.config_for("hard", {"tune": {"scout_at": 600}}, "hackers").scout_at), 600, "tune beats a level faction override")
 	var pf := BotV2.config_for("hard", {"tune": {"hackers": {"workers": 14}}}, "hackers")
 	t.eq(int(pf.workers), 14, "tune faction override applies")

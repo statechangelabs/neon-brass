@@ -116,7 +116,7 @@ const LEVELS := {
 	# worker, so the scout can hijack the enemy's expansion builder; as Suits it may build a third barracks.
 	# (Adaptive and turrets lost games against normal once normal held at home.)
 	"hard": {"reissue": 60, "expand_at": 2400, "max_bases": 3, "safe_expand": true, "turrets": 0, "lab_at": 7200,
-		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
+		"doctrine_at": 8400, "counter": 0.6, "advantage": 1.1, "first_wave": 10, "mast_squad": 3, "mast_at": 3000, "scout_at": 1200,
 		"rescout": 2400, "counter_attack": true, "airships": 2, "valve": 69, "hackers": {"scout_at": 2400}, "suits": {"max_barracks": 3, "dense": true}, "caravan": {"dense": true}, "breakers": {"dense": true, "depot_slack": 8}},
 }
 
