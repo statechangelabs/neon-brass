@@ -41,8 +41,10 @@ import release_machines as machines  # noqa: E402
 from release_store import Changed, Store, StoreError  # noqa: E402
 
 REPO = "statechangelabs/neon-brass"
-SITE = "https://neonbrass.rakheja.xyz"
+SITE = "https://neonbrass.statechange.ai"  # what a game asks; it sends a package's reader on to the storage (netlify.toml)
 PLATFORMS = ("mac", "windows", "linux")
+# Where the page's buttons lead: the same address for every version, so that it never waits for the page to be published.
+NEWEST = {"mac": "newest/neon-brass-mac.zip", "windows": "newest/neon-brass-windows.zip", "linux": "newest/neon-brass-linux.tar.gz"}
 HOUR = 3600
 TELL_AFTER, TELL_AGAIN, SILENT_AFTER = 6 * HOUR, 24 * HOUR, 3 * HOUR
 TRIES = 3          # for one commit; then it waits for a new commit or a person, so nothing is built and rented all day
@@ -199,18 +201,18 @@ class Tools:
             raise NotNow("the site does not say which version players have: %s" % e)
 
     def github_releases(self):
-        """Why GitHub could release at the same time, or None. A tag pushed from here also starts desktop.yml as long
-        as it is on, and it would build the same version again and put it over this one."""
+        """Why GitHub could be making the same version at this moment, or None. Its own check goes by the tags, as this
+        command does, and releases nothing that is tagged. It publishes to the older site only, so it cannot put
+        anything over what is published here; what must not happen is one number for two states of the game."""
         flows = json.loads(self.out("gh", "api", "repos/%s/actions/workflows" % REPO))["workflows"]
-        ours = [w for w in flows if os.path.basename(w["path"]) in ("release.yml", "desktop.yml")]
-        on = [w["name"] for w in ours if w["state"] == "active"]
-        if on:
-            return "still switched on at GitHub: " + ", ".join(on)
-        for w in ours:
+        for w in [w for w in flows if os.path.basename(w["path"]) in ("release.yml", "desktop.yml")]:
             for state in ("in_progress", "queued"):
                 if json.loads(self.out("gh", "api", "repos/%s/actions/workflows/%s/runs?status=%s" % (REPO, w["id"], state)))["total_count"]:
                     return "a run of '%s' is still going at GitHub" % w["name"]
         return None
+
+    def tagged(self, version):
+        return bool(self.out("git", "ls-remote", "--tags", "origin", "refs/tags/v" + version))
 
     def sweep(self):
         """Every run ends what an earlier one left rented, whether a release is due or not."""
@@ -231,14 +233,13 @@ class Tools:
                 out.append("the certificate for the Mac version cannot be used")
             if "notary" not in skip and self.run(["xcrun", "notarytool", "history", *s["apple"]["notary_login"]], timeout=60).returncode:
                 out.append("the login for Apple's check cannot be used now")
-        for name in ["store", "copy"]:
-            if s.get(target, {}).get(name):
-                try:
-                    Store(s[target][name], self.home).reachable()
-                except StoreError as e:
-                    out.append("the storage cannot be used: %s" % e)
-        if target not in s:
-            out.append("the settings do not say where a release for %s goes" % target)
+        if not s.get(target, {}).get("store") or not s[target].get("read"):
+            out.append("the settings do not say where a release for %s goes and is read" % target)
+        else:
+            try:
+                Store(s[target]["store"], self.home).reachable()
+            except StoreError as e:
+                out.append("the storage cannot be used: %s" % e)
         if "linux" not in skip:
             try:
                 machines.ours()
@@ -322,10 +323,12 @@ class Tools:
             return ["%s: %s" % (type(e).__name__, e)]
 
     def update_as_a_player(self, run, address=None):
-        """The version players had, as it was downloaded, looks for an update by itself; with an address it asks there and
-        not at its built-in one. Returns {"version": what it is afterwards, "error": what it said when it refused}."""
+        """The version players had, as it was downloaded, looks for an update by itself. It is told nothing, as on a player's
+        computer, and asks the address it was built with; only with an address given here it asks there. Returns
+        {"version": what it is afterwards, "error": what it said when it did not work or refused}."""
         import desktop_check
-        old, log = run.published["files"]["mac"], run.log("player")
+        # Rehearsals make two independent starts. The first deliberately gets a refusal.
+        old, log = run.published["files"]["mac"], run.log("rehearsal-address" if address else "player")
         folder = os.path.join(run.folder, "player")
         os.makedirs(folder)
         try:
@@ -335,40 +338,47 @@ class Tools:
                 raise Failed("check", "the version players had is not what its manifest says")
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
-            self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
-                     env={"NB_UPDATE_URL": address} if address else {}, heavy=True)
+            # Run both in one turn. Keep the update's exit status even if the version command succeeds.
+            command = ('"$0" --headless --audio-driver Dummy -- --update-now; result=$?; '
+                       '"$0" --headless --audio-driver Dummy -- --version || exit 2; exit "$result"')
+            p = self.run(["bash", "-c", command, exe], log=log, heavy=True,
+                         env={"NB_UPDATE_URL": address or "", "HOME": folder, "CFFIXED_USER_HOME": folder})
             with open(log, errors="replace") as f:
-                said = [json.loads(l) for l in f if l.startswith("{")]
-            return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
+                said = [json.loads(line) for line in f if line.startswith("{")]
+            if not said or "version" not in said[-1] or "step" in said[-1]:
+                raise Failed("check", "the game did not report its installed version")
+            version = said.pop()["version"]
+            error = " ".join(o.get("error", "") for o in said).strip()
+            if p.returncode == 1 and error:
+                return {"version": version, "error": error}
+            checked = said and said[0].get("step") == "check" and said[0].get("ok") is True
+            current = checked and p.returncode == 3 and said[0].get("update") is False and said[0].get("version") == version
+            installed = (checked and p.returncode == 0 and said[0].get("update") is True and said[0].get("version") == version
+                         and said[-1].get("step") == "install" and said[-1].get("ok") is True)
+            if error or not (current or installed):
+                raise Failed("check", "no successful update check (exit %s, see %s)" % (p.returncode, log))
+            return {"version": version, "error": ""}
         finally:
             shutil.rmtree(folder)
 
     def gh(self, *args):
         return self.run(["gh", *args], timeout=300)
 
-    def draft(self, run, notes):
-        path = os.path.join(run.folder, "notes.md")
-        with open(path, "w") as f:
-            f.write(notes)
-        tag = "v" + run.version
-        self.gh("release", "delete", tag, "--repo", REPO, "--yes")  # a draft left by a run that failed; it has no tag
-        p = self.gh("release", "create", tag, "--repo", REPO, "--draft", "--target", run.commit, "--title", "Neon Brass " + run.version, "--notes-file", path)
-        if p.returncode:
-            raise Failed("notes", "GitHub did not take the notes: %s" % p.stderr.strip()[-300:])
-
     def register(self, version, commit, notes):
-        """Publish the draft, which makes the tag; without a draft, both at once. True when the tag is there."""
+        """Create the release once. An existing tag or draft may belong to another publisher."""
+        tag = "v" + version
         for wait in (5, 30, 0):
-            p = self.gh("release", "edit", "v" + version, "--repo", REPO, "--draft=false", "--latest")
-            if p.returncode:
-                p = self.gh("release", "create", "v" + version, "--repo", REPO, "--target", commit, "--title", "Neon Brass " + version, "--notes", notes, "--latest")
-            if p.returncode == 0 and self.gh("api", "repos/%s/git/ref/tags/v%s" % (REPO, version)).returncode == 0:
-                return True
+            if not self.tagged(version):
+                self.gh("release", "create", tag, "--repo", REPO, "--target", commit, "--title", "Neon Brass " + version, "--notes", notes, "--latest")
+            ref = self.gh("api", "repos/%s/git/ref/tags/%s" % (REPO, tag), "--jq", ".object.sha")
+            if ref.returncode == 0:
+                if ref.stdout.strip() != commit:
+                    raise Failed("register", "%s points to another commit" % tag)
+                seen = self.gh("release", "view", tag, "--repo", REPO, "--json", "isDraft", "--jq", ".isDraft")
+                if seen.returncode == 0 and seen.stdout.strip() == "false":
+                    return True
             time.sleep(wait)
         return False
-
-    def drop_draft(self, version):
-        self.gh("release", "delete", "v" + version, "--repo", REPO, "--yes")
 
     def report(self, how, version="", failed=""):
         """The issue `release-failed`: opened, added to, or closed."""
@@ -378,9 +388,8 @@ class Tools:
         if p.returncode:
             print("release: the issue could not be written: %s" % p.stderr.strip()[-300:], file=sys.stderr)
 
-    def store(self, target, name="store"):
-        s = self.settings.get(target, {}).get(name)
-        return Store(s, self.home) if s else None
+    def store(self, target):
+        return Store(self.settings[target]["store"], self.home)
 
 
 class Run:
@@ -404,14 +413,13 @@ class Run:
 
 def place(target, settings, run_name):
     """Where a release for this target lies: (pointer's key, key of a package, its public address, its `url`)."""
+    read = settings[target]["read"].rstrip("/")
     if target == "players":
         key = lambda v, n: "desktop/%s/%s" % (v, n)
-        url = lambda v, n: "/download/files/%s/%s" % (v, n)
-        return "desktop/latest.json", key, (lambda v, n: SITE + url(v, n)), url
+        return "desktop/latest.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), (lambda v, n: "/download/files/%s/%s" % (v, n))
     # A rehearsal has a folder of its own and no name a game asks for. Its `url`s have another form too, so a game that
     # is pointed at it on purpose refuses it (game/runner/updater.gd, evaluate).
     key = lambda v, n: "%s/%s/%s" % (run_name, v, n)
-    read = settings["rehearsal"]["read"].rstrip("/")
     return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), (lambda v, n: "/rehearsal/%s" % key(v, n))
 
 
@@ -451,8 +459,7 @@ class Release:
             if players:
                 why = self.t.github_releases()
                 if why:
-                    self.state.note(target, "refused", why)
-                    return 2
+                    raise NotNow(why)
                 self.settle()
             facts = self.t.facts(commit)
             due, reason, detail, commit = self.decide(facts, force) if players else (True, "rehearsal", "", facts["commit"])
@@ -484,10 +491,8 @@ class Release:
 
     def go(self, run, facts, reason, skip, fail_at):
         players = run.target == "players"
-        store, copy = self.t.store(run.target), self.t.store(run.target, "copy")
+        store = self.t.store(run.target)
         pointer, key, address, url = place(run.target, self.settings, run.name)
-
-        drafted = published = False
 
         def begin(step):
             self.step = step
@@ -498,8 +503,9 @@ class Release:
         try:
             if players:
                 before, etag = store.read(pointer)
-                if before and json.loads(before)["version"] != run.published["version"]:
-                    raise Failed("storage", "it says %s and the site %s: not the storage the site reads" % (json.loads(before)["version"], run.published["version"]))
+                there = json.loads(before)["version"] if before else "nothing"
+                if there != run.published["version"]:  # so there is always a version to go back to
+                    raise Failed("storage", "it says %s and the site %s: not the storage the site reads" % (there, run.published["version"]))
             else:  # as if the version players have now had been published here
                 self.clear(store)  # what a rehearsal that was cut off left
                 before = json.dumps(run.published).encode()
@@ -522,17 +528,17 @@ class Release:
                 f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
             manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
             data = (json.dumps(manifest, indent=2) + "\n").encode()
-            for place_ in [s for s in (store, copy) if s]:
-                self.upload(place_, run, manifest, key, data)
+            self.upload(store, run, manifest, key, data)
             for f in manifest["files"].values():
                 self.compare(run, f, address(run.version, f["name"]))
             if players:
                 begin("notes")
-                drafted, notes = True, self.notes(run, facts, reason)
-                self.t.draft(run, notes)
+                notes = self.notes(run, facts, reason)
+                with open(os.path.join(run.folder, "notes.md"), "w") as f:
+                    f.write(notes)
             begin("publish")
-            if players and self.t.github_releases():
-                raise Failed("publish", "releases at GitHub were switched on again meanwhile")
+            if players:
+                self.alone(run.version)
             if number(run.version) <= number(json.loads(before)["version"] if before else ""):
                 raise Failed("publish", "players already have %s" % json.loads(before)["version"])
             if players:
@@ -541,18 +547,17 @@ class Release:
             mine = store.replace(pointer, data, etag)
             try:
                 begin("check")
-                self.check(run, manifest, address, pointer)
+                self.check(run, store, manifest, address, pointer)
             except Exception:
                 self.put_back(store, pointer, before, mine)
                 self.state.set(owed=None)
                 raise
-            published = True
             if players:
                 begin("register")
                 self.state.set(failed=None, hold=None if reason != "back" else self.state.d.get("hold"), wanted=None)
                 self.register()
                 begin("tidy")
-                self.tidy(copy or store, run.version)
+                self.tidy(store, run.version)
                 self.t.report("ok")
             else:
                 begin("back")
@@ -562,8 +567,6 @@ class Release:
         except Changed as e:
             raise Failed(self.step, "%s; another release was faster" % e)
         finally:
-            if drafted and not published:
-                self.t.drop_draft(run.version)
             if not players:
                 self.clear(store)
             self.old_runs()
@@ -594,8 +597,20 @@ class Release:
             if os.path.exists(path):
                 os.remove(path)
 
-    def check(self, run, manifest, address, pointer):
-        """As a player: the page's addresses lead to the new files, and the version from before finds and installs them."""
+    def alone(self, version):
+        """GitHub is not making this version, and has not made it. Its check takes seconds, so a run there is waited for."""
+        for wait in (20, 40, 60, 120, 0):
+            why = self.t.github_releases()
+            if not why:
+                break
+            if not wait:
+                raise Failed("publish", why)
+            time.sleep(wait)
+        if self.t.tagged(version):
+            raise Failed("publish", "GitHub released %s meanwhile" % version)
+
+    def check(self, run, store, manifest, address, pointer):
+        """As a player: the site leads to the new files, and the version from before finds and installs them."""
         if run.target != "players":
             read = self.settings["rehearsal"]["read"].rstrip("/") + "/" + pointer
             if json.loads(get(read)[1])["version"] != run.version:
@@ -603,6 +618,11 @@ class Release:
             said = self.t.update_as_a_player(run, read)
             if said["version"] != run.published["version"] or "somewhere other than the Neon Brass site" not in said["error"]:
                 raise Failed("check", "a game pointed at the rehearsal must refuse it and did not: %s" % said)
+            # What the check after a real release does, here at a site that has nothing newer. Without it a rehearsal passed
+            # while no released game could be asked this way (the releases before the address change require a test URL).
+            said = self.t.update_as_a_player(run)
+            if said != {"version": run.published["version"], "error": ""}:
+                raise Failed("check", "the version players have cannot be told to look for an update as on a player's computer: %s" % said)
             return
         for _ in range(12):  # the site may answer with the old one for a moment
             with contextlib.suppress(NotNow):
@@ -611,21 +631,34 @@ class Release:
             time.sleep(5)
         else:
             raise Failed("check", "the site still names another version")
-        for name, f in manifest["files"].items():
-            where = SITE + "/download/" + name
-            req = urllib.request.Request(where, method="HEAD", headers={"User-Agent": "neon-brass-desktop-check"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                if r.geturl() != address(run.version, f["name"]) or int(r.headers["Content-Length"]) != f["size"]:
-                    raise Failed("check", "%s leads to %s" % (where, r.geturl()))
+        for f in manifest["files"].values():
+            self.leads(SITE + f["url"], address(run.version, f["name"]), f["size"])
         said = self.t.update_as_a_player(run)
-        if said["version"] != run.version:
+        if said != {"version": run.version, "error": ""}:
             raise Failed("check", "%s did not update itself from the site: %s" % (run.published["version"], said))
+        self.newest(store, manifest)
+        read = self.settings["players"]["read"].rstrip("/")
+        for platform, f in manifest["files"].items():
+            self.leads(SITE + "/download/" + platform, "%s/%s" % (read, NEWEST[platform]), f["size"])
+
+    def leads(self, where, to, size):
+        req = urllib.request.Request(where, method="HEAD", headers={"User-Agent": "neon-brass-desktop-check"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            if r.geturl() != to or int(r.headers["Content-Length"]) != size:
+                raise Failed("check", "%s leads to %s, %s bytes" % (where, r.geturl(), r.headers["Content-Length"]))
+
+    def newest(self, store, manifest):
+        """What the page's buttons lead to is the version `latest.json` names. A copy inside the storage: nothing is sent."""
+        for platform, f in manifest["files"].items():
+            store.copy(f["key"], NEWEST[platform], f["name"])
 
     def put_back(self, store, pointer, before, etag):
         if before:
             store.replace(pointer, before, etag)
         else:
             store.delete(pointer)
+        if before and not store.folder:  # not for a rehearsal
+            self.newest(store, json.loads(before))
 
     def register(self):
         """Players have the version by now, so a tag GitHub does not take is owed and no reason to take it back."""
@@ -635,8 +668,7 @@ class Release:
         self.state.set(owed=None)
 
     def settle(self):
-        """Finish what an earlier run left open after publishing. If players have the version, it lacks its tag. If they do
-        not, the run was cut off before the pointer moved, and only the draft of its notes is left."""
+        """Register the release if the pointer moved, otherwise discard the local obligation."""
         owed = self.state.d.get("owed")
         if not owed:
             return
@@ -645,7 +677,6 @@ class Release:
             self.register()
             self.state.set(failed=None, wanted=None)
         else:
-            self.t.drop_draft(owed["version"])  # from a run that was cut off; there is no tag, so nothing public goes
             self.state.set(owed=None)
 
     def notes(self, run, facts, reason):
@@ -699,10 +730,6 @@ class Release:
     def back(self):
         """Offer the version before again, at once; then send its commit out under the next number, since a game that has
         updated already never goes down in number."""
-        why = self.t.github_releases()
-        if why:
-            print("release: %s" % why, file=sys.stderr)
-            return 2
         store = self.t.store("players")
         data, etag = store.read("desktop/latest.json")
         bad = json.loads(data)
@@ -714,6 +741,7 @@ class Release:
         store.replace("desktop/latest.json", old, etag)
         self.state.set(hold={"commit": bad["commit"], "version": bad["version"]}, wanted={"commit": good["commit"]}, owed=None, failed=None,
                        highest=max(bad["version"], self.state.d.get("highest", "0.0.0"), key=number))
+        self.newest(store, good)
         self.state.note("players", "back", "%s is offered again instead of %s" % (good["version"], bad["version"]), good["version"])
         return 0
 
@@ -728,8 +756,6 @@ class Release:
         elif d.get("failed") and told.get("failed") != d["failed"]["at"]:
             f = d["failed"]
             said, told["failed"] = "The release %s failed at the step '%s': %s" % (f["version"], f["step"], f["why"]), f["at"]
-        elif last["result"] == "refused" and now() - told.get("refused", 0) >= TELL_AGAIN:
-            said, told["refused"] = "The release run is not allowed to go: " + last["detail"], now()
         elif d.get("waiting") and now() - d["waiting"]["since"] >= TELL_AFTER and now() - told.get("waiting", 0) >= TELL_AGAIN:
             w = d["waiting"]
             said, told["waiting"] = "The release %s has been waiting for %d hours: %s. Players keep the version they have." % (

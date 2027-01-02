@@ -1,9 +1,8 @@
 """Where a release is put (docs/release-command.md): S3 storage, through the `aws` command.
 
-One class for every place: the storage behind the site, a second copy, and a rehearsal. They differ in endpoint, bucket,
-folder and login, which come from the settings (scripts/release.py), never from this file. A login is a command that
-prints the key's ID and its secret on two lines, and on a third, where the settings do not name it, the storage's address.
-It is run when it is needed, and what it prints goes to `aws` and nowhere else.
+One class for every place: the storage behind the site and a rehearsal's. They differ in endpoint, bucket, folder and
+login, which come from the settings (scripts/release.py), never from this file. A login is a command that prints the key's
+ID and its secret on two lines. It is run when needed, and what it prints goes to `aws` and nowhere else.
 """
 import json
 import os
@@ -21,21 +20,21 @@ class Changed(StoreError):
 
 
 def login(command, home="."):
-    """(key ID, secret, the storage's address or None). A command given as a path is one beside the settings."""
+    """(key ID, secret). A command given as a path is one beside the settings."""
     program = os.path.join(home, command[0]) if "/" in command[0] else command[0]
     try:
         p = subprocess.run([program] + command[1:], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
         raise StoreError("the login for the storage cannot be used now") from None
     words = p.stdout.split()
-    if p.returncode or len(words) not in (2, 3):
+    if p.returncode or len(words) != 2:
         raise StoreError("the login for the storage cannot be used now")
-    return words[0], words[1], words[2] if len(words) == 3 else None
+    return words[0], words[1]
 
 
 class Store:
     def __init__(self, settings, home="."):
-        """settings: bucket, login, endpoint (unless the login prints it); optional region, folder (put before every key), keep (how many
+        """settings: bucket, login, endpoint; optional region, folder (put before every key), keep (how many
         releases stay), public (each file gets the right to be read by everybody, for storage that needs it)."""
         self.endpoint = settings.get("endpoint")
         self.bucket = settings["bucket"]
@@ -54,10 +53,9 @@ class Store:
 
     def aws(self, *args):
         if self._env is None:
-            key, secret, endpoint = login(*self._login)
-            self.endpoint = self.endpoint or endpoint
             if not self.endpoint:
-                raise StoreError("neither the settings nor the login name the storage's address")
+                raise StoreError("the settings must name the storage's address")
+            key, secret = login(*self._login)
             env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
             # Newer versions of `aws` add checksums that storage other than Amazon's does not all know.
             env.update(AWS_ACCESS_KEY_ID=key, AWS_SECRET_ACCESS_KEY=secret, AWS_DEFAULT_REGION=self.region, AWS_PAGER="",
@@ -100,6 +98,15 @@ class Store:
         if self.public:
             args += ["--acl", "public-read"]
         self._must(self.aws(*args), "upload of %s" % self.key(name))
+
+    def copy(self, name, to, saved_as):
+        """The same content under a second name, made inside the storage. A browser saves it as `saved_as`."""
+        args = ["s3api", "copy-object", "--bucket", self.bucket, "--copy-source", "%s/%s" % (self.bucket, self.key(name)), "--key", self.key(to),
+                "--metadata-directive", "REPLACE", "--content-type", "application/gzip" if to.endswith(".gz") else "application/zip",
+                "--content-disposition", 'attachment; filename="%s"' % saved_as, "--cache-control", "no-cache"]
+        if self.public:
+            args += ["--acl", "public-read"]
+        self._must(self.aws(*args), "copy of %s" % self.key(name))
 
     def download(self, name, path):
         self._must(self.aws("s3", "cp", "s3://%s/%s" % (self.bucket, self.key(name)), path, "--no-progress"), "download of %s" % self.key(name))

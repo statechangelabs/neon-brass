@@ -34,15 +34,31 @@ It stops at the first step that fails, and players notice nothing until step 7.
    not be empty. Then the published version updates itself to the new one, and refuses a damaged, a cut off and a foreign
    package (`scripts/desktop_start_test.py`). Linux runs on a machine rented for this and deleted afterwards.
 6. **Upload** the packages under their version, read them back and compare.
-7. **Publish**: write `latest.json`, only to a higher version and only if nobody else has changed it since step 2. Then
-   the published version updates itself from the site, as a player's does. If that fails, the previous one goes back.
-8. **Tag** the commit and publish the notes. If GitHub does not take the tag, the next run tries again.
+7. **Publish**: write `latest.json`, only to a higher version, only if nobody else has changed it since step 2, and only
+   if GitHub has not made the same number meanwhile. Then the version players had is started and told nothing: it asks
+   the site it was built with and updates itself, as on a player's computer. The site's download buttons follow last. If
+   any of it fails, the previous version goes back.
+8. **Tag** the commit and publish the notes. The notes stay local until the checks pass. The command reads back the
+   commit and published release. It leaves existing releases and drafts alone. If registration fails, the next run tries again.
 
 A commit that fails is tried three times, then not again until `main` has moved or somebody uses `--force`. The issue
 `release-failed` names the step; the reason is in the logs.
 
-`release.py` refuses to publish while `release.yml` or `desktop.yml` is on: a tag pushed by a person starts `desktop.yml`,
-which would build the same version again and put it over this one.
+## Where it goes
+
+| Address at `https://neonbrass.statechange.ai` | Leads to, in the storage |
+|---|---|
+| `/download/latest.json`, passed on and not redirected | `desktop/latest.json` |
+| `/download/files/<version>/<name>` | `desktop/<version>/<name>` |
+| `/download/mac`, `/download/windows`, `/download/linux` | `newest/…`, a copy of the newest package under a name that stays |
+
+Package downloads go directly to storage, which keeps the newest ten versions. Every updatable game built
+before the address change still asks `https://neonbrass.rakheja.xyz`. Keep its manifest and matching packages
+available directly at that host. This command writes only to the new store.
+
+**`release.yml` and `desktop.yml` can be on meanwhile.** Their check goes by the tags too: what is tagged here is released
+for them as well. They publish to the older site alone. A tag made from here still starts `desktop.yml`, which builds that
+version once more for the older site. While one of them runs, a release here waits.
 
 ## The way back
 
@@ -54,7 +70,9 @@ changed on `main`. A number players have once seen is never used for something e
 ## A rehearsal
 
 It takes every step of a run but the tag and the notes, and ends with the way back. Its files lie in a folder of their
-own, under no name a game asks for, and it proves that a game pointed at it on purpose refuses it. Then everything is
-deleted.
+own, under no name a game asks for, and it proves that a game pointed at it on purpose refuses it. The version players have
+is also started with its built-in address, as in step 7. It has to report a successful check and no newer version.
+The two starts have separate logs, `rehearsal-address.log` and `player.log`. A version line alone cannot pass the check.
+The rehearsal files in storage are then deleted.
 
 `harness/tests/test_release.py` holds the rules, with stand-ins for everything outside.
