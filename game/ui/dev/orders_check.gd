@@ -33,6 +33,10 @@ static func _sse(obj: Dictionary) -> String:
 	return "data: " + JSON.stringify(obj) + "\n\n"
 
 
+func _valid_node(node: Variant) -> bool:
+	return node != null and is_instance_valid(node)
+
+
 func _reply(plan: String) -> Dictionary:
 	return {"type": "text/event-stream", "chunks": [
 		_sse({"choices": [{"delta": {"content": "PLAN: " + plan}}]}),
@@ -219,17 +223,18 @@ func _coached_visibility_problems(cards: Dictionary) -> Array:
 
 func _check_notes_layout(phone: PhoneConsole, orientation: String) -> void:
 	var view_size := get_viewport().get_visible_rect().size
-	var phone_ok := phone != null and is_instance_valid(phone)
+	var phone_ok := _valid_node(phone)
 	var safe: Rect2 = phone._safe_rect(view_size) if phone_ok else Rect2()
 	var notes_panel: Control = phone._notes if phone_ok else null
 	var scroll: ScrollContainer = phone._notes_scroll if phone_ok else null
-	var content: Control = phone._thinking if phone_ok else null
-	if notes_panel != null and not is_instance_valid(notes_panel):
+	var thinking: ThinkingPanel = phone._thinking if phone_ok else null
+	if not _valid_node(notes_panel):
 		notes_panel = null
-	if scroll != null and not is_instance_valid(scroll):
+	if not _valid_node(scroll):
 		scroll = null
-	if content != null and not is_instance_valid(content):
-		content = null
+	if not _valid_node(thinking):
+		thinking = null
+	var content: Control = thinking
 	var missing: Array = []
 	if not phone_ok:
 		missing.append("phone console")
@@ -237,19 +242,19 @@ func _check_notes_layout(phone: PhoneConsole, orientation: String) -> void:
 		missing.append("notes panel")
 	if scroll == null:
 		missing.append("notes scroll")
-	if content == null:
+	if thinking == null:
 		missing.append("thinking content")
 	var notes_rect := notes_panel.get_global_rect() if notes_panel != null else Rect2()
 	var scroll_rect := scroll.get_global_rect() if scroll != null else Rect2()
 	var usable_rect := _usable_scroll_rect(scroll) if scroll != null else Rect2()
 	var content_rect := content.get_global_rect() if content != null else Rect2()
-	var has_cards := phone_ok and content != null and not phone._thinking.cards.is_empty()
+	var has_cards := thinking != null and not thinking.cards.is_empty()
 	var problems: Array = []
 	if not missing.is_empty():
 		problems.append("missing " + ", ".join(missing))
 	else:
 		problems.append_array(_layout_problems(scroll, content, safe))
-		problems.append_array(_coached_visibility_problems(phone._thinking.cards))
+		problems.append_array(_coached_visibility_problems(thinking.cards))
 	checks["phone_notes_open_" + orientation] = phone_ok and notes_panel != null and notes_panel.visible \
 		and scroll != null and scroll.is_visible_in_tree() and content != null and content.is_visible_in_tree() and has_cards
 	checks["phone_notes_sheet_bounded_" + orientation] = notes_panel != null and _within_slack(safe, notes_rect)
@@ -265,17 +270,16 @@ func _check_notes_layout(phone: PhoneConsole, orientation: String) -> void:
 func _check_desktop_thinking(tag: String) -> void:
 	var view_rect := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	var scroll: ScrollContainer = null
-	var content: Control = null
-	var cards: Dictionary = {}
-	if g != null and is_instance_valid(g) and g.hud != null and is_instance_valid(g.hud):
+	var thinking: ThinkingPanel = null
+	if _valid_node(g) and _valid_node(g.hud):
 		scroll = g.hud._think_scroll
-		content = g.hud.thinking
-	if scroll != null and not is_instance_valid(scroll):
+		thinking = g.hud.thinking
+	if not _valid_node(scroll):
 		scroll = null
-	if content != null and not is_instance_valid(content):
-		content = null
-	if content != null:
-		cards = (content as ThinkingPanel).cards
+	if not _valid_node(thinking):
+		thinking = null
+	var content: Control = thinking
+	var cards: Dictionary = thinking.cards if thinking != null else {}
 	var missing: Array = []
 	if scroll == null:
 		missing.append("thinking scroll")
@@ -299,9 +303,26 @@ func _check_desktop_thinking(tag: String) -> void:
 	notes["desktop_thinking_bounds_" + tag] = "scroll=%s usable=%s content=%s view=%s problems=%s" % [
 		_rect_text(scroll_rect), _rect_text(usable_rect), _rect_text(content_rect), _rect_text(view_rect), problems.slice(0, 8)]
 
-func _phone_controls() -> void:
-	var cam: CameraRig = g.world.cam
+func _phone_controls() -> String:
+	var cam: CameraRig = g.world.cam if _valid_node(g) and _valid_node(g.world) else null
+	if not _valid_node(cam):
+		return "phone controls: missing camera"
+	if not _valid_node(g.phone_console):
+		return "phone controls: missing phone console"
 	var phone: PhoneConsole = g.phone_console
+	var required := {
+		"top bar": phone._top, "bottom bar": phone._bottom, "notes panel": phone._notes,
+		"notes scroll": phone._notes_scroll, "thinking content": phone._thinking,
+		"quick orders": phone._quick, "status": phone._status, "minimap": phone._map,
+		"vision button": phone._vision, "follow button": phone._follow, "order box": phone._order_edit,
+	}
+	var missing: Array = []
+	for label in required:
+		if not _valid_node(required[label]):
+			missing.append(label)
+	if not missing.is_empty():
+		return "phone controls: missing " + ", ".join(missing)
+	var thinking: ThinkingPanel = phone._thinking
 	var view_size := get_viewport().get_visible_rect().size
 	var safe: Rect2 = phone._safe_rect(view_size)
 	var orientation := "portrait" if view_size.y > view_size.x else "landscape"
@@ -385,18 +406,29 @@ func _phone_controls() -> void:
 	_check_notes_layout(phone, orientation)
 	await _shot("phone_notes_open.png")
 	var text_only := true
-	for card: ThinkingPanel.Card in phone._thinking.cards.values():
-		if card._voice_btn != null:
-			text_only = text_only and not (card._voice_btn.get_parent() as Control).visible \
-				and not card._voice_act.visible and not card._heard_lbl.visible
+	for node in thinking.cards.values():
+		var card := node as ThinkingPanel.Card
+		if not _valid_node(card):
+			text_only = false
+			continue
+		if not _valid_node(card._voice_btn):
+			continue
+		var voice_parent := card._voice_btn.get_parent() as Control
+		text_only = text_only and _valid_node(voice_parent) and _valid_node(card._voice_act) \
+			and _valid_node(card._heard_lbl) and not voice_parent.visible \
+			and not card._voice_act.visible and not card._heard_lbl.visible
 	checks["phone_notes_typed_only"] = phone._notes.visible and text_only
 	var mic_key := InputEventKey.new()
 	mic_key.keycode = KEY_M
 	mic_key.pressed = true
-	g.voice._unhandled_key_input(mic_key)
-	checks["phone_voice_hotkey_disabled"] = not g.voice.on
+	if _valid_node(g.voice):
+		g.voice._unhandled_key_input(mic_key)
+		checks["phone_voice_hotkey_disabled"] = not g.voice.on
+	else:
+		checks["phone_voice_hotkey_disabled"] = false
 	phone._toggle_notes()
-	checks["phone_notes_are_text_only"] = phone._thinking.cards.size() > 0 and text_only
+	checks["phone_notes_are_text_only"] = thinking.cards.size() > 0 and text_only
+	return ""
 
 
 func _phone_auth_error() -> void:
@@ -520,10 +552,20 @@ func _shot(name: String) -> void:
 
 
 func _run() -> void:
-	var card = g.hud.thinking.cards.get(0)
-	checks["coached_card"] = card != null and card.coached and card._order_edit != null
+	var thinking: ThinkingPanel = g.hud.thinking if _valid_node(g) and _valid_node(g.hud) else null
+	if not _valid_node(thinking):
+		checks["coached_card"] = false
+		_finish("HUD thinking panel is missing")
+		return
+	var card = thinking.cards.get(0)
+	if not _valid_node(card):
+		checks["coached_card"] = false
+		_finish("P1 thinking card is missing")
+		return
+	var controls_ok := _valid_node(card._order_edit) and _valid_node(card._order_lbl) and _valid_node(card._orders_box)
+	checks["coached_card"] = card.coached and controls_ok
 	if not checks.coached_card:
-		_finish("P1 card is not coached")
+		_finish("P1 card is not coached" if not card.coached else "P1 coached card is missing its order controls")
 		return
 	checks["first_decision"] = await _wait_until(func(): return decisions.size() >= 1 and _requests().size() >= 1, 30.0)
 	if not checks.first_decision:
@@ -535,12 +577,18 @@ func _run() -> void:
 	# The opening sentence of the strategy main.gd set for this ruleset (ai/orders.gd FIELDS).
 	var opening := "Expand early" if GameData.is_v2() else "Build workers and economy first"
 	notes["ruleset"] = "v2" if GameData.is_v2() else "v1"
-	checks["strategy_on_card"] = card._orders_box.get_child(0).text.contains(opening)
+	var strategy_label: Label = null
+	if _valid_node(card._orders_box) and card._orders_box.get_child_count() > 0:
+		strategy_label = card._orders_box.get_child(0) as Label
+	checks["strategy_on_card"] = _valid_node(strategy_label) and strategy_label.text.contains(opening)
 	checks["strategy_in_first_prompt"] = user0.contains(Orders.HEADER) and user0.contains("- Strategy: " + opening) and not user0.contains("Latest order")
 	checks["system_has_no_orders"] = not sys0.contains("ORDERS")
 	checks["vision_locked_to_p1"] = g.vision == 0
 	if g.phone_mode:
-		await _phone_controls()
+		var phone_err: String = await _phone_controls()
+		if phone_err != "":
+			_finish(phone_err)
+			return
 	await _key(KEY_F2)
 	checks["f2_keeps_lock"] = g.vision == 0
 	await _shot("orders_1_start.png")
@@ -550,7 +598,12 @@ func _run() -> void:
 	var n_req := _requests().size()
 	var attack: Button = null
 	var phone: PhoneConsole = g.phone_console if g.phone_mode else null
-	var buttons: Array = phone._quick.get_children() if phone != null else card.find_children("*", "Button", true, false)
+	var buttons: Array = card.find_children("*", "Button", true, false)
+	if g.phone_mode:
+		if not _valid_node(phone) or not _valid_node(phone._quick):
+			_finish("phone quick orders are missing")
+			return
+		buttons = phone._quick.get_children()
 	for b: Variant in buttons:
 		if b.text == "Attack":
 			attack = b
@@ -582,7 +635,15 @@ func _run() -> void:
 	# Enter focuses the order box; a typed order goes out.
 	mock.routes["/v1/chat/completions"] = _reply("Holding the north bridge as ordered.")
 	await _key(KEY_ENTER)
-	var order_edit: LineEdit = phone._order_edit if phone != null else card._order_edit
+	var order_edit: LineEdit = card._order_edit
+	if g.phone_mode:
+		if not _valid_node(phone) or not _valid_node(phone._order_edit):
+			_finish("phone order box is missing")
+			return
+		order_edit = phone._order_edit
+	if not _valid_node(order_edit):
+		_finish("order box is missing")
+		return
 	checks["enter_focuses_box"] = order_edit.has_focus()
 	n_req = _requests().size()
 	order_edit.text = "Hold the north bridge."
