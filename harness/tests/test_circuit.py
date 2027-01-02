@@ -184,8 +184,18 @@ class ContestantTest(unittest.TestCase):
         self.assertNotIn("127.0.0.1", text)
         self.assertNotIn("MY_BROKER_TOKEN", text)
         made = {"runtime": {"base_url": seat["server"]["base_url"], "key_env": seat["server"]["key_env"]}}
-        env = circuit.runtime_env([made], base={})
-        self.assertEqual(env, {"NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1", "NEON_BRASS_RUNTIME_KEY_ENV_0": "MY_BROKER_TOKEN"})
+        base = {"PATH": "/bin", "OPENROUTER_API_KEY": "sk-or-parent", "OPENAI_API_KEY": "sk-openai-parent",
+                "ANTHROPIC_API_KEY": "sk-ant-parent", "GEMINI_API_KEY": "gemini-parent", "GOOGLE_API_KEY": "google-parent",
+                "NEON_BRASS_API_KEY_P1": "pasted-parent", "HF_TOKEN": "hf-parent", "MY_BROKER_TOKEN": "ephemeral-seat-token",
+                "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "KEEP": "yes"}
+        env = circuit.runtime_env([made], base=base)
+        self.assertEqual(env, {"PATH": "/bin", "MY_BROKER_TOKEN": "ephemeral-seat-token",
+                               "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "KEEP": "yes",
+                               "NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1",
+                               "NEON_BRASS_RUNTIME_KEY_ENV_0": "MY_BROKER_TOKEN"},
+                         "cloud/parent keys stripped; only the named seat token and handler survive")
+        for cloud in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "NEON_BRASS_API_KEY_P1", "HF_TOKEN"):
+            self.assertNotIn(cloud, env)
 
     def test_refusals(self):
         for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"),
@@ -336,12 +346,16 @@ class GodotCircuitTest(Tmp):
         MockModel.paths = []
         base_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
         seat = {"server": {"base_url": base_url, "key_env": env_name}}
-        m, r, ev = self.play(model("Ada", "openai_compat"), script("Bo", "hard"), seat, rules={"max_ticks": 600})
+        ada = model("Ada", "openai_compat")
+        ada["settings"] = {"temperature": 0.17, "max_tokens": 321}
+        m, r, ev = self.play(ada, script("Bo", "hard"), seat, rules={"max_ticks": 600})
         self.assertEqual(r["ended_by"], "tick_cap")
         self.assertGreater(len(MockModel.requests), 0)
         self.assertTrue(any(str(q.get("Authorization", "")).lower() == "bearer " + token for q in MockModel.headers),
                         "the child process authenticated with process.env[seat.server.key_env]")
         self.assertTrue(any(p.endswith("/chat/completions") for p in MockModel.paths), MockModel.paths[:3])
+        self.assertEqual([MockModel.requests[0].get("temperature"), MockModel.requests[0].get("max_tokens")], [0.17, 321],
+                         "seat settings still reach the model during the match")
         circuit.verify(m, self.out, GODOT)
         files = [p for p in self.out.rglob("*") if p.is_file()]
         self.assertTrue(files)
@@ -357,6 +371,8 @@ class GodotCircuitTest(Tmp):
             self.assertNotIn("orders", c)
             self.assertNotIn("base_url", c)
             self.assertNotIn("api_key_env", c)
+            for setting in ("temperature", "max_tokens", "effort", "settings"):
+                self.assertNotIn(setting, c, "verify_from replay carries no private seat setting %s" % setting)
 
     def test_a_model_seat_has_no_endpoint_in_the_config(self):
         s = circuit.make_seat({"seat": 0, "contestant": model("Ada", "ollama")}, self.out, GODOT)

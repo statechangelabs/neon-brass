@@ -50,9 +50,13 @@ func checkpoint(tick: int, h: int) -> void:
 		checkpoints[str(tick)] = U.hex64(h)
 
 
+const PRIVATE_CONTROLLER_KEYS := ["base_url", "api_key_env", "api_key", "headers", "token", "strategy", "orders",
+	"memory", "coaching", "skills", "temperature", "max_tokens", "effort", "settings"]
+
+
 ## A replay is verify_from for The Circuit (circuit.json): it must rebuild the same sim from the match config without
-## carrying any seat's endpoint, key variable, prompt or coaching. Controllers do not affect the simulation, so for a
-## Circuit match only their non-private shape is kept. Standalone replays are unchanged.
+## carrying any seat's endpoint, key variable, prompt, settings or coaching (docs/contract.md §3). Controllers do not
+## affect the simulation, so for a Circuit match only their non-private shape is kept. Standalone replays are unchanged.
 static func public_config(config: Dictionary) -> Dictionary:
 	if not config.has("circuit"):
 		return config
@@ -62,7 +66,7 @@ static func public_config(config: Dictionary) -> Dictionary:
 			continue
 		var c: Variant = p.get("controller")
 		if c is Dictionary:
-			for k in ["base_url", "api_key_env", "api_key", "headers", "token", "strategy", "orders", "memory", "coaching", "skills"]:
+			for k in PRIVATE_CONTROLLER_KEYS:
 				c.erase(k)
 	return out
 

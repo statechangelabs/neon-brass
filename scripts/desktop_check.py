@@ -68,6 +68,24 @@ def sha256(path):
     return h.hexdigest()
 
 
+def signature_problem(app, which=None, run=None):
+    """Why a Mac bundle's signature cannot be trusted ("" when codesign verifies it).
+
+    A bundle edited after signing (for example to add circuit.json) has a stale seal. A host without codesign
+    cannot verify or renew it, so it must not pass the package off as valid."""
+    which = which or shutil.which
+    run = run or subprocess.run
+    codesign = which("codesign")
+    if not codesign:
+        return "cannot verify the macOS app signature: codesign is unavailable on this host (refusing to pass a possibly stale bundle)"
+    r = run([codesign, "--verify", "--deep", "--strict", app], capture_output=True, text=True)
+    if r.returncode != 0:
+        detail = ((r.stderr or "") + (r.stdout or "")).strip().splitlines()
+        why = detail[0] if detail else "codesign --verify failed"
+        return "the macOS app signature is missing or stale: %s" % why
+    return ""
+
+
 def circuit_problem(path):
     """What is wrong with a Mac bundle's Contents/Resources/circuit.json ("" when it is there and valid)."""
     if not os.path.isfile(path):
@@ -276,7 +294,14 @@ def check(a, work):
         failures.append("no %s in the package" % EXECUTABLES[a.platform])
     else:
         if a.platform == "mac":
-            cpath = os.path.join(unpacked, "Neon Brass.app", "Contents", "Resources", "circuit.json")
+            app = os.path.join(unpacked, "Neon Brass.app")
+            why = signature_problem(app)
+            results["signature"] = {"ok": not why}
+            if why:
+                failures.append(why)
+            else:
+                log("macOS app signature verifies with codesign --verify --deep --strict")
+            cpath = os.path.join(app, "Contents", "Resources", "circuit.json")
             why = circuit_problem(cpath)
             results["circuit"] = {"path": "Contents/Resources/circuit.json", "ok": not why}
             if why:

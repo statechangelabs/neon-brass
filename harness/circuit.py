@@ -47,6 +47,10 @@ RUNTIME_BASE_URL_ENV = "NEON_BRASS_RUNTIME_BASE_URL_%d"
 RUNTIME_KEY_ENV_ENV = "NEON_BRASS_RUNTIME_KEY_ENV_%d"
 CORE_SOUL_LABEL = "Core soul: "
 ADDENDUM_LABEL = "Neon Brass addendum: "
+# The Circuit strips real cloud/provider keys from a game's environment (entrant-profiles.md "Launch handoff for
+# games"). The harness starts the game itself, so it strips them again for the child: no provider key is inherited.
+CLOUD_KEY_ENVS = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
+SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
 
 
 class CircuitError(Exception):
@@ -240,8 +244,18 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
 
 
 def runtime_env(seats: list[dict], base: dict | None = None) -> dict:
-    """The child game's environment: runtime server handoff per seat, never written to disk."""
+    """The child game's environment: runtime server handoff per seat, never written to disk.
+
+    Per the Circuit launch contract, no real cloud/provider API key is passed on to the game. Ephemeral tokens and
+    the explicitly named key_env of a seat stay; cloud keys and unrelated secret-like variables from the parent are
+    removed even if the parent process happened to hold them."""
     env = dict(os.environ if base is None else base)
+    needed = {str((made.get("runtime") or {}).get("key_env") or "") for made in seats} - {""}
+    for name in list(env):
+        if name in CLOUD_KEY_ENVS or name.startswith("NEON_BRASS_API_KEY_"):
+            env.pop(name, None)
+        elif SECRET_ENV_RE.search(name) and name not in needed and not name.startswith("CIRCUIT_BROKER_"):
+            env.pop(name, None)
     for i, made in enumerate(seats):
         env.pop(RUNTIME_BASE_URL_ENV % i, None)
         env.pop(RUNTIME_KEY_ENV_ENV % i, None)

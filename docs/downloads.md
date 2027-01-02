@@ -120,8 +120,10 @@ python3 scripts/desktop_check.py --site=https://neon-brass.pages.dev --platform=
 All three come from the export presets in `game/export_presets.cfg` (macOS, Windows, Linux)
 and are exported on one Linux runner. Godot writes a macOS app from a Linux host only inside
 a .zip and signs it ad-hoc itself, which Apple Silicon needs before it runs anything; a .dmg
-would need a macOS runner, at ten times the Actions minutes. A local build's version defaults to the
-date and commit (`2026.12.13-0752df8`); a release is `x.y.z`.
+would need a macOS runner, at ten times the Actions minutes. Adding `Contents/Resources/circuit.json` changes
+the bundle, so `desktop_bundle.sh` re-signs the Mac app ad-hoc with `codesign` and verifies it; it refuses to
+build the Mac package on a host without `codesign`. A local build's version defaults to the date and commit
+(`2026.12.13-0752df8`); a release is `x.y.z`.
 
 The desktop builds are the same game as `scripts/play.sh` runs from a checkout. The
 `OS.has_feature("web")` guards of the browser build (#8) do not apply, so model seats, the

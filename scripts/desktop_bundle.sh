@@ -63,12 +63,12 @@ bundle_circuit_json() {  # <app dir>
 }
 
 sign_mac_bundle() {  # <app dir>
-	if command -v codesign >/dev/null 2>&1; then
-		codesign --force --deep --sign - --entitlements "$ROOT/scripts/macos.entitlements" "$1"
-		codesign --verify --deep --strict "$1"
-	else
-		echo "desktop_bundle: warning: codesign is unavailable on this host; Contents/Resources/circuit.json was added, so the ad-hoc signature is stale and scripts/desktop_sign_mac.sh must sign the package before release" >&2
-	fi
+	command -v codesign >/dev/null 2>&1 || {
+		echo "desktop_bundle: codesign is required to renew the macOS app signature after adding Contents/Resources/circuit.json" >&2
+		exit 1
+	}
+	codesign --force --deep --sign - --entitlements "$ROOT/scripts/macos.entitlements" "$1"
+	codesign --verify --deep --strict "$1"
 }
 
 readme() {  # <how to start it>
@@ -96,7 +96,12 @@ for p in "${want[@]}"; do
 	case "$p" in
 		mac)
 			# Godot writes the .app inside a .zip (preset codesign/codesign=1 gives it an ad-hoc signature, which
-			# Apple Silicon needs). Unpack, add Contents/Resources/circuit.json, renew the signature on a Mac, repack.
+			# Apple Silicon needs). Unpack, add Contents/Resources/circuit.json, renew the signature, repack.
+			# Adding a file inside the bundle invalidates the signature: without codesign we refuse to ship it.
+			command -v codesign >/dev/null 2>&1 || {
+				echo "desktop_bundle: codesign is required for the macOS package: adding Contents/Resources/circuit.json changes the signed bundle, so a host without codesign cannot build it cleanly" >&2
+				exit 1
+			}
 			name="neon-brass-$version-mac.zip"
 			export_preset "macOS" "$out/$name"
 			mac_dir="$stage/mac"
@@ -109,9 +114,9 @@ for p in "${want[@]}"; do
 			fi
 			app="$mac_dir/Neon Brass.app"
 			[[ -d "$app" ]] || { echo "desktop_bundle: the macOS export has no Neon Brass.app" >&2; exit 1; }
+			rm -f "$out/$name"   # never leave the pre-edit zip behind if signing fails
 			bundle_circuit_json "$app"
 			sign_mac_bundle "$app"
-			rm -f "$out/$name"
 			if [[ "$(uname -s)" == Darwin ]] && command -v ditto >/dev/null 2>&1; then
 				ditto -c -k --norsrc --noextattr --keepParent "$app" "$out/$name"
 			else

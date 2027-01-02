@@ -7,6 +7,7 @@ const Orders := preload("res://ai/orders.gd")
 const Profiles := preload("res://ai/bot_profiles.gd")
 const Ctl := preload("res://ai/llm_controller.gd")
 const Factory := preload("res://ai/controller_factory.gd")
+const ReplayIO := preload("res://runner/replay_io.gd")
 const Fixtures := preload("res://ai/dev/fixtures.gd")
 
 const EVAL_SEAT := {"type": "llm", "backend": "ollama", "model": "stub", "prompt": "rules", "plan": true, "max_commands": 12,
@@ -80,6 +81,28 @@ func run(t) -> bool:
 		t.check(back is Dictionary and back.schema == Save.SCHEMA and not str(back).contains("http"), "file holds the portable payload")
 		DirAccess.remove_absolute(w.path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(folder))
+
+	# --- verify_from replay config strips private seat data --------------------------------------------------------
+	var rc := {"seed": 7, "circuit": {"names": ["A", "B"]}, "ruleset": "v2",
+		"players": [
+			{"faction": "hackers", "team": "a", "controller": {"type": "llm", "backend": "openai_compat", "model": "m",
+				"prompt": "rules", "base_url": "http://127.0.0.1:9/v1", "api_key_env": "TOKEN_ENV", "api_key": "k",
+				"headers": {"X": "y"}, "strategy": "secret strategy", "orders": [{"tick": 0, "text": "secret order"}],
+				"memory": "m", "coaching": "c", "skills": [{"name": "s", "text": "t"}], "profile": "p",
+				"temperature": 0.7, "max_tokens": 256, "effort": "high", "settings": {"temperature": 0.7}, "max_think_ms": 20000}},
+			{"faction": "suits", "controller": {"type": "scripted", "level": "hard"}},
+		]}
+	var pub: Dictionary = ReplayIO.public_config(rc)
+	var pc: Dictionary = pub.players[0].controller
+	for k in ["base_url", "api_key_env", "api_key", "headers", "token", "strategy", "orders", "memory", "coaching", "skills",
+			"temperature", "max_tokens", "effort", "settings"]:
+		t.check(not pc.has(k), "verify_from replay config has no %s" % k)
+	t.eq(pc.get("model"), "m", "public controller keeps the model")
+	t.eq(pc.get("prompt"), "rules", "rules-only prompt style stays")
+	t.eq(pub.players[0].get("faction"), "hackers", "public config keeps factions for verification")
+	t.eq(pub.players[0].get("team"), "a", "public config keeps teams for verification")
+	var standalone := {"players": [{"faction": "hackers", "controller": {"type": "llm", "temperature": 0.5, "strategy": "keep"}}]}
+	t.eq(ReplayIO.public_config(standalone), standalone, "standalone replays are unchanged")
 
 	# --- broker runtime handoff: env only, never in config ---------------------------------------------------------
 	var url_key := "NEON_BRASS_RUNTIME_BASE_URL_0"

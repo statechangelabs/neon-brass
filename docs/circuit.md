@@ -9,7 +9,9 @@ runs), `game/runner/circuit_verify.gd` (tells it again from the replay).
 
 A release macOS bundle carries the same description at `Neon Brass.app/Contents/Resources/circuit.json`
 (`scripts/desktop_bundle.sh`), declaring `openai_compat` under `services` so State Change Circuit can broker a model
-seat there. The repository root `circuit.json` is the one source, copied into the app and signed with it.
+seat there. The repository root `circuit.json` is the one source, copied into the app and signed with it: adding it
+changes the bundle, so `desktop_bundle.sh` renews the ad-hoc signature with `codesign` and verifies it, failing on a
+host without `codesign` rather than shipping a stale signature.
 
 ## Play a match
 
@@ -59,8 +61,10 @@ A model contestant becomes an ordinary bot profile, which the game checks, so [p
 - **`seat.server`** (`base_url`, `key_env`) is the Circuit local broker handoff: the game sends a broker seat's
   completions to `POST <base_url>/chat/completions` with `Authorization: Bearer <process.env[key_env]>` (the ephemeral
   per-match token). The harness passes the URL and key variable name through the child process environment, never
-  through `game_config.json`, `profiles/`, traces, logs or replays. Without `seat.server`, standalone BYOK settings
-  and the service's usual address/key variable still apply. Keys are read only from the environment.
+  through `game_config.json`, `profiles/`, traces, logs or replays. The child game's environment has real cloud
+  provider keys stripped (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
+  `GOOGLE_API_KEY`). Without `seat.server`, standalone BYOK settings and the service's usual address/key variable
+  still apply when launched directly. Keys are read only from the environment.
 - **`llama_server`** without a `base_url` takes a model from the game's catalog, or a `.gguf` file in its local models
   folder, and starts a server for it. `omlx` and `openai_compat` use `base_url`, or port 8000 on this machine.
 - **`server.key_env`** in the seat names the environment variable with the key. No key is ever written down.
@@ -109,8 +113,8 @@ Anthropic, OpenAI, Google (`gemini` maps to `google`), OpenRouter, Ollama, oMLX/
 
 `verify` plays the replay again without asking a model, and compares the final state, the winner, every order, and
 everything that happened on the map with who saw it. `circuit.json` names `"verify_from": ["replay.json"]`, and for a
-Circuit match the replay's config omits each seat's server, key variable and private strategy/orders, so a shown match
-can be checked elsewhere without them.
+Circuit match the replay's config omits each seat's server, key variable, private strategy/orders and seat settings
+(temperature, max_tokens, effort), so a shown match can be checked elsewhere without them.
 
 ## Places and scores
 
