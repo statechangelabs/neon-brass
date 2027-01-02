@@ -4,6 +4,7 @@ extends RefCounted
 
 const U := preload("res://runner/rutil.gd")
 const Cli := preload("res://runner/cli.gd")
+const RunnerEntry := preload("res://runner/runner.gd")
 const Runner := preload("res://runner/match_runner.gd")
 const BranchRunner := preload("res://runner/branch_runner.gd")
 const ReplayIO := preload("res://runner/replay_io.gd")
@@ -155,10 +156,11 @@ func run(t) -> bool:
 	t.eq(c.get("thinking_cost"), {"mode": "tokens", "tokens_per_second": 40}, "a token knob opts in")
 	c = Cli.apply_overrides(Cli.default_config(), {"thinking-cost": "clock"})
 	t.check(not c.has("thinking_cost"), "--thinking-cost=clock leaves the config without the key")
-	for bad_flag in [{"tokens-per-second": "50.5"}, {"tokens-per-second": "abc"}, {"tokens-per-second": "0"},
-			{"ticks-per-decision": "2.5"}, {"ticks-per-decision": "-1"},
-			{"fallback-tokens": "lots"}, {"fallback-tokens": "10000000000000000"},
-			{"failed-ticks": "abc"}, {"failed-ticks": "-2"}]:
+	var bad_cli := [{"tokens-per-second": "50.5"}, {"tokens-per-second": "abc"}, {"tokens-per-second": "0"},
+		{"ticks-per-decision": "2.5"}, {"ticks-per-decision": "-1"},
+		{"fallback-tokens": "lots"}, {"fallback-tokens": "10000000000000000"},
+		{"failed-ticks": "abc"}, {"failed-ticks": "-2"}]
+	for bad_flag in bad_cli:
 		var bad_opts := {"match": "default"}
 		bad_opts.merge(bad_flag, true)
 		var bad_build := Cli.build_config(bad_opts)
@@ -171,6 +173,24 @@ func run(t) -> bool:
 	t.eq(good_build.get("error", ""), "", "valid token CLI flags pass")
 	t.eq(good_build.get("config", {}).get("thinking_cost"),
 		{"mode": "tokens", "tokens_per_second": 40, "failed_ticks": 12}, "valid CLI flags become the rule config")
+	# Runner.prepare_match with config_override (the rendered-UI path) must validate the same flags before applying.
+	var pre_override := Cli.default_config()
+	pre_override["trace_path"] = ""
+	pre_override["replay_path"] = ""
+	pre_override["dev_fakes"] = true
+	for bad_flag in bad_cli:
+		var flag_name := str(bad_flag.keys()[0])
+		var pre_bad := RunnerEntry.prepare_match(PackedStringArray(["--%s=%s" % [flag_name, str(bad_flag[flag_name])]]), pre_override)
+		t.check(pre_bad.get("runner") == null and str(pre_bad.get("error", "")).contains(flag_name),
+			"prepare_match config_override rejects --%s=%s: %s" % [flag_name, str(bad_flag[flag_name]), str(pre_bad.get("error", ""))])
+	var pre_ok := RunnerEntry.prepare_match(PackedStringArray(["--thinking-cost=tokens", "--tokens-per-second=40"]), pre_override)
+	t.check(pre_ok.get("runner") != null and str(pre_ok.get("error", "")) == "",
+		"prepare_match config_override accepts valid token flags: " + str(pre_ok.get("error", "")))
+	if pre_ok.get("runner") != null:
+		t.eq(pre_ok["runner"].thinking_cost.get("tokens_per_second", -1), 40,
+			"prepare_match config_override applies --tokens-per-second")
+		t.eq(pre_ok["runner"].config.get("thinking_cost"), {"mode": "tokens", "tokens_per_second": 40},
+			"prepare_match config_override records the token rule")
 
 	# --- default wall-clock rule unchanged ----------------------------------------------------------------------------
 	var tmp := OS.get_temp_dir().path_join("nb_think_cost_%d/" % OS.get_process_id())
