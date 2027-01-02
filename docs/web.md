@@ -4,7 +4,7 @@ Two addresses, two pages, each with a folder of its own:
 
 | Address | Files | Served by | Published | Downloads |
 |---|---|---|---|---|
-| <https://neonbrass.statechange.ai> | `web/statechange/`, with `/get-started` built from [get-started.md](get-started.md) and `/credits` from [CREDITS.md](../CREDITS.md) | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
+| <https://neonbrass.statechange.ai> | `web/statechange/`, with `/get-started` built from [get-started.md](get-started.md), `/credits` from [CREDITS.md](../CREDITS.md), and `/privacy` and `/terms` as static pages | Netlify, site `neonbrass` | by hand, with `scripts/web_publish.sh` ([Publishing](#publishing)) | `/download/*` leads to the address below (`netlify.toml`) |
 | <https://neonbrass.rakheja.xyz> | `web/site/`, and `web/functions/` for the downloads | Cloudflare Pages, project `neon-brass` | from `main` by `.github/workflows/web.yml`; pull requests get no preview by themselves | the R2 bucket ([downloads.md](downloads.md)) |
 
 **The older address keeps its page.** `web/site/` holds the page of #66, #82 and #84 as finished files. Its `get-started.html` is
@@ -25,7 +25,8 @@ node web/flight/look.mjs /tmp/look                    # look at the page in Chro
 ```
 
 The page needs no build: edit the files in `web/statechange/`. `/get-started` and `/credits` change
-with their documents.
+with their documents; `/privacy` and `/terms` are static pages. `scripts/web_publish.sh --check`
+checks all four pages by their clean URLs.
 
 The older address: `scripts/web_deploy.sh --dry-run`, then `cd web/.deploy && npx wrangler@4 pages dev --port 8788` shows it
 with its functions. To deploy it from your own machine (after the one-time setup below, with `npx wrangler@4 login` or the two
