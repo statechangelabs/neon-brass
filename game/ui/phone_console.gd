@@ -20,6 +20,8 @@ var _speed: Label
 var _pause: Button
 var _follow: Button
 var _vision: Button
+var _quick_follow: Button
+var _quick_vision: Button
 var _top_buttons: Array[Button] = []
 var _notes_scroll: ScrollContainer
 var _thinking: ThinkingPanel
@@ -104,6 +106,10 @@ func _build() -> void:
 	_quick.add_theme_constant_override("v_separation", 4)
 	body.add_child(_quick)
 	_build_coach_controls()
+	_quick_vision = _button("VIEW", _cycle_vision)
+	_quick_follow = _button("CAM", _toggle_follow)
+	_quick.add_child(_quick_vision)
+	_quick.add_child(_quick_follow)
 	_notes = _panel()
 	_notes.visible = false
 	_root.add_child(_notes)
@@ -191,6 +197,9 @@ func _refresh() -> void:
 	_pause.text = "▶" if game.driver.paused else "Ⅱ"
 	_follow.text = "CAM" if _portrait else ("FOLLOW" if game.auto_cam else "FREE")
 	_vision.text = "ALL" if game.vision < 0 else "P%d" % (game.vision + 1)
+	if _quick_vision != null:
+		_quick_vision.text = "VIEW " + _vision.text
+		_quick_follow.text = "CAM " + ("FOLLOW" if game.auto_cam else "FREE")
 	if _coach_player < 0 and game.spectate and not game.coached.is_empty():
 		_coach_player = int(game.coached[0])
 		_status.text = "COACHING P%d · open Notes for strategy and model reasoning." % (_coach_player + 1)
@@ -207,7 +216,7 @@ func _layout() -> void:
 	var top_h := 48.0
 	_top.position = safe.position + Vector2(margin, margin)
 	_top.size = Vector2(maxf(1, safe.size.x - margin * 2.0), top_h)
-	var bottom_h := 166.0 if _portrait else 138.0
+	var bottom_h := 200.0 if _portrait else 138.0
 	_bottom.position = Vector2(safe.position.x + margin, safe.end.y - bottom_h - margin)
 	_bottom.size = Vector2(maxf(1, safe.size.x - margin * 2.0), bottom_h)
 	var map_side := 96.0 if _portrait else 82.0
@@ -216,6 +225,11 @@ func _layout() -> void:
 	_mode.text = ("COACH P%d" % (_coach_player + 1)) if _coach_player >= 0 else "SPECTATOR"
 	_speed.visible = not _portrait
 	_follow.text = "CAM" if _portrait else ("FOLLOW" if game.auto_cam else "FREE")
+	_vision.visible = not _portrait
+	_follow.visible = not _portrait
+	if _quick_vision != null:
+		_quick_vision.visible = _portrait
+		_quick_follow.visible = _portrait
 	_vision.custom_minimum_size.x = 36.0 if _portrait else 42.0
 	_follow.custom_minimum_size.x = 36.0 if _portrait else 50.0
 	for button in _top_buttons:
