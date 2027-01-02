@@ -125,6 +125,7 @@ nobody has won by then goes to the higher share of headquarters strength, as alw
   alters nothing in it: the bot stays without guns here, and what it says about the other pairings is unknown.
   Result: **guns do not help.** Suits won 32 ± 7 percent with them, and 39 ± 7 without in the last table. They built guns in all 120 matches, eleven a match and the first at minute 2.5, and paid for them with soldiers: 32 of 60 places
   filled at minute five, not 46. The ten matches that had suggested it were luck.
+- **Round 4, after the terrain-aware wave and staging fix** (`harness/batches/sides_r4_base_full.json`, four looks, 2,000 matches). On `roundhouse`, no snapped wave or staging orders landed on blocked terrain. The five sides ranged from 45.38 to 53.62 percent (an 8.2-point spread); their mean absolute pairing distance from 50 was 7.4 points. Suits against Breakers, at 31/69, was the sole pairing outside 40–60. The separate `first_wave=10` trial (commit `da67e083` on `rhdeck/r4-wave-gate`) moved Suits against Breakers from 31 to 16 percent and widened mean pairing distance from 7.4 to 11.4 points; it was not carried forward. The terrain-aware orders were intentionally recorded in the v2 lock (15/15); v1 remains 36/36. These were fast scripted-bot games with zero thinking-time cost and say nothing about humans or real-time AI commanders.
 - **The aim is met** when every pairing's win rate in the "after" table lies between 40 and 60 percent and every side's between
   45 and 55. A pairing counts as *shown* to be fair ("fine") only when its whole interval lies between 40 and 60; the
   others are reported as open, with their interval.
@@ -262,7 +263,7 @@ lie on it.
 | `raider` | Magpie | fast; grabs workers' loads |
 | `tank` | Crusher | jaws on tracks, short reach, thickest plates in the game |
 | `siege` | Slinger | throws scrap far, cheap to fire |
-| `crawler` (new) | Crawler | rolling smelter: takes in brass, +10 population, at most 5, slow, worth hunting |
+| `crawler` (new) | Crawler | rolling smelter: takes in brass, +10 population, at most 4, slow, worth hunting |
 
 Buildings: Breaking Yard (headquarters), Cutting Shed, Crane Bay, Pattern Room (research), Magnet Post (gun), Ram
 Post (anti-tank gun). No depot, no refinery. Two doctrines: **Strip Crews** (more brass from each wreck) or
