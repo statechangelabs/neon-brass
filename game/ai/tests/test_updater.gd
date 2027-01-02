@@ -110,6 +110,8 @@ func run(t) -> bool:
 	var no_signature: Dictionary = _manifest("0.2.0")
 	var missing_check := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
 	t.check(not missing_check.ok and not missing_check.update and missing_check.error == Up.SIGNATURE_ERROR, "enforce mode refuses a missing signature with the plain message")
+	var pinned_transition_missing := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", trusted, 1_900_000_000)
+	t.check(not pinned_transition_missing.ok and not pinned_transition_missing.update, "transition refuses unsigned offers once pins exist")
 	t.eq(Up.player_check_error(missing_check), Up.SIGNATURE_ERROR, "the player can see a signature failure")
 	t.eq(Up.player_check_error({"offline": true, "error": "offline"}), "", "offline checks stay quiet")
 	var old_unsigned := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {})

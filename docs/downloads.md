@@ -348,13 +348,14 @@ SHA-256 hashes and relative download paths in that fixed order. `scripts/update_
 canonical bytes with OpenSSL RSA-SHA256; the game verifies them with Godot `Crypto` before showing
 an update.
 
-The client starts in `transition` policy so installed versions can read the unsigned feed during the
+The client starts in `transition` policy so a pre-pin build can read the unsigned feed during the
 switch. With no pinned public keys, that transition path also reads a signed feed as legacy data; it
-does not claim to verify that signature. Once a client has pins, every present signature must verify.
-`enforce` refuses missing, invalid or expired signatures and shows: “We couldn't verify this update.
-You can keep playing.” Set it only after both production public keys are fingerprint-checked into the
-client and the current and rollback offers have signatures. This change contains no production key;
-the running feed remains independent of the code change.
+does not claim to verify that signature. As soon as any pin is present, both `transition` and `enforce`
+require and verify a signature. `enforce` also fails closed when no pins are installed. Missing,
+invalid or expired signatures show: “We couldn't verify this update. You can keep playing.” Set
+enforce only after both production public keys are fingerprint-checked into the client and the
+current and rollback offers have signatures. This change contains no production key; the running
+feed remains independent of the code change.
 
 When `updates.signing_key` is set in the release settings, `release.py` captures the provider
 command's PEM output in memory and signs before upload. A provider failure stops the run; it never

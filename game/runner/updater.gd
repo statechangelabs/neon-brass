@@ -182,15 +182,14 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 	if policy not in ["transition", "enforce"]:
 		out.error = SIGNATURE_ERROR
 		return out
-	var has_signature: bool = manifest.has("signature")
 	var has_trusted_pin := false
 	for pem in trusted_keys.values():
 		if str(pem).strip_edges() != "":
 			has_trusted_pin = true
 			break
-	# A no-pin transition build keeps the legacy path usable while a signed offer is introduced.
-	# Once pins are present, every signed offer is checked; enforce requires a valid signed offer.
-	if policy == "enforce" or (has_signature and has_trusted_pin):
+	# Only a pre-pin transition build keeps the legacy path usable. Once a pin exists, the offer
+	# must be signed and verify; enforce also fails closed when there are no pins at all.
+	if policy == "enforce" or has_trusted_pin:
 		var checked := verify_offer(manifest, trusted_keys, now_unix)
 		if not checked.ok:
 			out.error = SIGNATURE_ERROR
