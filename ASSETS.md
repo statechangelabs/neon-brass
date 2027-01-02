@@ -317,7 +317,7 @@ The landing page at neonbrass.rakheja.xyz (#66, #82, #84) uses only the game's o
 
 ## App icon (`game/icon.png`, `game/icons/`)
 
-The app icon uses a full-bleed, tight crop of the Suits executive portrait artwork at `game/assets/ui/neon_brass_concept/portrait_suits.png`, with a small authentic State Change Circuit badge in the lower-right safe corner. `scripts/make_icon.py` applies a slight contrast, color and sharpness adjustment to help the face read at small sizes, then reuses that exact composite for iOS, macOS, Windows and the project/window icon. The Circuit icon source is kept byte-for-byte at `art/branding/circuit-icon-1024.png`; it was supplied by State Change Labs for this app-icon use on 2027-01-02. The portrait artwork is already logged under “Made for Neon Brass, with AI tools” above.
+The app icon uses a full-bleed, tight crop of the Suits executive portrait artwork at `game/assets/ui/neon_brass_concept/portrait_suits.png`, with the authentic State Change Circuit badge flush to the bottom-right canvas edges. `scripts/make_icon.py` applies a slight contrast, color and sharpness adjustment to help the face read at small sizes, crops only the Circuit source's transparent outer padding, and reuses that composite for iOS, macOS, Windows and the project/window icon. The Circuit icon source is kept byte-for-byte at `art/branding/circuit-icon-1024.png`; it was supplied by State Change Labs for this app-icon use on 2027-01-02. The white mark is verified clear of both rounded masks at 1024, 180, 60 and 32 px. The portrait artwork is already logged under “Made for Neon Brass, with AI tools” above.
 
 | Path | Tool | Date | Notes | Made by |
 |---|---|---|---|---|

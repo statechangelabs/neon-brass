@@ -15,6 +15,7 @@ Outputs:
     docs/screens/icon-*.png       dark/light size checks, plus optional contact sheet
 """
 import io
+import math
 import os
 import shutil
 import struct
@@ -22,20 +23,15 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORTRAIT = os.path.join(ROOT, "game/assets/ui/neon_brass_concept/portrait_suits.png")
 CIRCUIT_BADGE = os.path.join(ROOT, "art/branding/circuit-icon-1024.png")
 SCRATCH = os.path.join(ROOT, ".graveyard")
 
-BRASS = (199, 148, 74)
 MASTER = 1024
-
-# The plaque and mark sit well inside the most restrictive iOS corner mask.
-BADGE_BOX = (676, 676, 956, 956)
-BADGE_RADIUS = 64
-BADGE_INSET = 18
+BADGE_SIDE = 320
 
 
 def cover_crop(img, box, size=MASTER):
@@ -53,30 +49,39 @@ def portrait_art():
     return ImageEnhance.Sharpness(art).enhance(1.12)
 
 
+def circuit_source():
+    """Return the original Circuit badge cropped only to its nontransparent pixels."""
+    source = Image.open(CIRCUIT_BADGE).convert("RGBA")
+    bounds = source.getchannel("A").getbbox()
+    if not bounds:
+        raise RuntimeError(f"{CIRCUIT_BADGE} is fully transparent")
+    crop = source.crop(bounds)
+    pixels = crop.load()
+    mark = Image.new("L", crop.size, 0)
+    mark_pixels = mark.load()
+    for y in range(crop.height):
+        for x in range(crop.width):
+            r, g, b, a = pixels[x, y]
+            if a > 64 and r > 225 and g > 225 and b > 225:
+                mark_pixels[x, y] = a
+    return crop, mark
+
+
 def badge_layer():
-    """Draw a quiet contrast plaque around the untouched Circuit app-icon asset."""
+    """Place the real rounded Circuit icon flush to the canvas bottom and right."""
     layer = Image.new("RGBA", (MASTER, MASTER), (0, 0, 0, 0))
-    x0, y0, x1, y1 = BADGE_BOX
-    side = x1 - x0
-    shadow = Image.new("RGBA", layer.size, (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle(
-        (x0 + 4, y0 + 7, x1 + 4, y1 + 7), BADGE_RADIUS,
-        fill=(0, 0, 0, 210),
-    )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(11))
-    layer = Image.alpha_composite(layer, shadow)
+    badge, _ = circuit_source()
+    badge = badge.resize((BADGE_SIDE, BADGE_SIDE), Image.Resampling.LANCZOS)
+    layer.alpha_composite(badge, (MASTER - BADGE_SIDE, MASTER - BADGE_SIDE))
+    return layer
 
-    plaque = Image.new("RGBA", layer.size, (0, 0, 0, 0))
-    ImageDraw.Draw(plaque).rounded_rectangle(
-        BADGE_BOX, BADGE_RADIUS, fill=(7, 11, 18, 255),
-        outline=BRASS + (255,), width=7,
-    )
-    layer = Image.alpha_composite(layer, plaque)
 
-    badge = Image.open(CIRCUIT_BADGE).convert("RGBA")
-    inner = side - BADGE_INSET * 2
-    badge = badge.resize((inner, inner), Image.Resampling.LANCZOS)
-    layer.alpha_composite(badge, (x0 + BADGE_INSET, y0 + BADGE_INSET))
+def circuit_mark_layer():
+    """Rasterize the official white mark from the source icon for mask-clearance checks."""
+    _, mark = circuit_source()
+    mark = mark.resize((BADGE_SIDE, BADGE_SIDE), Image.Resampling.LANCZOS)
+    layer = Image.new("L", (MASTER, MASTER), 0)
+    layer.paste(mark, (MASTER - BADGE_SIDE, MASTER - BADGE_SIDE))
     return layer
 
 
@@ -183,10 +188,9 @@ def contact_sheet(img, path):
     sheet.save(path)
 
 
-def rounded_mask(radius):
-    mask = Image.new("L", (MASTER, MASTER), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, MASTER - 1, MASTER - 1), radius,
-                                            fill=255)
+def rounded_mask(size, radius):
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size - 1, size - 1), radius, fill=255)
     return mask
 
 
@@ -209,15 +213,36 @@ def verify_ico(path):
     return sorted(sizes)
 
 
+def verify_rgb_png(path, size):
+    data = open(path, "rb").read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
+        raise RuntimeError(f"{path}: not a PNG with an IHDR")
+    width, height, bit_depth, color_type, _, _, _ = struct.unpack_from(">IIBBBBB", data, 16)
+    if (width, height) != (size, size) or (bit_depth, color_type) != (8, 2):
+        raise RuntimeError(f"{path}: PNG IHDR is {width}x{height}, depth {bit_depth}, color type {color_type}")
+    offset = 8
+    has_trns = False
+    while offset + 12 <= len(data):
+        length = struct.unpack_from(">I", data, offset)[0]
+        kind = data[offset + 4:offset + 8]
+        has_trns |= kind == b"tRNS"
+        offset += length + 12
+        if kind == b"IEND":
+            break
+    if has_trns:
+        raise RuntimeError(f"{path}: transparent tRNS chunk is present")
+    image = Image.open(path)
+    if image.mode != "RGB" or "transparency" in image.info:
+        raise RuntimeError(f"{path}: Pillow reads {image.mode} with transparency metadata")
+
+
 def verify_outputs(img):
     expected_pngs = ((os.path.join(ROOT, "game/icon.png"), 1024),
                      (os.path.join(ROOT, "game/icons/ios/icon-1024.png"), 1024),
                      (os.path.join(ROOT, "game/icons/ios/icon-180.png"), 180),
                      (os.path.join(ROOT, "game/icons/ios/icon-120.png"), 120))
     for path, size in expected_pngs:
-        check = Image.open(path)
-        if check.size != (size, size) or check.mode != "RGB":
-            raise RuntimeError(f"{path}: got {check.size} {check.mode}, expected {size}x{size} RGB")
+        verify_rgb_png(path, size)
     preset = open(os.path.join(ROOT, "game/export_presets.cfg")).read()
     project = open(os.path.join(ROOT, "game/project.godot")).read()
     preset_paths = {
@@ -243,12 +268,20 @@ def verify_outputs(img):
     if any(max(max(ch) - min(ch) for ch in line.getextrema()) < 20 for line in edge_lines):
         raise RuntimeError("the full-bleed artwork has a uniform outer edge")
 
-    badge = Image.new("L", (MASTER, MASTER), 0)
-    ImageDraw.Draw(badge).rounded_rectangle(BADGE_BOX, BADGE_RADIUS, fill=255)
-    for name, radius in (("iOS", 230), ("macOS", 180)):
-        outside = ImageChops.subtract(badge, rounded_mask(radius))
-        if outside.getbbox():
-            raise RuntimeError(f"Circuit badge crosses the {name} rounded-corner mask")
+    badge_bounds = badge_layer().getchannel("A").getbbox()
+    expected_bounds = (MASTER - BADGE_SIDE, MASTER - BADGE_SIDE, MASTER, MASTER)
+    if badge_bounds != expected_bounds:
+        raise RuntimeError(f"Circuit badge is not flush to the canvas: {badge_bounds}")
+    source_mark = circuit_mark_layer()
+    for n in (1024, 180, 60, 32):
+        mark = source_mark.resize((n, n), Image.Resampling.LANCZOS).point(
+            lambda v: 255 if v > 32 else 0,
+        )
+        for name, radius in (("iOS", 230), ("macOS", 180)):
+            mask_radius = math.ceil(radius * n / MASTER)
+            outside = ImageChops.subtract(mark, rounded_mask(n, mask_radius))
+            if outside.getbbox():
+                raise RuntimeError(f"Circuit white mark crosses {name} mask at {n}px")
 
     ico_sizes = verify_ico(os.path.join(ROOT, "game/icons/icon.ico"))
     os.makedirs(SCRATCH, exist_ok=True)
@@ -268,7 +301,7 @@ def verify_outputs(img):
     finally:
         shutil.rmtree(tmp)
     print("Verified PNGs: game/icon.png 1024 RGB; iOS icon-1024/180/120 RGB, exact dimensions")
-    print(f"Verified ICO: {ico_sizes}; ICNS: {icns_sizes}; badge clears iOS/macOS corner masks")
+    print(f"Verified ICO: {ico_sizes}; ICNS: {icns_sizes}; mark clears iOS/macOS masks at 1024/180/60/32; badge is flush bottom/right")
     print("Verified full-bleed edges: all four outer edges contain varied artwork")
     print("Verified export wiring: iOS preset, project icon, macOS and Windows native icons")
 
