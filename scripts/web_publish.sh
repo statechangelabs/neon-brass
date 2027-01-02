@@ -39,6 +39,12 @@ check() {
 		path="${f%.html}"; [[ "$f" == index.html ]] && path=""
 		cmp -s <(curl -fsSL "$to/$path") "$out/$f" || { echo "web_publish: $to/$path is not what is staged here" >&2; bad=1; }
 	done
+	for f in index.html get-started.html credits.html; do
+		grep -Fq '<a href="https://statechange.ai/privacy-policy">Privacy Policy</a>' "$out/$f" \
+			|| { echo "web_publish: $f does not link to the central Privacy Policy" >&2; bad=1; }
+		grep -Fq '<a href="https://statechange.ai/terms-of-service">Terms of Service</a>' "$out/$f" \
+			|| { echo "web_publish: $f does not link to the central Terms of Service" >&2; bad=1; }
+	done
 	part="$(mktemp)"
 	for f in "$out"/flight/*.mp4; do
 		size="$(curl -fsSL -r 0-65535 -o "$part" -w '%header{content-range}' "$to/flight/${f##*/}")" || size=none
