@@ -28,11 +28,56 @@ class StubClient extends RefCounted:
 			"tool_calls": [{"name": "wait", "arguments": {"ticks": 200}}], "tokens": {}}
 
 
-func _ctl(cfg: Dictionary, faction: String = "hackers") -> Object:
+## A client whose call stays in flight until the test releases it, so an order can arrive mid-flight.
+class SlowClient extends RefCounted:
+	signal release()
+	var backend := "stub"
+	var model := "stub"
+	var native_tools := true
+	var hybrid_prompt := false
+	var extra := {}
+	var calls: Array = []
+	var hold := false
+
+	func probe() -> Dictionary:
+		return {"ok": true}
+
+	func chat(messages: Array, _tools: Array, _opts: Dictionary) -> Dictionary:
+		calls.append(messages.duplicate(true))
+		if hold:
+			hold = false
+			await release
+		return {"ok": true, "content": "PLAN: holding.", "thinking": "",
+			"tool_calls": [{"name": "wait", "arguments": {"ticks": 200}}], "tokens": {}}
+
+
+func _ctl(cfg: Dictionary, faction: String = "hackers", client: RefCounted = null) -> Object:
 	var base := {"type": "llm", "backend": "ollama", "model": "stub"}
 	base.merge(cfg, true)
-	var c = Ctl.new(0, base, faction, StubClient.new())
+	var c = Ctl.new(0, base, faction, client if client != null else StubClient.new())
 	return c
+
+
+## Run decide() in the background and hand its result to `out` when it finishes.
+func _decide_into(out: Dictionary, ctl: Object, obs: Dictionary, ctx: Dictionary) -> void:
+	out["d"] = await ctl.decide(obs, ctx)
+
+
+## Start a decision and return once its model call is in flight (the client is holding the answer).
+func _start_in_flight(ctl: Object, client: SlowClient, obs: Dictionary, ctx: Dictionary, out: Dictionary) -> void:
+	client.hold = true
+	var before: int = client.calls.size()
+	_decide_into(out, ctl, obs, ctx)
+	while client.calls.size() == before:
+		await Engine.get_main_loop().process_frame
+
+
+## Let a held model call finish and return the decision record.
+func _finish_in_flight(client: SlowClient, out: Dictionary) -> Dictionary:
+	client.release.emit()
+	while not out.has("d"):
+		await Engine.get_main_loop().process_frame
+	return out["d"]
 
 
 func run(t) -> bool:
@@ -187,6 +232,53 @@ func run(t) -> bool:
 	t.eq([late.prompt_meta().order, late.prompt_meta().order_tick], ["First.", 10], "the stamp names the order that was in the prompt")
 	late.build_messages(obs, ctx)
 	t.eq(late.prompt_meta().order, "Second.", "and the next decision's names the new one")
+	# Direct decide() regressions for #177: an order that arrives while the model thinks is not stamped on the
+	# in-flight decision, and is stamped on the next decision that actually sees it.
+	var slow := SlowClient.new()
+	var live = _ctl({"mode": "coached", "strategy": "Rush."}, "hackers", slow)
+	live.set_order("First.", 10)
+	var out1 := {}
+	await _start_in_flight(live, slow, obs, ctx, out1)
+	live.set_order("Second.", 20)
+	slow.native_tools = false   # a client can learn mid-call that its endpoint has no tools; the prompt was built with them
+	var d1: Dictionary = await _finish_in_flight(slow, out1)
+	t.eq([d1.prompt_meta.order, d1.prompt_meta.order_tick], ["First.", 10], "mid-flight replacement: in-flight decision keeps the order its prompt carried")
+	t.eq(d1.prompt_meta.native_tools, true, "mid-flight: native_tools is the prompt's value, not the client's later one")
+	t.check(String(d1.prompt_meta.orders_block).contains("First.") and not String(d1.prompt_meta.orders_block).contains("Second."), "mid-flight replacement: orders_block is the in-flight prompt's block")
+	t.check(String(d1.prompt_meta.user_prompt).contains("First.") and not String(d1.prompt_meta.user_prompt).contains("Second."), "mid-flight replacement: user_prompt does not contain the new order")
+	t.check(d1.prompt_meta.has("system_prompt") and d1.prompt_meta.has("tools_hash") and int(d1.prompt_meta.order_tick) == 10, "mid-flight replacement: existing record fields stay compatible")
+	t.eq([live.order_text, live.order_tick], ["Second.", 20], "mid-flight replacement: the live order did change")
+	t.eq([live.prompt_meta().order, live.prompt_meta().order_tick], ["First.", 10], "mid-flight replacement: prompt_meta stays the in-flight prompt snapshot until the next prompt is built")
+	t.eq(live.prompt_meta().native_tools, true, "mid-flight: prompt_meta keeps the prompt's native_tools too")
+	slow.native_tools = true
+	var d2: Dictionary = await live.decide(obs, ctx)
+	t.eq([d2.prompt_meta.order, d2.prompt_meta.order_tick], ["Second.", 20], "mid-flight replacement: next decision is stamped with the order it saw")
+	t.check(String(d2.prompt_meta.user_prompt).contains("Second.") and not String(d2.prompt_meta.user_prompt).contains("First."), "mid-flight replacement: next prompt carries the new order")
+	# A first order arriving while a no-order prompt is in flight must not appear on that decision.
+	var slow2 := SlowClient.new()
+	var live2 = _ctl({"mode": "coached", "strategy": "Rush."}, "hackers", slow2)
+	var out2 := {}
+	await _start_in_flight(live2, slow2, obs, ctx, out2)
+	live2.set_order("Late arrival.", 30)
+	var d3: Dictionary = await _finish_in_flight(slow2, out2)
+	t.check(not d3.prompt_meta.has("order") and not d3.prompt_meta.has("order_tick"), "mid-flight first order: no order stamp on a decision whose prompt had none")
+	t.check(String(d3.prompt_meta.orders_block).contains("Strategy: Rush.") and not String(d3.prompt_meta.orders_block).contains("Latest order"), "mid-flight first order: orders_block has only the in-flight strategy")
+	t.check(not String(d3.prompt_meta.user_prompt).contains("Late arrival."), "mid-flight first order: user_prompt has no order")
+	var d4: Dictionary = await live2.decide(obs, ctx)
+	t.eq([d4.prompt_meta.order, d4.prompt_meta.order_tick], ["Late arrival.", 30], "mid-flight first order: next decision is stamped with it")
+	# A withdrawal arriving mid-flight must not erase the order the in-flight prompt carried.
+	var slow3 := SlowClient.new()
+	var live3 = _ctl({"mode": "coached", "strategy": "Rush."}, "hackers", slow3)
+	live3.set_order("Hold.", 40)
+	var out3 := {}
+	await _start_in_flight(live3, slow3, obs, ctx, out3)
+	live3.set_order("", 50)
+	var d5: Dictionary = await _finish_in_flight(slow3, out3)
+	t.eq([d5.prompt_meta.order, d5.prompt_meta.order_tick], ["Hold.", 40], "mid-flight withdrawal: in-flight decision keeps the order its prompt carried")
+	t.check(String(d5.prompt_meta.user_prompt).contains("Hold."), "mid-flight withdrawal: user_prompt still has the order")
+	var d6: Dictionary = await live3.decide(obs, ctx)
+	t.check(not d6.prompt_meta.has("order") and not d6.prompt_meta.has("order_tick"), "mid-flight withdrawal: next decision has no order stamp")
+	t.check(not String(d6.prompt_meta.orders_block).contains("Latest order"), "mid-flight withdrawal: next prompt has no live order")
 	# A bot that takes over a model's seat is recorded as a bot.
 	var r2 = Runner.new()
 	r2.setup({"seed": 7, "ruleset": "v2", "time_mode": "fast", "max_ticks": 60, "trace_path": "", "replay_path": "", "players": [

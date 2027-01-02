@@ -83,6 +83,9 @@ func _init(p_player: int = 0, p_config: Dictionary = {}, p_faction: String = "",
 ## The live order (order_text, order_tick) may be newer: a coach can speak while the model still thinks.
 var told := {}
 var order_revision := 0   # identical words can be spoken twice at the same tick
+## The metadata of the last prompt built, frozen before the model call (#177). prompt_meta() reads this snapshot
+## so an order (or any other controller change) while the model thinks cannot rewrite the decision record.
+var _prompt_meta_snap: Dictionary = {}
 
 
 func describe() -> String:
@@ -90,6 +93,12 @@ func describe() -> String:
 
 
 func prompt_meta() -> Dictionary:
+	if not _prompt_meta_snap.is_empty():
+		return _prompt_meta_snap.duplicate(true)
+	return _prompt_meta_now()
+
+
+func _prompt_meta_now() -> Dictionary:
 	var pm := {"backend": client.backend if client else "", "model": client.model if client else "",
 		"system_hash": _system_hash, "native_tools": client.native_tools if client else false,
 		"prompt_style": "rules" if rules_only else ("lite" if lite else "full"), "advisor": use_advisor, "plan": plan}
@@ -187,6 +196,7 @@ func build_messages(obs: Dictionary, ctx: Dictionary) -> Array:
 		sys = _Prompt.system_prompt(f, client.native_tools, client.hybrid_prompt)
 		user = _with_orders(top, _Prompt.user_message(obs, ctx, notes.get_all()))
 	_system_hash = str(sys.hash())
+	_prompt_meta_snap = _prompt_meta_now()
 	return [{"role": "system", "content": sys}, {"role": "user", "content": user}]
 
 
@@ -233,6 +243,7 @@ static func _with_orders(block: String, user: String) -> String:
 
 func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	told = {}
+	_prompt_meta_snap = {}
 	if faction == "":
 		faction = String(obs.get("faction", ""))
 	if _probe.is_empty():
@@ -246,11 +257,17 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 	var attempts := 0
 	var res: Dictionary = {}
 	var messages: Array = []
+	# The exact prompt metadata sent on the last attempt, snapshotted before the model call (#177).
+	var sent_meta: Dictionary = {}
 	# Reasoning tokens stream as thinking; without them (lite mode) the reply prose streams instead.
 	var streamed := {"thinking": false, "prose": ""}
 	while true:
 		attempts += 1
 		messages = build_messages(obs, ctx)
+		sent_meta = prompt_meta()
+		sent_meta["system_prompt"] = String(messages[0].content) if not messages.is_empty() else ""
+		sent_meta["user_prompt"] = String(messages[1].content) if messages.size() > 1 else ""
+		sent_meta["tools_hash"] = str(JSON.stringify(tools).hash())
 		var remaining: int = max_think_ms - (Time.get_ticks_msec() - t0)
 		res = await client.chat(messages, tools, {
 			"max_ms": max(remaining, 1),
@@ -319,12 +336,8 @@ func decide(obs: Dictionary, ctx: Dictionary) -> Dictionary:
 		raw["advisor_calls"] = _advice.get("calls", [])
 		raw["advisor_followed"] = _followed(_advice.get("calls", []), commands)
 	var d := make_decision(commands, ex.thinking, latency, tokens, raw)
-	# Spec §15: exact prompt for HALO export.
-	var pm := prompt_meta()
-	pm["system_prompt"] = String(messages[0].content) if not messages.is_empty() else ""
-	pm["user_prompt"] = String(messages[1].content) if messages.size() > 1 else ""
-	pm["tools_hash"] = str(JSON.stringify(tools).hash())
-	d["prompt_meta"] = pm
+	# Spec §15: exact prompt for HALO export, frozen before the call so a mid-flight order cannot change it (#177).
+	d["prompt_meta"] = sent_meta
 	decision_made.emit(player, d)
 	return d
 
