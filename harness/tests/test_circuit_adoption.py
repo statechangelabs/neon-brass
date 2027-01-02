@@ -75,6 +75,7 @@ class BundleDescriptionTest(unittest.TestCase):
         for d in ("game", "scripts", "bin"):
             (repo / d).mkdir(parents=True)
         shutil.copy(SCRIPTS / "desktop_bundle.sh", repo / "scripts" / "desktop_bundle.sh")
+        shutil.copy(SCRIPTS / "desktop_manifest.py", repo / "scripts" / "desktop_manifest.py")
         shutil.copy(SCRIPTS / "macos.entitlements", repo / "scripts" / "macos.entitlements")
         shutil.copy(REPO_ROOT / "circuit.json", repo / "circuit.json")
         bindir = repo / "bin"

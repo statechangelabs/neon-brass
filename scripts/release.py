@@ -276,8 +276,9 @@ class Tools:
         with open(presets, "w") as f:
             f.write(re.sub(r"(?m)^(application/(?:short_version|version|file_version|product_version))=.*$", r'\1="%s"' % run.version, text))
         one_thread(os.path.join(src, "game", "project.godot"))
-        # Packed by this checkout's script, also for an older commit (`back`), whose own may lack what a Mac needs.
+        # Pack and manifest schema come from this checkout, also for an older commit (`back`).
         shutil.copy(os.path.join(ROOT, "scripts", "desktop_bundle.sh"), os.path.join(src, "scripts"))
+        shutil.copy(os.path.join(ROOT, "scripts", "desktop_manifest.py"), os.path.join(src, "scripts"))
         # Both in one go: where heavy work takes turns (settings, "heavy"), each turn is a wait.
         self.must("build", ["bash", "-c", 'scripts/desktop_bundle.sh --version="$0" && '
                             '"$GODOT" --headless --path game -s res://runner/cli_main.gd -- --match=default --seed=7 --max-ticks=3000', run.version],

@@ -6,10 +6,10 @@
 #   neon-brass-<version>-windows-x86_64.zip   Neon Brass/: the .exe, a .console.exe that prints to the
 #                                             terminal, the game data (.pck) and README.txt
 #   neon-brass-<version>-linux-x86_64.tar.gz  neon-brass/: the binary, the game data (.pck), README.txt
-#   manifest.json                             version, commit, Godot version, each file's size and SHA-256
+#   manifest.json                             version, previous version, commit, Godot version and all platform rows
 # scripts/desktop_deploy.sh uploads them to R2. docs/downloads.md explains the layout.
 #
-#   scripts/desktop_bundle.sh [--version=<label>] [--platforms=mac,windows,linux]
+#   scripts/desktop_bundle.sh [--version=<label>] [--previous=<version>] [--platforms=mac,windows,linux]
 #
 # Needs Godot 4.7.2 and its export templates for the platforms asked for (macos.zip,
 # windows_release_x86_64.exe and its _console twin, linux_release.x86_64) in Godot's
@@ -20,10 +20,12 @@ ROOT="$(pwd)"
 GODOT="${GODOT:-godot}"
 
 version=""
+previous=""
 platforms="mac,windows,linux"
 for a in "$@"; do
 	case "$a" in
 		--version=*) version="${a#*=}" ;;
+		--previous=*) previous="${a#*=}" ;;
 		--platforms=*) platforms="${a#*=}" ;;
 		*) echo "desktop_bundle: unknown option $a" >&2; exit 2 ;;
 	esac
@@ -157,29 +159,7 @@ done
 rm -rf "$stage"
 
 godot_version="$("$GODOT" --version | head -1)"
-python3 - "$out" "$version" "$commit" "$godot_version" "${files[@]}" <<'EOF'
-import hashlib, json, os, sys, time
-out, version, commit, godot = sys.argv[1:5]
-files = {}
-for item in sys.argv[5:]:
-    platform, name = item.split("=", 1)
-    path = os.path.join(out, name)
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    files[platform] = {"name": name, "size": os.path.getsize(path), "sha256": h.hexdigest()}
-manifest = {
-    "version": version,
-    "commit": commit,
-    "godot": godot,
-    "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "files": files,
-}
-with open(os.path.join(out, "manifest.json"), "w") as f:
-    json.dump(manifest, f, indent=2)
-    f.write("\n")
-EOF
+python3 scripts/desktop_manifest.py bundle "$out" "$version" "$commit" "$godot_version" "$previous" "${files[@]}" > "$out/manifest.json"
 
 echo "desktop_bundle: $version in export/desktop:"
 for item in "${files[@]}"; do
