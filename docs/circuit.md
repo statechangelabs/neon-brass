@@ -63,8 +63,12 @@ A model contestant becomes an ordinary bot profile, which the game checks, so [p
   per-match token). The harness passes the URL and key variable name through the child process environment, never
   through `game_config.json`, `profiles/`, traces, logs or replays. The child game's environment has real cloud
   provider keys stripped (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`,
-  `GOOGLE_API_KEY`). Without `seat.server`, standalone BYOK settings and the service's usual address/key variable
-  still apply when launched directly. Keys are read only from the environment.
+  `GOOGLE_API_KEY`), as are unrelated secret-looking variables and profile-validation subprocesses. A brokered seat
+  receives only its exact broker `key_env` (and the contract's non-secret `CIRCUIT_BROKER_URL` /
+  `CIRCUIT_BROKER_MATCH_ID`); a direct seat such as `circuit/matches/hosted.json` keeps only the exact `key_env` it
+  names (`ANTHROPIC_API_KEY`) while every other cloud key is stripped. Without `seat.server`, standalone BYOK
+  settings and the service's usual address/key variable still apply when launched directly. Keys are read only
+  from the environment.
 - **`llama_server`** without a `base_url` takes a model from the game's catalog, or a `.gguf` file in its local models
   folder, and starts a server for it. `omlx` and `openai_compat` use `base_url`, or port 8000 on this machine.
 - **`server.key_env`** in the seat names the environment variable with the key. No key is ever written down.

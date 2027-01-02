@@ -11,11 +11,13 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import helpers
 import circuit
+import profiles
 from common import GAME_DIR, REPO_ROOT, find_godot, read_jsonl
 from run_batch import ensure_imported, parse_summary
 from test_profiles import MockModel
@@ -183,19 +185,94 @@ class ContestantTest(unittest.TestCase):
         text = circuit.profile_text("seat-0", seat["contestant"], circuit.server_of(seat))
         self.assertNotIn("127.0.0.1", text)
         self.assertNotIn("MY_BROKER_TOKEN", text)
-        made = {"runtime": {"base_url": seat["server"]["base_url"], "key_env": seat["server"]["key_env"]}}
+        made = {"runtime": {"mode": "brokered", "base_url": seat["server"]["base_url"], "key_env": seat["server"]["key_env"]}}
         base = {"PATH": "/bin", "OPENROUTER_API_KEY": "sk-or-parent", "OPENAI_API_KEY": "sk-openai-parent",
                 "ANTHROPIC_API_KEY": "sk-ant-parent", "GEMINI_API_KEY": "gemini-parent", "GOOGLE_API_KEY": "google-parent",
                 "NEON_BRASS_API_KEY_P1": "pasted-parent", "HF_TOKEN": "hf-parent", "MY_BROKER_TOKEN": "ephemeral-seat-token",
-                "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "KEEP": "yes"}
+                "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "CIRCUIT_BROKER_SECRET": "synthetic-secret",
+                "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1", "KEEP": "yes"}
         env = circuit.runtime_env([made], base=base)
         self.assertEqual(env, {"PATH": "/bin", "MY_BROKER_TOKEN": "ephemeral-seat-token",
-                               "CIRCUIT_BROKER_TOKEN_SEAT_1": "other-ephemeral", "KEEP": "yes",
-                               "NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1",
+                               "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1",
+                               "KEEP": "yes", "NEON_BRASS_RUNTIME_BASE_URL_0": "http://127.0.0.1:9/v1",
                                "NEON_BRASS_RUNTIME_KEY_ENV_0": "MY_BROKER_TOKEN"},
-                         "cloud/parent keys stripped; only the named seat token and handler survive")
-        for cloud in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "NEON_BRASS_API_KEY_P1", "HF_TOKEN"):
-            self.assertNotIn(cloud, env)
+                         "cloud/parent keys and unnamed broker vars stripped; only exact named token and contract vars survive")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "HF_TOKEN", "CIRCUIT_BROKER_SECRET", "CIRCUIT_BROKER_TOKEN_SEAT_1"):
+            self.assertNotIn(bad, env)
+
+    def test_runtime_env_separates_brokered_and_direct_seats(self):
+        clouds = {"OPENROUTER_API_KEY": "sk-or", "OPENAI_API_KEY": "sk-openai", "ANTHROPIC_API_KEY": "sk-ant",
+                  "GEMINI_API_KEY": "gem", "GOOGLE_API_KEY": "goog", "NEON_BRASS_API_KEY_P1": "pasted",
+                  "CIRCUIT_BROKER_SECRET": "broker-secret", "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1",
+                  "CIRCUIT_BROKER_MATCH_ID": "m1", "PATH": "/bin", "KEEP": "yes"}
+        # Brokered seat: only its exact broker token passes; cloud keys and synthetic CIRCUIT_BROKER_* secrets do not.
+        brokered = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1", "key_env": "CIRCUIT_BROKER_TOKEN_SEAT_0"}}
+        env = circuit.runtime_env([brokered], base={**clouds, "CIRCUIT_BROKER_TOKEN_SEAT_0": "cbk-token"})
+        self.assertEqual(env.get("CIRCUIT_BROKER_TOKEN_SEAT_0"), "cbk-token")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), clouds["CIRCUIT_BROKER_URL"])
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+        # A brokered seat cannot smuggle a cloud key through key_env either.
+        smuggled = {"runtime": {"mode": "brokered", "base_url": "http://127.0.0.1:54321/v1", "key_env": "ANTHROPIC_API_KEY"}}
+        self.assertNotIn("ANTHROPIC_API_KEY", circuit.runtime_env([smuggled], base=clouds))
+        # Direct hosted.json seat: its explicitly named ANTHROPIC_API_KEY is kept; every other cloud/secret var is stripped.
+        hosted = circuit.load_match(REPO_ROOT / "circuit/matches" / "hosted.json")
+        server = circuit.server_of(hosted["seats"][0])
+        self.assertEqual(server, {"base_url": "", "key_env": "ANTHROPIC_API_KEY"})
+        direct = {"runtime": {"mode": "direct", "key_env": server["key_env"]}}
+        env = circuit.runtime_env([direct], base=clouds)
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), clouds["CIRCUIT_BROKER_URL"])
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
+
+    def test_profile_validation_subprocess_gets_filtered_env(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        seen = {}
+
+        class Done:
+            returncode = 0
+            stderr = ""
+            stdout = json.dumps({"ok": True, "profile": {"controller": {"type": "llm", "backend": "openai_compat",
+                                                                      "model": "m", "max_commands": 12, "plan": True,
+                                                                      "advisor": False, "advisor_pick": False, "prompt": "rules"}}}) + "\n"
+
+        def fake_run(cmd, **kw):
+            seen["cmd"], seen["env"] = cmd, kw.get("env")
+            return Done()
+
+        base = {"PATH": "/bin", "OPENROUTER_API_KEY": "sk-or-parent", "OPENAI_API_KEY": "sk-openai-parent",
+                "ANTHROPIC_API_KEY": "sk-ant-parent", "GEMINI_API_KEY": "gemini-parent", "GOOGLE_API_KEY": "google-parent",
+                "NEON_BRASS_API_KEY_P1": "pasted-parent", "CIRCUIT_BROKER_SECRET": "broker-secret",
+                "CIRCUIT_BROKER_TOKEN_SEAT_0": "cbk-token", "HF_TOKEN": "hf-parent",
+                "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1", "CIRCUIT_BROKER_MATCH_ID": "m1", "KEEP": "yes"}
+        bad_vars = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+                    "NEON_BRASS_API_KEY_P1", "CIRCUIT_BROKER_SECRET", "CIRCUIT_BROKER_TOKEN_SEAT_0", "HF_TOKEN")
+        with mock.patch.dict(os.environ, base, clear=True), mock.patch("profiles.subprocess.run", side_effect=fake_run):
+            seat = {"seat": 0, "contestant": model("Ada", "openai_compat")}
+            made = circuit.make_seat(seat, tmp, "/fake/godot")
+        env = seen.get("env")
+        self.assertIsNotNone(env, "profile validation ran without a filtered env")
+        self.assertEqual(env.get("PATH"), "/bin")
+        self.assertEqual(env.get("CIRCUIT_BROKER_URL"), "http://127.0.0.1:54321/v1")
+        self.assertEqual(env.get("CIRCUIT_BROKER_MATCH_ID"), "m1")
+        for bad in bad_vars:
+            self.assertNotIn(bad, env, "parent %s leaked into profile validation" % bad)
+        self.assertEqual(made["runtime"].get("mode"), "direct", "a seat without base_url is a direct seat")
+        # profiles.check_file/load_profiles also filter by default, not only when circuit.py passes env.
+        seen.clear()
+        with mock.patch.dict(os.environ, base, clear=True), mock.patch("profiles.subprocess.run", side_effect=fake_run):
+            profiles.check_file("/fake/godot", str(tmp / "profile.md"))
+        env = seen.get("env")
+        self.assertIsNotNone(env, "check_file launched without a filtered env")
+        for bad in bad_vars:
+            self.assertNotIn(bad, env, "parent %s leaked into profiles.check_file" % bad)
 
     def test_refusals(self):
         for c, server, why in [(model("A", service="acme"), {}, "cannot reach 'acme'"),
@@ -373,6 +450,22 @@ class GodotCircuitTest(Tmp):
             self.assertNotIn("api_key_env", c)
             for setting in ("temperature", "max_tokens", "effort", "settings"):
                 self.assertNotIn(setting, c, "verify_from replay carries no private seat setting %s" % setting)
+
+    def test_hosted_direct_seat_uses_its_named_key_env(self):
+        m = circuit.load_match(REPO_ROOT / "circuit" / "matches" / "hosted.json")
+        seats = [circuit.make_seat(s, self.out, GODOT) for s in m["seats"]]
+        self.assertEqual(seats[0]["runtime"].get("mode"), "direct")
+        self.assertEqual(seats[0]["runtime"].get("key_env"), "ANTHROPIC_API_KEY")
+        self.assertEqual(seats[0]["controller"].get("type"), "remote_api", "hosted anthropic stays on its native client")
+        env = circuit.runtime_env(seats, base={"PATH": "/bin", "ANTHROPIC_API_KEY": "sk-ant-direct",
+                                               "OPENAI_API_KEY": "sk-openai", "GEMINI_API_KEY": "gem",
+                                               "OPENROUTER_API_KEY": "sk-or", "CIRCUIT_BROKER_SECRET": "broker-secret",
+                                               "CIRCUIT_BROKER_URL": "http://127.0.0.1:54321/v1",
+                                               "CIRCUIT_BROKER_MATCH_ID": "m1"})
+        self.assertEqual(env.get("ANTHROPIC_API_KEY"), "sk-ant-direct", "direct seat keeps its exactly named key env")
+        self.assertEqual(env.get("NEON_BRASS_RUNTIME_KEY_ENV_0"), "ANTHROPIC_API_KEY")
+        for bad in ("OPENAI_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "CIRCUIT_BROKER_SECRET"):
+            self.assertNotIn(bad, env)
 
     def test_a_model_seat_has_no_endpoint_in_the_config(self):
         s = circuit.make_seat({"seat": 0, "contestant": model("Ada", "ollama")}, self.out, GODOT)

@@ -130,6 +130,21 @@ func run(t) -> bool:
 	var probe: Dictionary = await cli.probe()
 	t.eq(probe.get("error"), "missing_api_key", "missing broker token names no env var")
 	t.check(not String(probe.get("error", "")).contains(missing_env), "no key_env leaks in the error")
+	# Direct hosted seat (circuit/matches/hosted.json): its named key env survives the Python filter and resolves.
+	var anth_key := "ANTHROPIC_API_KEY"
+	var anth_env := "NEON_BRASS_RUNTIME_KEY_ENV_2"
+	var old_anth := OS.get_environment(anth_key)
+	var old_anth_env := OS.get_environment(anth_env)
+	OS.set_environment(anth_key, "sk-ant-direct-test")
+	OS.set_environment(anth_env, anth_key)
+	var direct_cfg := {"type": "remote_api", "provider": "anthropic", "model": "claude-sonnet-5-5",
+		"circuit_runtime_env": true}
+	var direct_ctl = Factory.create(direct_cfg, 2)
+	t.eq(direct_ctl.client.api_key, "sk-ant-direct-test", "direct hosted seat reads its exact named key env")
+	var direct_probe: Dictionary = await direct_ctl.client.probe()
+	t.eq(direct_probe.get("ok"), true, "direct hosted anthropic seat is not missing_api_key")
+	OS.set_environment(anth_key, old_anth)
+	OS.set_environment(anth_env, old_anth_env)
 	OS.set_environment(url_key, old_url)
 	OS.set_environment(env_key, old_env)
 	OS.set_environment(token_env, old_tok)

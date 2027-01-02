@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import profiles  # noqa: E402
-from common import CLI_SCRIPT, GAME_DIR, REPO_ROOT, TICK_MS, find_godot, read_jsonl  # noqa: E402
+from common import CLOUD_KEY_ENVS, CLI_SCRIPT, GAME_DIR, NEON_BRASS_API_KEY_PREFIX, REPO_ROOT, TICK_MS, clean_env, find_godot, read_jsonl  # noqa: E402
 from run_batch import ensure_imported, llama_servers, parse_summary  # noqa: E402
 
 GAME = json.loads((REPO_ROOT / "circuit.json").read_text(encoding="utf-8"))
@@ -47,10 +47,6 @@ RUNTIME_BASE_URL_ENV = "NEON_BRASS_RUNTIME_BASE_URL_%d"
 RUNTIME_KEY_ENV_ENV = "NEON_BRASS_RUNTIME_KEY_ENV_%d"
 CORE_SOUL_LABEL = "Core soul: "
 ADDENDUM_LABEL = "Neon Brass addendum: "
-# The Circuit strips real cloud/provider keys from a game's environment (entrant-profiles.md "Launch handoff for
-# games"). The harness starts the game itself, so it strips them again for the child: no provider key is inherited.
-CLOUD_KEY_ENVS = ("OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
-SECRET_ENV_RE = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL", re.IGNORECASE)
 
 
 class CircuitError(Exception):
@@ -222,10 +218,10 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
     f = out / "profiles" / f"{name}.md"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(profile_text(name, c, server, turn_seconds), encoding="utf-8")
-    r = profiles.check_file(godot, str(f))
+    r = profiles.check_file(godot, str(f), env=runtime_env([]))
     need(r.get("ok"), f"{c['name']}: {r.get('error')}")
     controller = r["profile"]["controller"]
-    runtime = {}
+    runtime = {"mode": "brokered" if server.get("base_url") else "direct"}
     base = server.get("base_url") or str(controller.get("base_url", ""))
     key_env = server.get("key_env") or str(controller.get("api_key_env", ""))
     if base:
@@ -246,16 +242,24 @@ def make_seat(seat: dict, out: Path, godot: str, turn_seconds: float | None = No
 def runtime_env(seats: list[dict], base: dict | None = None) -> dict:
     """The child game's environment: runtime server handoff per seat, never written to disk.
 
-    Per the Circuit launch contract, no real cloud/provider API key is passed on to the game. Ephemeral tokens and
-    the explicitly named key_env of a seat stay; cloud keys and unrelated secret-like variables from the parent are
-    removed even if the parent process happened to hold them."""
-    env = dict(os.environ if base is None else base)
-    needed = {str((made.get("runtime") or {}).get("key_env") or "") for made in seats} - {""}
-    for name in list(env):
-        if name in CLOUD_KEY_ENVS or name.startswith("NEON_BRASS_API_KEY_"):
-            env.pop(name, None)
-        elif SECRET_ENV_RE.search(name) and name not in needed and not name.startswith("CIRCUIT_BROKER_"):
-            env.pop(name, None)
+    Two seat modes are kept separate (docs/entrant-profiles.md §4, docs/contract.md §3):
+      - brokered: strip every cloud/provider key; allow only the seat's exact broker key_env (never a cloud key) and
+        the contract's non-secret CIRCUIT_BROKER_URL / CIRCUIT_BROKER_MATCH_ID.
+      - direct: allow only the exact key_env explicitly named by that seat (e.g. hosted.json's ANTHROPIC_API_KEY),
+        while stripping every other cloud/provider key and unrelated secret-looking variable.
+    No broad prefix survives: a synthetic CIRCUIT_BROKER_SECRET is removed unless it is literally a named key_env."""
+    allowed: set[str] = set()
+    for made in seats:
+        rt = made.get("runtime") or {}
+        key_env = str(rt.get("key_env") or "")
+        if not key_env:
+            continue
+        mode = str(rt.get("mode") or ("brokered" if rt.get("base_url") else "direct"))
+        if mode == "brokered":
+            if key_env in CLOUD_KEY_ENVS or key_env.startswith(NEON_BRASS_API_KEY_PREFIX):
+                continue
+        allowed.add(key_env)
+    env = clean_env(base, allowed=allowed)
     for i, made in enumerate(seats):
         env.pop(RUNTIME_BASE_URL_ENV % i, None)
         env.pop(RUNTIME_KEY_ENV_ENV % i, None)
@@ -414,7 +418,8 @@ def verify(match: dict, out: Path, godot: str) -> dict:
     replay = json.loads((out / "replay.json").read_text(encoding="utf-8"))
     world = out / "world.jsonl"
     p = subprocess.run([godot, "--headless", "--path", str(GAME_DIR), "-s", "res://runner/circuit_verify.gd", "--",
-                        f"--replay={out / 'replay.json'}", f"--out={world}"], capture_output=True, text=True, cwd=str(REPO_ROOT))
+                        f"--replay={out / 'replay.json'}", f"--out={world}"], capture_output=True, text=True, cwd=str(REPO_ROOT),
+                       env=runtime_env([]))
     got = parse_summary(p.stdout) or {"error": (p.stdout + p.stderr)[-2000:]}
     need(not got.get("error"), str(got.get("error")))
     again = list(read_jsonl(world))
