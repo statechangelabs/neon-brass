@@ -130,16 +130,42 @@ done
 # Copy project.godot with application/config/project_settings_override disabled, so the
 # player's user://engine_override.cfg (docs/voice.md) loaded later by Godot cannot change
 # the capture size; user:// settings/saves themselves are untouched.
-awk '/^[[:space:]]*config\/project_settings_override[[:space:]]*=/ { print "config/project_settings_override=\"\""; next } { print }' \
-	"$ROOT/game/project.godot" > "$PROJ/project.godot"
+awk '
+	function is_header(line) {
+		# Only a line starting with [ can be a section header; [name] may be followed by
+		# whitespace and a ; comment (Godot accepts both).
+		return line ~ /^[[:space:]]*\[[^]]*\][[:space:]]*(;.*)?$/
+	}
+	function section_name(line, s) {
+		s = line
+		sub(/^[[:space:]]*\[/, "", s)
+		sub(/\].*$/, "", s)
+		gsub(/^[[:space:]]+/, "", s)
+		gsub(/[[:space:]]+$/, "", s)
+		return s
+	}
+	BEGIN { sect = "" }
+	is_header($0) { sect = section_name($0); print; next }
+	sect == "application" && /^[[:space:]]*config\/project_settings_override[[:space:]]*=/ {
+		print "config/project_settings_override=\"\""
+		next
+	}
+	{ print }
+' "$ROOT/game/project.godot" > "$PROJ/project.godot"
 # Keep non-size entries from an existing game/override.cfg, replacing only the two window
 # size keys (and neutralising an external override path if one was set there).
 OVERRIDE_SRC="$ROOT/game/override.cfg"
 [ -f "$OVERRIDE_SRC" ] || OVERRIDE_SRC="/dev/null"
 awk -v w="$W" -v h="$H" '
-	function section(s) {
-		sub(/^[[:space:]]*\[[[:space:]]*/, "", s)
-		sub(/[[:space:]]*\][[:space:]]*$/, "", s)
+	function is_header(line) {
+		return line ~ /^[[:space:]]*\[[^]]*\][[:space:]]*(;.*)?$/
+	}
+	function section_name(line, s) {
+		s = line
+		sub(/^[[:space:]]*\[/, "", s)
+		sub(/\].*$/, "", s)
+		gsub(/^[[:space:]]+/, "", s)
+		gsub(/[[:space:]]+$/, "", s)
 		return s
 	}
 	function emit_missing() {
@@ -149,9 +175,9 @@ awk -v w="$W" -v h="$H" '
 		}
 	}
 	BEGIN { in_display = 0; seen_display = 0; seen_w = 0; seen_h = 0; sect = "" }
-	/^[[:space:]]*\[[^]]*\][[:space:]]*$/ {
+	is_header($0) {
 		if (in_display) emit_missing()
-		sect = section($0)
+		sect = section_name($0)
 		in_display = (sect == "display")
 		if (in_display) seen_display = 1
 		print
@@ -204,15 +230,17 @@ if [ "$CAP" != "${W}x${H}" ]; then
 	echo "make_video: captured $CAP, expected ${W}x${H}" >&2
 	exit 1
 fi
+# Keep the raw capture before encoding: the AVI lives in $TMP, so --keep-avi must copy it
+# out before ffmpeg can fail or be interrupted and the EXIT trap removes $TMP.
+if [ "$KEEP" = "1" ]; then
+	cp "$AVI" "${OUT%.mp4}.avi"
+fi
 
 # 3) encode
 AOPT=(-c:a aac -b:a 160k)
 [ "$AUDIO" = "1" ] || AOPT=(-an)
 ffmpeg -v error -y -i "$AVI" -vf format=yuv420p \
 	-c:v libx264 -preset medium -crf "$CRF" -r "$FPS" "${AOPT[@]}" -movflags +faststart "$OUT"
-if [ "$KEEP" = "1" ]; then
-	cp "$AVI" "${OUT%.mp4}.avi"
-fi
 DUR="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$OUT" 2>/dev/null || echo '?')"
 echo "make_video: wrote $OUT (${DUR}s, ${RES} @ ${FPS} fps)" >&2
 echo "$OUT"
