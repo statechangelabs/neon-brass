@@ -108,7 +108,7 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 	res.timed_out = r.timed_out
 	if not r.ok:
 		res.ok = false
-		res.error = http_error(r)
+		res.error = safe_http_error(r)
 		return res
 	var j: Variant = r.json
 	if typeof(j) != TYPE_DICTIONARY:

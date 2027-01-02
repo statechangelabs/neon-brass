@@ -73,6 +73,16 @@ static func http_error(r: Dictionary) -> String:
 	return _Http.redact_error("%s: %s" % [e, error_message(body)])
 
 
+## Active-key redaction happens before this client applies the display/trace size cap.
+func safe_http_error(r: Dictionary) -> String:
+	var e := String(r.get("error", ""))
+	var body := String(r.get("body", ""))
+	var combined := e
+	if body != "" and not bool(r.get("timed_out", false)) and not bool(r.get("aborted", false)):
+		combined = "%s: %s" % [e, error_message(body)]
+	return sanitize_error(combined)
+
+
 ## The message in an API's JSON error body, tagged with its type / code / status words, e.g.
 ## "invalid_request_error model_not_found: The model `x` does not exist". The error shapes: OpenAI and OpenRouter
 ## {"error": {...}}, Gemini [{"error": {...}}], Anthropic {"type": "error", "error": {...}}. Else the body's start.
@@ -82,7 +92,7 @@ static func error_message(body: String) -> String:
 		j = j[0]
 	if typeof(j) == TYPE_DICTIONARY and typeof(j.get("error")) == TYPE_DICTIONARY:
 		return stream_error(j.error, false)
-	return redact(body.strip_edges().substr(0, 300))
+	return redact(body.strip_edges())
 
 
 ## Key-like strings (sk-..., AIza..., Circuit broker cbk_...) in an API's error text, masked before it reaches a trace
@@ -93,7 +103,7 @@ static func redact(text: String) -> String:
 
 ## Scrub the key this client actually used as well as generic bearer / provider key shapes.
 func sanitize_error(text: String) -> String:
-	return _Http.redact_error(text, api_key)
+	return _Http.redact_error(text, api_key).substr(0, 300)
 
 
 ## The error a remote seat gives when its key variable is empty. A Circuit broker seat (circuit_runtime_env) names
@@ -121,7 +131,7 @@ static func stream_error(e: Dictionary, with_http: bool = true) -> String:
 	var md: Variant = e.get("metadata")
 	if typeof(md) == TYPE_DICTIONARY and md.get("error_type") != null and not tags.has(str(md.error_type)):
 		tags.append(str(md.error_type))
-	var msg := redact(String(e.get("message", "")).strip_edges().substr(0, 300))
+	var msg := redact(String(e.get("message", "")).strip_edges())
 	if tags.is_empty():
 		return msg if msg != "" else "error"
 	return "%s: %s" % [" ".join(tags), msg]

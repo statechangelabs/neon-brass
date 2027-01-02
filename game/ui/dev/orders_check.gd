@@ -16,6 +16,7 @@ const Http = preload("res://ai/net/ai_http.gd")
 const TraceWriterScript = preload("res://runner/trace_writer.gd")
 const ReplayIOScript = preload("res://runner/replay_io.gd")
 const OnlineMatchScript = preload("res://runner/online_match.gd")
+const OpenAIClientScript = preload("res://ai/llm/openai_client.gd")
 
 var out_dir := ""
 var g: GameScreen
@@ -207,7 +208,7 @@ func _phone_auth_error() -> void:
 	var secret := "phone-arbitrary-error-secret-9472"
 	var ctl: Object = g.driver.runner.agents[0]["controller"]
 	ctl.client.api_key = secret
-	var echoed := "provider rejected " + secret + " and Bearer " + secret
+	var echoed := "x".repeat(278) + "Bearer " + secret
 	mock.routes["/v1/chat/completions"] = {"status": 401, "type": "application/json", "chunks": [JSON.stringify({"error": {"message": echoed}})]}
 	var before := _requests().size()
 	g._send_order(0, "Trigger a provider authentication error.")
@@ -218,13 +219,15 @@ func _phone_auth_error() -> void:
 		return str(raw.get("error", "")) != "", 10.0)
 	var raw: Dictionary = agent.get("last_rec", {}).get("raw", {})
 	var error := str(raw.get("error", ""))
-	checks["phone_error_redacts_active_key_and_bearer"] = not error.contains(secret) and error.contains("[redacted]")
+	checks["phone_error_redacts_active_key_and_bearer"] = not error.contains(secret) \
+		and not error.contains(secret.substr(0, 5)) and error.length() <= 300
 	private_probe_key = secret
 
 
 func _privacy_files() -> void:
 	var secret := "phone-credential-file-secret-3141"
-	var cfg := {"players": [{"faction": "hackers", "controller": {"type": "llm", "base_url": "https://phone-user:phone-pass@model.example.test/v1", "api_key": secret}}]}
+	var url_with_slashes := "https://phone-user:phone-pass@model.example.test?token=secret/path#fragment/more"
+	var cfg := {"players": [{"faction": "hackers", "controller": {"type": "llm", "base_url": url_with_slashes, "api_key": secret}}]}
 	var dir := "user://phone_privacy_check"
 	var trace_path := dir.path_join("trace.jsonl")
 	var replay_path := dir.path_join("replay.json")
@@ -237,10 +240,13 @@ func _privacy_files() -> void:
 	replay.open(replay_path)
 	replay.finish(cfg, 0, 0, 0)
 	var replay_text := FileAccess.get_file_as_string(replay_path)
+	checks["recorded_url_strips_slash_query_and_fragment"] = Http.safe_url_for_record(url_with_slashes) == "https://model.example.test"
 	checks["trace_file_strips_url_userinfo_and_api_key"] = not trace_text.contains(secret) \
-		and not trace_text.contains("phone-user") and not trace_text.contains("phone-pass") and trace_text.contains("model.example.test/v1")
+		and not trace_text.contains("phone-user") and not trace_text.contains("phone-pass") \
+		and not trace_text.contains("/path") and not trace_text.contains("fragment") and trace_text.contains("model.example.test")
 	checks["replay_file_strips_url_userinfo_and_api_key"] = not replay_text.contains(secret) \
-		and not replay_text.contains("phone-user") and not replay_text.contains("phone-pass") and replay_text.contains("model.example.test/v1")
+		and not replay_text.contains("phone-user") and not replay_text.contains("phone-pass") \
+		and not replay_text.contains("/path") and not replay_text.contains("fragment") and replay_text.contains("model.example.test")
 
 
 func _phone_end_screens() -> void:
@@ -266,6 +272,20 @@ func _phone_lobby_and_setup() -> void:
 	checks["endpoint_rejects_userinfo_and_query"] = not bool(Http.validate_base_url("https://name:password@model.example.test/v1").ok) \
 		and not bool(Http.validate_base_url("https://model.example.test/v1?token=secret").ok) \
 		and not bool(Http.validate_base_url("https://model.example.test/v1\nInjected").ok)
+	var clip_key := "arbitrary-boundary-secret-8462"
+	var provider: Variant = OpenAIClientScript.new({"backend": "openai_compat"})
+	provider.api_key = clip_key
+	var boundary_body := JSON.stringify({"error": {"message": "x".repeat(295) + clip_key}})
+	var boundary_error: String = provider.safe_http_error({"error": "http_401", "body": boundary_body})
+	checks["active_key_redacted_before_clip"] = not boundary_error.contains(clip_key) \
+		and not boundary_error.contains(clip_key.substr(0, 5)) and boundary_error.length() <= 300
+	var bearer_body := JSON.stringify({"error": {"message": "x".repeat(283) + "Bearer " + clip_key}})
+	var bearer_error: String = provider.safe_http_error({"error": "http_401", "body": bearer_body})
+	checks["bearer_redacted_before_clip"] = not bearer_error.contains(clip_key) \
+		and not bearer_error.contains("Bearer " + clip_key.substr(0, 5)) and bearer_error.length() <= 300
+	var auth := PackedStringArray(["Authorization: Bearer redirect-test-token"])
+	checks["https_downgrade_redirect_rejected"] = not bool(Http.redirect_policy("https://model.example.test/v1", "http://model.example.test/v1", auth).ok)
+	checks["remote_http_authorization_redirect_rejected"] = not bool(Http.redirect_policy("https://model.example.test/v1", "http://other.example.test/v1", auth).ok)
 	checks["model_id_validation"] = Http.valid_model_id("openai/model-1.2") \
 		and not Http.valid_model_id("") and not Http.valid_model_id("contains spaces") and not Http.valid_model_id("..")
 	main._show_phone_home()

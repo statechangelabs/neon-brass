@@ -205,13 +205,11 @@ func chat(messages: Array, tools: Array, opts: Dictionary = {}) -> Dictionary:
 			native_tools = false
 			res.error = "tools_unsupported"
 		else:
-			res.error = http_error(r)
+			res.error = safe_http_error(r)
 		res.ok = false
 	elif st.error != "":
-		res.error = st.error
+		res.error = sanitize_error(st.error)
 		res.ok = false
-	if res.error != "":
-		res.error = sanitize_error(str(res.error))
 	var u: Dictionary = st.usage
 	var reasoning := 0
 	var estimated := false

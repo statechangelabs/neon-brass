@@ -11,6 +11,13 @@ var running := false
 
 
 func start() -> bool:
+	if server.listen(0, "127.0.0.1") == OK:
+		port = server.get_local_port()
+		if port > 0:
+			running = true
+			_loop()
+			return true
+		server.stop()
 	for p in range(18700, 18800):
 		if server.listen(p, "127.0.0.1") == OK:
 			port = p
