@@ -139,6 +139,19 @@ func _attack_hq(t) -> void:
 		"v1 answer: \"#5\" target matches the surviving command units")
 	r = Repair.repair({"name": "attack", "arguments": {"units": [4, "#5", "#99"], "target": "hq"}}, dup)
 	t.eq([r.call.arguments.target, r.call.arguments.units], [71, [4, 5]], "[4, \"#5\", \"#99\"] drops foreign #99 from both targeting and cleanup")
+	r = Repair.repair({"name": "attack", "arguments": {"unit_ids": [4, "#5", "#99"], "target": "hq"}}, dup)
+	t.eq([r.call.arguments.target, r.call.arguments.unit_ids], [71, [4, 5]], "aliased unit_ids=[4, \"#5\", \"#99\"] rewrites the same key")
+	r = Repair.repair({"name": "attack", "arguments": {"units": "4,#5,#99", "target": "hq"}}, dup)
+	t.eq([r.call.arguments.target, r.call.arguments.units], [71, [4, 5]], "string units=\"4,#5,#99\" is cleaned under the same key")
+	for rs in ["v1", "v2"]:
+		var alias_ans: Dictionary = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"unit_ids": [4, "#5", "#99"], "target": "hq"}}],
+			dup, {}, true, 12, rs)
+		t.eq([alias_ans.batch.commands[0].target, alias_ans.batch.commands[0].units], [71, [4, 5]],
+			"%s answer: aliased unit_ids drops #99 and target matches the surviving units" % rs)
+		var string_ans: Dictionary = Ctl.commands_from_reply("", "", [{"name": "attack", "arguments": {"units": "4,#5,#99", "target": "hq"}}],
+			dup, {}, true, 12, rs)
+		t.eq([string_ans.batch.commands[0].target, string_ans.batch.commands[0].units], [71, [4, 5]],
+			"%s answer: string units drops #99 and target matches the surviving units" % rs)
 	# Grouped own units resolve at their shared centre.
 	var grp := obs.duplicate(true)
 	grp.own.units = [{"ids": [8, 9], "type": "infantry", "center": [11.0, 9.0], "states": {"idle": 2}}]

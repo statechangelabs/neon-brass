@@ -210,17 +210,23 @@ static func repair(call: Variant, obs: Dictionary, ruleset: String = "", defer_w
 					reps.append("attack.target '%s' -> %d" % [t, hid])
 	if rs == "v2":
 		_repair_v2(name, args, obs, units, buildings, reps)
-	# Drop foreign ids from unit lists (keep the call if any own id remains). Same conversion/filtering as targeting.
-	if args.has("units") and typeof(args.units) == TYPE_ARRAY and name in ["move", "attack", "attack_move", "stop", "gather"]:
-		var raw: Variant = args.units
-		var mine := _own_unit_ids(raw, own_ids)
-		var dropped := 0
-		for e in _raw_unit_entries(raw):
-			if _own_id(e, own_ids) < 0:
-				dropped += 1
-		if dropped > 0 and not mine.is_empty():
-			reps.append("%s.units: dropped %d unknown ids" % [name, dropped])
-			args["units"] = mine
+	# Drop foreign ids from unit lists (keep the call if any own id remains), resolving the same argument key
+	# (canonical, aliased or string) and filtering it the same way as attack targeting.
+	if name in ["move", "attack", "attack_move", "stop", "gather"]:
+		var ukey := _unit_arg_key(args)
+		if ukey != "":
+			var raw: Variant = args[ukey]
+			# The v1 golden records stop strings left as written; keep that legacy case frozen.
+			var frozen_v1_stop := rs == "v1" and name == "stop" and typeof(raw) == TYPE_STRING
+			if not frozen_v1_stop:
+				var mine := _own_unit_ids(raw, own_ids)
+				var dropped := 0
+				for e in _raw_unit_entries(raw):
+					if _own_id(e, own_ids) < 0:
+						dropped += 1
+				if dropped > 0 and not mine.is_empty():
+					reps.append("%s.units: dropped %d unknown ids" % [name, dropped])
+					args[ukey] = mine
 	if wrapped:
 		c = {"name": name, "arguments": args}
 	else:
