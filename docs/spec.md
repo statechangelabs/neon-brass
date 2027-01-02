@@ -111,6 +111,7 @@ Multi-unit commands skip dead or unknown ids and report them as `"skipped":[ids]
   "time_mode": "realtime" | "fast" | "fixed",
   "speed": 1.0,
   "fixed_latency_ticks": 0,
+  "thinking_cost": "clock" | "tokens" | {"mode":"tokens","tokens_per_second":50,"ticks_per_decision":2,"fallback_tokens":128,"failed_ticks":20},
   "trace_path": "traces/run_0001.jsonl",
   "replay_path": "recordings/run_0001.replay.json",
   "headless": true
@@ -153,6 +154,7 @@ A **decision** = one `decide` call. The runner (`runner/match_runner.gd`) owns s
 - Cost in ticks: `cost = ceil(latency_ms * 1.0 / TICK_MS)` in `fast`/`realtime` mode (so a 3 s call costs 60 ticks of game time). In `fixed` mode `cost = fixed_latency_ticks` regardless of latency (deterministic; used for replays/tests/scripted). Scripted bots: cost 0, but they return at most one decision per 10 ticks (`wait` 10).
 - Commands from a decision are applied at tick `T + cost` (`apply_tick`), then the agent's next `ready_tick = max(T + cost, T + 1)` plus any `wait` ticks; for a model seat `max(T + cost + 1, T + 1)` plus `wait`, so its next observation shows the commands applied (they take effect in tick `apply_tick`'s step; since 2026-12-12).
 - `realtime` mode: the game keeps ticking at `speed` while the call is in flight (the await is non-blocking); commands applied at the first tick ≥ T + cost, which is naturally "when the answer arrives". `fast` mode: the sim is paused during a call (wall-clock irrelevant to sim speed), and the *measured* latency is charged as above, so traces reproduce the cost of thinking. `max_think_ms` aborts a call (cost = max, commands = `[]`).
+- Opt-in token cost (#119, docs/harness.md Scheduling): match config `"thinking_cost": "tokens"` (or `{"mode":"tokens", tokens_per_second, ticks_per_decision, fallback_tokens, failed_ticks}`) charges a non-scripted decision `ticks_per_decision + ceil(completion_tokens * 1000 / (tokens_per_second * TICK_MS))` instead of elapsed time; missing completion counts use `fallback_tokens`, failed/timeout calls pay `failed_ticks`, scripted seats stay free, and `max_think_ms` remains the wall-clock guard. Absent or `"clock"` is the unchanged wall-clock rule and records nothing new.
 - The next observation includes `"last_decision": {"cost_ticks": n, "cost_ms": n, "thinking_tokens": n}` and the system prompt states the rule: *"The game keeps running while you think. Each second of thinking = 20 ticks that your units act without new orders. Think briefly when under pressure."*
 - Action log records `apply_tick`, so replay doesn't need the models.
 

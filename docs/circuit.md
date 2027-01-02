@@ -88,6 +88,7 @@ Anthropic, OpenAI, Google (`gemini` maps to `google`), OpenRouter, Ollama, oMLX/
 | `teams` | `none`, `2v2` (four seats, v2 only) | `none` |
 | `airships` | `on` or `off` ([airships.md](airships.md)), v2 only | `off` |
 | `friction` | `off`, `low`, `medium`, `high` ([friction.md](friction.md)), v2 only | `off` |
+| `thinking_cost` | `off` (wall-clock seconds on this machine) or `tokens` (generated tokens at a fixed rate; [harness.md](harness.md) Scheduling, #119) | `off` |
 | `max_ticks` | 20 ticks to the second; when they run out, the healthier headquarters wins | `72000`, an hour |
 
 `turn_seconds` is the longest a model may think over one answer, from 1 to 120.
@@ -118,9 +119,10 @@ a seat finished ahead of, half for a rival it drew with, so whoever wins has 1.0
 
 ## Good to know
 
-- **Thinking time is real time.** A model is charged the time its answer took on this machine, so a busy computer makes
-  every model on it play worse. Compare contestants from matches played under like conditions; `think_seconds` and
-  `turns` show what each one got.
+- **Thinking time is real time by default.** A model is charged the time its answer took on this machine, so a busy
+  computer makes every model on it play worse. Compare contestants from matches played under like conditions;
+  `think_seconds` and `turns` show what each one got. The opt-in rule `thinking_cost: "tokens"` charges generated
+  tokens at a fixed rate instead, independent of machine load (rates and fallbacks in [harness.md](harness.md)).
 - **The clock differs with and without a window,** and the result says which it was: `charged` or `live`. The league rates
   charged matches only. `run` stops the game for an answer and then charges for it, so two
   models on one computer do not get in each other's way. In a window the game runs on while both think at once.
