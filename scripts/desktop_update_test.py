@@ -4,6 +4,9 @@
   python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package>
       --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
 
+The legacy --new-version caller is still supported for no-pin transition tests and creates a complete three-platform
+local offer. A release test that has a full manifest should pass it, so its signed offer is exercised unchanged.
+
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
 game's headless `--update-now` flow, which is the menu's Update button without the menu:
@@ -91,6 +94,18 @@ def serve(site, manifest, platform=None, data=None):
         site.files[file["url"]] = data
 
 
+def synthetic_offer(version, platform, package_name="", package_data=b""):
+    """Compatibility fixture for old CLI callers; keep all platform rows explicit."""
+    suffixes = {"mac": "mac.zip", "windows": "windows-x86_64.zip", "linux": "linux-x86_64.tar.gz"}
+    files = {}
+    for plat, suffix in suffixes.items():
+        name = package_name if plat == platform and package_name else "neon-brass-%s-%s" % (version, suffix)
+        data = package_data if plat == platform and package_name else b"fixture"
+        files[plat] = {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+                       "url": "/download/files/%s/%s" % (version, name)}
+    return {"version": version, "channel": "latest", "files": files}
+
+
 def tree_digest(root):
     """A digest of every file path, mode and content under `root`: equal before and after means untouched."""
     h = hashlib.sha256()
@@ -133,8 +148,9 @@ def main():
     ap.add_argument("--platform", required=True, choices=sorted(dc.EXECUTABLES))
     ap.add_argument("--old", required=True, help="the installed (old) package")
     ap.add_argument("--new", required=True, help="the package the site offers")
-    ap.add_argument("--new-manifest", required=True, help="the complete offer manifest for the new package")
-    ap.add_argument("--current-manifest", required=True, help="the complete current offer for the no-update scenario")
+    ap.add_argument("--new-manifest", help="the complete offer manifest for the new package")
+    ap.add_argument("--current-manifest", help="the complete current offer for the no-update scenario")
+    ap.add_argument("--new-version", help="legacy no-pin transition fixture version; prefer a complete manifest")
     ap.add_argument("--same-package", action="store_true", help="the new package is the old one, announced as a newer version")
     ap.add_argument("--scenarios", default="corrupt,truncated,offsite,current,ok")
     ap.add_argument("--gui", action="store_true", help="macOS: also drive the real menu (needs a display)")
@@ -142,6 +158,8 @@ def main():
     ap.add_argument("--workdir", help="where to unpack the games; emptied first, and it stays (default: a temporary folder, deleted at the end)")
     ap.add_argument("--json-out")
     a = ap.parse_args()
+    if not a.new_manifest and not a.new_version:
+        ap.error("give --new-manifest or --new-version")
     if a.workdir:
         shutil.rmtree(a.workdir, ignore_errors=True)
     with dc.work_folder(a.workdir, "nb-update-test-") as work:
@@ -152,10 +170,11 @@ def test(a, work):
     new_pkg = os.path.abspath(a.new)
     new_name = os.path.basename(new_pkg)
     new_data = open(new_pkg, "rb").read()
-    new_offer = json.load(open(a.new_manifest))
-    current_offer = json.load(open(a.current_manifest))
-    new_version = new_offer["version"]
-    current_version = current_offer["version"]
+    new_offer = json.load(open(a.new_manifest)) if a.new_manifest else None
+    new_version = new_offer["version"] if new_offer else a.new_version
+    if new_offer is None:
+        new_offer = synthetic_offer(new_version, a.platform, new_name, new_data)
+    current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
     if new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
         raise ValueError("new package name does not match the complete offer")
     results, failures = {}, []
@@ -189,7 +208,7 @@ def test(a, work):
         fail("the old game printed no version (--version)")
     if old_version == new_version and not a.same_package:
         fail("old and new report the same version; they must differ")
-    if current_version != old_version:
+    if current_offer is not None and current_offer.get("version") != old_version:
         fail("current offer does not name the version in the old package")
 
     for scenario in [s for s in a.scenarios.split(",") if s]:
@@ -211,7 +230,8 @@ def test(a, work):
             offsite_offer["files"][a.platform]["url"] = "https://evil.example/download/files/%s/%s" % (new_version, new_name)
             serve(site, offsite_offer)
         elif scenario == "current":
-            serve(site, current_offer)
+            current = current_offer or synthetic_offer(old_version or "0.0.1", a.platform)
+            serve(site, current)
         else:
             serve(site, new_offer, a.platform, new_data)
         code, steps, text = update_now(exe, root)

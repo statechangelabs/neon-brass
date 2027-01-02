@@ -303,7 +303,10 @@ class Tools:
         """Sign the complete platform offer only when the private release checkout supplies its key command."""
         config = self.settings.get("updates", {})
         command = config.get("signing_key", []) if isinstance(config, dict) else []
+        pinned = config.get("public_keys", {}) if isinstance(config, dict) else {}
         if not command:
+            if isinstance(pinned, dict) and any(str(value).strip() for value in pinned.values()):
+                raise Failed("sign", "update public keys are pinned but the release signing key command is missing")
             return manifest  # transition releases keep working before the production keys are prepared
         if not isinstance(command, list) or not all(isinstance(part, str) and part for part in command):
             raise Failed("sign", "update signing_key must be a nonempty argument list")
@@ -311,16 +314,16 @@ class Tools:
         lifetime = config.get("lifetime_seconds", 365 * 24 * 3600)
         if type(lifetime) is not int or lifetime <= 0:
             raise Failed("sign", "update signing lifetime must be a positive number of seconds")
+        if not isinstance(pinned, dict) or not pinned.get(key_id):
+            raise Failed("sign", "the signing key has no matching pinned public key")
         result = self.run(command, timeout=120)
         if result.returncode != 0 or not result.stdout:
             raise Failed("sign", "the configured update signing key could not be read")
         try:
             signed = update_offer.sign_offer(manifest, key_id, int(now()) + lifetime, result.stdout)
-            pinned = config.get("public_keys", {})
-            if isinstance(pinned, dict) and pinned.get(key_id):
-                checked = update_offer.verify_offer(signed, pinned, int(now()))
-                if not checked["ok"]:
-                    raise Failed("sign", "the update signing key does not match its pinned public key")
+            checked = update_offer.verify_offer(signed, pinned, int(now()))
+            if not checked["ok"]:
+                raise Failed("sign", "the update signing key does not match its pinned public key")
             return signed
         except update_offer.OfferSignatureError as error:
             raise Failed("sign", str(error)) from None
@@ -456,7 +459,8 @@ def place(target, settings, run_name):
     # is pointed at it on purpose refuses it (game/runner/updater.gd, evaluate).
     key = lambda v, n: "%s/%s/%s" % (run_name, v, n)
     read = settings["rehearsal"]["read"].rstrip("/")
-    return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), (lambda v, n: "/rehearsal/%s" % key(v, n))
+    url = lambda v, n: "/download/files/%s/%s" % (v, n)
+    return run_name + "/rehearsal.json", key, (lambda v, n: "%s/%s" % (read, key(v, n))), url
 
 
 class Release:
@@ -592,6 +596,13 @@ class Release:
                 begin("check")
                 self.check(run, manifest, address, pointer)
             except Exception:
+                if players and before:
+                    try:
+                        self.t.verify_offer(manifest)
+                        self.t.verify_offer(json.loads(before))
+                    except Failed:
+                        self.state.set(owed=None)
+                        raise Failed("back", "automatic restore blocked: the current or rollback offer is not verified") from None
                 self.put_back(store, pointer, before, mine)
                 self.state.set(owed=None)
                 raise
@@ -650,8 +661,11 @@ class Release:
             if json.loads(get(read)[1])["version"] != run.version:
                 raise Failed("check", "the rehearsal's pointer does not name the new version")
             said = self.t.update_as_a_player(run, read)
-            if said["version"] != run.published["version"] or "somewhere other than the Neon Brass site" not in said["error"]:
-                raise Failed("check", "a game pointed at the rehearsal must refuse it and did not: %s" % said)
+            if said["version"] != run.version or said["error"]:
+                raise Failed("check", "the earlier updater did not accept the canonical rehearsal path: %s" % said)
+            normal = self.t.update_as_a_player(run)
+            if normal["version"] != run.published["version"] or normal["error"]:
+                raise Failed("check", "the normal player address changed during rehearsal: %s" % normal)
             return
         for _ in range(12):  # the site may answer with the old one for a moment
             with contextlib.suppress(NotNow):

@@ -40,7 +40,8 @@ It stops at the first step that fails, and players notice nothing until step 8.
    package (`scripts/desktop_start_test.py`). Linux runs on a machine rented for this and deleted afterwards.
 7. **Upload** the packages under their version, read them back and compare.
 8. **Publish**: write `latest.json`, only to a higher version and only if nobody else has changed it since step 2. Then
-   the published version updates itself from the site, as a player's does. If that fails, the previous one goes back.
+   the published version updates itself from the site, as a player's does. If that fails, the previous one goes back only
+   after both current and rollback offers pass signature and expiry checks; with missing pins, the restore stops.
 9. **Tag** the commit and publish the notes. If GitHub does not take the tag, the next run tries again.
 
 A commit that fails is tried three times, then not again until `main` has moved or somebody uses `--force`. The issue

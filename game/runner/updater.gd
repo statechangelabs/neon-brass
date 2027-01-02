@@ -214,13 +214,7 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 		return out
 	# Only a path on the host the manifest came from.
 	var want := "/download/files/%s/%s" % [version, name]
-	var local_manifest := _Http.parse_url(from_url)
-	var rehearsal_path := false
-	if local_manifest.scheme == "http" and local_manifest.host in ["127.0.0.1", "localhost"] and str(manifest.get("channel", "")) == "rehearsal":
-		var parts := rel.trim_prefix("/").split("/")
-		var run_re := RegEx.create_from_string("^[0-9A-Za-z._-]+$")
-		rehearsal_path = parts.size() == 4 and parts[0] == "rehearsal" and run_re.search(parts[1]) != null and parts[2] == version and parts[3] == name
-	if (rel != want and not rehearsal_path) or rel.contains("..") or rel.contains("//") or rel.contains("?") or rel.contains("#"):
+	if rel != want or rel.contains("..") or rel.contains("//") or rel.contains("?") or rel.contains("#"):
 		out.ok = false
 		out.error = "The update points somewhere other than the Neon Brass site."
 		return out

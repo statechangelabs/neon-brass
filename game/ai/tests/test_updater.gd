@@ -80,12 +80,15 @@ func run(t) -> bool:
 	rehearsal.channel = "rehearsal"
 	for platform in ["mac", "windows", "linux"]:
 		var file: Dictionary = rehearsal.files[platform]
-		file.url = "/rehearsal/rehearsal-run/0.2.0/" + file.name
+		file.url = "/download/files/0.2.0/" + file.name
 	_sign(rehearsal, release_key, "release", 2_000_000_000)
 	var local_rehearsal := Up.evaluate(rehearsal, "http://127.0.0.1:18181/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
-	t.check(local_rehearsal.ok and local_rehearsal.update, "a signed rehearsal offer is accepted only by a local test server")
-	var remote_rehearsal := Up.evaluate(rehearsal, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
-	t.check(not remote_rehearsal.ok and remote_rehearsal.error.contains("somewhere other than"), "a rehearsal path stays refused outside loopback tests")
+	t.check(local_rehearsal.ok and local_rehearsal.update, "a canonical signed rehearsal offer is accepted by the local test server")
+	t.eq(rehearsal.files.linux.url, "/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz", "rehearsal path matches pre-232 updater rules")
+	var legacy_rehearsal: Dictionary = rehearsal.duplicate(true)
+	legacy_rehearsal.files.linux.url = "/rehearsal/rehearsal-run/0.2.0/" + legacy_rehearsal.files.linux.name
+	var bad_rehearsal := Up.evaluate(legacy_rehearsal, "http://127.0.0.1:18181/download/latest.json", "0.1.0", "linux", "transition", {}, 1_900_000_000)
+	t.check(not bad_rehearsal.ok and bad_rehearsal.error.contains("somewhere other than"), "the pre-232 rehearsal path remains rejected")
 	var fractional_size: Dictionary = _manifest("0.2.0")
 	fractional_size.files.linux.size = 1000.5
 	t.check(Up.offer_payload(fractional_size, "release", 2_000_000_000).is_empty(), "a signed package size must be an exact integer")

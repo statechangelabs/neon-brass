@@ -64,6 +64,7 @@ class FakeTools:
         self.tags, self.main, self.changed, self.main_time = ["v0.1.8"], "c9", ["game/x.gd"], T0 - 7200
         self.lacks, self.github, self.bad, self.said, self.tag_works, self.offline = [], None, {}, [], True, False
         self.verified = []
+        self.invalid_offers = set()
         self.since, self.done, self.player_refuses = [], [], False
         self.publish_first("0.1.8", "c8")
 
@@ -113,6 +114,8 @@ class FakeTools:
         return self.bad.get(platform, [])
 
     def update_as_a_player(self, run, address=None):
+        if run.target == "rehearsal":
+            return {"version": run.version if address else run.published["version"], "error": ""}
         if address:
             return {"version": run.published["version"], "error": "The update points somewhere other than the Neon Brass site."}
         return {"version": run.published["version"] if self.player_refuses else run.version, "error": ""}
@@ -137,11 +140,12 @@ class FakeTools:
         return self.stores["copy" if name == "copy" else target] if (target, name) != ("rehearsal", "copy") else None
 
     def sign_offer(self, manifest):
+        manifest["invalid_signature"] = manifest["version"] in self.invalid_offers
         return manifest
 
     def verify_offer(self, manifest):
         self.verified.append(manifest["version"])
-        if manifest.get("invalid_signature"):
+        if manifest.get("invalid_signature") or manifest.get("version") in self.invalid_offers:
             raise release.Failed("back", "signature invalid or expired")
         return True
 
@@ -251,6 +255,13 @@ class Fails(Case):
         self.assertEqual(self.go(), 1)
         self.assertEqual((self.offered(), self.t.tags, self.t.done[-1]), ("0.1.8", ["v0.1.8"], "drop draft"))
         self.assertTrue(self.last()["detail"].startswith("check: "))
+
+    def test_automatic_restore_does_not_copy_an_unverified_offer(self):
+        self.t.player_refuses = True
+        self.t.invalid_offers.add("0.1.9")
+        self.assertEqual(self.go(), 1)
+        self.assertEqual(self.offered(), "0.1.9")
+        self.assertIn("automatic restore blocked", self.last()["detail"])
 
     def test_a_number_players_saw_is_not_used_again(self):
         self.t.player_refuses = True
@@ -576,10 +587,12 @@ class Picture(unittest.TestCase):
 class SignedOffer(unittest.TestCase):
     def test_configured_key_command_is_captured_and_used_without_logging_material(self):
         tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"],
-                                                   "key": "release", "lifetime_seconds": 120}})
+                                                   "key": "release", "lifetime_seconds": 120,
+                                                   "public_keys": {"release": "public PEM"}}})
         tools.run = mock.Mock(return_value=mock.Mock(returncode=0, stdout="PRIVATE KEY PEM", stderr=""))
         expected = {"version": "0.1.9", "signature": {"key": "release"}}
         with mock.patch.object(release.update_offer, "sign_offer", return_value=expected) as signer, \
+                mock.patch.object(release.update_offer, "verify_offer", return_value={"ok": True}) as verifier, \
                 mock.patch.object(release, "now", return_value=1800):
             actual = tools.sign_offer({"version": "0.1.9"})
         self.assertEqual(actual, expected)
@@ -587,15 +600,26 @@ class SignedOffer(unittest.TestCase):
         args = signer.call_args.args
         self.assertEqual(args[1:3], ("release", 1920))
         self.assertEqual(args[3], "PRIVATE KEY PEM")
+        verifier.assert_called_once_with(expected, {"release": "public PEM"}, 1800)
 
     def test_unconfigured_transition_keeps_manifest_unchanged_and_provider_failure_does_not_leak(self):
         manifest = {"version": "0.1.9"}
         self.assertIs(release.Tools(".", {}).sign_offer(manifest), manifest)
-        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"]}})
+        tools = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"],
+                                               "public_keys": {"release": "public PEM"}}})
         tools.run = mock.Mock(return_value=mock.Mock(returncode=1, stdout="SECRET MATERIAL", stderr="details"))
         with self.assertRaisesRegex(release.Failed, "could not be read") as error:
             tools.sign_offer(manifest)
         self.assertNotIn("SECRET", str(error.exception))
+
+    def test_missing_signing_key_or_pin_fails_closed_once_pins_are_configured(self):
+        manifest = {"version": "0.1.9"}
+        pinned_without_signer = release.Tools(".", {"updates": {"public_keys": {"release": "public PEM"}}})
+        with self.assertRaisesRegex(release.Failed, "signing key command is missing"):
+            pinned_without_signer.sign_offer(manifest)
+        signer_without_pin = release.Tools(".", {"updates": {"signing_key": ["password-manager", "read", "release"]}})
+        with self.assertRaisesRegex(release.Failed, "no matching pinned public key"):
+            signer_without_pin.sign_offer(manifest)
 
     def test_release_tool_verifies_offer_signature_and_expiry_with_pins(self):
         private = release.subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
@@ -611,6 +635,18 @@ class SignedOffer(unittest.TestCase):
         expired = dict(signed, signature=dict(signed["signature"], expires_at=int(release.now()) - 1))
         with self.assertRaisesRegex(release.Failed, "invalid or expired"):
             tools.verify_offer(expired)
+
+
+class RehearsalPath(unittest.TestCase):
+    def test_pre_232_updater_path_shape_is_preserved(self):
+        settings = {"rehearsal": {"read": "https://rehearsal.example/prefix"}}
+        pointer, key, _, url = release.place("rehearsal", settings, "rehearsal-20270102-0.1.9")
+        version, name = "0.1.9", "neon-brass-0.1.9-mac.zip"
+        self.assertEqual(pointer, "rehearsal-20270102-0.1.9/rehearsal.json")
+        self.assertEqual(key(version, name), "rehearsal-20270102-0.1.9/0.1.9/neon-brass-0.1.9-mac.zip")
+        self.assertEqual(url(version, name), "/download/files/0.1.9/neon-brass-0.1.9-mac.zip")
+        # Pre-232 clients accepted only this exact package path.
+        self.assertEqual(url(version, name), "/download/files/%s/%s" % (version, name))
 
 
 if __name__ == "__main__":
