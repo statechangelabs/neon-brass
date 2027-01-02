@@ -29,9 +29,10 @@ func _initialize() -> void:
 		var payload := Up.offer_payload(offer, key_id, expires)
 		var verified := Up.verify_offer(offer, keys, now_unix)
 		var evaluated := Up.evaluate(offer, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", keys, now_unix)
-		if payload.is_empty() or not verified.ok or not evaluated.ok or not evaluated.update or payload.get_string_from_utf8() != str(item.get("payload", "")):
+		var expect_update := bool(item.get("expect_update", true))
+		if payload.is_empty() or not verified.ok or not evaluated.ok or evaluated.update != expect_update or payload.get_string_from_utf8() != str(item.get("payload", "")):
 			push_error("OpenSSL %s offer did not verify in Godot Crypto" % key_id)
 			quit(1)
 			return
-	print("OpenSSL 2048-bit release and 3072-bit recovery RSA-SHA256 offers verified by Godot Crypto")
+	print("OpenSSL release, recovery, and hashed-preview RSA-SHA256 offers verified by Godot Crypto")
 	quit(0)

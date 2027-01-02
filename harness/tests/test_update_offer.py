@@ -105,6 +105,9 @@ class UpdateOffer(unittest.TestCase):
         dated_preview = manifest("2027.01.02-0752df8")
         self.assertTrue(update_offer.VERSION_RE.fullmatch(dated_preview["version"]))
         self.assertTrue(update_offer.offer_payload(dated_preview, "release", 2_000_000_000))
+        hashed_preview = manifest("0.1.21-preview.0752df8")
+        signed_preview = update_offer.sign_offer(hashed_preview, "release", 2_000_000_000, self.pem)
+        self.assertTrue(update_offer.verify_offer(signed_preview, {"release": self.public}, 1_900_000_000)["ok"])
         self.assertFalse(update_offer.VERSION_RE.fullmatch("0.2.0-preview.abc"))
         for change in (
             lambda m: m["files"].pop("windows"),

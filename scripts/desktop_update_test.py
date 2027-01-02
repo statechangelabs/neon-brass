@@ -5,8 +5,9 @@
       --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
 
 The legacy --new-version caller is still supported and creates a complete three-platform local offer. Unsigned
-numeric or dated-preview fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their original
-signatures and use the old package's real pins. Other malformed version labels are refused.
+numeric or supported preview fixtures get an ephemeral loopback-only test pin; supplied signed offers keep their
+original signatures and use the old package's real pins. A current offer is signed only when the `current` scenario
+is requested, so unused free-text current labels do not affect the update scenarios.
 
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
@@ -120,21 +121,24 @@ def make_loopback_test_key():
 
 def sign_test_offer(manifest, private_key):
     if not update_offer.VERSION_RE.fullmatch(str(manifest.get("version", ""))):
-        raise ValueError("test signatures need a numeric release or dated-preview version")
+        raise ValueError("test signatures need a numeric release or supported preview version")
     return update_offer.sign_offer(manifest, "release", int(time.time()) + 86400, private_key)
 
 
-def prepare_local_offers(new_offer, current_offer):
-    """Sign unsigned numeric or dated-preview fixtures; preserve supplied signatures unchanged."""
-    if not isinstance(new_offer, dict) or not isinstance(current_offer, dict):
-        raise ValueError("complete current and new offers are required")
-    if new_offer.get("signature") or current_offer.get("signature"):
-        return new_offer, current_offer, ""
-    versions = (str(new_offer.get("version", "")), str(current_offer.get("version", "")))
+def prepare_local_offers(new_offer, current_offer=None, include_current=True):
+    """Sign the offers used by this run; only require a signable current offer for the current scenario."""
+    if not isinstance(new_offer, dict) or (include_current and not isinstance(current_offer, dict)):
+        raise ValueError("a complete new offer and any requested current offer are required")
+    offers = [new_offer] + ([current_offer] if include_current else [])
+    if any(offer.get("signature") for offer in offers):
+        return new_offer, current_offer if include_current else None, ""
+    versions = [str(offer.get("version", "")) for offer in offers]
     if not all(update_offer.VERSION_RE.fullmatch(version) for version in versions):
-        raise ValueError("a pinned updater fixture needs numeric or dated-preview versions on both offers")
+        raise ValueError("a pinned updater fixture needs supported versions on every offer used")
     private_key, public_key = make_loopback_test_key()
-    return sign_test_offer(new_offer, private_key), sign_test_offer(current_offer, private_key), public_key
+    signed_new = sign_test_offer(new_offer, private_key)
+    signed_current = sign_test_offer(current_offer, private_key) if include_current else None
+    return signed_new, signed_current, public_key
 
 
 def update_test_environment(update_url="", test_public_key="", inherited=None):
@@ -192,7 +196,7 @@ def main():
     ap.add_argument("--new", required=True, help="the package the site offers")
     ap.add_argument("--new-manifest", help="the complete offer manifest for the new package")
     ap.add_argument("--current-manifest", help="the complete current offer for the no-update scenario")
-    ap.add_argument("--new-version", help="legacy no-pin transition fixture version; prefer a complete manifest")
+    ap.add_argument("--new-version", help="synthetic fixture version; prefer a complete manifest")
     ap.add_argument("--same-package", action="store_true", help="the new package is the old one, announced as a newer version")
     ap.add_argument("--scenarios", default="corrupt,truncated,offsite,current,ok")
     ap.add_argument("--gui", action="store_true", help="macOS: also drive the real menu (needs a display)")
@@ -219,10 +223,12 @@ def test(a, work):
         new_name = new_offer["files"][a.platform]["name"]
     elif new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
         raise ValueError("new package name does not match the complete offer")
+    scenarios = [scenario for scenario in a.scenarios.split(",") if scenario]
+    needs_current_offer = "current" in scenarios
     current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
-    if new_offer.get("signature") and current_offer is None:
+    if new_offer.get("signature") and needs_current_offer and current_offer is None:
         raise ValueError("a signed new offer requires --current-manifest for the no-update scenario")
-    # The old caller signs numeric releases and the dated preview label used by the desktop workflow.
+    # The old caller signs only offers exercised by these scenarios.
     results, failures = {}, []
 
     def fail(msg):
@@ -255,14 +261,16 @@ def test(a, work):
         fail("the old game printed no version (--version)")
     if old_version == new_version and not a.same_package:
         fail("old and new report the same version; they must differ")
-    if current_offer is None:
+    if needs_current_offer and current_offer is None:
         current_offer = synthetic_offer(old_version or "0.0.1", a.platform)
-    new_offer, current_offer, test_public_key = prepare_local_offers(new_offer, current_offer)
+    elif not needs_current_offer:
+        current_offer = None
+    new_offer, current_offer, test_public_key = prepare_local_offers(new_offer, current_offer, include_current=needs_current_offer)
     env = update_test_environment(site.url, test_public_key, base_env)
     if current_offer is not None and current_offer.get("version") != old_version:
         fail("current offer does not name the version in the old package")
 
-    for scenario in [s for s in a.scenarios.split(",") if s]:
+    for scenario in scenarios:
         root, exe, install_dir = fresh_install(scenario)
         marker = os.path.join(install_dir, "desktop.ini")
         if a.platform != "mac":  # a file inside a signed .app would break its signature

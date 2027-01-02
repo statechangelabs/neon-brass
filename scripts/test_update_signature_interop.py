@@ -54,7 +54,11 @@ def main():
         for key_id in ("release", "recovery"):
             offer = update_offer.sign_offer(make_manifest(), key_id, expiry, private_keys[key_id])
             payload = update_offer.offer_payload(offer, key_id, expiry).decode("ascii")
-            cases.append({"manifest": offer, "payload": payload, "key_id": key_id, "now_unix": now_unix})
+            cases.append({"manifest": offer, "payload": payload, "key_id": key_id, "now_unix": now_unix, "expect_update": True})
+        preview = update_offer.sign_offer(make_manifest("0.1.21-preview.0752df8"), "release", expiry, private_keys["release"])
+        preview_payload = update_offer.offer_payload(preview, "release", expiry).decode("ascii")
+        cases.append({"manifest": preview, "payload": preview_payload, "key_id": "release",
+                      "now_unix": now_unix, "expect_update": False})
         fixture_path = work / "fixture.json"
         fixture_path.write_text(json.dumps({"cases": cases, "trusted_keys": trusted_keys}), encoding="utf-8")
         env = dict(os.environ, NB_TEST_UPDATE_SIGNATURE_FIXTURE=str(fixture_path))

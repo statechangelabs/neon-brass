@@ -546,11 +546,12 @@ class PlayerLaunchContract(unittest.TestCase):
             )
             tools = release.Tools(home, {})
             tools.store = lambda _name: store
-            launches, served_packages = [], []
+            launches, launch_pins, served_packages = [], [], []
 
             def run_player(_args, stdout=None, env=None, **_kwargs):
                 override = (env or {}).get("NB_UPDATE_URL")
                 launches.append(override)
+                launch_pins.append((env or {}).get("NB_UPDATE_TEST_PUBLIC_KEY"))
                 version = "0.1.8"
                 if override:
                     with urllib.request.urlopen(override, timeout=5) as response:
@@ -584,6 +585,7 @@ class PlayerLaunchContract(unittest.TestCase):
         self.assertRegex(launches[0] or "", r"^http://127\.0\.0\.1:\d+/download/latest\.json$")
         self.assertIsNone(launches[1])
         self.assertNotEqual(launches[0], launches[1])
+        self.assertEqual(launch_pins, [None, None])
         self.assertEqual(served_packages, [new_bytes])
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 DOMAIN = b"Neon Brass signed update offer v1\n"
 PLATFORMS = ("mac", "windows", "linux")
 NAME_RE = re.compile(r"^neon-brass-[0-9A-Za-z._-]+\.(?:zip|tar\.gz)$")
-VERSION_RE = re.compile(r"^(?:\d{1,9}\.\d{1,9}\.\d{1,9}|\d{4}\.\d{2}\.\d{2}-[0-9A-Fa-f]{7})$")
+VERSION_RE = re.compile(r"^(?:\d{1,9}\.\d{1,9}\.\d{1,9}|\d{4}\.\d{2}\.\d{2}-[0-9A-Fa-f]{7}|\d{1,9}\.\d{1,9}\.\d{1,9}-preview\.[0-9A-Fa-f]{7})$")
 SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 PATH_RE = re.compile(r"^/[A-Za-z0-9/._-]+$")
 MAX_PACKAGE_BYTES = 600 * 1024 * 1024

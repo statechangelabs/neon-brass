@@ -47,11 +47,29 @@ class DesktopUpdateOffer(unittest.TestCase):
         self.assertTrue(update_offer.verify_offer(latest_signed, {"release": dated_pin})["ok"])
         self.assertTrue(update_offer.verify_offer(dated_signed, {"release": dated_pin})["ok"])
 
+        semver_preview = {"version": "0.1.21-preview.0752df8", "files": {}}
+        for platform, file in current["files"].items():
+            preview_name = file["name"].replace("0.1.9", semver_preview["version"])
+            semver_preview["files"][platform] = dict(file, name=preview_name,
+                                                      url="/download/files/%s/%s" % (semver_preview["version"], preview_name))
+        signed_preview = dut.sign_test_offer(semver_preview, supplied_private)
+        self.assertTrue(update_offer.verify_offer(signed_preview, {"release": supplied_public})["ok"])
+        paired_new, paired_current, preview_pin = dut.prepare_local_offers(new, semver_preview)
+        self.assertTrue(paired_new["signature"])
+        self.assertTrue(paired_current["signature"])
+        self.assertTrue(update_offer.verify_offer(paired_current, {"release": preview_pin})["ok"])
+
         preview = dict(new, version="0.2.0-preview.abc")
         with mock.patch.object(update_offer, "sign_offer", side_effect=AssertionError("previews are not signed")) as signer:
-            with self.assertRaisesRegex(ValueError, "numeric or dated-preview"):
+            with self.assertRaisesRegex(ValueError, "supported versions"):
                 dut.prepare_local_offers(preview, current)
         signer.assert_not_called()
+
+        free_text_current = {"version": "preview"}
+        candidate, no_current, free_text_pin = dut.prepare_local_offers(new, free_text_current, include_current=False)
+        self.assertIsNone(no_current)
+        self.assertTrue(free_text_pin)
+        self.assertTrue(update_offer.verify_offer(candidate, {"release": free_text_pin})["ok"])
 
     def test_supplied_signed_fixtures_ignore_ambient_update_overrides(self):
         with mock.patch.dict(os.environ, {"NB_UPDATE_URL": "http://127.0.0.1:1/ambient", "NB_UPDATE_TEST_PUBLIC_KEY": "ambient"}):

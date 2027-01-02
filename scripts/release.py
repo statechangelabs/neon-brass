@@ -399,7 +399,7 @@ class Tools:
             desktop_check.unpack(package, folder)
             exe = os.path.join(folder, desktop_check.EXECUTABLES["mac"])
             self.run(["bash", "-c", '"$0" --headless -- --update-now; "$0" --headless -- --version', exe], log=log,
-                     env={"NB_UPDATE_URL": address}, heavy=True)
+                     env={"NB_UPDATE_URL": address, "NB_UPDATE_TEST_PUBLIC_KEY": None}, heavy=True)
             with open(log, errors="replace") as f:
                 said = [json.loads(l) for l in f if l.startswith("{")]
             return {"version": [o["version"] for o in said if "step" not in o][-1], "error": " ".join(o.get("error", "") for o in said).strip()}
