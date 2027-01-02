@@ -199,6 +199,8 @@ def game_config(match: dict, seats: list[dict], out: Path, window: bool) -> dict
         cfg["friction"] = r["friction"]
     if r["airships"] == "on":
         cfg["airships"] = True
+    if r.get("thinking_cost") == "tokens":   # #119: off leaves the config without the key
+        cfg["thinking_cost"] = "tokens"
     return cfg
 
 
