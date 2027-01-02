@@ -175,7 +175,7 @@ func _phone_controls() -> void:
 	checks["phone_minimap_jumps"] = not jumped.is_empty() and jumped[0].distance_to(expected) < 0.1 and cam.focus_tile().distance_to(before_mini) > 0.1
 	var old_vision := g.vision
 	var old_lock := g.agent_lock
-	g.agent_lock = 0
+	g.agent_lock = 1 # scripted P2, not the coached P1
 	phone._cycle_vision()
 	phone._toggle_follow()
 	phone._refresh()
@@ -252,12 +252,14 @@ func _privacy_files() -> void:
 func _phone_end_screens() -> void:
 	var phone: PhoneConsole = g.phone_console
 	var safe := phone._safe_rect(get_viewport().get_visible_rect().size)
-	g._present_end("MATCH COMPLETE", Art.LIME, ["Phone result fixture"], [], false)
+	g.driver.runner.max_ticks = int(g.sim.tick)
+	checks["phone_game_over_signal_fires"] = await _wait_until(func(): return g.driver.finished, 5.0)
 	notes["phone_match_end_panel"] = "root_visible=%s panel_parent=%s panel_visible=%s panel=%s safe=%s" % [g.hud.root.visible,
 		phone._result_panel.get_parent() == phone._root, phone._result_panel.visible,
 		Rect2(phone._result_panel.position, phone._result_panel.size), safe]
 	checks["phone_match_result_visible"] = not g.hud.root.visible and phone._result_panel.get_parent() == phone._root \
-		and phone._result_panel.visible and _within(safe, Rect2(phone._result_panel.position, phone._result_panel.size))
+		and phone._result_panel.visible and _within(safe, Rect2(phone._result_panel.position, phone._result_panel.size)) \
+		and checks["phone_game_over_signal_fires"]
 	g._scenario_over({"result": "win", "title": "Phone scenario fixture", "skill": "", "reason": "test", "score": 100, "progress": 100, "preserved": 100, "ticks": 10, "tick_limit": 20})
 	checks["phone_scenario_result_visible"] = phone._result_panel.get_parent() == phone._root and phone._result_panel.visible
 
@@ -397,12 +399,11 @@ func _run() -> void:
 	await _shot("orders_3_typed.png")
 	if g.phone_mode:
 		await _phone_auth_error()
-		_phone_end_screens()
+		await _phone_end_screens()
 		_privacy_files()
 		var trace_path: String = str(g.driver.runner.trace_path)
 		var replay_path: String = str(g.driver.runner.replay_path)
 		trace_receipt = trace_path
-		g.driver.end_match()
 		match_ended = true
 		var trace_text := FileAccess.get_file_as_string(trace_path)
 		var replay_text := FileAccess.get_file_as_string(replay_path)
