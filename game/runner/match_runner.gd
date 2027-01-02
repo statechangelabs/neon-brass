@@ -167,6 +167,9 @@ func setup(cfg: Dictionary) -> String:
 	if tc_err != "":
 		return tc_err
 	thinking_cost = U.thinking_cost_of(config)
+	if thinking_cost["mode"] == "clock":
+		# Default clock mode is omitted from nested trace/replay config, byte-identical to no key.
+		config.erase("thinking_cost")
 	speed = float(config.get("speed", 1.0))
 	max_ticks = int(config.get("max_ticks", 72000))
 	fixed_latency_ticks = int(config.get("fixed_latency_ticks", 0))
@@ -505,13 +508,18 @@ func _decide(a: Dictionary, t: int) -> void:
 	var measured := Time.get_ticks_msec() - t0
 	var timed_out: bool = res.get("_timeout", false)
 	var result: Dictionary = res.get("result", {}) if res.get("result") is Dictionary else {}
+	var raw_meta: Variant = result.get("raw", null)
+	# LlmController also flags its own max_think_ms timeout in raw.timed_out (and discards the reply); honor it so a
+	# discarded answer is never charged as a successful token answer when raw.error is empty.
+	if not timed_out and raw_meta is Dictionary and bool(raw_meta.get("timed_out", false)):
+		timed_out = true
 	var latency := int(result.get("latency_ms", measured)) if result.has("latency_ms") else measured
 	if timed_out:
 		latency = a["max_think_ms"]
 		a["n_timeouts"] += 1
 	var err := ""
-	if result.get("raw") is Dictionary:
-		err = str(result["raw"].get("error", ""))
+	if raw_meta is Dictionary:
+		err = str(raw_meta.get("error", ""))
 	var tokens: Variant = result.get("tokens", {})
 	if not (tokens is Dictionary):
 		tokens = {}

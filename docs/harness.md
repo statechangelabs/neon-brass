@@ -99,13 +99,15 @@ or, with explicit rates (these are the defaults):
   "failed_ticks": 20
 }
 ```
-`"clock"` (or `{"mode": "clock"}`, or no key at all) is the original wall-clock rule and records nothing new, so v1,
-existing v2 records and every earlier dataset keep their exact shape.
+`"clock"` (or `{"mode": "clock"}`, or no key at all) is the original wall-clock rule and records nothing new (an
+explicit clock setting is omitted from nested trace/replay config too), so v1, existing v2 records and every earlier
+dataset keep their exact shape.
 
 In token mode, for a non-scripted seat:
 - **charge:** `cost_ticks = ticks_per_decision + ceil(completion_tokens * 1000 / (tokens_per_second * TICK_MS))`.
   `tokens_per_second` is the model's game-time speed (50 tokens/s means 50 generated tokens cost one second = 20
-  ticks). The rate and all other knobs are whole numbers (`tokens_per_second >= 1`, the others `>= 0`).
+  ticks). The rate and all other knobs are whole numbers (`tokens_per_second >= 1`, the others `>= 0`), each capped
+  at `1,000,000`; reported/fallback token counts are capped the same way so integer arithmetic stays bounded.
 - **which tokens:** generated output/completion tokens (`tokens.completion`) only. Prompt tokens are not charged:
   context length and caching are not the player's speed. Reasoning tokens are not added on top because the
   backends' completion/output count already includes them (`tokens.reasoning` stays informational).

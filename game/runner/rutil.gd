@@ -12,6 +12,10 @@ const DEFAULT_TOKENS_PER_SECOND := 50
 const DEFAULT_TICKS_PER_DECISION := 2
 const DEFAULT_FALLBACK_TOKENS := 128
 const DEFAULT_FAILED_TICKS := 20
+# Upper bounds keep every rate/charge in int64 with safe arithmetic (#119 review).
+const MAX_TOKENS_PER_SECOND := 1000000
+const MAX_THINKING_TOKENS := 1000000
+const MAX_THINKING_TICKS := 1000000
 # Keys whose values are floats in the §5 command schema (except for `build`, where x/y are ints).
 const FLOAT_KEYS := ["x", "y"]
 # Rulesets a match config may name (docs/spec-v2.md §1). A config without "ruleset" is v1.
@@ -61,7 +65,7 @@ static func friction_error(config: Dictionary) -> String:
 	return ""
 
 
-static func _thinking_num_error(spec: Dictionary, key: String, minimum: int) -> String:
+static func _thinking_num_error(spec: Dictionary, key: String, minimum: int, maximum: int) -> String:
 	if not spec.has(key):
 		return ""
 	var v: Variant = spec[key]
@@ -72,6 +76,8 @@ static func _thinking_num_error(spec: Dictionary, key: String, minimum: int) -> 
 		return "thinking_cost.%s must be a whole number" % key
 	if fv < float(minimum):
 		return "thinking_cost.%s must be >= %d" % [key, minimum]
+	if fv > float(maximum):
+		return "thinking_cost.%s must be <= %d" % [key, maximum]
 	return ""
 
 
@@ -96,11 +102,30 @@ static func thinking_cost_error(config: Dictionary) -> String:
 		return "bad thinking_cost mode '%s' (clock or tokens)" % mode
 	if mode == "clock":
 		return ""
-	for pair in [["tokens_per_second", 1], ["ticks_per_decision", 0], ["fallback_tokens", 0], ["failed_ticks", 0]]:
-		var err := _thinking_num_error(spec, str(pair[0]), int(pair[1]))
+	for pair in [["tokens_per_second", 1, MAX_TOKENS_PER_SECOND],
+			["ticks_per_decision", 0, MAX_THINKING_TICKS],
+			["fallback_tokens", 0, MAX_THINKING_TOKENS],
+			["failed_ticks", 0, MAX_THINKING_TICKS]]:
+		var err := _thinking_num_error(spec, str(pair[0]), int(pair[1]), int(pair[2]))
 		if err != "":
 			return err
 	return ""
+
+
+static func _thinking_int_of(spec: Dictionary, key: String, default: int, minimum: int, maximum: int) -> int:
+	if not spec.has(key):
+		return default
+	var v: Variant = spec[key]
+	if typeof(v) == TYPE_BOOL or not (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
+		return default
+	var fv := float(v)
+	if not is_finite(fv):
+		return default
+	if fv < float(minimum):
+		return minimum
+	if fv > float(maximum):
+		return maximum
+	return int(fv)
 
 
 ## The resolved thinking-cost rule: {"mode": "clock"} for the default (nothing is recorded for it), or
@@ -116,20 +141,29 @@ static func thinking_cost_of(config: Dictionary) -> Dictionary:
 	if raw is Dictionary and str(raw.get("mode", "")) == "tokens":
 		return {
 			"mode": "tokens",
-			"tokens_per_second": int(raw.get("tokens_per_second", DEFAULT_TOKENS_PER_SECOND)),
-			"ticks_per_decision": int(raw.get("ticks_per_decision", DEFAULT_TICKS_PER_DECISION)),
-			"fallback_tokens": int(raw.get("fallback_tokens", DEFAULT_FALLBACK_TOKENS)),
-			"failed_ticks": int(raw.get("failed_ticks", DEFAULT_FAILED_TICKS)),
+			"tokens_per_second": _thinking_int_of(raw, "tokens_per_second", DEFAULT_TOKENS_PER_SECOND, 1, MAX_TOKENS_PER_SECOND),
+			"ticks_per_decision": _thinking_int_of(raw, "ticks_per_decision", DEFAULT_TICKS_PER_DECISION, 0, MAX_THINKING_TICKS),
+			"fallback_tokens": _thinking_int_of(raw, "fallback_tokens", DEFAULT_FALLBACK_TOKENS, 0, MAX_THINKING_TOKENS),
+			"failed_ticks": _thinking_int_of(raw, "failed_ticks", DEFAULT_FAILED_TICKS, 0, MAX_THINKING_TICKS),
 		}
 	return {"mode": "clock"}
 
 
-## Generated tokens charged at `tokens_per_second` of game time, rounded up to whole ticks.
+## Generated tokens charged at `tokens_per_second` of game time, rounded up to whole ticks. Exact integer
+## arithmetic for normal values; saturated at MAX_THINKING_TICKS so huge input cannot overflow int64.
 static func thinking_token_ticks(tokens: int, tokens_per_second: int) -> int:
 	if tokens <= 0 or tokens_per_second <= 0:
 		return 0
-	var denom := tokens_per_second * TICK_MS
-	return (tokens * 1000 + denom - 1) / denom
+	var rate := mini(tokens_per_second, MAX_TOKENS_PER_SECOND)
+	var denom := rate * TICK_MS
+	var q := tokens / denom
+	var r := tokens % denom
+	if q > MAX_THINKING_TICKS / 1000:
+		return MAX_THINKING_TICKS
+	var out := q * 1000
+	if r > 0:
+		out += (r * 1000 + denom - 1) / denom
+	return mini(out, MAX_THINKING_TICKS)
 
 
 ## The reported generated (output/completion) token count, or 0 when absent/null/non-numeric. Prompt and
@@ -141,9 +175,11 @@ static func completion_tokens_of(tokens: Variant) -> int:
 	if typeof(v) == TYPE_BOOL or not (typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT):
 		return 0
 	var fv := float(v)
-	if not is_finite(fv):
+	if not is_finite(fv) or fv <= 0.0:
 		return 0
-	return maxi(0, int(fv))
+	if fv >= float(MAX_THINKING_TOKENS):
+		return MAX_THINKING_TOKENS
+	return int(fv)
 
 
 ## Name of the map the sim actually loaded (spec-v2 §1: a v2 config may leave the map to the sim, or say

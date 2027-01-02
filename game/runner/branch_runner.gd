@@ -68,7 +68,9 @@ func _decide(a: Dictionary, t: int) -> void:
 	shot.bot = a["controller"]
 	shot.info = branch_info
 	a["controller"] = shot
-	a["scripted"] = false   # cost = latency_ticks (fast mode: ceil(latency_ms / 50))
+	# A zero-latency scripted baseline is the seat's own scripted decision: free in clock and token modes.
+	# A reply (or baseline with latency_ticks > 0) keeps the latency/token charge through _decide.
+	a["scripted"] = str(ov.get("mode", "reply")) == "baseline" and int(ov.get("latency_ticks", 0)) <= 0
 	await super._decide(a, t)
 	a["controller"] = shot.bot
 	a["scripted"] = true
