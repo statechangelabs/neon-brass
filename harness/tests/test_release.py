@@ -69,6 +69,7 @@ class FakeTools:
         self.rehearsal_reads = []
         self.rehearsal_manifest = None
         self.last_run = None
+        self.update_launches = []
         self.since, self.done, self.player_refuses = [], [], False
         self.publish_first("0.1.8", "c8")
 
@@ -119,6 +120,7 @@ class FakeTools:
         return self.bad.get(platform, [])
 
     def update_as_a_player(self, run, address=None):
+        self.update_launches.append(address)
         if run.target == "rehearsal":
             if address:
                 store = self.stores["rehearsal"]
@@ -466,6 +468,9 @@ class Rehearsal(Case):
         self.assertEqual(self.last()["result"], "rehearsed")
         self.assertEqual(self.t.stores["players"].o, before)
         self.assertEqual((self.t.stores["rehearsal"].o, self.t.stores["copy"].o, self.t.tags, self.t.said), ({}, {}, ["v0.1.8"], []))
+        self.assertEqual(len(self.t.update_launches), 2)
+        self.assertIsNotNone(self.t.update_launches[-2])
+        self.assertIsNone(self.t.update_launches[-1])
         self.assertNotIn("draft", self.t.done)
 
     def test_requested_canonical_rehearsal_paths_return_the_uploaded_bytes(self):

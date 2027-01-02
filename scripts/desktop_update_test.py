@@ -116,7 +116,22 @@ def make_loopback_test_key():
 
 
 def sign_test_offer(manifest, private_key):
+    if not update_offer.VERSION_RE.fullmatch(str(manifest.get("version", ""))):
+        raise ValueError("test signatures are limited to numeric release versions")
     return update_offer.sign_offer(manifest, "release", int(time.time()) + 86400, private_key)
+
+
+def prepare_local_offers(new_offer, current_offer):
+    """Sign unsigned numeric fixtures; preserve supplied signatures and leave previews untouched."""
+    if not isinstance(new_offer, dict) or not isinstance(current_offer, dict):
+        raise ValueError("complete current and new offers are required")
+    if new_offer.get("signature") or current_offer.get("signature"):
+        return new_offer, current_offer, ""
+    versions = (str(new_offer.get("version", "")), str(current_offer.get("version", "")))
+    if not all(update_offer.VERSION_RE.fullmatch(version) for version in versions):
+        return new_offer, current_offer, ""
+    private_key, public_key = make_loopback_test_key()
+    return sign_test_offer(new_offer, private_key), sign_test_offer(current_offer, private_key), public_key
 
 
 def tree_digest(root):
@@ -190,9 +205,10 @@ def test(a, work):
         new_name = new_offer["files"][a.platform]["name"]
     elif new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
         raise ValueError("new package name does not match the complete offer")
-    test_private_key, test_public_key = make_loopback_test_key()
-    new_offer = sign_test_offer(new_offer, test_private_key)
     current_offer = json.load(open(a.current_manifest)) if a.current_manifest else None
+    if new_offer.get("signature") and current_offer is None:
+        raise ValueError("a signed new offer requires --current-manifest for the no-update scenario")
+    # The old caller is a pre-pin transition fixture; sign it only when both offers are numeric.
     results, failures = {}, []
 
     def fail(msg):
@@ -200,7 +216,6 @@ def test(a, work):
         log("FAIL " + msg)
 
     base_env = {k: v for k, v in os.environ.items() if k not in ("NB_OUT_ROOT", "NB_GIT_SHA", "NB_UPDATE_AUTOPILOT")}
-    base_env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
     site = Site()
     env = dict(base_env, NB_UPDATE_URL=site.url)
 
@@ -227,7 +242,10 @@ def test(a, work):
         fail("old and new report the same version; they must differ")
     if current_offer is None:
         current_offer = synthetic_offer(old_version or "0.0.1", a.platform)
-    current_offer = sign_test_offer(current_offer, test_private_key)
+    new_offer, current_offer, test_public_key = prepare_local_offers(new_offer, current_offer)
+    if test_public_key:
+        base_env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
+        env["NB_UPDATE_TEST_PUBLIC_KEY"] = test_public_key
     if current_offer is not None and current_offer.get("version") != old_version:
         fail("current offer does not name the version in the old package")
 

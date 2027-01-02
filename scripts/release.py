@@ -380,7 +380,7 @@ class Tools:
         os.makedirs(folder)
         server = None
         try:
-            if run.target == "rehearsal":
+            if run.target == "rehearsal" and address is not None:
                 server = RehearsalOfferServer(self.store("rehearsal"), run.name + "/rehearsal.json")
                 address = server.url
             package = os.path.join(folder, old["name"])

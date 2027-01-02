@@ -56,7 +56,7 @@ def offer_payload(manifest, key_id, expires_at):
 
 
 def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl"):
-    """Return a copy with an RSA-SHA256 signature; OpenSSL reads the PEM from stdin, never a file."""
+    """Return a copy with an RSA-SHA256 signature; the temporary private PEM is removed on return."""
     payload = offer_payload(manifest, key_id, expires_at)
     key_bytes = private_key_pem.encode("utf-8") if isinstance(private_key_pem, str) else bytes(private_key_pem)
     if b"-----BEGIN " not in key_bytes or b"PRIVATE KEY-----" not in key_bytes:
@@ -64,13 +64,15 @@ def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl")
     scratch = Path(__file__).resolve().parents[1] / ".graveyard"
     scratch.mkdir(mode=0o700, exist_ok=True)
     try:
-        with tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-", dir=scratch, delete=True) as data:
-            os.chmod(data.name, 0o600)
-            data.write(payload)
-            data.flush()
+        with tempfile.TemporaryDirectory(prefix="update-offer-sign-", dir=scratch) as directory:
+            key_path = Path(directory) / "signing.key"
+            data_path = Path(directory) / "offer.data"
+            key_path.write_bytes(key_bytes)
+            os.chmod(key_path, 0o600)
+            data_path.write_bytes(payload)
+            os.chmod(data_path, 0o600)
             signed = subprocess.run(
-                [openssl, "dgst", "-sha256", "-binary", "-sign", "/dev/stdin", data.name],
-                input=key_bytes,
+                [openssl, "dgst", "-sha256", "-binary", "-sign", str(key_path), str(data_path)],
                 capture_output=True,
                 check=True,
                 timeout=30,
@@ -113,17 +115,16 @@ def verify_offer(manifest, trusted_keys, now_unix=None, openssl="openssl"):
             return failed
         scratch = Path(__file__).resolve().parents[1] / ".graveyard"
         scratch.mkdir(mode=0o700, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-verify-data-", dir=scratch, delete=True) as data, \
-                tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-verify-sig-", dir=scratch, delete=True) as sig:
-            os.chmod(data.name, 0o600)
-            os.chmod(sig.name, 0o600)
-            data.write(payload)
-            data.flush()
-            sig.write(raw_signature)
-            sig.flush()
+        with tempfile.TemporaryDirectory(prefix="update-offer-verify-", dir=scratch) as directory:
+            public_path = Path(directory) / "trusted.pub"
+            data_path = Path(directory) / "offer.data"
+            signature_path = Path(directory) / "offer.sig"
+            public_path.write_text(public_key, encoding="ascii")
+            data_path.write_bytes(payload)
+            signature_path.write_bytes(raw_signature)
             checked = subprocess.run(
-                [openssl, "dgst", "-sha256", "-verify", "/dev/stdin", "-signature", sig.name, data.name],
-                input=public_key.encode("ascii"), capture_output=True, check=False, timeout=30,
+                [openssl, "dgst", "-sha256", "-verify", str(public_path), "-signature", str(signature_path), str(data_path)],
+                capture_output=True, check=False, timeout=30,
             )
     except (OSError, ValueError, subprocess.SubprocessError, OfferSignatureError):
         return failed

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import update_offer
 
@@ -57,7 +58,17 @@ class UpdateOffer(unittest.TestCase):
             + b"linux|neon-brass-0.2.0-linux-x86_64.tar.gz|1234|" + hashlib.sha256(b"linux").hexdigest().encode() + b"|/download/files/0.2.0/neon-brass-0.2.0-linux-x86_64.tar.gz\n"
         )
         self.assertEqual(payload, expected)
-        signed = update_offer.sign_offer(offer, "release", expires, self.pem)
+        openssl_calls = []
+        real_run = subprocess.run
+
+        def run_and_record(args, *pos, **kwargs):
+            openssl_calls.append(list(args))
+            return real_run(args, *pos, **kwargs)
+
+        with mock.patch.object(update_offer.subprocess, "run", side_effect=run_and_record):
+            signed = update_offer.sign_offer(offer, "release", expires, self.pem)
+        self.assertTrue(openssl_calls)
+        self.assertTrue(all("/dev/stdin" not in args for args in openssl_calls))
         self.assertEqual(set(signed["signature"]), {"key", "expires_at", "value"})
         self.assertEqual(signed["signature"]["key"], "release")
         self.assertEqual(signed["signature"]["expires_at"], expires)
@@ -84,7 +95,7 @@ class UpdateOffer(unittest.TestCase):
                 update_offer.offer_payload(bad, "release", 2_000_000_000)
 
     def test_private_key_tempfiles_are_removed(self):
-        # sign_offer's only scratch file is the nonsecret payload and is gone on return.
+        # The temporary PEM key, signature and payload files are all gone on return.
         update_offer.sign_offer(manifest(), "release", 2_000_000_000, self.pem)
         self.assertEqual(set(self.scratch_root.iterdir()), self.before | {Path(self.temp.name)})
 
