@@ -471,7 +471,14 @@ func _check_for_update() -> void:
 	if not Updater.should_check():
 		return
 	var r: Dictionary = await Updater.check()
-	if not is_inside_tree() or not r.get("update", false):
+	if not is_inside_tree():
+		return
+	if not r.get("update", false):
+		var problem := Updater.player_check_error(r)
+		if problem != "":
+			var notice := _notice_box()
+			notice.add_child(_notice_text(problem))
+			notice.add_child(UiTheme.button("Dismiss", func(): _hide_notice()))
 		return
 	_update = r
 	_show_notice()

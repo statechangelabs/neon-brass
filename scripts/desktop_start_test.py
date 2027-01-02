@@ -97,6 +97,7 @@ def main():
     ap.add_argument("--platform", required=True, choices=["mac", "windows", "linux"])
     ap.add_argument("--package", required=True)
     ap.add_argument("--manifest", required=True)
+    ap.add_argument("--current-manifest", help="the exact current signed offer, used for the no-update scenario")
     ap.add_argument("--old", required=True)
     ap.add_argument("--old-sha256", default="")
     ap.add_argument("--expect-hash", required=True)
@@ -139,8 +140,9 @@ def main():
         except (OSError, ValueError) as e:
             result["failures"].append("update: the version before could not be fetched: %s" % e)
         else:
+            current_offer = ["--current-manifest=" + os.path.abspath(a.current_manifest)] if a.current_manifest else []
             part("update", "desktop_update_test.py", "--old=" + os.path.abspath(old), "--new=" + os.path.abspath(a.package),
-                 "--new-manifest=" + a.manifest)
+                 "--new-manifest=" + a.manifest, *current_offer)
             if old != a.old and result["update"].get("ok"):
                 os.remove(old)
     result["ok"] = not result["failures"]

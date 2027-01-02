@@ -37,10 +37,10 @@ def main():
         work = Path(directory)
         trusted_keys = {}
         private_keys = {}
-        for key_id in ("release", "recovery"):
+        for key_id, bits in (("release", 2048), ("recovery", 3072)):
             private = work / (key_id + ".private.pem")
             public = work / (key_id + ".public.pem")
-            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", str(private)],
+            subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:%d" % bits, "-out", str(private)],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             os.chmod(private, 0o600)
             subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)],
@@ -50,10 +50,13 @@ def main():
             trusted_keys[key_id] = public.read_text(encoding="ascii")
         now_unix = 2_000_000_000
         expiry = now_unix + 30 * 86400
-        offer = update_offer.sign_offer(make_manifest(), "release", expiry, private_keys["release"])
-        payload = update_offer.offer_payload(offer, "release", expiry).decode("ascii")
+        cases = []
+        for key_id in ("release", "recovery"):
+            offer = update_offer.sign_offer(make_manifest(), key_id, expiry, private_keys[key_id])
+            payload = update_offer.offer_payload(offer, key_id, expiry).decode("ascii")
+            cases.append({"manifest": offer, "payload": payload, "key_id": key_id, "now_unix": now_unix})
         fixture_path = work / "fixture.json"
-        fixture_path.write_text(json.dumps({"manifest": offer, "trusted_keys": trusted_keys, "now_unix": now_unix, "payload": payload}), encoding="utf-8")
+        fixture_path.write_text(json.dumps({"cases": cases, "trusted_keys": trusted_keys}), encoding="utf-8")
         env = dict(os.environ, NB_TEST_UPDATE_SIGNATURE_FIXTURE=str(fixture_path))
         run = subprocess.run([godot, "--headless", "--path", str(ROOT / "game"), "-s", "res://ai/tests/update_offer_interop.gd"],
                              env=env, cwd=ROOT, capture_output=True, text=True)
@@ -63,7 +66,7 @@ def main():
             print(run.stderr, end="", file=sys.stderr)
         if run.returncode:
             raise SystemExit(run.returncode)
-    print("test_update_signature_interop: ephemeral OpenSSL keys and fixture removed")
+    print("test_update_signature_interop: 2048-bit release and 3072-bit recovery OpenSSL keys and fixture removed")
 
 
 if __name__ == "__main__":

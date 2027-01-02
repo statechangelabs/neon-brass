@@ -13,7 +13,7 @@ scripts/release.py status                  # the last runs, and what is waited f
 ```
 
 `--force` leaves out the hour of quiet and the need for a change. A rehearsal can leave out parts
-(`--skip=sign,notary,mac,linux,windows`) or fail on purpose (`--fail-at=check`); a release for players cannot.
+(`--skip=sign,notary,mac,linux,windows`) or fail on purpose (`--fail-at=offer`); a release for players cannot.
 
 It needs Godot 4.7.2 with its export templates, Xcode's command line tools, `aws`, `doctl` and `gh`, a Windows machine
 with Python, and settings of the form of `scripts/release_settings.example.json` in `export/releases/settings.json` (or
@@ -22,7 +22,7 @@ what it is asked). Each run leaves its logs and pictures beside them, in `runs/`
 
 ## A run, in order
 
-It stops at the first step that fails, and players notice nothing until step 7.
+It stops at the first step that fails, and players notice nothing until step 8.
 
 1. **Is a release due?** A change for players since the last tag, and an hour of quiet on `main`
    (`scripts/release_check.py`).
@@ -32,13 +32,16 @@ It stops at the first step that fails, and players notice nothing until step 7.
 4. **Sign** the Mac version and have Apple check it. The staged app must satisfy the expected Developer ID requirement,
    bundle identifier and Team ID, and a full Mac release must pass Gatekeeper and the stapled-ticket check. Windows and
    Linux packages are not signed.
-5. **Start all three**: checksum, a match with the same result as in the editor, the menu, a picture of the menu that must
+5. **Sign the offer**: use the configured release key to sign the version and all three platform rows, then verify the
+   signature and expiry against `updates.public_keys`. A configured key failure stops the run; it never falls back to
+   an unsigned offer.
+6. **Start all three**: checksum, a match with the same result as in the editor, the menu, a picture of the menu that must
    not be empty. Then the published version updates itself to the new one, and refuses a damaged, a cut off and a foreign
    package (`scripts/desktop_start_test.py`). Linux runs on a machine rented for this and deleted afterwards.
-6. **Upload** the packages under their version, read them back and compare.
-7. **Publish**: write `latest.json`, only to a higher version and only if nobody else has changed it since step 2. Then
+7. **Upload** the packages under their version, read them back and compare.
+8. **Publish**: write `latest.json`, only to a higher version and only if nobody else has changed it since step 2. Then
    the published version updates itself from the site, as a player's does. If that fails, the previous one goes back.
-8. **Tag** the commit and publish the notes. If GitHub does not take the tag, the next run tries again.
+9. **Tag** the commit and publish the notes. If GitHub does not take the tag, the next run tries again.
 
 A commit that fails is tried three times, then not again until `main` has moved or somebody uses `--force`. The issue
 `release-failed` names the step; the reason is in the logs.
@@ -46,15 +49,17 @@ A commit that fails is tried three times, then not again until `main` has moved 
 `release.py` refuses to publish while `release.yml` or `desktop.yml` is on: a tag pushed by a person starts `desktop.yml`,
 which would build the same version again and put it over this one.
 
-When private settings include `updates.signing_key`, the command captures that password-manager provider's PEM output in
-memory and signs the version and all three platform rows before upload. The key id is `release` or `recovery`; the
-default offer lifetime is one year. A configured key that cannot be read or used stops the run before upload. Leaving the
-command out keeps this client revision in `transition` mode while the current and rollback offers are prepared.
+When settings include `updates.signing_key`, the command captures that password-manager provider's PEM output in memory
+and signs the version and all three platform rows before the player checks. `updates.public_keys` holds the matching
+release and recovery public PEMs. The key id is `release` or `recovery`; the default offer lifetime is one year. A
+configured key that cannot be read or used stops the run before upload. Leaving the command out keeps this client
+revision in `transition` mode while the current and rollback offers are prepared.
 
 ## The way back
 
-`release.py back` works at once, also while a run is going. New downloads get the previous version as soon as
-`latest.json` names it. A game that has already updated never goes down in number, so the older commit also goes out once
+`release.py back` checks the current and rollback offer signatures and expiry against `updates.public_keys` before it
+changes the pointer. If either offer is missing, invalid or expired, it leaves `latest.json` unchanged. New downloads
+get the previous version as soon as `latest.json` names it. A game that has already updated never goes down in number, so the older commit also goes out once
 more under the next higher number. The commit that was taken back is not released again until something for players has
 changed on `main`. A number players have once seen is never used for something else.
 

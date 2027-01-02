@@ -5,6 +5,7 @@
   "updates": {
     "signing_key": ["<password-manager command that yields the release PEM on stdout>"],
     "key": "release",
+    "public_keys": {"release": "", "recovery": ""},
     "lifetime_seconds": 31536000
   },
   "linux": {"size": "<size>", "region": "<region>"},

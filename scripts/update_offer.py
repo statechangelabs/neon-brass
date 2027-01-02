@@ -86,6 +86,52 @@ def sign_offer(manifest, key_id, expires_at, private_key_pem, openssl="openssl")
     return result
 
 
+def verify_offer(manifest, trusted_keys, now_unix=None, openssl="openssl"):
+    """Verify an offer signature and expiry with a pinned public key; never reveal key material."""
+    import time
+
+    failed = {"ok": False, "error": "update offer signature or expiry is invalid"}
+    if not isinstance(manifest, dict) or not isinstance(trusted_keys, dict):
+        return failed
+    signature = manifest.get("signature")
+    if not isinstance(signature, dict):
+        return failed
+    key_id = signature.get("key")
+    expires_at = signature.get("expires_at")
+    value = signature.get("value")
+    if key_id not in ("release", "recovery") or type(expires_at) is not int or not isinstance(value, str):
+        return failed
+    if expires_at <= (int(time.time()) if now_unix is None else int(now_unix)):
+        return failed
+    public_key = trusted_keys.get(key_id)
+    if not isinstance(public_key, str) or "-----BEGIN PUBLIC KEY-----" not in public_key:
+        return failed
+    try:
+        payload = offer_payload(manifest, key_id, expires_at)
+        raw_signature = base64.b64decode(value, validate=True)
+        if not raw_signature:
+            return failed
+        scratch = Path(__file__).resolve().parents[1] / ".graveyard"
+        scratch.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-verify-data-", dir=scratch, delete=True) as data, \
+                tempfile.NamedTemporaryFile(mode="wb", prefix="update-offer-verify-sig-", dir=scratch, delete=True) as sig:
+            os.chmod(data.name, 0o600)
+            os.chmod(sig.name, 0o600)
+            data.write(payload)
+            data.flush()
+            sig.write(raw_signature)
+            sig.flush()
+            checked = subprocess.run(
+                [openssl, "dgst", "-sha256", "-verify", "/dev/stdin", "-signature", sig.name, data.name],
+                input=public_key.encode("ascii"), capture_output=True, check=False, timeout=30,
+            )
+    except (OSError, ValueError, subprocess.SubprocessError, OfferSignatureError):
+        return failed
+    if checked.returncode != 0 or b"Verified OK" not in checked.stdout:
+        return failed
+    return {"ok": True, "error": ""}
+
+
 def main(argv=None):
     import argparse
     import json

@@ -315,18 +315,36 @@ class Tools:
         if result.returncode != 0 or not result.stdout:
             raise Failed("sign", "the configured update signing key could not be read")
         try:
-            return update_offer.sign_offer(manifest, key_id, int(now()) + lifetime, result.stdout)
+            signed = update_offer.sign_offer(manifest, key_id, int(now()) + lifetime, result.stdout)
+            pinned = config.get("public_keys", {})
+            if isinstance(pinned, dict) and pinned.get(key_id):
+                checked = update_offer.verify_offer(signed, pinned, int(now()))
+                if not checked["ok"]:
+                    raise Failed("sign", "the update signing key does not match its pinned public key")
+            return signed
         except update_offer.OfferSignatureError as error:
             raise Failed("sign", str(error)) from None
+
+    def verify_offer(self, manifest):
+        config = self.settings.get("updates", {})
+        public_keys = config.get("public_keys", {}) if isinstance(config, dict) else {}
+        checked = update_offer.verify_offer(manifest, public_keys, int(now()))
+        if not checked["ok"]:
+            raise Failed("back", "the current or rollback offer signature is invalid or expired")
+        return True
 
     def start(self, run, platform):
         """Start the new version on one system and update the version players have to it. Returns what went wrong."""
         out = os.path.join(run.folder, platform)
         manifest, old = run.manifest(), run.published["files"][platform]
+        os.makedirs(out, exist_ok=True)
+        current_manifest_path = os.path.join(out, "current-manifest.json")
+        with open(current_manifest_path, "w") as f:
+            json.dump(run.published, f, indent=2)
         package = os.path.join(run.packages, manifest["files"][platform]["name"])
         same = ["--old=" + SITE + old["url"], "--old-sha256=" + old["sha256"], "--expect-hash=" + run.hash]
-        there = ["--package=" + os.path.basename(package), "--manifest=manifest.json"] + same
-        files = [package, os.path.join(run.packages, "manifest.json")]
+        there = ["--package=" + os.path.basename(package), "--manifest=manifest.json", "--current-manifest=current-manifest.json"] + same
+        files = [package, os.path.join(run.packages, "manifest.json"), current_manifest_path]
         try:
             if platform == "linux":
                 with machines.Rented(self.settings.get("linux", {})) as m:
@@ -336,7 +354,8 @@ class Tools:
             failures = []
             for part in ("start", "update"):  # two goes, since each may have a limit
                 p = self.run([sys.executable, "scripts/desktop_start_test.py", "--platform=mac", "--package=" + package, "--out=" + out, "--parts=" + part,
-                              "--manifest=" + os.path.join(run.packages, "manifest.json")] + same, log=run.log("mac"), heavy=True)
+                              "--manifest=" + os.path.join(run.packages, "manifest.json"), "--current-manifest=" + current_manifest_path] + same,
+                             log=run.log("mac"), heavy=True)
                 try:
                     with open(os.path.join(out, "result-%s.json" % part)) as f:
                         failures += json.load(f)["failures"]
@@ -534,6 +553,15 @@ class Release:
             begin("sign")
             if "sign" not in skip:
                 self.t.sign(run, notary="notary" not in skip)
+            begin("offer")
+            manifest = run.manifest()
+            for name, f in manifest["files"].items():
+                f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
+            manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
+            manifest = self.t.sign_offer(manifest)
+            with open(os.path.join(run.packages, "manifest.json"), "w") as f:
+                json.dump(manifest, f, indent=2)
+                f.write("\n")
             begin("start")
             wanted = [p for p in PLATFORMS if p not in skip]
             with concurrent.futures.ThreadPoolExecutor(len(PLATFORMS)) as pool:
@@ -542,11 +570,6 @@ class Release:
             if bad:
                 raise Failed("start", "; ".join(bad))
             begin("upload")
-            manifest = run.manifest()
-            for name, f in manifest["files"].items():
-                f.update(key=key(run.version, f["name"]), url=url(run.version, f["name"]), download="/download/" + name if players else "")
-            manifest.update(channel="latest" if players else "rehearsal", published_at=stamp(), previous=run.published["version"])
-            manifest = self.t.sign_offer(manifest)
             data = (json.dumps(manifest, indent=2) + "\n").encode()
             for place_ in [s for s in (store, copy) if s]:
                 self.upload(place_, run, manifest, key, data)
@@ -737,6 +760,15 @@ class Release:
             print("release: %s does not say which version was before it, or that version is gone" % bad["version"], file=sys.stderr)
             return 1
         good = json.loads(old)
+        if good.get("version") != bad.get("previous") or number(good.get("version")) >= number(bad.get("version")):
+            print("release: rollback offer does not match the current offer's previous version", file=sys.stderr)
+            return 1
+        try:
+            self.t.verify_offer(bad)
+            self.t.verify_offer(good)
+        except Failed as error:
+            print("release: cannot restore an unverified offer: %s" % error.why, file=sys.stderr)
+            return 1
         store.replace("desktop/latest.json", old, etag)
         self.state.set(hold={"commit": bad["commit"], "version": bad["version"]}, wanted={"commit": good["commit"]}, owed=None, failed=None,
                        highest=max(bad["version"], self.state.d.get("highest", "0.0.0"), key=number))
@@ -803,7 +835,7 @@ def main(argv=None):
     r.add_argument("--commit")
     r.add_argument("--force", action="store_true")
     r.add_argument("--skip", default="")
-    r.add_argument("--fail-at", choices=["build", "sign", "start", "upload", "publish", "check", "back"])
+    r.add_argument("--fail-at", choices=["build", "sign", "offer", "start", "upload", "publish", "check", "back"])
     sub.add_parser("hourly")
     sub.add_parser("back")
     sub.add_parser("status")

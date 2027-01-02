@@ -39,10 +39,11 @@ const UPDATE_DIR := "user://update"
 const MAX_PACKAGE_BYTES := 600 * 1024 * 1024
 const FILE_NAME_RE := "^neon-brass-[0-9A-Za-z._-]+\\.(zip|tar\\.gz)$"
 const STAGE_NAME := ".neon-brass-update"
+const MAC_BUNDLE_ID := "com.statechangelabs.neonbrass"
 ## Transition keeps existing unsigned feeds usable. Flip to "enforce" only after the live
 ## offer and the rollback offer have signatures made with keys represented below.
 const SIGNATURE_POLICY := "transition"
-## Production public keys go here after Ray has created and fingerprint-checked them.
+## Production public keys go here after the generated fingerprints have been checked.
 ## Empty values deliberately make enforcement fail closed until that setup is complete.
 const TRUSTED_UPDATE_KEYS := {"release": "", "recovery": ""}
 const SIGNATURE_ERROR := "We couldn't verify this update. You can keep playing."
@@ -182,7 +183,14 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 		out.error = SIGNATURE_ERROR
 		return out
 	var has_signature: bool = manifest.has("signature")
-	if has_signature or policy == "enforce":
+	var has_trusted_pin := false
+	for pem in trusted_keys.values():
+		if str(pem).strip_edges() != "":
+			has_trusted_pin = true
+			break
+	# A no-pin transition build keeps the legacy path usable while a signed offer is introduced.
+	# Once pins are present, every signed offer is checked; enforce requires a valid signed offer.
+	if policy == "enforce" or (has_signature and has_trusted_pin):
 		var checked := verify_offer(manifest, trusted_keys, now_unix)
 		if not checked.ok:
 			out.error = SIGNATURE_ERROR
@@ -206,7 +214,13 @@ static func evaluate(manifest: Variant, from_url: String, current: String, platf
 		return out
 	# Only a path on the host the manifest came from.
 	var want := "/download/files/%s/%s" % [version, name]
-	if rel != want or rel.contains("..") or rel.contains("//") or rel.contains("?") or rel.contains("#"):
+	var local_manifest := _Http.parse_url(from_url)
+	var rehearsal_path := false
+	if local_manifest.scheme == "http" and local_manifest.host in ["127.0.0.1", "localhost"] and str(manifest.get("channel", "")) == "rehearsal":
+		var parts := rel.trim_prefix("/").split("/")
+		var run_re := RegEx.create_from_string("^[0-9A-Za-z._-]+$")
+		rehearsal_path = parts.size() == 4 and parts[0] == "rehearsal" and run_re.search(parts[1]) != null and parts[2] == version and parts[3] == name
+	if (rel != want and not rehearsal_path) or rel.contains("..") or rel.contains("//") or rel.contains("?") or rel.contains("#"):
 		out.ok = false
 		out.error = "The update points somewhere other than the Neon Brass site."
 		return out
@@ -304,6 +318,11 @@ static func verify_offer(manifest: Dictionary, trusted_keys: Dictionary = TRUSTE
 	result.ok = true
 	result.error = ""
 	return result
+
+
+## Only signature failures need a startup notice. Offline and ordinary no-update results stay quiet.
+static func player_check_error(result: Dictionary) -> String:
+	return SIGNATURE_ERROR if str(result.get("error", "")) == SIGNATURE_ERROR else ""
 
 
 ## One GET of the manifest. Returns evaluate()'s dictionary; {"ok": false, "offline": true} when the site cannot be reached.
@@ -433,18 +452,41 @@ static func cleanup_downloads() -> void:
 
 ## Run a program on a worker thread so the menu keeps drawing. Returns {"code": int, "out": String}. "out" is only what
 ## it prints, not its warnings: those are no names in an archive (#147), and whether it failed is what "code" says.
-static func _run(exe: String, args: Array) -> Dictionary:
+static func _run(exe: String, args: Array, read_stderr: bool = false) -> Dictionary:
 	var box := {"code": -1, "out": ""}
 	var th := Thread.new()
 	th.start(func() -> void:
 		var out: Array = []
-		box.code = OS.execute(exe, PackedStringArray(args), out, false)
+		box.code = OS.execute(exe, PackedStringArray(args), out, read_stderr)
 		box.out = "".join(out))
 	var tree := Engine.get_main_loop() as SceneTree
 	while th.is_alive():
 		await tree.process_frame
 	th.wait_to_finish()
 	return box
+
+
+static func mac_code_identity(output: String) -> Dictionary:
+	var identity := {"bundle_id": "", "team_id": ""}
+	for raw in output.split("\n"):
+		var line := raw.strip_edges()
+		if line.begins_with("Identifier="):
+			identity.bundle_id = line.trim_prefix("Identifier=")
+		elif line.begins_with("TeamIdentifier="):
+			identity.team_id = line.trim_prefix("TeamIdentifier=")
+	return identity
+
+
+static func mac_identity_problem(current_output: String, staged_output: String, expected_bundle_id: String = MAC_BUNDLE_ID) -> String:
+	var current := mac_code_identity(current_output)
+	var staged := mac_code_identity(staged_output)
+	if str(current.bundle_id) != expected_bundle_id or str(staged.bundle_id) != expected_bundle_id:
+		return "The update is for a different Mac app."
+	var current_team := str(current.team_id)
+	var staged_team := str(staged.team_id)
+	if current_team != "" and current_team != "not set" and staged_team != current_team:
+		return "The update was signed by a different Apple team."
+	return ""
 
 
 static func _fail(msg: String) -> Dictionary:
@@ -560,6 +602,12 @@ static func _install_mac(pkg: String, file: Dictionary) -> Dictionary:
 	if cs.code != 0:
 		await _rm_tree(stage)
 		return _fail("The update did not pass the signature check.")
+	var old_identity := await _run("/usr/bin/codesign", ["--display", "--verbose=4", app], true)
+	var new_identity := await _run("/usr/bin/codesign", ["--display", "--verbose=4", new_app], true)
+	var identity_error := mac_identity_problem(old_identity.out, new_identity.out)
+	if old_identity.code != 0 or new_identity.code != 0 or identity_error != "":
+		await _rm_tree(stage)
+		return _fail(identity_error if identity_error != "" else "The update identity could not be checked.")
 	var old := parent.path_join(".Neon Brass.previous.app")
 	if not InstallFiles.game_only(app):
 		await _rm_tree(stage)

@@ -97,6 +97,19 @@ class UpdateOffer(unittest.TestCase):
         self.assertNotIn(b"PRIVATE KEY", run.stdout)
         self.assertEqual(json.loads(run.stdout)["signature"]["key"], "release")
 
+    def test_verification_checks_signature_and_expiry_for_current_and_rollback_offers(self):
+        with open(self.public, encoding="ascii") as f:
+            trusted = {"release": f.read()}
+        current = update_offer.sign_offer(manifest("0.2.0"), "release", 2_000_000_100, self.pem)
+        rollback = update_offer.sign_offer(manifest("0.1.9"), "release", 2_000_000_100, self.pem)
+        self.assertTrue(update_offer.verify_offer(current, trusted, 2_000_000_000)["ok"])
+        self.assertTrue(update_offer.verify_offer(rollback, trusted, 2_000_000_000)["ok"])
+        expired = dict(rollback, signature=dict(rollback["signature"], expires_at=1_999_999_999))
+        self.assertFalse(update_offer.verify_offer(expired, trusted, 2_000_000_000)["ok"])
+        tampered = dict(current, version="0.2.1")
+        self.assertFalse(update_offer.verify_offer(tampered, trusted, 2_000_000_000)["ok"])
+        self.assertFalse(update_offer.verify_offer(current, {"release": "not a PEM"}, 2_000_000_000)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

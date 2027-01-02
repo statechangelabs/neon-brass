@@ -74,6 +74,18 @@ func run(t) -> bool:
 	_sign(signed, release_key, "release", 2_000_000_000)
 	var enforced := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
 	t.check(enforced.ok and enforced.update, "a current RSA-SHA256 offer is accepted in enforce mode")
+	var signed_without_pins := Up.evaluate(signed, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {}, 1_900_000_000)
+	t.check(signed_without_pins.ok and signed_without_pins.update, "a signed feed remains usable during no-pin transition")
+	var rehearsal: Dictionary = _manifest("0.2.0")
+	rehearsal.channel = "rehearsal"
+	for platform in ["mac", "windows", "linux"]:
+		var file: Dictionary = rehearsal.files[platform]
+		file.url = "/rehearsal/rehearsal-run/0.2.0/" + file.name
+	_sign(rehearsal, release_key, "release", 2_000_000_000)
+	var local_rehearsal := Up.evaluate(rehearsal, "http://127.0.0.1:18181/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(local_rehearsal.ok and local_rehearsal.update, "a signed rehearsal offer is accepted only by a local test server")
+	var remote_rehearsal := Up.evaluate(rehearsal, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
+	t.check(not remote_rehearsal.ok and remote_rehearsal.error.contains("somewhere other than"), "a rehearsal path stays refused outside loopback tests")
 	var fractional_size: Dictionary = _manifest("0.2.0")
 	fractional_size.files.linux.size = 1000.5
 	t.check(Up.offer_payload(fractional_size, "release", 2_000_000_000).is_empty(), "a signed package size must be an exact integer")
@@ -95,10 +107,19 @@ func run(t) -> bool:
 	var no_signature: Dictionary = _manifest("0.2.0")
 	var missing_check := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "enforce", trusted, 1_900_000_000)
 	t.check(not missing_check.ok and not missing_check.update and missing_check.error == Up.SIGNATURE_ERROR, "enforce mode refuses a missing signature with the plain message")
+	t.eq(Up.player_check_error(missing_check), Up.SIGNATURE_ERROR, "the player can see a signature failure")
+	t.eq(Up.player_check_error({"offline": true, "error": "offline"}), "", "offline checks stay quiet")
 	var old_unsigned := Up.evaluate(no_signature, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", {})
 	t.check(old_unsigned.ok and old_unsigned.update, "transition mode keeps the unsigned legacy offer working")
 	var bad_transition := Up.evaluate(tampered, "https://x.test/download/latest.json", "0.1.0", "linux", "transition", trusted, 1_900_000_000)
 	t.check(not bad_transition.ok and not bad_transition.update, "transition mode does not ignore a present invalid signature")
+	var current_identity := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ABCDE12345\n"
+	var good_identity := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ABCDE12345\n"
+	var wrong_team := "Identifier=com.statechangelabs.neonbrass\nTeamIdentifier=ZZZZZ99999\n"
+	var wrong_bundle := "Identifier=com.other.game\nTeamIdentifier=ABCDE12345\n"
+	t.eq(Up.mac_identity_problem(current_identity, good_identity), "", "staged Mac identity matches bundle and team")
+	t.check(Up.mac_identity_problem(current_identity, wrong_team).contains("different Apple team"), "codesign stub rejects a staged app from another Team ID")
+	t.check(Up.mac_identity_problem(current_identity, wrong_bundle).contains("different Mac app"), "codesign stub rejects a staged app with another bundle id")
 
 
 	t.check(Up.listing_ok("neon-brass/\nneon-brass/neon-brass.x86_64\nneon-brass/x.pck\n", "neon-brass"), "a clean listing")

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Test the desktop game's updater (#104) against real packages, on this platform:
 
-  python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package> [--new-manifest=<manifest.json>]
+  python3 scripts/desktop_update_test.py --platform=mac --old=<old package> --new=<new package>
+      --new-manifest=<complete offer.json> --current-manifest=<current offer.json>
 
 It unpacks the OLD package like a player would, serves a `latest.json` and the NEW package from a local
 HTTP server (the game is pointed at it with NB_UPDATE_URL, which only tests set), and runs the old
@@ -22,6 +23,7 @@ package): the manifest then claims a bumped version, so the flow runs end to end
 proved by a metadata marker file that the swap removes. Exit 0 when every scenario passed. Standard library only.
 """
 import argparse
+import copy
 import hashlib
 import http.server
 import json
@@ -80,12 +82,13 @@ class Site:
         self.httpd.shutdown()
 
 
-def serve(site, platform, version, name, data, size=None, sha=None, url=None):
-    path = "/download/files/%s/%s" % (version, name)
-    site.files = {path: data}
-    site.manifest = {"version": version, "channel": "latest", "files": {platform: {
-        "name": name, "size": len(data) if size is None else size,
-        "sha256": sha or hashlib.sha256(data).hexdigest(), "url": url or path}}}
+def serve(site, manifest, platform=None, data=None):
+    """Serve the complete offer unchanged; optional package bytes only override the HTTP body."""
+    site.manifest = copy.deepcopy(manifest)
+    site.files = {}
+    if platform is not None and data is not None:
+        file = site.manifest["files"][platform]
+        site.files[file["url"]] = data
 
 
 def tree_digest(root):
@@ -130,8 +133,8 @@ def main():
     ap.add_argument("--platform", required=True, choices=sorted(dc.EXECUTABLES))
     ap.add_argument("--old", required=True, help="the installed (old) package")
     ap.add_argument("--new", required=True, help="the package the site offers")
-    ap.add_argument("--new-manifest", help="manifest.json of the new package (its version is what the site announces)")
-    ap.add_argument("--new-version", help="the version the site announces (default: the new manifest's)")
+    ap.add_argument("--new-manifest", required=True, help="the complete offer manifest for the new package")
+    ap.add_argument("--current-manifest", required=True, help="the complete current offer for the no-update scenario")
     ap.add_argument("--same-package", action="store_true", help="the new package is the old one, announced as a newer version")
     ap.add_argument("--scenarios", default="corrupt,truncated,offsite,current,ok")
     ap.add_argument("--gui", action="store_true", help="macOS: also drive the real menu (needs a display)")
@@ -139,8 +142,6 @@ def main():
     ap.add_argument("--workdir", help="where to unpack the games; emptied first, and it stays (default: a temporary folder, deleted at the end)")
     ap.add_argument("--json-out")
     a = ap.parse_args()
-    if not a.new_version and not a.new_manifest:
-        ap.error("give --new-manifest or --new-version")
     if a.workdir:
         shutil.rmtree(a.workdir, ignore_errors=True)
     with dc.work_folder(a.workdir, "nb-update-test-") as work:
@@ -151,7 +152,12 @@ def test(a, work):
     new_pkg = os.path.abspath(a.new)
     new_name = os.path.basename(new_pkg)
     new_data = open(new_pkg, "rb").read()
-    new_version = a.new_version or json.load(open(a.new_manifest))["version"]
+    new_offer = json.load(open(a.new_manifest))
+    current_offer = json.load(open(a.current_manifest))
+    new_version = new_offer["version"]
+    current_version = current_offer["version"]
+    if new_offer.get("files", {}).get(a.platform, {}).get("name") != new_name:
+        raise ValueError("new package name does not match the complete offer")
     results, failures = {}, []
 
     def fail(msg):
@@ -183,6 +189,8 @@ def test(a, work):
         fail("the old game printed no version (--version)")
     if old_version == new_version and not a.same_package:
         fail("old and new report the same version; they must differ")
+    if current_version != old_version:
+        fail("current offer does not name the version in the old package")
 
     for scenario in [s for s in a.scenarios.split(",") if s]:
         root, exe, install_dir = fresh_install(scenario)
@@ -195,16 +203,17 @@ def test(a, work):
         if scenario == "corrupt":
             bad = bytearray(new_data)
             bad[len(bad) // 2] ^= 0xFF
-            serve(site, a.platform, new_version, new_name, bytes(bad), sha=hashlib.sha256(new_data).hexdigest())
+            serve(site, new_offer, a.platform, bytes(bad))
         elif scenario == "truncated":
-            serve(site, a.platform, new_version, new_name, new_data[:-4096], size=len(new_data), sha=hashlib.sha256(new_data).hexdigest())
+            serve(site, new_offer, a.platform, new_data[:-4096])
         elif scenario == "offsite":
-            serve(site, a.platform, new_version, new_name, new_data,
-                  url="https://evil.example/download/files/%s/%s" % (new_version, new_name))
+            offsite_offer = copy.deepcopy(new_offer)
+            offsite_offer["files"][a.platform]["url"] = "https://evil.example/download/files/%s/%s" % (new_version, new_name)
+            serve(site, offsite_offer)
         elif scenario == "current":
-            serve(site, a.platform, old_version or "0.0.1", new_name, new_data)
+            serve(site, current_offer)
         else:
-            serve(site, a.platform, new_version, new_name, new_data)
+            serve(site, new_offer, a.platform, new_data)
         code, steps, text = update_now(exe, root)
         last = steps[-1] if steps else {}
         if scenario in ("corrupt", "truncated"):
@@ -300,7 +309,7 @@ def test(a, work):
 
     if a.gui and a.platform == "mac":
         try:
-            results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail)
+            results["gui"] = gui_scenario(a, work, site, base_env, new_version, new_name, new_data, new_offer, fail)
         finally:  # the game it started, or the one that game started
             subprocess.run(["pkill", "-f", os.path.join(work, "install-gui")], capture_output=True)
 
@@ -317,14 +326,14 @@ def dc_stage():
     return ".neon-brass-update"
 
 
-def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, fail):
+def gui_scenario(a, work, site, base_env, new_version, new_name, new_data, new_offer, fail):
     """The real menu on macOS: notice, screenshot, Update through the autopilot, relaunch."""
     res = {"ok": False}
     root = os.path.join(work, "install-gui")
     dc.unpack(os.path.abspath(a.old), root)
     app = os.path.join(root, "Neon Brass.app")
     exe = os.path.join(app, "Contents", "MacOS", "Neon Brass")
-    serve(site, "mac", new_version, new_name, new_data)
+    serve(site, new_offer, "mac", new_data)
     env = dict(base_env, NB_UPDATE_URL=site.url)
     # 1. the notice, as a screenshot
     shot = os.path.abspath(a.screenshot or os.path.join(work, "update-notice.png"))

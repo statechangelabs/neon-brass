@@ -336,7 +336,8 @@ quarantine flag, it unpacks the new `.app` with `ditto` (which keeps the signatu
 ticket and the bundle layout), and its existing `codesign --verify --deep --strict` before the swap
 now checks a Developer ID signature instead of an ad-hoc one. The swap renames the whole bundle,
 so the signature stays valid. A signed release that then fails that check is refused by the
-game, not installed.
+game, not installed. The updater also checks that the staged bundle identifier is Neon Brass and,
+when the running app has a Developer ID Team ID, that the staged app has the same Team ID.
 
 ## Signed update offers
 
@@ -347,12 +348,13 @@ SHA-256 hashes and relative download paths in that fixed order. `scripts/update_
 canonical bytes with OpenSSL RSA-SHA256; the game verifies them with Godot `Crypto` before showing
 an update.
 
-The client starts in `transition` policy so installed versions can read an unsigned feed during the
-switch. A present but invalid or expired signature is always refused. `enforce` also refuses an
-unsigned offer and shows: “We couldn't verify this update. You can keep playing.” Set it only after
-both production public keys are fingerprint-checked into the client and the current and rollback
-offers have signatures. This change contains no production key; the running feed remains independent
-of the code change.
+The client starts in `transition` policy so installed versions can read the unsigned feed during the
+switch. With no pinned public keys, that transition path also reads a signed feed as legacy data; it
+does not claim to verify that signature. Once a client has pins, every present signature must verify.
+`enforce` refuses missing, invalid or expired signatures and shows: “We couldn't verify this update.
+You can keep playing.” Set it only after both production public keys are fingerprint-checked into the
+client and the current and rollback offers have signatures. This change contains no production key;
+the running feed remains independent of the code change.
 
 When `updates.signing_key` is set in the release settings, `release.py` captures the provider
 command's PEM output in memory and signs before upload. A provider failure stops the run; it never

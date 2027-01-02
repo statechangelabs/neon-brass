@@ -63,6 +63,7 @@ class FakeTools:
         self.stores = {"players": FakeStore(), "copy": FakeStore(keep=10), "rehearsal": FakeStore("rehearsal")}
         self.tags, self.main, self.changed, self.main_time = ["v0.1.8"], "c9", ["game/x.gd"], T0 - 7200
         self.lacks, self.github, self.bad, self.said, self.tag_works, self.offline = [], None, {}, [], True, False
+        self.verified = []
         self.since, self.done, self.player_refuses = [], [], False
         self.publish_first("0.1.8", "c8")
 
@@ -137,6 +138,12 @@ class FakeTools:
 
     def sign_offer(self, manifest):
         return manifest
+
+    def verify_offer(self, manifest):
+        self.verified.append(manifest["version"])
+        if manifest.get("invalid_signature"):
+            raise release.Failed("back", "signature invalid or expired")
+        return True
 
 
 class Case(unittest.TestCase):
@@ -374,6 +381,7 @@ class Back(Case):
         self.go()
         self.t.main, self.t.changed = "c9", ["game/x.gd"]
         self.assertEqual(self.back(), 0)
+        self.assertEqual(self.t.verified[-2:], ["0.1.9", "0.1.8"])
         self.assertEqual(self.offered(), "0.1.8")
         self.go()
         self.assertEqual((self.offered(), self.t.published()["commit"]), ("0.1.10", "c8"))
@@ -396,6 +404,28 @@ class Back(Case):
         self.assertEqual(self.go(), 1)
         self.assertEqual(self.offered(), "0.1.8")
         self.assertEqual(self.release().state.d["wanted"], {"commit": "c8"})
+
+    def test_invalid_current_offer_is_not_copied(self):
+        self.go()
+        current = self.t.published()
+        current["invalid_signature"] = True
+        pointer = "desktop/latest.json"
+        store = self.t.stores["players"]
+        store.replace(pointer, json.dumps(current).encode(), store.etag(pointer))
+        before = store.read(pointer)[0]
+        self.assertEqual(self.back(), 1)
+        self.assertEqual(store.read(pointer)[0], before)
+
+    def test_invalid_rollback_offer_is_not_copied(self):
+        self.go()
+        store = self.t.stores["players"]
+        rollback_key = "desktop/0.1.8/manifest.json"
+        rollback = json.loads(store.read(rollback_key)[0])
+        rollback["invalid_signature"] = True
+        store.replace(rollback_key, json.dumps(rollback).encode(), store.etag(rollback_key))
+        before = store.read("desktop/latest.json")[0]
+        self.assertEqual(self.back(), 1)
+        self.assertEqual(store.read("desktop/latest.json")[0], before)
 
 
 class Rehearsal(Case):
@@ -566,6 +596,21 @@ class SignedOffer(unittest.TestCase):
         with self.assertRaisesRegex(release.Failed, "could not be read") as error:
             tools.sign_offer(manifest)
         self.assertNotIn("SECRET", str(error.exception))
+
+    def test_release_tool_verifies_offer_signature_and_expiry_with_pins(self):
+        private = release.subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
+                                         check=True, capture_output=True).stdout
+        public = release.subprocess.run(["openssl", "pkey", "-pubout"], input=private, check=True, capture_output=True).stdout.decode()
+        files = {}
+        for p, suffix in (("mac", "mac.zip"), ("windows", "windows-x86_64.zip"), ("linux", "linux-x86_64.tar.gz")):
+            name = "neon-brass-0.1.9-%s" % suffix
+            files[p] = {"name": name, "size": 1234, "sha256": "0" * 64, "url": "/download/files/0.1.9/" + name}
+        signed = release.update_offer.sign_offer({"version": "0.1.9", "files": files}, "release", int(release.now()) + 600, private)
+        tools = release.Tools(".", {"updates": {"public_keys": {"release": public}}})
+        self.assertTrue(tools.verify_offer(signed))
+        expired = dict(signed, signature=dict(signed["signature"], expires_at=int(release.now()) - 1))
+        with self.assertRaisesRegex(release.Failed, "invalid or expired"):
+            tools.verify_offer(expired)
 
 
 if __name__ == "__main__":
